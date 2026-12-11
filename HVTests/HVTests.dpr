@@ -1,0 +1,108 @@
+﻿program HVTests;
+
+{$IFNDEF TESTINSIGHT}
+{$APPTYPE CONSOLE}
+{$ENDIF}
+{$STRONGLINKTYPES ON}
+
+uses
+  System.SysUtils,
+  {$IFDEF TESTINSIGHT}
+  TestInsight.DUnitX,
+  {$ELSE}
+  DUnitX.Loggers.Console,
+  DUnitX.Loggers.Xml.NUnit,
+  {$ENDIF}
+  DUnitX.TestFramework,
+  uApiConsts in '..\HVApiServer\Source\Core\uApiConsts.pas',
+  uApiCrypto in '..\HVApiServer\Source\Core\uApiCrypto.pas',
+  uApiPassword in '..\HVApiServer\Source\Core\uApiPassword.pas',
+  uApiJwt in '..\HVApiServer\Source\Core\uApiJwt.pas',
+  uApiLog in '..\HVApiServer\Source\Core\uApiLog.pas',
+  uApiStoredProc in '..\HVApiServer\Source\Core\uApiStoredProc.pas',
+  uAiClaude in '..\HVApiServer\Source\Core\uAiClaude.pas',
+  uAiKnowledge in '..\HVApiServer\Source\Core\uAiKnowledge.pas',
+  uAiRateLimiter in '..\HVApiServer\Source\Core\uAiRateLimiter.pas',
+  uApiErrorMapper in '..\HVApiServer\Source\Server\uApiErrorMapper.pas',
+  uAiTools in '..\HVApiServer\Source\Server\uAiTools.pas',
+  uEntityRepository in '..\HVApiServer\Source\Server\uEntityRepository.pas',
+  uCommonEntities in '..\HVApiServer\Source\Common\uCommonEntities.pas',
+  uWorkspaceEntities in '..\HVApiServer\Source\Workspace\uWorkspaceEntities.pas',
+  uOperationEntities in '..\HVApiServer\Source\Operation\uOperationEntities.pas',
+  uExcursionEntities in '..\HVApiServer\Source\Excursion\uExcursionEntities.pas',
+  uMcpSqlGuard in '..\HVMcpServer\Source\uMcpSqlGuard.pas',
+  uClientPaths in '..\HVDesktop\Source\Core\uClientPaths.pas',
+  uClientLog in '..\HVDesktop\Source\Core\uClientLog.pas',
+  uTokenStore in '..\HVDesktop\Source\Core\uTokenStore.pas',
+  uLocalizer in '..\HVDesktop\Source\Core\uLocalizer.pas',
+  uApiClient in '..\HVDesktop\Source\Core\uApiClient.pas',
+  uJsonHelper in '..\HVDesktop\Source\Core\uJsonHelper.pas',
+  uLabelSets in '..\HVDesktop\Source\Core\uLabelSets.pas',
+  uUserGrants in '..\HVDesktop\Source\Core\uUserGrants.pas',
+  uFormPages in '..\HVDesktop\Source\Core\uFormPages.pas',
+  uTestPaths in 'Source\uTestPaths.pas',
+  TestApiCrypto in 'Source\Api\TestApiCrypto.pas',
+  TestApiPassword in 'Source\Api\TestApiPassword.pas',
+  TestApiJwt in 'Source\Api\TestApiJwt.pas',
+  TestApiErrorMapper in 'Source\Api\TestApiErrorMapper.pas',
+  TestMcpSqlGuard in 'Source\Api\TestMcpSqlGuard.pas',
+  TestAiClaude in 'Source\Api\TestAiClaude.pas',
+  TestAiTools in 'Source\Api\TestAiTools.pas',
+  TestAiRateLimiter in 'Source\Api\TestAiRateLimiter.pas',
+  TestAiKnowledge in 'Source\Api\TestAiKnowledge.pas',
+  TestUserGrants in 'Source\Desktop\TestUserGrants.pas',
+  TestLabelSets in 'Source\Desktop\TestLabelSets.pas',
+  TestJsonHelper in 'Source\Desktop\TestJsonHelper.pas',
+  TestFormPagesContract in 'Source\Contracts\TestFormPagesContract.pas',
+  TestEntityDbContract in 'Source\Contracts\TestEntityDbContract.pas';
+
+const
+  C_EXIT_ERRORS = 1;
+
+{$IFNDEF TESTINSIGHT}
+// Konsol koşucusu. Parametreler DUnitX'indir: --exclude:Integration, --xml:<dosya>, --exit:Continue ...
+// Başarısız test varsa çıkış kodu 1'dir (derleme betiği / CI bununla durur).
+procedure RunTests;
+var
+  LLogger: ITestLogger;
+  LNUnitLogger: ITestLogger;
+  LResults: IRunResults;
+  LRunner: ITestRunner;
+begin
+  TDUnitX.CheckCommandLine;
+  LRunner := TDUnitX.CreateRunner;
+  LRunner.UseRTTI := True;
+  LRunner.FailsOnNoAsserts := False;
+  if TDUnitX.Options.ConsoleMode <> TDunitXConsoleMode.Off then
+  begin
+    LLogger := TDUnitXConsoleLogger.Create(TDUnitX.Options.ConsoleMode = TDunitXConsoleMode.Quiet);
+    LRunner.AddLogger(LLogger);
+  end;
+  LNUnitLogger := TDUnitXXMLNUnitFileLogger.Create(TDUnitX.Options.XMLOutputFile);
+  LRunner.AddLogger(LNUnitLogger);
+  LResults := LRunner.Execute;
+  if not LResults.AllPassed then
+    System.ExitCode := C_EXIT_ERRORS;
+  if TDUnitX.Options.ExitBehavior = TDUnitXExitBehavior.Pause then
+  begin
+    System.Write('Done.. press <Enter> key to quit.');
+    System.Readln;
+  end;
+end;
+{$ENDIF}
+
+begin
+{$IFDEF TESTINSIGHT}
+  TestInsight.DUnitX.RunRegisteredTests;
+{$ELSE}
+  try
+    RunTests;
+  except
+    on E: Exception do
+    begin
+      System.Writeln(E.ClassName, ': ', E.Message);
+      System.ExitCode := C_EXIT_ERRORS;
+    end;
+  end;
+{$ENDIF}
+end.

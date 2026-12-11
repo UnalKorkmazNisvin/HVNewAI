@@ -1,0 +1,20 @@
+# Satır sonları olduğu gibi saklanır (Delphi IDE CRLF yazar; dönüşüm yapılmaz).
+* -text
+
+# Metin olarak karşılaştırılanlar
+*.pas diff
+*.dpr diff
+*.dfm diff
+*.dproj diff
+*.sql diff
+*.md diff
+*.py diff
+*.json diff
+*.csv diff
+
+# İkili dosyalar
+*.res binary
+*.ico binary
+*.png binary
+*.pdf binary
+*.docx binary

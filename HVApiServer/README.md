@@ -1,0 +1,98 @@
+# HVApiServer
+
+HappyVerse'in yeni REST API sunucusu (TMS XData, Delphi 12). İki çalıştırılabilir dosyadan oluşur:
+
+| Proje | Tür | Görev |
+|---|---|---|
+| `HVApiService.exe` | Windows servisi | XData sunucusu; kimlik doğrulama ve sağlık uçları |
+| `HVApiManager.exe` | Bildirim alanı uygulaması | Servisi başlatır/durdurur, durumunu gösterir, ayarları düzenler |
+
+Servis Session 0'da çalıştığı için bildirim alanı simgesi gösteremez; bu yüzden yönetim ayrı bir uygulamadır.
+
+> **Durum:** Kod Delphi derleyicisinden geçirilmedi. İlk derlemede aşağıdaki "Doğrulanacak noktalar" bölümüne bakın.
+
+## Klasörler
+
+```
+HVApiService.dpr / HVApiManager.dpr
+Source/Core      Ayarlar, log, DPAPI, parola hash'i, JWT, veritabanı havuzu (iki proje ortak kullanır)
+Source/Server    XData servisleri (auth, health), barındırıcı, Windows servis modülü
+Source/Manager   Tray uygulaması, ayar formu, servis kontrolü
+Sql              Veritabanı script'leri
+```
+
+## Derleme
+
+1. `HVApiService.dpr` ve `HVApiManager.dpr` dosyalarını IDE'de açın; `.dproj` dosyalarını IDE oluşturur.
+2. Hedef platformu Win64 yapın. TMS XData/Sparkle kütüphane yolları mevcut `HVSystemService` projesindekiyle aynıdır.
+3. İki exe aynı klasöre derlenmeli ("Servisi kur" menüsü `HVApiService.exe` dosyasını kendi klasöründe arar).
+
+## Kurulum
+
+1. `Sql` klasöründeki script'leri HAPPYCORES üzerinde sırayla çalıştırın: `000_raise_error.sql`, `001_auth_schema.sql`, `003_caption_procedures.sql`, `004_auth_procedures.sql`, `005_auth_users_fk.sql`, `006_user_grants.sql`, `007_system_crud_procedures.sql`. Delphi kodunda SQL metni yoktur; servis yalnızca bu dosyalardaki saklı yordamları çağırır (`uApiStoredProc.pas`). Yeni bir sorgu gerektiğinde önce yordamı yazılır, sonra repository'den adıyla çağrılır.
+2. `HVApiManager.exe` → **Ayarlar…**: veritabanı bilgilerini girin, bağlantıyı test edin, kaydedin. JWT anahtarı ilk açılışta otomatik üretilir.
+3. **Servisi kur**, ardından **Başlat**.
+4. Servis yönetici olmayan bir hesapla çalışacaksa URL rezervasyonu gerekir:
+   `netsh http add urlacl url=http://+:2301/hv/api/ user="NT SERVICE\HVApiService"`
+5. Ayar klasörünü yalnızca yöneticiler ve servis hesabı okuyabilsin:
+   `icacls "%ProgramData%\HappyVerse\ApiServer" /inheritance:r /grant Administrators:(OI)(CI)F SYSTEM:(OI)(CI)F "NT SERVICE\HVApiService":(OI)(CI)M`
+6. **Eski parolaları aktar…**: `system.Users.Password` değerlerini yeni tabloya taşır (aşağıya bakın).
+
+Hata ayıklama: `HVApiService.exe /debug` servisi kurmadan aynı kodu ön planda çalıştırır.
+
+Ayarlar: `%ProgramData%\HappyVerse\ApiServer\settings.json`. Veritabanı parolası, JWT anahtarı ve pepper DPAPI (makine kapsamı) ile şifreli yazılır. Loglar aynı klasörün `Logs` alt klasöründedir; parola, token ve hash loglanmaz.
+
+## Uçlar
+
+Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
+
+| Uç | Yetki | Açıklama |
+|---|---|---|
+| `POST auth/login` | Anonim | `{UserName, Password, ClientType, DeviceName}` → access + refresh token |
+| `POST auth/refresh` | Anonim | `{RefreshToken}` → yeni çift; eski refresh token geçersiz olur |
+| `POST auth/logout` | Anonim | `{RefreshToken}` → o cihazdaki oturumu kapatır |
+| `POST auth/logout-all` | Token | Kullanıcının tüm cihazlardaki oturumlarını kapatır |
+| `POST auth/change-password` | Token | `{CurrentPassword, NewPassword}`; tüm oturumlar kapanır |
+| `GET auth/me` | Token | Oturumdaki kullanıcı |
+| `GET health` | Anonim | Sunucu ve veritabanı durumu |
+
+`ClientType`: 1 masaüstü, 2 web, 3 mobil. Access token `Authorization: Bearer <token>` başlığıyla gönderilir.
+
+## Güvenlik tasarımı
+
+- **Parola:** PBKDF2-HMAC-SHA256 (Windows CNG), kullanıcı başına 16 bayt salt, varsayılan 600.000 iterasyon. İstemci parolayı hash'lemeden, yalnızca TLS üzerinden gönderir. Argon2id'e geçiş için yalnızca `uApiPassword.pas` değişir.
+- **Access token:** HS256 JWT, varsayılan 15 dakika. Doğrulamayı `TJwtMiddleware` yapar.
+- **Refresh token:** 256 bit rastgele değer; veritabanında yalnızca SHA-256'sı durur. Her yenilemede döner. Kullanılmış bir token yeniden gelirse oturumun tüm zinciri iptal edilir.
+- **Kilit:** Art arda hatalı parola eşiği aşılınca hesap süreli kilitlenir.
+- **Bilinmeyen kullanıcı:** Aynı süre harcanır ve aynı hata mesajı döner.
+- **Yönetici arka kapısı yok:** Eski `AdminLogin` dalının karşılığı yoktur; yönetici de normal kullanıcıdır.
+
+### Eski parolaların aktarımı
+
+Eski istemci parolayı MD5'e çevirip saklıyor. Aktarım bu değeri PBKDF2 ile sarar (`HashScheme = 1`); kullanıcı ilk girişinde API parolanın MD5'ini aynı biçimde üretip doğrular ve kaydı `PBKDF2(parola)` biçimine (`HashScheme = 2`) yükseltir. Kimse parola sıfırlamaz.
+
+Bunun çalışması için **Ayarlar → Kimlik doğrulama → Eski istemcinin MD5 biçimi** eski istemcinin ürettiği metinle birebir aynı olmalı (kodlama ve büyük/küçük harf). Yanlış seçilirse aktarılan kullanıcılar giriş yapamaz; veri bozulmaz, ayarı düzeltmek yeterlidir.
+
+## Doğrulanacak noktalar (ilk derlemede)
+
+Kod, TMS XData/Sparkle kaynakları görülmeden yazıldı. Şu çağrılar belgelerden bilinen biçimde kullanıldı; sürümünüzde imza farklıysa derleyici burada duracaktır:
+
+| Dosya | Çağrı |
+|---|---|
+| `uApiHost.pas` | `THttpSysServer.Create`, `AddModule`, `TXDataServerModule.Create(BaseUrl)` |
+| `uApiHost.pas` | `TCorsMiddleware.Create`, `TCompressMiddleware.Create`, `TJwtMiddleware.Create(TBytes)` |
+| `uApiHost.pas` | `RegisterOpenAPIService`, `RegisterSwaggerUIService` |
+| `AuthServiceImp.pas` | `TXDataOperationContext.Current.Request.RemoteIp` ve `.User.Claims.Find('sub').AsString` |
+| `AuthServiceImp.pas` | `EXDataHttpException.Create(StatusCode, Message)`, `EXDataHttpUnauthorized.Create(Message)` |
+| `AuthService.pas` | `[FromBody]` ile tek nesne parametresi |
+
+Ayrıca: `TJwtMiddleware` süresi dolmuş (`exp`) token'ı reddediyor mu, bir test isteğiyle doğrulayın.
+
+## Henüz yok
+
+- İki adımlı doğrulama (TOTP). Tablo kolonları ayrıldı.
+- Web istemcisi için refresh token'ın `HttpOnly` cookie ile taşınması; şimdilik gövdede döner.
+- IP başına hız sınırı (hesap kilidi var).
+- HTTPS bağlaması; üretimde `https://+:443/...` ve sertifika bağlaması yapılmalı.
+- Mevcut iş servislerinin (`WinService` altındaki birimler) bu sunucuya taşınması.
+- DUnitX testleri (PBKDF2 için RFC test vektörleri dahil).

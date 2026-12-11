@@ -1,0 +1,217 @@
+﻿common.Persons;PK_common_Persons;CLUSTERED;1;1;NULL;PersonID;NULL;NULL;NULL;NULL;NULL
+common.PersonsHistory;ix_PersonsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+common.Registered;PK_common_Registered;CLUSTERED;1;1;NULL;RegisteredID;NULL;NULL;NULL;NULL;NULL
+common.RegisteredHistory;ix_RegisteredHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+excursion.Cocktails;PK_excursion_Cocktails;CLUSTERED;1;1;NULL;CocktailsID;NULL;NULL;NULL;NULL;NULL
+excursion.CocktailsHistory;ix_CocktailsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+excursion.ExcursionDetails;PK_excursion_ExcursionDetails;CLUSTERED;1;1;NULL;DetailsID;NULL;NULL;NULL;NULL;NULL
+excursion.ExcursionDetailsHistory;ix_ExcursionDetailsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+excursion.ExcursionPickUps;PK_excursion_ExcursionPickUps;CLUSTERED;1;1;NULL;PickUpsID;NULL;NULL;NULL;NULL;NULL
+excursion.ExcursionPickUpsHistory;ix_ExcursionPickUpsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+excursion.GuideHotels;PK_excursion_GuideHotels;CLUSTERED;1;1;NULL;GuideHotelID;NULL;NULL;NULL;NULL;NULL
+excursion.GuideHotelsEx;PK_excursion_GuideHotelsEx;CLUSTERED;1;1;NULL;GuideHotelID;NULL;NULL;NULL;NULL;NULL
+excursion.GuideHotelsExHistory;ix_GuideHotelsExHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+excursion.GuideHotelsHistory;ix_GuideHotelsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+excursion.HotelPickUps;PK_excursion_HotelPickUps;CLUSTERED;1;1;NULL;PickUpID;NULL;NULL;NULL;NULL;NULL
+excursion.HotelPickUpsHistory;ix_HotelPickUpsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+excursion.InfoTimes;PK_excursion_InfoTimes;CLUSTERED;1;1;NULL;InfoTimesID;NULL;NULL;NULL;NULL;NULL
+excursion.InfoTimesHistory;ix_InfoTimesHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+excursion.PickUpTimes;PK_excursion_PickUpTimes;CLUSTERED;1;1;NULL;PickUpsID;NULL;NULL;NULL;NULL;NULL
+excursion.PickUpTimesHistory;ix_PickUpTimesHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+excursion.Stops;PK_excursion_Stops;CLUSTERED;1;1;NULL;StopsID;NULL;NULL;NULL;NULL;NULL
+excursion.StopsHistory;ix_StopsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+excursion.TSMappings;PK_excursion_TSMappings;CLUSTERED;1;1;NULL;MappsID;NULL;NULL;NULL;NULL;NULL
+extranet.Audit;IX_ExtranetAudit_Hotel_At;NONCLUSTERED;0;0;NULL;HotelID, At;NULL;NULL;NULL;NULL;NULL
+extranet.Audit;IX_ExtranetAudit_User_At;NONCLUSTERED;0;0;NULL;UserID, At;NULL;NULL;NULL;NULL;NULL
+extranet.Audit;PK_ExtranetAudit;CLUSTERED;1;1;NULL;AuditID;NULL;0;1;0;0
+extranet.BookingAck;PK_ExtranetBookingAck;CLUSTERED;1;1;NULL;AckID;NULL;0;1;0;0
+extranet.BookingAck;UX_ExtranetBookingAck_Ref;NONCLUSTERED;1;0;NULL;HotelID, Ref;NULL;NULL;NULL;NULL;NULL
+extranet.Device;PK_ExtranetDevice;CLUSTERED;1;1;NULL;UsersID, DeviceHash;NULL;0;1;0;0
+extranet.HotelSecurity;PK_ExtranetHotelSecurity;CLUSTERED;1;1;NULL;HotelID;NULL;0;1;0;0
+extranet.Message;IX_ExtranetMessage_Hotel_Last;NONCLUSTERED;0;0;NULL;HotelID, LastAt;NULL;NULL;NULL;NULL;NULL
+extranet.Message;PK_ExtranetMessage;CLUSTERED;1;1;NULL;MessageID;NULL;0;1;0;0
+extranet.MessageItem;IX_ExtranetMessageItem_Message;NONCLUSTERED;0;0;NULL;MessageID, At;NULL;NULL;NULL;NULL;NULL
+extranet.MessageItem;PK_ExtranetMessageItem;CLUSTERED;1;1;NULL;ItemID;NULL;0;1;0;0
+extranet.Notification;IX_ExtranetNotification_Hotel_Created;NONCLUSTERED;0;0;NULL;HotelID, CreatedAt;NULL;NULL;NULL;NULL;NULL
+extranet.Notification;PK_ExtranetNotification;CLUSTERED;1;1;NULL;NotificationID;NULL;0;1;0;0
+extranet.Notification;UX_ExtranetNotification_Dedup;NONCLUSTERED;1;0;([DedupKey] IS NOT NULL);HotelID, DedupKey;NULL;NULL;NULL;NULL;NULL
+extranet.PushSub;IX_ExtranetPushSub_User;NONCLUSTERED;0;0;NULL;UserID;NULL;NULL;NULL;NULL;NULL
+extranet.PushSub;PK_ExtranetPushSub;CLUSTERED;1;1;NULL;PushSubID;NULL;0;1;0;0
+extranet.Request;IX_ExtranetRequest_Hotel_Status;NONCLUSTERED;0;0;NULL;HotelID, Status, CreatedAt;NULL;NULL;NULL;NULL;NULL
+extranet.Request;IX_ExtranetRequest_Status;NONCLUSTERED;0;0;NULL;Status, CreatedAt;NULL;NULL;NULL;NULL;NULL
+extranet.Request;PK_ExtranetRequest;CLUSTERED;1;1;NULL;RequestID;NULL;0;1;0;0
+extranet.RequestLog;IX_ExtranetRequestLog_Request;NONCLUSTERED;0;0;NULL;RequestID, At;NULL;NULL;NULL;NULL;NULL
+extranet.RequestLog;PK_ExtranetRequestLog;CLUSTERED;1;1;NULL;LogID;NULL;0;1;0;0
+extranet.RoomAck;IX_ExtranetRoomAck_Booking;NONCLUSTERED;0;0;NULL;HotelID, BookingID;NULL;NULL;NULL;NULL;NULL
+extranet.RoomAck;IX_ExtranetRoomAck_Line;NONCLUSTERED;0;0;NULL;HotelID, HotelsID, AckID;NULL;NULL;NULL;NULL;NULL
+extranet.RoomAck;PK_ExtranetRoomAck;CLUSTERED;1;1;NULL;AckID;NULL;0;1;0;0
+extranet.Session;IX_ExtranetSession_User;NONCLUSTERED;0;0;NULL;UsersID, RevokedAt, LastSeenAt;NULL;NULL;NULL;NULL;NULL
+extranet.Session;PK_ExtranetSession;CLUSTERED;1;1;NULL;SessionID;NULL;0;1;0;0
+extranet.UserExt;IX_ExtranetUserExt_Hotel_Kind;NONCLUSTERED;0;0;NULL;HotelID, Kind;NULL;NULL;NULL;NULL;NULL
+extranet.UserExt;PK_ExtranetUserExt;CLUSTERED;1;1;NULL;UsersID;NULL;0;1;0;0
+operation.AirportRegions;PK_operation_AirportRegions;CLUSTERED;1;1;NULL;AirportRegionsID;NULL;0;1;0;0
+operation.AirportRegionsHistory;ix_AirportRegionsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.Defaults;PK_operation_Defaults;CLUSTERED;1;1;NULL;DefaultID;NULL;0;1;0;0
+operation.DefaultsHistory;ix_DefaultsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.Flights;PK_operation_Flights;CLUSTERED;1;1;NULL;FlightsID;NULL;NULL;NULL;NULL;NULL
+operation.FlightsHistory;ix_FlightsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.Operations;OperationsMain;NONCLUSTERED;0;0;NULL;OperationID, Types, ReferenceID, OptionsID, Active;Code, Name, Hint, GroupCode, AlterCode, Notes, Details, Group, Lines, Order;NULL;NULL;NULL;NULL
+operation.Operations;OperationsTasks;NONCLUSTERED;0;0;NULL;Types, Level, Status, Active, OperationID, Lines;NULL;NULL;NULL;NULL;NULL
+operation.Operations;PK_operation_Operations;CLUSTERED;1;1;NULL;OperationID;NULL;0;1;0;0
+operation.OperationsHistory;ix_OperationsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.Parameters;PK_operation_Parameters;CLUSTERED;1;1;NULL;ParametersID;NULL;0;1;0;0
+operation.ParametersHistory;ix_ParametersHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.Persons;PK_operation_Persons;CLUSTERED;1;1;NULL;PersonID;NULL;0;1;0;0
+operation.PersonsHistory;ix_PersonsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.Regions;PK_operation_Regions;CLUSTERED;1;1;NULL;RegionsID;NULL;0;1;0;0
+operation.RegionsHistory;ix_RegionsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.RouteHotels;<Name of Missing Index, sysname,>;NONCLUSTERED;0;0;NULL;Active, Status;Type, AirportID, RouteID, HotelID, Order, Kilometer, Minutes;NULL;NULL;NULL;NULL
+operation.RouteHotels;PK_operation_RouteHotels;CLUSTERED;1;1;NULL;RouteHotelsID;NULL;NULL;NULL;NULL;NULL
+operation.RouteHotels;RouteHotels_Main;NONCLUSTERED;0;0;NULL;Status, Active, Type, RouteID, HotelID, AirportID, CityID, RegionID, SubRegionID;RouteHotelsID, ReferenceID, Order, ReturnOrder, Kilometer, ReturnKilometer, Time, ReturnTime, Minutes, ReturnMinutes, Multiply, Amount, Airport, Codes, Option, Notes, Details, Category, Level, Version, UserID, UserTerminal, UserDate, ValidFrom, ValidTo;NULL;NULL;NULL;NULL
+operation.RouteHotels;RouteHotelsOperation;NONCLUSTERED;0;0;NULL;RouteID, Status, Active;SubRegionID, HotelID, Order;NULL;NULL;NULL;NULL
+operation.RouteHotels;RouteHotelsRouteHotels;NONCLUSTERED;0;0;NULL;RouteID, HotelID, Active, Status;Order, Kilometer, ReturnKilometer, Minutes, ReturnMinutes;NULL;NULL;NULL;NULL
+operation.RouteHotels;RouteHotelsTasks;NONCLUSTERED;0;0;NULL;RouteID, Active, Status;HotelID, Order, Kilometer, ReturnKilometer, Minutes, ReturnMinutes;NULL;NULL;NULL;NULL
+operation.RouteHotelsHistory;ix_RouteHotelsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.RouteRegions;PK_operation_RouteRegions;CLUSTERED;1;1;NULL;RouteRegionsID;NULL;NULL;NULL;NULL;NULL
+operation.RouteRegions;RouteRegions_Main;NONCLUSTERED;0;0;NULL;Status, Active, RouteID, RegionID, Type, AirportID, CityID;ReturnOrder, Kilometer, ReturnKilometer, Time, ReturnTime, Minutes, ReturnMinutes, Multiply, Amount, Airport, Option, Notes, Details, Category, Level, Version, RouteRegionsID, UserID, UserTerminal, UserDate, ValidFrom, ValidTo, Order;NULL;NULL;NULL;NULL
+operation.RouteRegionsHistory;ix_RouteRegionsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.RouteSubRegions;PK_operation_RouteSubRegions;CLUSTERED;1;1;NULL;RouteSubRegionsID;NULL;NULL;NULL;NULL;NULL
+operation.RouteSubRegions;RouteSubRegions_Main;NONCLUSTERED;0;0;NULL;Status, Active, Type, RouteID, SubRegionID, AirportID, CityID, RegionID;Order, ReturnOrder, Kilometer, ReturnKilometer, Time, ReturnTime, Minutes, ReturnMinutes, Multiply, Amount, Airport, Option, Notes, Details, Category, Level, Version, RouteSubRegionsID, ReferenceID, UserID, UserTerminal, UserDate, ValidFrom, ValidTo;NULL;NULL;NULL;NULL
+operation.RouteSubRegionsHistory;ix_RouteSubRegionsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.SubRegions;PK_operation_SubRegions;CLUSTERED;1;1;NULL;SubRegionsID;NULL;NULL;NULL;NULL;NULL
+operation.SubRegions;SubRegions_001;NONCLUSTERED;0;0;NULL;Type, Category, Status, Active;CityID, RegionID, SubRegionFrom, SubRegionTo, RegionToID, Kilometer, Multiply, Option;NULL;NULL;NULL;NULL
+operation.SubRegions;SubRegions_002;NONCLUSTERED;0;0;NULL;Type, CityID, Category, Status, Active;RegionID, SubRegionFrom, SubRegionTo, RegionToID, Kilometer, Multiply, Option;NULL;NULL;NULL;NULL
+operation.SubRegions;SubRegions_Active;NONCLUSTERED;0;0;NULL;Active;NULL;NULL;NULL;NULL;NULL
+operation.SubRegionsHistory;ix_SubRegionsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+operation.Vehicles;PK_operation_Vehicles;CLUSTERED;1;1;NULL;VehiclesID;NULL;NULL;NULL;NULL;NULL
+operation.VehiclesHistory;ix_VehiclesHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+system.Captions;Captions_Idx101;NONCLUSTERED;0;0;NULL;CaptionType, Order, Level, Active, CaptionID, Group, Line, Category, Status;NULL;NULL;NULL;NULL;NULL
+system.Captions;Captions_Idx301;NONCLUSTERED;0;0;NULL;CaptionType, Active, TruvaID, Status;CaptionCode, CaptionName, Group, ReferenceID, IconID;NULL;NULL;NULL;NULL
+system.Captions;Captions_Master;NONCLUSTERED;0;0;NULL;CaptionType, Status, Active;CaptionCode, Group, ReferenceID, GroupCode, CaptionID, CaptionName, CaptionHint, Order, TruvaID, Category, Level, IconID;NULL;NULL;NULL;NULL
+system.Captions;PK_system_Captions;CLUSTERED;1;1;NULL;CaptionID;NULL;NULL;NULL;NULL;NULL
+system.CaptionsHistory;ix_CaptionsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+system.DatabaseLogs;PK_DatabaseLoger_DBLogerID;NONCLUSTERED;1;1;NULL;DBLogerID;NULL;NULL;NULL;NULL;NULL
+system.Licenses;PK_system_Licenses;CLUSTERED;1;1;NULL;LicenseID;NULL;NULL;NULL;NULL;NULL
+system.LicensesHistory;ix_LicensesHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+system.Niswin;PK_system_Niswin;CLUSTERED;1;1;NULL;NiswinID;NULL;NULL;NULL;NULL;NULL
+system.NiswinHistory;ix_NiswinHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+system.Parameters;PK_system_Parameters;CLUSTERED;1;1;NULL;ParametersID;NULL;NULL;NULL;NULL;NULL
+system.ParametersHistory;ix_ParametersHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.Compania;PK_tscommon_Compania;CLUSTERED;1;1;NULL;CompanyID;NULL;NULL;NULL;NULL;NULL
+tscommon.Compania;UQ_Gear_Compania_CompanyCode;NONCLUSTERED;1;0;NULL;CompanyCode;NULL;NULL;NULL;NULL;NULL
+tscommon.Compania;UQ_Gear_Compania_CompanyName;NONCLUSTERED;1;0;NULL;CompanyName;NULL;NULL;NULL;NULL;NULL
+tscommon.CompaniaHistory;ix_CompaniaHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.Company;Company_Idx101;NONCLUSTERED;0;0;NULL;IsActive, CompanyID, Status;CompanyCode, CompanyName, OfficialName, ReferenceID, TruvaID, GroupCode, OpenedDate, ClosedDate, Category, Level, IconID;NULL;NULL;NULL;NULL
+tscommon.Company;Company_Idx103;NONCLUSTERED;0;0;NULL;Category, Status, IsActive, CompanyID;CompanyCode, CompanyName, OfficialName, MainID, ReferenceID, TruvaID, GroupCode, OpenedDate, ClosedDate, Level, IconID;NULL;NULL;NULL;NULL
+tscommon.Company;CompanyMonitor;NONCLUSTERED;0;0;NULL;CompanyCode, Category, IsActive;ReferenceID;NULL;NULL;NULL;NULL
+tscommon.Company;PK_tscommon_Company;CLUSTERED;1;1;NULL;CompanyID;NULL;NULL;NULL;NULL;NULL
+tscommon.CompanyHistory;ix_CompanyHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.EDFHotels;PK_tscommon_EDFHotels;CLUSTERED;1;1;NULL;RecordID;NULL;0;1;0;0
+tscommon.EDFHotelsHistory;ix_EDFHotelsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.ExcursionGuideHotel;PK_tscommon_ExcursionGuideHotel;CLUSTERED;1;1;NULL;ExcursionGuideHotelID;NULL;NULL;NULL;NULL;NULL
+tscommon.ExcursionGuideHotelHistory;ix_ExcursionGuideHotelHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.ExcursionPickUp;PK_tscommon_ExcursionPickUp;CLUSTERED;1;1;NULL;PickUpID;NULL;NULL;NULL;NULL;NULL
+tscommon.ExcursionPickUpHistory;ix_ExcursionPickUpHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.Excursions;Excursions_IsActive;NONCLUSTERED;0;0;NULL;IsActive;NULL;NULL;NULL;NULL;NULL
+tscommon.Excursions;PK_tscommon_Excursions;CLUSTERED;1;1;NULL;ExcursionID;NULL;NULL;NULL;NULL;NULL
+tscommon.ExcursionsEx;ExcursionsEx_TruvaID;NONCLUSTERED;0;0;NULL;TruvaID;NULL;NULL;NULL;NULL;NULL
+tscommon.ExcursionsEx;PK_tscommon_ExcursionsEx;CLUSTERED;1;1;NULL;ExcursionID;NULL;NULL;NULL;NULL;NULL
+tscommon.ExcursionsExHistory;ix_ExcursionsExHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.ExcursionsHistory;ix_ExcursionsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.HotelCommon;PK_tscommon_HotelCommon;CLUSTERED;1;1;NULL;HotelCommonID;NULL;NULL;NULL;NULL;NULL
+tscommon.HotelCommonHistory;ix_HotelCommonHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.HotelFiles;PK_tscommon_HotelFiles;CLUSTERED;1;1;NULL;FileID;NULL;NULL;NULL;NULL;NULL
+tscommon.HotelNameCache;PK_HotelNameCache;CLUSTERED;1;1;NULL;HotelID, LangCode;NULL;NULL;NULL;NULL;NULL
+tscommon.Hotels;GetHotels;NONCLUSTERED;0;0;NULL;IsActive, HotelID;HotelCode, HotelName, HotelHint, CategoryID, GiataCode, TruvaID, ReferenceID, Category, Level, Status, IsDefault, IconID;NULL;NULL;NULL;NULL
+tscommon.Hotels;PK_tscommon_Hotels;CLUSTERED;1;1;NULL;HotelID;NULL;NULL;NULL;NULL;NULL
+tscommon.HotelsHistory;GetRegion;NONCLUSTERED;0;0;NULL;HotelID;NULL;NULL;NULL;NULL;NULL
+tscommon.HotelsHistory;ix_HotelsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.Hotelsx;PK_tscommon_Hotelsx;CLUSTERED;1;1;NULL;HotelID;NULL;NULL;NULL;NULL;NULL
+tscommon.MappsBoard;PK_tscommon_MappsBoard;CLUSTERED;1;1;NULL;OperatorID, HotelID, SeasonID, BoardID;NULL;NULL;NULL;NULL;NULL
+tscommon.MappsExcursion;PK_tscommon_MappsExcursion;CLUSTERED;1;1;NULL;ExcursionID, ProductID, Order;NULL;NULL;NULL;NULL;NULL
+tscommon.MappsHotel;IX_MappsHotel_HotelID;NONCLUSTERED;0;0;NULL;HotelID, IsActive;OperatorID, MappingCode, HotelCode, BranchID, ClassID, ReferenceID;NULL;NULL;NULL;NULL
+tscommon.MappsHotel;PK_tscommon_MappsHotel;CLUSTERED;1;1;NULL;OperatorID, HotelID;NULL;NULL;NULL;NULL;NULL
+tscommon.MappsRoom;MappsRoom_HotelID;NONCLUSTERED;0;0;NULL;HotelID;NULL;NULL;NULL;NULL;NULL
+tscommon.MappsRoom;MappsRoom_IsActive;NONCLUSTERED;0;0;NULL;IsActive;NULL;NULL;NULL;NULL;NULL
+tscommon.MappsRoom;MappsRoom_MappingCode;NONCLUSTERED;0;0;NULL;MappingCode;NULL;NULL;NULL;NULL;NULL
+tscommon.MappsRoom;MappsRoom_OperatorID;NONCLUSTERED;0;0;NULL;OperatorID;NULL;NULL;NULL;NULL;NULL
+tscommon.MappsRoom;MappsRoom_RoomID;NONCLUSTERED;0;0;NULL;RoomID;NULL;NULL;NULL;NULL;NULL
+tscommon.MappsRoom;MappsRoom_SeasonID;NONCLUSTERED;0;0;NULL;SeasonID;NULL;NULL;NULL;NULL;NULL
+tscommon.MappsRoom;PK_tscommon_MappsRoom;CLUSTERED;1;1;NULL;OperatorID, HotelID, SeasonID, RoomID;NULL;NULL;NULL;NULL;NULL
+tscommon.Notes;PK_tscommon_Notes;CLUSTERED;1;1;NULL;NotesID;NULL;NULL;NULL;NULL;NULL
+tscommon.OperatorFiles;PK_tscommon_OperatorFiles;CLUSTERED;1;1;NULL;FileID;NULL;NULL;NULL;NULL;NULL
+tscommon.OperatorRooms;PK_tscommon_OperatorRooms;CLUSTERED;1;1;NULL;RoomID, OperatorID;NULL;0;1;0;0
+tscommon.OperatorRoomsHistory;ix_OperatorRoomsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.Operators;IX_Operators_Fast;NONCLUSTERED;0;0;NULL;OperatorID, IsActive, Status;Order, OperatorCode, CountryID;NULL;NULL;NULL;NULL
+tscommon.Operators;Operators_Idx101;NONCLUSTERED;0;0;NULL;Status, IsContracting, IsActive, OperatorID, CategoryID;NULL;NULL;NULL;NULL;NULL
+tscommon.Operators;PK_tscommon_Operators;CLUSTERED;1;1;NULL;OperatorID;NULL;NULL;NULL;NULL;NULL
+tscommon.OperatorsHistory;ix_OperatorsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.OperatorsHistory;OperatorsHistory_Idx101;NONCLUSTERED;0;0;NULL;OperatorID, IsActive;NULL;NULL;NULL;NULL;NULL
+tscommon.OTBSejourRoomTypes;PK_tscommon_OTBSejourRoomTypes;CLUSTERED;1;1;NULL;ID;NULL;0;1;0;0
+tscommon.OTBSejourRoomTypesex;PK_tscommon_OTBSejourRoomTypesex;CLUSTERED;1;1;NULL;ID;NULL;0;1;0;0
+tscommon.RoomCodeOld;IX_RoomCodeOld_Hotel_Code;NONCLUSTERED;0;0;NULL;HotelID, OldCode;RoomID, ValidUntil;NULL;NULL;NULL;NULL
+tscommon.RoomFiles;PK_tscommon_RoomFiles;CLUSTERED;1;1;NULL;RoomFileID;NULL;NULL;NULL;NULL;NULL
+tscommon.RoomPaxes;PK_tscommon_RoomPaxes;CLUSTERED;1;1;NULL;RoomPaxID;NULL;NULL;NULL;NULL;NULL
+tscommon.RoomPaxes;RoomPaxes_HotelID;NONCLUSTERED;0;0;NULL;HotelID;NULL;NULL;NULL;NULL;NULL
+tscommon.RoomPaxes;RoomPaxes_IsActive;NONCLUSTERED;0;0;NULL;IsActive;NULL;NULL;NULL;NULL;NULL
+tscommon.RoomPaxes;RoomPaxes_PaxOrder;NONCLUSTERED;0;0;NULL;PaxOrder;NULL;NULL;NULL;NULL;NULL
+tscommon.RoomPaxes;RoomPaxes_RoomID;NONCLUSTERED;0;0;NULL;RoomID;NULL;NULL;NULL;NULL;NULL
+tscommon.RoomPaxesHistory;ix_RoomPaxesHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.Rooms;<Name of Missing Index, sysname,>;NONCLUSTERED;0;0;NULL;IsActive, Status;HotelID, RoomCode, RoomName, ViewID, AlterCode, TruvaID, IconID;NULL;NULL;NULL;NULL
+tscommon.Rooms;PK_tscommon_Rooms;CLUSTERED;1;1;NULL;RoomID;NULL;NULL;NULL;NULL;NULL
+tscommon.Rooms;Rooms_101;NONCLUSTERED;0;0;NULL;IsActive, Order;HotelID, TruvaID;NULL;NULL;NULL;NULL
+tscommon.Rooms;Rooms_BaseCode;NONCLUSTERED;0;0;NULL;BaseCode;NULL;NULL;NULL;NULL;NULL
+tscommon.Rooms;Rooms_BaseID;NONCLUSTERED;0;0;NULL;BaseID;NULL;NULL;NULL;NULL;NULL
+tscommon.Rooms;Rooms_CommonID;NONCLUSTERED;0;0;NULL;CommonID;NULL;NULL;NULL;NULL;NULL
+tscommon.Rooms;Rooms_GroupID;NONCLUSTERED;0;0;NULL;GroupID;NULL;NULL;NULL;NULL;NULL
+tscommon.Rooms;Rooms_HotelID;NONCLUSTERED;0;0;NULL;HotelID;NULL;NULL;NULL;NULL;NULL
+tscommon.Rooms;Rooms_Idx101;NONCLUSTERED;0;0;NULL;IsActive, Status;HotelID, RoomCode, RoomName, Order, AlterCode, IconID;NULL;NULL;NULL;NULL
+tscommon.Rooms;Rooms_IsActive;NONCLUSTERED;0;0;NULL;IsActive;NULL;NULL;NULL;NULL;NULL
+tscommon.Rooms;Rooms_Status;NONCLUSTERED;0;0;NULL;Status;NULL;NULL;NULL;NULL;NULL
+tscommon.Rooms;Rooms_TruvaID;NONCLUSTERED;0;0;NULL;TruvaID;NULL;NULL;NULL;NULL;NULL
+tscommon.RoomsHistory;ix_RoomsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tscommon.RoomsOrg;PK_tscommon_RoomsOrg;CLUSTERED;1;1;NULL;RoomID;NULL;NULL;NULL;NULL;NULL
+tscommon.RoomsOrgHistory;ix_RoomsOrgHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tssystem.Captions;Captions_111;NONCLUSTERED;0;0;NULL;CaptionType, IsActive, TruvaID, Status;CaptionCode, Group, ReferenceID, GroupCode;NULL;NULL;NULL;NULL
+tssystem.Captions;Captions_Idx101;NONCLUSTERED;0;0;NULL;CaptionType, Order, Level, IsActive, CaptionID, Group, Line, Category, Status;NULL;NULL;NULL;NULL;NULL
+tssystem.Captions;Captions_Idx301;NONCLUSTERED;0;0;NULL;CaptionType, IsActive, TruvaID, Status;CaptionCode, CaptionName, Group, ReferenceID, IconID;NULL;NULL;NULL;NULL
+tssystem.Captions;Captions_Master;NONCLUSTERED;0;0;NULL;CaptionType, Status, IsActive;CaptionCode, Group, ReferenceID, GroupCode, CaptionID, CaptionName, CaptionHint, Order, TruvaID, Category, Level, IconID;NULL;NULL;NULL;NULL
+tssystem.Captions;PK_tssystem_Captions;CLUSTERED;1;1;NULL;CaptionID;NULL;NULL;NULL;NULL;NULL
+tssystem.CaptionsHistory;CaptionsHistory_Idx101;NONCLUSTERED;0;0;NULL;CaptionID;NULL;NULL;NULL;NULL;NULL
+tssystem.CommonDetail;PK_tssystem_CommonDetail;CLUSTERED;1;1;NULL;CommonLineID;NULL;NULL;NULL;NULL;NULL
+tssystem.Commons;Commons_IsActive;NONCLUSTERED;0;0;NULL;IsActive;NULL;NULL;NULL;NULL;NULL
+tssystem.Commons;Commons_TruvaID;NONCLUSTERED;0;0;NULL;TruvaID;NULL;NULL;NULL;NULL;NULL
+tssystem.Commons;PK_tssystem_Commons;CLUSTERED;1;1;NULL;CommonID;NULL;NULL;NULL;NULL;NULL
+tssystem.DatabaseLoger;PK_DatabaseLoger_DBLogerID;NONCLUSTERED;1;1;NULL;DBLogerID;NULL;NULL;NULL;NULL;NULL
+tssystem.Financials;Financials_TruvaID;NONCLUSTERED;0;0;NULL;TruvaID;NULL;NULL;NULL;NULL;NULL
+tssystem.Financials;PK_tssystem_Financials;CLUSTERED;1;1;NULL;FinancialID;NULL;NULL;NULL;NULL;NULL
+tssystem.GeographicDetail;PK_tssystem_GeographicDetail;CLUSTERED;1;1;NULL;IndexID;NULL;NULL;NULL;NULL;NULL
+tssystem.Geographics;<Name of Missing Index, sysname,>;NONCLUSTERED;0;0;NULL;GeographicType, Level, IsActive, GeographicID;GeographicCode;NULL;NULL;NULL;NULL
+tssystem.Geographics;Geographics_111;NONCLUSTERED;0;0;NULL;GeographicType, IsActive, TruvaID, Status;GeographicCode, UpperID, AlterCode;NULL;NULL;NULL;NULL
+tssystem.Geographics;Geographics_Idx101;NONCLUSTERED;0;0;NULL;Status, IsActive, GeographicID, GeographicType;GeographicCode, GeographicName, GeographicHint, UpperID, ReferID, AlterID, IsoAlpha2Code, IsoAlpha3Code, IsoNumericCode, TruvaID, ReferenceID, GroupCode, Category, Level, IsCommon, IsDefault, IsSpecial, IconID;NULL;NULL;NULL;NULL
+tssystem.Geographics;Geographics_IsActive;NONCLUSTERED;0;0;NULL;IsActive;NULL;NULL;NULL;NULL;NULL
+tssystem.Geographics;Geographics_ReferID;NONCLUSTERED;0;0;NULL;ReferID;NULL;NULL;NULL;NULL;NULL
+tssystem.Geographics;Geographics_Search;NONCLUSTERED;0;0;NULL;GeographicType, Status, IsActive, TruvaID;GeographicCode;NULL;NULL;NULL;NULL
+tssystem.Geographics;Geographics_TruvaID;NONCLUSTERED;0;0;NULL;TruvaID;NULL;NULL;NULL;NULL;NULL
+tssystem.Geographics;Geographics_UpperID;NONCLUSTERED;0;0;NULL;UpperID;NULL;NULL;NULL;NULL;NULL
+tssystem.Geographics;PK_tssystem_Geographics;CLUSTERED;1;1;NULL;GeographicID;NULL;NULL;NULL;NULL;NULL
+tssystem.GeographicsHistory;GeographicsHistory_Idx101;NONCLUSTERED;0;0;NULL;GeographicID;NULL;NULL;NULL;NULL;NULL
+tssystem.Parameters;PK_tssystem_Parameters;CLUSTERED;1;1;NULL;ParameterID;NULL;NULL;NULL;NULL;NULL
+tssystem.System;PK_tssystem_System;CLUSTERED;1;1;NULL;SystemID;NULL;NULL;NULL;NULL;NULL
+tssystem.System;System_Idx101;NONCLUSTERED;0;0;NULL;Status, IsActive, SystemID, Type;Code, Name, Hint, Group, Lines, Order, Product, Module, Category, Grants, Delete, Method, Upper, Refer, TruvaID, Level, IsDefault, IsSpecial, IconID;NULL;NULL;NULL;NULL
+tssystem.System;System_Idx103;NONCLUSTERED;0;0;NULL;Type, IsActive, SystemID, Order, Level, Status;Code, Name, Group, Lines, Product, Module, Category, Grants, Delete, Method, Upper, Refer, TruvaID, IsDefault, IsSpecial, IconID;NULL;NULL;NULL;NULL
+tssystem.System;System_Idx105;NONCLUSTERED;0;0;NULL;Type, IsActive, SystemID, Order, Level, Status;Code, Name, Hint, Group, Lines, Product, Module, Category, Grants, Delete, Method, Upper, Refer, TruvaID, IsDefault, IsSpecial, IconID;NULL;NULL;NULL;NULL
+tssystem.SystemDetail;PK_tssystem_SystemDetail;CLUSTERED;1;1;NULL;System, Type, Reference, Group, Lines;NULL;0;1;0;0
+tssystem.SystemDetailHistory;ix_SystemDetailHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tssystem.SystemHistory;SystemHistory_Idx101;NONCLUSTERED;0;0;NULL;SystemID;NULL;NULL;NULL;NULL;NULL
+tssystem.TaxRates;PK_tssystem_TaxRates;CLUSTERED;1;1;NULL;TaxRatesID;NULL;NULL;NULL;NULL;NULL
+tssystem.TaxRatesHistory;ix_TaxRatesHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tssystem.UserActions;PK_tssystem_UserActions;CLUSTERED;1;1;NULL;ActionID;NULL;NULL;NULL;NULL;NULL
+tssystem.UserActions;UserActions_Idx101;NONCLUSTERED;0;0;NULL;UserID, Type;LoginID, ActionTime, Token, Terminal, Status, Source, Reference, Property, Date, Details;NULL;NULL;NULL;NULL
+tssystem.UserActions;UserActions_Idx103;NONCLUSTERED;0;0;NULL;UserID, Source;LoginID, ActionTime, Token, Terminal, Status, Reference, Property, Type, Date, Details;NULL;NULL;NULL;NULL
+tssystem.Users;PK_tssystem_Users;CLUSTERED;1;1;NULL;UsersID;NULL;NULL;NULL;NULL;NULL
+tssystem.UsersActions;PK_tssystem_UsersActions;CLUSTERED;1;1;NULL;ActionID;NULL;NULL;NULL;NULL;NULL
+tssystem.UsersGrants;PK_tssystem_UsersGrants;CLUSTERED;1;1;NULL;GrantsID;NULL;NULL;NULL;NULL;NULL
+tssystem.UsersGrants;UsersGrants_Idx101;NONCLUSTERED;0;0;NULL;Type, User, Status, IsActive, Form;Product, Module, Grants, Delete;NULL;NULL;NULL;NULL
+tssystem.UsersGrantsHistory;ix_UsersGrantsHistory;CLUSTERED;0;0;NULL;ValidTo, ValidFrom;NULL;NULL;NULL;NULL;NULL
+tssystem.UsersLogins;PK_tssystem_UsersLogins;CLUSTERED;1;1;NULL;LoginID;NULL;NULL;NULL;NULL;NULL

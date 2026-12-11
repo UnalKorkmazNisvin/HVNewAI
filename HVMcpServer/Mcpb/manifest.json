@@ -1,0 +1,68 @@
+{
+  "$schema": "https://raw.githubusercontent.com/anthropics/mcpb/main/schemas/mcpb-manifest-v0.4.schema.json",
+  "manifest_version": "0.4",
+  "name": "hv-db",
+  "display_name": "HappyVerse DB (read-only)",
+  "version": "1.0.0",
+  "description": "Read-only SELECT access to the HAPPYCORES SQL Server database for development.",
+  "author": {
+    "name": "HappyVerse"
+  },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/HVMcpServer.exe",
+    "mcp_config": {
+      "command": "${__dirname}/server/HVMcpServer.exe",
+      "args": [
+        "-server=${user_config.server}",
+        "-db=${user_config.database}",
+        "-user=${user_config.user}",
+        "-trust"
+      ],
+      "env": {
+        "HVMCP_PASSWORD": "${user_config.password}"
+      }
+    }
+  },
+  "user_config": {
+    "server": {
+      "type": "string",
+      "title": "SQL Server",
+      "description": "Server or SERVER\\INSTANCE name.",
+      "default": "NISWIN52\\MSSQLSERVER01",
+      "required": true
+    },
+    "database": {
+      "type": "string",
+      "title": "Database",
+      "description": "Database name.",
+      "default": "HAPPYCORES",
+      "required": true
+    },
+    "user": {
+      "type": "string",
+      "title": "Login",
+      "description": "Read-only SQL login.",
+      "default": "hv_mcp_reader",
+      "required": true
+    },
+    "password": {
+      "type": "string",
+      "title": "Password",
+      "description": "Password of the read-only login. Stored in Windows Credential Manager.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "tools": [
+    {
+      "name": "query",
+      "description": "Run one read-only T-SQL SELECT statement."
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "win32"
+    ]
+  }
+}

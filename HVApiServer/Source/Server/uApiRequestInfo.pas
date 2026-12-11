@@ -1,0 +1,81 @@
+﻿unit uApiRequestInfo;
+
+interface
+
+const
+  /// İstemcinin her istekte gönderdiği başlık: çalıştığı makinenin adı.
+  C_HEADER_CLIENT_TERMINAL = 'X-Client-Terminal';
+
+type
+  /// Geçerli isteğe ait, servislerin ortak kullandığı bilgiler.
+  /// Yalnızca bir XData servis metodunun içinden çağrılır.
+  TApiRequestInfo = class
+  public
+    /// Kayıtların CreatedTerminal / UpdatedTerminal alanına yazılan değer: istemci makinesinin adı.
+    /// İstemci başlığı göndermemişse (eski sürüm, başka bir istemci) IP adresi kullanılır.
+    /// Değer istemcinin beyanıdır; bilgi amaçlıdır, yetki kararında kullanılmaz.
+    class function ClientTerminal: string; static;
+    /// Token'daki kullanıcı numarası ("sub"). Oturum geçersizse HTTP 401 fırlatır.
+    class function UsersID: Integer; static;
+  end;
+
+implementation
+
+uses
+  System.SysUtils,
+  Sparkle.Security,
+  XData.Server.Module,
+  XData.Sys.Exceptions;
+
+const
+  C_MAX_TERMINAL = 60;  // CreatedTerminal / UpdatedTerminal varchar(60)
+
+// Başlık dışarıdan geldiği için yalnızca yazdırılabilir ASCII karakterler alınır.
+function CleanTerminal(const AValue: string): string;
+var
+  LBuilder: TStringBuilder;
+  LChar: Char;
+begin
+  LBuilder := TStringBuilder.Create;
+  try
+    for LChar in Trim(AValue) do
+    begin
+      if (LChar >= #32) and (LChar < #127) then
+        LBuilder.Append(LChar);
+    end;
+    Result := Copy(LBuilder.ToString, 1, C_MAX_TERMINAL);
+  finally
+    LBuilder.Free;
+  end;
+end;
+
+class function TApiRequestInfo.ClientTerminal: string;
+var
+  LContext: TXDataOperationContext;
+begin
+  Result   := '';
+  LContext := TXDataOperationContext.Current;
+  if LContext.Request.Headers.Exists(C_HEADER_CLIENT_TERMINAL) then
+    Result := CleanTerminal(LContext.Request.Headers.Get(C_HEADER_CLIENT_TERMINAL));
+  if Result = '' then
+    Result := Copy(LContext.Request.RemoteIp, 1, C_MAX_TERMINAL);
+end;
+
+class function TApiRequestInfo.UsersID: Integer;
+var
+  LClaim: TUserClaim;
+  LUser: IUserIdentity;
+begin
+  Result := 0;
+  LUser  := TXDataOperationContext.Current.Request.User;
+  if LUser <> nil then
+  begin
+    LClaim := LUser.Claims.Find('sub');
+    if LClaim <> nil then
+      Result := StrToIntDef(LClaim.AsString, 0);
+  end;
+  if Result <= 0 then
+    raise EXDataHttpUnauthorized.Create('The session is invalid; please sign in again');
+end;
+
+end.

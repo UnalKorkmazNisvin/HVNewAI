@@ -1,0 +1,50 @@
+# --- Delphi derleme çıktıları ---
+*.exe
+*.dll
+*.bpl
+*.dcp
+*.dcu
+*.rsm
+*.map
+*.drc
+*.tds
+*.ocx
+*.mcpb
+*.identcache
+*.local
+*.stat
+*.dsk
+*.~*
+*.res.bak
+Win32/
+Win64/
+Debug/
+Release/
+
+# --- IDE geçmişi ve kurtarma dosyaları ---
+__history/
+__recovery/
+*.dproj.local
+ModelSupport_*/
+
+# --- Üçüncü parti kütüphane kaynakları (TMS lisanslı; depoya girmez, kurulumdan gelir) ---
+_tms/
+
+# --- Gizli bilgi içeren dosyalar (parola, bağlantı bilgisi) ---
+# Parola içerir; şablon olarak *.example dosyası tutulur.
+HVMcpServer/claude_desktop_config.json
+HVMcpServer/Sql/create_reader_login.sql
+settings.json
+*.pfx
+*.p12
+*.key
+.env
+
+# --- Test çıktıları ---
+HVTests-results.xml
+*.log
+
+# --- İşletim sistemi ---
+Thumbs.db
+desktop.ini
+.DS_Store

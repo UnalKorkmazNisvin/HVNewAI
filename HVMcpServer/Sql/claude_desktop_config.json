@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "hv-db": {
+      "command": "D:\\Development\\HVNewAI\\HVMcpServer\\Win32\\Debug\\HVMcpServer.exe",
+      "args": ["-server=localhost", "-db=HAPPYCORES", "-user=hv_mcp_reader", "-trust"],
+      "env": { "HVMCP_PASSWORD": "parolanız" }
+    }
+  }
+}

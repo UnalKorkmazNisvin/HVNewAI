@@ -1,0 +1,975 @@
+﻿unit fEntityList;
+
+interface
+
+uses
+  Winapi.Windows,
+  System.SysUtils,
+  System.Classes,
+  System.UITypes,
+  System.Generics.Collections,
+  Vcl.Controls,
+  Vcl.Graphics,
+  Vcl.Forms,
+  Vcl.StdCtrls,
+  Vcl.ExtCtrls,
+  Vcl.Grids,
+  Vcl.Mask,
+  RzEdit,
+  RzSpnEdt,
+  fEntityEdit,
+  uEntityDefs,
+  uEntityLookups;
+
+type
+  /// Tanım tablolarının ortak liste ekranı. Hangi tabloyu, hangi sütunlarla göstereceği TEntityDef
+  /// ile verilir; kayıtlar sunucudaki "entities/list" ucundan gelir. Satıra çift tıklamak ya da
+  /// Details düğmesi kaydı AEditClass formunda açar; New boş kayıt açar.
+  /// Formun Tag değeri çalışma anında FormID yapılır: başlık form listesinden gelir, New düğmesi
+  /// kullanıcının Create yetkisine göre açılır. Arama, yüklenmiş satırlar üzerinde yapılır.
+  /// Tanımda yan liste varsa (TEntityDef.Side) solda bir seçim listesi görünür: önce o yüklenir,
+  /// ardından seçilen kaydın satırları listelenir (ör. System > Forms: seçilen modülün formları).
+  /// Tüm listelerde geçerli iki gösterim kuralı (bkz. grdListDrawCell):
+  ///   - Sunucudan IconID kolonu geliyorsa ve değeri > 0 ise ikon, ad sütununun başına çizilir.
+  ///   - Sütunlar arasında Status varsa sayı yerine caption 10314 (aktif) / 10313 (pasif) ikonu ve metni gelir.
+  TfrmEntityList = class(TForm)
+    pnlHeader: TPanel;
+    lblTitle: TLabel;
+    pnlTools: TPanel;
+    lblType: TLabel;
+    spnType: TRzSpinEdit;
+    edtSearch: TEdit;
+    btnRefresh: TButton;
+    btnNew: TButton;
+    btnDetails: TButton;
+    btnClose: TButton;
+    lblInfo: TLabel;
+    grdList: TStringGrid;
+    pnlSide: TPanel;
+    lblSide: TLabel;
+    lstSide: TListBox;
+    procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+    procedure btnRefreshClick(Sender: TObject);
+    procedure btnNewClick(Sender: TObject);
+    procedure btnDetailsClick(Sender: TObject);
+    procedure btnCloseClick(Sender: TObject);
+    procedure edtSearchChange(Sender: TObject);
+    procedure grdListDblClick(Sender: TObject);
+    procedure lstSideClick(Sender: TObject);
+    procedure grdListDrawCell(Sender: TObject; ACol, ARow: LongInt; ARect: TRect; AState: TGridDrawState);
+  strict private
+    FBusy: Boolean;
+    FDef: TEntityDef;
+    FEditClass: TfrmEntityEditClass;
+    /// Süzgeçten geçen satırların kayıt numaraları (grid satır sırasıyla).
+    FIds: TArray<Integer>;
+    /// Yüklenen tüm satırlar: her satır sütun sırasıyla metinler.
+    FRows: TArray<TArray<string>>;
+    FRowIds: TArray<Integer>;
+    /// Yüklenen satırların ikon numaraları (IconID kolonu yoksa 0) ve durumları (Status).
+    FRowIcons: TArray<Integer>;
+    FRowStatus: TArray<Integer>;
+    /// Grid satırı -> FRows sırası (süzgeçten geçen satırlar).
+    FRowIndex: TArray<Integer>;
+    /// Ad ve durum sütunlarının sırası; yoksa -1. Bu sütunların hücre metni boş bırakılır, içerik çizilir.
+    FNameCol: Integer;
+    FStatusCol: Integer;
+    /// Yüklenen satırlardan en az birinin ikonu var: ad sütununda ikon yeri ayrılır.
+    FHasIcons: Boolean;
+    /// Yan listedeki kayıt numaraları (liste sırasıyla; 0 = tümü) ve seçili satır.
+    FSideIds: TArray<Integer>;
+    /// Yan listedeki kayıtların [Order] değerleri (FSideIds ile aynı sırada; "(All)" ve Order kolonu olmayan
+    /// kayıtlar için C_NO_ORDER). Order = 0 ana kayıttır (kalın yazılır), > 0 altındaki kayıttır (içeriden başlar).
+    FSideOrders: TArray<Integer>;
+    FSideIndex: Integer;
+    /// Tanımda liste süzgeci varsa (TEntityDef.ListFilter) seçim kutusu ve seçeneklerin değerleri (ilki 0 = All).
+    FFilterBox: TComboBox;
+    FFilterValues: TArray<Integer>;
+    procedure ApplyFilter;
+    procedure FilterBoxChange(Sender: TObject);
+    procedure FilterItemsLoaded(const AError: string);
+    function FilterLookup: TEntityLookup;
+    function NewDefaultsJson: string;
+    procedure LoadFilterItems;
+    procedure SetupListFilter;
+    procedure SideDrawItem(AControl: TWinControl; AIndex: Integer; ARect: TRect; AState: TOwnerDrawState);
+    procedure StartLists;
+    procedure DrawCellText(const ARect: TRect; const AText: string; ASelected: Boolean);
+    function FilterJson: string;
+    function HasSide: Boolean;
+    procedure LoadSide;
+    procedure SideLoaded(const AJson: string; const AError: string);
+    procedure ListLoaded(const AJson: string; const AError: string);
+    procedure OpenSelected;
+    procedure ParseRows(const AJson: string);
+    procedure SortRows;
+    procedure Reload;
+    function SelectedId: Integer;
+    procedure SetBusy(ABusy: Boolean);
+    procedure Setup(const ADef: TEntityDef; AEditClass: TfrmEntityEditClass);
+  public
+    class procedure Open(const ADef: TEntityDef; AEditClass: TfrmEntityEditClass); static;
+    /// Listeyi AParent içine gömülü (çerçevesiz, alanı dolduran) açar; modül ana formu kullanır.
+    /// Dönen formun sahibi AParent'tır; çağıran, Busy True iken formu serbest bırakmamalıdır.
+    class function CreateEmbedded(AParent: TWinControl; const ADef: TEntityDef;
+      AEditClass: TfrmEntityEditClass): TfrmEntityList; static;
+    /// Sunucudan yanıt bekleniyor.
+    property Busy: Boolean read FBusy;
+  end;
+
+implementation
+
+{$R *.dfm}
+
+uses
+  System.Generics.Defaults,
+  System.JSON,
+  System.Math,
+  System.Threading,
+  System.Types,
+  Vcl.Themes,
+  uIconLibrary,
+  uApiClient,
+  uAppContext,
+  uAppTheme,
+  uNavPane,
+  uJsonHelper,
+  uLabelSets,
+  uLocalizer,
+  uUserGrants;
+
+const
+  C_FIELD_ITEMS    = 'items';
+  C_FIELD_LANGUAGE = 'Language';
+  C_FIELD_NAME_EN  = 'NameEN';
+  C_FIELD_NAME_USR = 'NameUser';
+  C_TITLE_PADDING  = 16;   // başlık metninin iki yanındaki toplam boşluk (96 DPI)
+  C_FIXED_ROWS     = 1;
+  C_FIELD_ICON_ID  = 'IconID';
+  C_FIELD_STATUS   = 'Status';
+  C_STATUS_ACTIVE  = 1;
+  C_FIELD_ORDER    = 'Order';
+  C_NO_ORDER       = -1;   // yan listede Order değeri olmayan satır ("(All)")
+  // Yan liste satırları (96 DPI)
+  C_SIDE_ITEM_HEIGHT = 20;
+  C_SIDE_INDENT      = 14;
+  // Durum sütununun metni ve ikonu bu caption kayıtlarından gelir.
+  C_CAPTION_ACTIVE  = 10314;
+  C_CAPTION_PASSIVE = 10313;
+  C_NO_COLUMN      = -1;
+  C_CAPTION_ALL    = 10155;   // All / Hepsi (liste süzgecinin ilk seçeneği)
+  C_TEXT_ALL       = 'All';
+  // Çok dilli adı olmayan tabloda sıralamanın yapıldığı sütun: ikinci sütun kaydın adıdır.
+  C_SORT_PLAIN_COLUMN = 1;
+
+  // Çizilen hücreler (96 DPI ölçüleri)
+  C_BASE_PPI         = 96;
+  C_CELL_PAD         = 4;
+  C_ICON_SIZE        = 16;
+  C_ICON_GAP         = 6;
+  C_STATUS_DOT       = 10;   // caption'ın ikonu yoksa çizilen nokta
+  C_STATUS_MIN_WIDTH = 110;
+  C_COLOR_ACTIVE     = TColor($000F7B0F);  // yeşil
+  C_COLOR_PASSIVE    = TColor($008A8A8A);  // gri
+
+class procedure TfrmEntityList.Open(const ADef: TEntityDef; AEditClass: TfrmEntityEditClass);
+var
+  LForm: TfrmEntityList;
+begin
+  LForm := TfrmEntityList.Create(nil);
+  try
+    LForm.Setup(ADef, AEditClass);
+    LForm.ShowModal;
+  finally
+    LForm.Free;
+  end;
+end;
+
+class function TfrmEntityList.CreateEmbedded(AParent: TWinControl; const ADef: TEntityDef;
+  AEditClass: TfrmEntityEditClass): TfrmEntityList;
+begin
+  Result := TfrmEntityList.Create(AParent);
+  try
+    Result.BorderStyle      := bsNone;
+    Result.Parent           := AParent;
+    Result.Align            := alClient;
+    Result.btnClose.Visible := False;
+    Result.Setup(ADef, AEditClass);
+    Result.Visible := True;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+procedure TfrmEntityList.Setup(const ADef: TEntityDef; AEditClass: TfrmEntityEditClass);
+var
+  LIndex: Integer;
+begin
+  FDef       := ADef;
+  FEditClass := AEditClass;
+  // Tag = FormID: başlık ve yetki bu numaradan gelir.
+  Tag := FDef.FormID;
+  TAppTheme.ApplyTo(Self);
+  TLocalizer.Apply(Self);
+  TNavPane.GlyphButton(btnRefresh, C_GLYPH_REFRESH);
+  // Başlık çağıran tarafından çözülmüş gelir (alt tanımın adı).
+  Caption               := FDef.Title;
+  lblTitle.Caption      := Caption;
+  lblInfo.Font.Color    := C_COLOR_TEXT_SECONDARY;
+  // Alt tanımda tür sabittir; tür kutusu yalnızca tablonun tamamı listelenirken görünür.
+  lblType.Visible       := (FDef.TypeFilter <> '') and (FDef.TypeValue <= 0);
+  spnType.Visible       := lblType.Visible;
+  SetupListFilter;
+  spnType.CheckRange    := True;
+  spnType.AllowKeyEdit  := True;
+  btnNew.Enabled        := TUserGrants.Can(FDef.FormID, gaCreate);
+  grdList.ColCount      := Length(FDef.Columns);
+  grdList.RowCount      := C_FIXED_ROWS + 1;
+  // Başlık genişlikleri grid'in yazı tipiyle ölçülür.
+  grdList.Canvas.Font.Assign(grdList.Font);
+  FNameCol   := C_NO_COLUMN;
+  FStatusCol := C_NO_COLUMN;
+  for LIndex := 0 to High(FDef.Columns) do
+  begin
+    // Başlık caption kaydından gelir (kullanıcının dilinde); sütun, başlığı sığacak kadar genişletilir.
+    grdList.Cells[LIndex, 0]  := TEntityDefs.ColumnTitle(FDef.Columns[LIndex]);
+    grdList.ColWidths[LIndex] := Max(FDef.Columns[LIndex].Width,
+      grdList.Canvas.TextWidth(grdList.Cells[LIndex, 0]) + MulDiv(C_TITLE_PADDING, CurrentPPI, C_BASE_PPI));
+    if FDef.Columns[LIndex].FieldName = C_COLUMN_NAME then
+      FNameCol := LIndex
+    else if SameText(FDef.Columns[LIndex].FieldName, C_FIELD_STATUS) then
+    begin
+      FStatusCol := LIndex;
+      // Simge ve yazı sığsın.
+      grdList.ColWidths[LIndex] := Max(grdList.ColWidths[LIndex], MulDiv(C_STATUS_MIN_WIDTH, CurrentPPI, C_BASE_PPI));
+    end;
+  end;
+  // İkon paketi yüklenemezse satırlar ikonsuz görünür.
+  try
+    TIconLibrary.Load;
+  except
+    on E: Exception do
+      lblInfo.Caption := E.Message;
+  end;
+  pnlSide.Visible := HasSide;
+  if HasSide then
+  begin
+    lblSide.Caption := FDef.Side.Title;
+    // Satırlar elle çizilir: ana kayıtlar (Order = 0) kalın, altındakiler içeriden (SideDrawItem).
+    lstSide.Style      := lbOwnerDrawFixed;
+    lstSide.ItemHeight := MulDiv(C_SIDE_ITEM_HEIGHT, CurrentPPI, C_BASE_PPI);
+    lstSide.OnDrawItem := SideDrawItem;
+  end;
+  // Seçim kutusunun seçenekleri bir tablodan geliyorsa önce onlar okunur; listeler ardından başlar.
+  if (FFilterBox <> nil) and (FDef.ListFilter.Entity <> '') then
+    LoadFilterItems
+  else
+    StartLists;
+end;
+
+// Listeleri okumaya başlar: yan liste varsa önce o (asıl liste, yan liste yüklenip ilk kayıt seçildikten sonra
+// okunur), yoksa doğrudan asıl liste.
+procedure TfrmEntityList.StartLists;
+begin
+  if HasSide then
+    LoadSide
+  else
+    Reload;
+end;
+
+function TfrmEntityList.HasSide: Boolean;
+begin
+  Result := FDef.Side.Entity <> '';
+end;
+
+// Yan listeyi (ör. modüller) sunucudan okur.
+procedure TfrmEntityList.LoadSide;
+var
+  LClient: THVApiClient;
+  LEntity: string;
+  LFilter: string;
+  LJson: TJSONObject;
+begin
+  LJson := TJSONObject.Create;
+  try
+    LJson.AddPair(C_FIELD_LANGUAGE, TLocalizer.Language);
+    if FDef.Side.TypeField <> '' then
+      LJson.AddPair(FDef.Side.TypeField, TJSONNumber.Create(FDef.Side.TypeValue));
+    // Seçim kutusundaki değer yan listeyi de süzer (ör. ürüne göre modüller).
+    if FDef.ListFilter.ApplyToSide and (FFilterBox <> nil) and (FFilterBox.ItemIndex > 0) and
+      (FFilterBox.ItemIndex <= High(FFilterValues)) then
+      LJson.AddPair(FDef.ListFilter.Field, TJSONNumber.Create(FFilterValues[FFilterBox.ItemIndex]));
+    LFilter := LJson.ToJSON;
+  finally
+    LJson.Free;
+  end;
+  LClient := TAppContext.Client;
+  LEntity := FDef.Side.Entity;
+  SetBusy(True);
+  TTask.Run(
+    procedure
+    var
+      LError: string;
+      LResult: string;
+    begin
+      LError  := '';
+      LResult := '';
+      try
+        LResult := LClient.EntityList(LEntity, LFilter);
+      except
+        on E: Exception do
+          LError := E.Message;
+      end;
+      TThread.Queue(nil,
+        procedure
+        begin
+          SideLoaded(LResult, LError);
+        end);
+    end);
+end;
+
+// Yan liste: en üstte "tümü", altında kayıtlar (kullanıcı dilindeki ad; yoksa İngilizcesi).
+// İlk kayıt seçilir ve asıl liste onunla okunur; yan liste okunamadıysa asıl liste süzgeçsiz okunur.
+procedure TfrmEntityList.SideLoaded(const AJson: string; const AError: string);
+var
+  LIndex: Integer;
+  LItem: TJSONObject;
+  LItems: TJSONValue;
+  LJson: TJSONValue;
+  LOrder: Integer;
+  LText: string;
+begin
+  SetBusy(False);
+  FSideIds    := [0];
+  FSideOrders := [C_NO_ORDER];
+  lstSide.Items.BeginUpdate;
+  try
+    lstSide.Items.Clear;
+    lstSide.Items.Add(TLocalizer.Text('EntityList.SideAll', '(All)'));
+    LJson := TJSONObject.ParseJSONValue(AJson);
+    try
+      LItems := nil;
+      if LJson is TJSONObject then
+        LItems := TJsonHelper.Find(TJSONObject(LJson), C_FIELD_ITEMS);
+      if LItems is TJSONArray then
+      begin
+        for LIndex := 0 to TJSONArray(LItems).Count - 1 do
+        begin
+          if TJSONArray(LItems).Items[LIndex] is TJSONObject then
+          begin
+            LItem := TJSONObject(TJSONArray(LItems).Items[LIndex]);
+            // Yan liste bir seçim listesidir: pasif kayıtlar (Status <> 1) alınmaz. Status kolonu olmayan
+            // tabloda kayıt pasif sayılmaz.
+            if (TJsonHelper.Find(LItem, C_FIELD_STATUS) = nil) or
+              (TJsonHelper.Int(LItem, C_FIELD_STATUS) = C_STATUS_ACTIVE) then
+            begin
+              LText := TJsonHelper.Str(LItem, C_FIELD_NAME_USR);
+              if LText = '' then
+                LText := TJsonHelper.Str(LItem, C_FIELD_NAME_EN);
+              lstSide.Items.Add(LText);
+              FSideIds    := FSideIds + [TJsonHelper.Int(LItem, FDef.Side.KeyField)];
+              // Düz yan listede (Side.Flat) Order kırılım değildir: girinti / kalın yazı yok.
+              if FDef.Side.Flat then
+                LOrder := C_NO_ORDER
+              else
+                LOrder := TJsonHelper.Int(LItem, C_FIELD_ORDER, C_NO_ORDER);
+              FSideOrders := FSideOrders + [LOrder];
+            end;
+          end;
+        end;
+      end;
+    finally
+      LJson.Free;
+    end;
+  finally
+    lstSide.Items.EndUpdate;
+  end;
+  FSideIndex        := Min(1, High(FSideIds));
+  lstSide.ItemIndex := FSideIndex;
+  Reload;
+  if AError <> '' then
+    lblInfo.Caption := AError;
+end;
+
+procedure TfrmEntityList.lstSideClick(Sender: TObject);
+begin
+  if FBusy then
+    // Önceki istek sürüyor; seçim eski satırda kalır.
+    lstSide.ItemIndex := FSideIndex
+  else if lstSide.ItemIndex <> FSideIndex then
+  begin
+    FSideIndex := lstSide.ItemIndex;
+    Reload;
+  end;
+end;
+
+procedure TfrmEntityList.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+begin
+  // Arka plandaki isteğin sonucu forma döneceği için istek sürerken form kapatılmaz.
+  CanClose := not FBusy;
+end;
+
+procedure TfrmEntityList.SetBusy(ABusy: Boolean);
+begin
+  FBusy              := ABusy;
+  btnRefresh.Enabled := not ABusy;
+  if FFilterBox <> nil then
+    FFilterBox.Enabled := not ABusy;
+  btnDetails.Enabled := not ABusy;
+  btnClose.Enabled   := not ABusy;
+  btnNew.Enabled     := not ABusy and TUserGrants.Can(FDef.FormID, gaCreate);
+  if ABusy then
+    lblInfo.Caption := TLocalizer.Text('EntityList.Loading', 'Loading...');
+end;
+
+// Liste yordamına gidecek süzgeçler: kullanıcının dili, (varsa) tür ve yan listede seçilen kayıt.
+function TfrmEntityList.FilterJson: string;
+var
+  LJson: TJSONObject;
+begin
+  LJson := TJSONObject.Create;
+  try
+    // İkinci ad sütununun dili: kullanıcının dili; kullanıcı İngilizce kullanıyorsa Türkçe.
+    if FDef.HasLanguage then
+      LJson.AddPair(C_FIELD_LANGUAGE, TLocalizer.ListLanguage);
+    if (FDef.TypeFilter <> '') and (FDef.TypeValue > 0) then
+      LJson.AddPair(FDef.TypeFilter, TJSONNumber.Create(FDef.TypeValue))
+    else if FDef.TypeFilter <> '' then
+      LJson.AddPair(FDef.TypeFilter, TJSONNumber.Create(Int64(Round(spnType.Value))));
+    // Seçim kutusunda "All" dışında bir seçenek varsa onun değeri süzgeç olarak gider.
+    if (FFilterBox <> nil) and (FFilterBox.ItemIndex > 0) and (FFilterBox.ItemIndex <= High(FFilterValues)) then
+      LJson.AddPair(FDef.ListFilter.Field, TJSONNumber.Create(FFilterValues[FFilterBox.ItemIndex]));
+    if HasSide and (FSideIndex >= 0) and (FSideIndex <= High(FSideIds)) and (FSideIds[FSideIndex] > 0) then
+      LJson.AddPair(FDef.Side.FilterField, TJSONNumber.Create(FSideIds[FSideIndex]));
+    Result := LJson.ToJSON;
+  finally
+    LJson.Free;
+  end;
+end;
+
+procedure TfrmEntityList.Reload;
+var
+  LClient: THVApiClient;
+  LEntity: string;
+  LFilter: string;
+begin
+  if FBusy then
+    Exit;
+  LClient := TAppContext.Client;
+  LEntity := FDef.Name;
+  LFilter := FilterJson;
+  SetBusy(True);
+  TTask.Run(
+    procedure
+    var
+      LError: string;
+      LJson: string;
+    begin
+      LError := '';
+      LJson  := '';
+      try
+        LJson := LClient.EntityList(LEntity, LFilter);
+      except
+        on E: Exception do
+          LError := E.Message;
+      end;
+      TThread.Queue(nil,
+        procedure
+        begin
+          ListLoaded(LJson, LError);
+        end);
+    end);
+end;
+
+procedure TfrmEntityList.ListLoaded(const AJson: string; const AError: string);
+begin
+  SetBusy(False);
+  if AError <> '' then
+  begin
+    FRows   := nil;
+    FRowIds := nil;
+    ApplyFilter;
+    lblInfo.Caption := AError;
+  end
+  else
+  begin
+    ParseRows(AJson);
+    SortRows;
+    ApplyFilter;
+  end;
+end;
+
+// Sunucu yanıtını ({"items":[{...}, ...]}) sütun sırasıyla metin satırlarına çevirir.
+procedure TfrmEntityList.ParseRows(const AJson: string);
+var
+  LCol: Integer;
+  LItem: TJSONObject;
+  LItems: TJSONValue;
+  LJson: TJSONValue;
+  LRow: Integer;
+  LText: string;
+begin
+  FRows      := nil;
+  FRowIds    := nil;
+  FRowIcons  := nil;
+  FRowStatus := nil;
+  FHasIcons  := False;
+  LJson      := TJSONObject.ParseJSONValue(AJson);
+  try
+    if not (LJson is TJSONObject) then
+      Exit;
+    LItems := TJsonHelper.Find(TJSONObject(LJson), C_FIELD_ITEMS);
+    if not (LItems is TJSONArray) then
+      Exit;
+    SetLength(FRows, TJSONArray(LItems).Count);
+    SetLength(FRowIds, TJSONArray(LItems).Count);
+    SetLength(FRowIcons, TJSONArray(LItems).Count);
+    SetLength(FRowStatus, TJSONArray(LItems).Count);
+    for LRow := 0 to TJSONArray(LItems).Count - 1 do
+    begin
+      SetLength(FRows[LRow], Length(FDef.Columns));
+      if TJSONArray(LItems).Items[LRow] is TJSONObject then
+      begin
+        LItem         := TJSONObject(TJSONArray(LItems).Items[LRow]);
+        FRowIds[LRow] := TJsonHelper.Int(LItem, FDef.KeyField);
+        // IconID ve Status sütun olarak istenmemiş olsa da satırdan okunur (kolon yoksa 0).
+        FRowIcons[LRow]  := TJsonHelper.Int(LItem, C_FIELD_ICON_ID);
+        FRowStatus[LRow] := TJsonHelper.Int(LItem, C_FIELD_STATUS);
+        FHasIcons        := FHasIcons or (FRowIcons[LRow] > 0);
+        for LCol := 0 to High(FDef.Columns) do
+        begin
+          // Ad sütunu İngilizce adı gösterir; ikinci dil kendi sütunundadır (C_COLUMN_NAME_USER).
+          if FDef.Columns[LCol].FieldName = C_COLUMN_NAME then
+            LText := TJsonHelper.Str(LItem, C_FIELD_NAME_EN)
+          else
+            LText := TJsonHelper.Str(LItem, FDef.Columns[LCol].FieldName);
+          FRows[LRow][LCol] := LText;
+        end;
+      end;
+    end;
+  finally
+    LJson.Free;
+  end;
+end;
+
+// Tanımda liste süzgeci varsa arama kutusunun soluna (tür kutusunun yerine) bir seçim kutusu konur; yer açmak
+// için arama kutusu biraz sağa kayar ve daralır. İlk seçenek "All"dır; diğerleri seçim listesinden (LabelSet)
+// ya da tanımdaki sabit seçeneklerden gelir; seçenekler bir tablodan geliyorsa (ListFilter.Entity) açılışta
+// okunup sonradan eklenir (LoadFilterItems). Seçim değişince liste sunucudan yeniden okunur.
+procedure TfrmEntityList.SetupListFilter;
+var
+  LExtra: Integer;
+  LIndex: Integer;
+  LItem: TLabelItem;
+begin
+  if FDef.ListFilter.Field = '' then
+    Exit;
+  lblType.Caption := TLocalizer.Caption(FDef.ListFilter.CaptionID, FDef.ListFilter.Title);
+  lblType.Visible := True;
+  spnType.Visible := False;
+  LExtra := spnType.Width div 2;
+  edtSearch.SetBounds(edtSearch.Left + LExtra, edtSearch.Top, edtSearch.Width - LExtra, edtSearch.Height);
+  FFilterBox        := TComboBox.Create(Self);
+  FFilterBox.Parent := pnlTools;
+  FFilterBox.Style  := csDropDownList;
+  FFilterBox.SetBounds(spnType.Left, spnType.Top, spnType.Width + LExtra, spnType.Height);
+  FFilterBox.TabOrder := spnType.TabOrder;
+  FFilterBox.Items.Add(TLocalizer.Caption(C_CAPTION_ALL, C_TEXT_ALL));
+  FFilterValues := [0];
+  if FDef.ListFilter.LabelSet <> '' then
+  begin
+    for LItem in TLabelSets.Items(FDef.ListFilter.LabelSet) do
+    begin
+      FFilterBox.Items.Add(LItem.Name);
+      FFilterValues := FFilterValues + [LItem.CaptionID];
+    end;
+  end
+  else
+  begin
+    for LIndex := 0 to High(FDef.ListFilter.Values) do
+    begin
+      FFilterBox.Items.Add(TLocalizer.Caption(FDef.ListFilter.Captions[LIndex], FDef.ListFilter.Texts[LIndex]));
+      FFilterValues := FFilterValues + [FDef.ListFilter.Values[LIndex]];
+    end;
+  end;
+  FFilterBox.ItemIndex := 0;
+  FFilterBox.OnChange  := FilterBoxChange;
+end;
+
+// Yeni kayıt, listedeki seçimlerle açılır: seçim kutusundaki değer (ör. ürün, operatör tipi, otel / grup) ve
+// yan listede seçili kayıt (ör. modül) formdaki aynı adlı alanlara yazılır. Seçim yoksa ("All") boş döner.
+function TfrmEntityList.NewDefaultsJson: string;
+var
+  LJson: TJSONObject;
+begin
+  Result := '';
+  LJson  := TJSONObject.Create;
+  try
+    if (FFilterBox <> nil) and (FFilterBox.ItemIndex > 0) and (FFilterBox.ItemIndex <= High(FFilterValues)) then
+      LJson.AddPair(FDef.ListFilter.Field, TJSONNumber.Create(FFilterValues[FFilterBox.ItemIndex]));
+    if HasSide and (FSideIndex >= 0) and (FSideIndex <= High(FSideIds)) and (FSideIds[FSideIndex] > 0) then
+      LJson.AddPair(FDef.Side.FilterField, TJSONNumber.Create(FSideIds[FSideIndex]));
+    if LJson.Count > 0 then
+      Result := LJson.ToJSON;
+  finally
+    LJson.Free;
+  end;
+end;
+
+// Yan listenin satırı: Order = 0 olan kayıt (ana kayıt, ör. modül grubu) kalın yazılır; Order > 0 olanların
+// metni biraz içeriden başlar. "(All)" ve Order değeri olmayan kayıtlar düz yazılır.
+procedure TfrmEntityList.SideDrawItem(AControl: TWinControl; AIndex: Integer; ARect: TRect;
+  AState: TOwnerDrawState);
+var
+  LCanvas: TCanvas;
+  LOrder: Integer;
+  LRect: TRect;
+  LText: string;
+begin
+  if (AIndex < 0) or (AIndex >= lstSide.Items.Count) then
+    Exit;
+  LCanvas := lstSide.Canvas;
+  if odSelected in AState then
+  begin
+    LCanvas.Brush.Color := StyleServices.GetSystemColor(clHighlight);
+    LCanvas.Font.Color  := StyleServices.GetSystemColor(clHighlightText);
+  end
+  else
+  begin
+    LCanvas.Brush.Color := StyleServices.GetSystemColor(clWindow);
+    LCanvas.Font.Color  := StyleServices.GetSystemColor(clWindowText);
+  end;
+  LCanvas.FillRect(ARect);
+  LOrder := C_NO_ORDER;
+  if AIndex <= High(FSideOrders) then
+    LOrder := FSideOrders[AIndex];
+  if LOrder = 0 then
+    LCanvas.Font.Style := [fsBold]
+  else
+    LCanvas.Font.Style := [];
+  LRect := ARect;
+  Inc(LRect.Left, MulDiv(C_CELL_PAD, CurrentPPI, C_BASE_PPI));
+  if LOrder > 0 then
+    Inc(LRect.Left, MulDiv(C_SIDE_INDENT, CurrentPPI, C_BASE_PPI));
+  LText := lstSide.Items[AIndex];
+  LCanvas.Brush.Style := bsClear;
+  DrawText(LCanvas.Handle, PChar(LText), Length(LText), LRect,
+    DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX);
+end;
+
+// Seçim değişti: yan liste de süzülüyorsa önce o, yoksa asıl liste yeniden okunur.
+procedure TfrmEntityList.FilterBoxChange(Sender: TObject);
+begin
+  if FBusy then
+    Exit;
+  if HasSide and FDef.ListFilter.ApplyToSide then
+    LoadSide
+  else
+    Reload;
+end;
+
+// Seçenekleri tablodan gelen seçim kutusunun kaynağı (TEntityLookups önbelleği).
+function TfrmEntityList.FilterLookup: TEntityLookup;
+begin
+  Result              := Default(TEntityLookup);
+  Result.TargetEntity := FDef.ListFilter.Entity;
+  Result.TargetType   := FDef.ListFilter.EntityType;
+end;
+
+// Seçim kutusunun seçeneklerini arka planda okur (önbellekteyse sunucuya gidilmez).
+procedure TfrmEntityList.LoadFilterItems;
+var
+  LClient: THVApiClient;
+  LLookup: TEntityLookup;
+begin
+  LClient := TAppContext.Client;
+  LLookup := FilterLookup;
+  SetBusy(True);
+  TTask.Run(
+    procedure
+    var
+      LError: string;
+    begin
+      LError := '';
+      try
+        TEntityLookups.Ensure(LClient, LLookup);
+      except
+        on E: Exception do
+          LError := E.Message;
+      end;
+      TThread.Queue(nil,
+        procedure
+        begin
+          FilterItemsLoaded(LError);
+        end);
+    end);
+end;
+
+// Seçenekler okundu: kullanımdaki kayıtlar kutuya eklenir, tanımdaki varsayılan seçilir ve listeler başlar.
+// Seçenekler okunamadıysa kutuda yalnızca "All" kalır.
+procedure TfrmEntityList.FilterItemsLoaded(const AError: string);
+var
+  LRow: TEntityLookupRow;
+  LRows: TArray<TEntityLookupRow>;
+  LSelect: Integer;
+begin
+  SetBusy(False);
+  if AError <> '' then
+    lblInfo.Caption := AError;
+  LSelect := 0;
+  if TEntityLookups.TryRows(FilterLookup, LRows) then
+  begin
+    for LRow in LRows do
+    begin
+      if not LRow.Passive then
+      begin
+        FFilterBox.Items.Add(LRow.Name);
+        FFilterValues := FFilterValues + [LRow.ID];
+        if LRow.ID = FDef.ListFilter.DefaultValue then
+          LSelect := High(FFilterValues);
+      end;
+    end;
+  end;
+  FFilterBox.ItemIndex := LSelect;
+  StartLists;
+end;
+
+// Liste ada göre sıralıdır (sunucunun sırası ne olursa olsun; TEntityDef.ServerOrder olan tablolar hariç,
+// onlar sunucunun sırasıyla kalır): büyük/küçük harfe bakılmaz, yerel dil
+// kurallarıyla; adı aynı olanlar kayıt numarasına göre. Ad sütunu: çok dilli tablolarda İngilizce ad (Name),
+// diğerlerinde ikinci sütun (ör. Users: Full name, Company: Company name).
+procedure TfrmEntityList.SortRows;
+var
+  LCol: Integer;
+  LIcons: TArray<Integer>;
+  LIds: TArray<Integer>;
+  LIndex: Integer;
+  LOrder: TArray<Integer>;
+  LRows: TArray<TArray<string>>;
+  LStatus: TArray<Integer>;
+begin
+  // Sunucunun sırasıyla gösterilecek tablolarda (ör. System: Type, Group, Lines, Order) sıralama yapılmaz.
+  if FDef.ServerOrder then
+    Exit;
+  LCol := FNameCol;
+  if LCol = C_NO_COLUMN then
+    LCol := Min(C_SORT_PLAIN_COLUMN, High(FDef.Columns));
+  if (LCol < 0) or (Length(FRows) < 2) then
+    Exit;
+  LRows   := FRows;
+  LIds    := FRowIds;
+  LIcons  := FRowIcons;
+  LStatus := FRowStatus;
+  SetLength(LOrder, Length(LRows));
+  for LIndex := 0 to High(LOrder) do
+    LOrder[LIndex] := LIndex;
+  TArray.Sort<Integer>(LOrder, TComparer<Integer>.Construct(
+    function(const ALeft: Integer; const ARight: Integer): Integer
+    begin
+      Result := AnsiCompareText(LRows[ALeft][LCol], LRows[ARight][LCol]);
+      if Result = 0 then
+        Result := LIds[ALeft] - LIds[ARight];
+    end));
+  // Dört dizi aynı sırayla yeniden kurulur.
+  SetLength(FRows, Length(LOrder));
+  SetLength(FRowIds, Length(LOrder));
+  SetLength(FRowIcons, Length(LOrder));
+  SetLength(FRowStatus, Length(LOrder));
+  for LIndex := 0 to High(LOrder) do
+  begin
+    FRows[LIndex]      := LRows[LOrder[LIndex]];
+    FRowIds[LIndex]    := LIds[LOrder[LIndex]];
+    FRowIcons[LIndex]  := LIcons[LOrder[LIndex]];
+    FRowStatus[LIndex] := LStatus[LOrder[LIndex]];
+  end;
+end;
+
+// Arama metnini içeren satırları grid'e yazar (büyük/küçük harfe bakılmaz; boş arama tümünü gösterir).
+procedure TfrmEntityList.ApplyFilter;
+var
+  LCol: Integer;
+  LCount: Integer;
+  LFilter: string;
+  LMatch: Boolean;
+  LRow: Integer;
+begin
+  LFilter := Trim(edtSearch.Text).ToUpper;
+  LCount  := 0;
+  SetLength(FIds, Length(FRows));
+  SetLength(FRowIndex, Length(FRows));
+  grdList.RowCount := Max(C_FIXED_ROWS + 1, Length(FRows) + C_FIXED_ROWS);
+  for LRow := 0 to High(FRows) do
+  begin
+    LMatch := LFilter = '';
+    for LCol := 0 to High(FRows[LRow]) do
+      LMatch := LMatch or FRows[LRow][LCol].ToUpper.Contains(LFilter);
+    if LMatch then
+    begin
+      for LCol := 0 to High(FRows[LRow]) do
+      begin
+        // Ad ve durum hücreleri grdListDrawCell'de çizilir; metinleri boş bırakılır.
+        if (LCol = FNameCol) or (LCol = FStatusCol) then
+          grdList.Cells[LCol, LCount + C_FIXED_ROWS] := ''
+        else
+          grdList.Cells[LCol, LCount + C_FIXED_ROWS] := FRows[LRow][LCol];
+      end;
+      FIds[LCount]      := FRowIds[LRow];
+      FRowIndex[LCount] := LRow;
+      Inc(LCount);
+    end;
+  end;
+  SetLength(FIds, LCount);
+  SetLength(FRowIndex, LCount);
+  grdList.RowCount := Max(C_FIXED_ROWS + 1, LCount + C_FIXED_ROWS);
+  if LCount = 0 then
+    grdList.Rows[C_FIXED_ROWS].Clear;
+  grdList.Invalidate;
+  lblInfo.Caption := Format(TLocalizer.Text('EntityList.Count', '%d of %d record(s)'), [LCount, Length(FRows)]);
+end;
+
+procedure TfrmEntityList.DrawCellText(const ARect: TRect; const AText: string; ASelected: Boolean);
+var
+  LRect: TRect;
+begin
+  LRect := ARect;
+  grdList.Canvas.Brush.Style := bsClear;
+  if ASelected then
+    grdList.Canvas.Font.Color := StyleServices.GetSystemColor(clHighlightText)
+  else
+    grdList.Canvas.Font.Color := StyleServices.GetSystemColor(clWindowText);
+  DrawText(grdList.Canvas.Handle, PChar(AText), Length(AText), LRect,
+    DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX);
+end;
+
+// Ad sütunu: (varsa) ikon + ad. Durum sütunu: caption 10314 (aktif) / 10313 (pasif) ikonu ve metni.
+// Hücrenin zeminini ve seçim rengini grid boyar; burada yalnızca içerik çizilir.
+procedure TfrmEntityList.grdListDrawCell(Sender: TObject; ACol, ARow: LongInt; ARect: TRect;
+  AState: TGridDrawState);
+var
+  LCaptionID: Integer;
+  LDefault: string;
+  LDot: TRect;
+  LIcon: TRect;
+  LIconID: Integer;
+  LRow: Integer;
+  LSize: Integer;
+  LSource: Integer;
+  LText: TRect;
+begin
+  LRow := ARow - C_FIXED_ROWS;
+  if (LRow < 0) or (LRow > High(FRowIndex)) or ((ACol <> FNameCol) and (ACol <> FStatusCol)) then
+    Exit;
+  LSource := FRowIndex[LRow];
+  LText   := ARect;
+  Inc(LText.Left, MulDiv(C_CELL_PAD, CurrentPPI, C_BASE_PPI));
+  Dec(LText.Right, MulDiv(C_CELL_PAD, CurrentPPI, C_BASE_PPI));
+  if ACol = FNameCol then
+  begin
+    if FHasIcons then
+    begin
+      // İkonu olmayan satırlarda da yer ayrılır: adlar alt alta hizalı kalır.
+      LSize   := MulDiv(C_ICON_SIZE, CurrentPPI, C_BASE_PPI);
+      LIcon   := TRect.Create(LText.Left, ARect.Top + (ARect.Height - LSize) div 2, LText.Left + LSize,
+        ARect.Top + (ARect.Height - LSize) div 2 + LSize);
+      LIconID := FRowIcons[LSource];
+      if TIconLibrary.IsLoaded and (LIconID > 0) and (LIconID < TIconLibrary.Count) then
+        TIconLibrary.Collection.Draw(grdList.Canvas, LIcon, LIconID, True);
+      Inc(LText.Left, LSize + MulDiv(C_ICON_GAP, CurrentPPI, C_BASE_PPI));
+    end;
+    DrawCellText(LText, FRows[LSource][ACol], gdSelected in AState);
+  end
+  else
+  begin
+    if FRowStatus[LSource] = C_STATUS_ACTIVE then
+    begin
+      LCaptionID := C_CAPTION_ACTIVE;
+      LDefault   := 'Active';
+    end
+    else
+    begin
+      LCaptionID := C_CAPTION_PASSIVE;
+      LDefault   := 'Passive';
+    end;
+    LIconID := TLocalizer.IconID(LCaptionID);
+    if TIconLibrary.IsLoaded and (LIconID > 0) and (LIconID < TIconLibrary.Count) then
+    begin
+      LSize := MulDiv(C_ICON_SIZE, CurrentPPI, C_BASE_PPI);
+      LIcon := TRect.Create(LText.Left, ARect.Top + (ARect.Height - LSize) div 2, LText.Left + LSize,
+        ARect.Top + (ARect.Height - LSize) div 2 + LSize);
+      TIconLibrary.Collection.Draw(grdList.Canvas, LIcon, LIconID, True);
+    end
+    else
+    begin
+      // Caption'a ikon atanmamışsa (ya da ikon paketi yüklenemediyse) renkli nokta çizilir.
+      LSize := MulDiv(C_STATUS_DOT, CurrentPPI, C_BASE_PPI);
+      LDot  := TRect.Create(LText.Left, ARect.Top + (ARect.Height - LSize) div 2, LText.Left + LSize,
+        ARect.Top + (ARect.Height - LSize) div 2 + LSize);
+      if LCaptionID = C_CAPTION_ACTIVE then
+        grdList.Canvas.Brush.Color := C_COLOR_ACTIVE
+      else
+        grdList.Canvas.Brush.Color := C_COLOR_PASSIVE;
+      grdList.Canvas.Brush.Style := bsSolid;
+      grdList.Canvas.Pen.Color   := grdList.Canvas.Brush.Color;
+      grdList.Canvas.Ellipse(LDot.Left, LDot.Top, LDot.Right, LDot.Bottom);
+    end;
+    Inc(LText.Left, LSize + MulDiv(C_ICON_GAP, CurrentPPI, C_BASE_PPI));
+    DrawCellText(LText, TLocalizer.Caption(LCaptionID, LDefault), gdSelected in AState);
+  end;
+end;
+
+function TfrmEntityList.SelectedId: Integer;
+var
+  LIndex: Integer;
+begin
+  Result := 0;
+  LIndex := grdList.Row - C_FIXED_ROWS;
+  if (LIndex >= 0) and (LIndex <= High(FIds)) then
+    Result := FIds[LIndex];
+end;
+
+procedure TfrmEntityList.OpenSelected;
+var
+  LId: Integer;
+begin
+  LId := SelectedId;
+  if FBusy or (LId <= 0) then
+    Exit;
+  if FEditClass.EditRecord(LId, FDef.FormID, FDef.TypeFilter, FDef.TypeValue, FDef.Title) then
+    Reload;
+end;
+
+procedure TfrmEntityList.btnRefreshClick(Sender: TObject);
+begin
+  Reload;
+end;
+
+procedure TfrmEntityList.btnNewClick(Sender: TObject);
+begin
+  if FBusy then
+    Exit;
+  if FEditClass.NewRecord(FDef.FormID, FDef.TypeFilter, FDef.TypeValue, FDef.Title, NewDefaultsJson) then
+    Reload;
+end;
+
+procedure TfrmEntityList.btnDetailsClick(Sender: TObject);
+begin
+  OpenSelected;
+end;
+
+procedure TfrmEntityList.grdListDblClick(Sender: TObject);
+begin
+  OpenSelected;
+end;
+
+procedure TfrmEntityList.edtSearchChange(Sender: TObject);
+begin
+  ApplyFilter;
+end;
+
+procedure TfrmEntityList.btnCloseClick(Sender: TObject);
+begin
+  Close;
+end;
+
+end.

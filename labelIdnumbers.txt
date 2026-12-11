@@ -1,0 +1,96 @@
+Ortak alanlar: 
+Type : 10783,
+Code : 10615,
+Group : 10031,
+Lines : 12179,
+Order : 11869,
+Level : 10782,
+Details : 10182,
+Status : 10306,
+Truva ID : 22038,
+Icon ID : 10835,
+Alternative code : 19806,
+Group code : 10857,
+Reference ID : 10906,
+Options ID : 12069,
+Category (Commons : 10295 / Geographics : 19615 / Financials : 16734 / Users : 20523)
+
+Ad ve ipucu: 
+Name (English) : 11865,
+Name (Turkish) : 11866,
+Hint (English) : 11145,
+Hint (Turkish) : 11146,
+Name (user language) : 15192, 
+Hint (user language) : 15725
+
+Onay kutuları: 
+Is default : 10652,
+Is special : 15240,
+Is group : 12130,
+Is common : 10604;
+Users'ta Black list : 11983, External : 12500, Special : 15240, Default : 10652
+System: Upper : 12152, Refer : 11449
+Commons: Date from : 10747, Date to : 10748, Decimal value : 10686, Integer value : 11958
+Geographics: 
+Upper ID : 12152,
+Refer ID : 11449,
+Alternative ID : 10580, 
+Reference code : 12212,
+ISO alpha-2 : 10687,
+ISO alpha-3 : 10688, 
+ISO numeric : 22141,
+ 
+Latitude : 11036,
+Longitude : 11037,
+Population : 15849,
+Km to center : 11280,
+Km to airport : 11279,
+Min to center : 12666,
+Min to airport : 11504,
+Transfer order : 15964,
+Return order : 15969,
+Geographics / Financials: 
+Decimal from : 17175,
+Decimal to : 17128,
+Integer from : 22228,
+Integer to : 22229, 
+Financials'ta Decimals : 10686,
+
+Users: 
+First name : 17622,
+Last name : 17623,
+Full name : 17745,
+Login name : 11877,
+New password : 20500,
+E-mail : 11301,
+User type : 11881,
+Level ID : 10068,
+Profile ID : 10714,
+Manager ID : 10071,
+Department ID : 11972,
+Language ID : 10717,
+Language code : 13477,
+Employee ID : 10350,
+Hire date : 17915,
+Birth date : 10596,
+Gender : 13135,
+Marital status : 11561,
+Phone : 10661,
+Title : 13077,
+Person ID code : 17728,
+User ID code : 10710,
+Terminal name : 11672,
+Contact name : 10593,
+Contact phone : 10594,
+Languages : 10542,
+Theme : 10600,
+Notes : 10243,
+Grants (JSON) : 15331,
+Entities: 
+Entity (table) : 17364,
+Type (0 = table) : 16988,
+Form ID : 12540,
+Menu : 10521,
+Menu group : 13388,
+Title : 18045,
+Order : 12239

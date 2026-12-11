@@ -1,0 +1,374 @@
+﻿unit uApiSettings;
+
+interface
+
+uses
+  System.SysUtils,
+  System.Generics.Collections,
+  System.JSON;
+
+type
+  EApiSettings = class(Exception);
+
+  /// Servis ayarları. Dosya: %ProgramData%\HappyVerse\ApiServer\settings.json
+  /// DbPassword, JwtSecret ve Pepper dosyada DPAPI ile şifreli tutulur.
+  TApiSettings = class
+  strict private
+    FBaseUrl: string;
+    FCorsEnabled: Boolean;
+    FSwaggerEnabled: Boolean;
+    FLogLevel: string;
+    FDbServer: string;
+    FDbName: string;
+    FDbOsAuth: Boolean;
+    FDbTrustServerCertificate: Boolean;
+    FDbUser: string;
+    FDbPassword: string;
+    FDbPoolMax: Integer;
+    FJwtSecret: string;
+    FPepper: string;
+    FAccessTokenMinutes: Integer;
+    FRefreshDesktopDays: Integer;
+    FRefreshWebHours: Integer;
+    FRefreshMobileDays: Integer;
+    FLockThreshold: Integer;
+    FLockMinutes: Integer;
+    FPbkdf2Iterations: Integer;
+    FMinPasswordLength: Integer;
+    FLegacyMd5Format: string;
+    FTranslateEndpoint: string;
+    FTranslateRegion: string;
+    FTranslateKey: string;
+    FTranslateTimeoutSeconds: Integer;
+    FRealtimePort: Integer;
+    FAiApiKey: string;
+    FAiModel: string;
+    FAiEffort: string;
+    FAiTimeoutSeconds: Integer;
+    FAiMaxToolRounds: Integer;
+    FAiRequestsPerMinute: Integer;
+    FAiKnowledgeFolder: string;
+    FAiServerFallback: Boolean;
+    procedure ReadFrom(AJson: TJSONObject);
+    function ToJson: TJSONObject;
+  public
+    constructor Create;
+    class function Load(const AFileName: string): TApiSettings; static;
+    procedure Save(const AFileName: string);
+    /// Servisin başlayabilmesi için zorunlu alanları denetler; eksikse EApiSettings fırlatır.
+    procedure Validate;
+    /// Çeviri ayarlarını denetler; anahtar girilmemişse (çeviri kapalı) denetim yapılmaz.
+    procedure ValidateTranslation;
+    /// Yapay zekâ ayarlarını denetler; anahtar girilmemişse (asistan kapalı) denetim yapılmaz.
+    procedure ValidateAi;
+    procedure GenerateJwtSecret;
+    function JwtSecretBytes: TBytes;
+    function PepperBytes: TBytes;
+    /// İstemci türüne göre refresh token ömrü (dakika). 1 desktop, 2 web, 3 mobil.
+    function RefreshLifetimeMinutes(AClientType: Integer): Integer;
+
+    property BaseUrl: string read FBaseUrl write FBaseUrl;
+    property CorsEnabled: Boolean read FCorsEnabled write FCorsEnabled;
+    property SwaggerEnabled: Boolean read FSwaggerEnabled write FSwaggerEnabled;
+    property LogLevel: string read FLogLevel write FLogLevel;
+    property DbServer: string read FDbServer write FDbServer;
+    property DbName: string read FDbName write FDbName;
+    property DbOsAuth: Boolean read FDbOsAuth write FDbOsAuth;
+    /// True ise sunucu sertifikası doğrulanmaz (kendinden imzalı sertifika). Bağlantı yine şifrelidir.
+    property DbTrustServerCertificate: Boolean read FDbTrustServerCertificate write FDbTrustServerCertificate;
+    property DbUser: string read FDbUser write FDbUser;
+    property DbPassword: string read FDbPassword write FDbPassword;
+    property DbPoolMax: Integer read FDbPoolMax write FDbPoolMax;
+    property JwtSecret: string read FJwtSecret write FJwtSecret;
+    property Pepper: string read FPepper write FPepper;
+    property AccessTokenMinutes: Integer read FAccessTokenMinutes write FAccessTokenMinutes;
+    property RefreshDesktopDays: Integer read FRefreshDesktopDays write FRefreshDesktopDays;
+    property RefreshWebHours: Integer read FRefreshWebHours write FRefreshWebHours;
+    property RefreshMobileDays: Integer read FRefreshMobileDays write FRefreshMobileDays;
+    property LockThreshold: Integer read FLockThreshold write FLockThreshold;
+    property LockMinutes: Integer read FLockMinutes write FLockMinutes;
+    property Pbkdf2Iterations: Integer read FPbkdf2Iterations write FPbkdf2Iterations;
+    property MinPasswordLength: Integer read FMinPasswordLength write FMinPasswordLength;
+    property LegacyMd5Format: string read FLegacyMd5Format write FLegacyMd5Format;
+    /// Azure Translator uç adresi (https). Anahtar boşsa çeviri kapalıdır (translate ucu 501 döner).
+    property TranslateEndpoint: string read FTranslateEndpoint write FTranslateEndpoint;
+    /// Azure kaynağının bölgesi (ör. westeurope). Global kaynakta boş bırakılır.
+    property TranslateRegion: string read FTranslateRegion write FTranslateRegion;
+    /// Azure Translator anahtarı; dosyada DPAPI ile şifreli tutulur, loga yazılmaz.
+    property TranslateKey: string read FTranslateKey write FTranslateKey;
+    property TranslateTimeoutSeconds: Integer read FTranslateTimeoutSeconds write FTranslateTimeoutSeconds;
+    /// Anlık bildirimlerin (WebSocket) dinlendiği TCP portu; REST adresinden ayrıdır. 0 = kapalı.
+    /// settings.json: "realtimePort".
+    property RealtimePort: Integer read FRealtimePort write FRealtimePort;
+    /// Claude API anahtarı; dosyada DPAPI ile şifreli tutulur, loga ve istemciye gitmez. Boşsa asistan kapalıdır
+    /// (ai/ask ucu 501 döner). settings.json: "aiApiKey".
+    property AiApiKey: string read FAiApiKey write FAiApiKey;
+    /// Model adı (ör. claude-opus-5-5). settings.json: "aiModel".
+    property AiModel: string read FAiModel write FAiModel;
+    /// Düşünme derinliği: low, medium, high, xhigh, max. settings.json: "aiEffort".
+    property AiEffort: string read FAiEffort write FAiEffort;
+    /// Tek model çağrısının zaman aşımı. settings.json: "aiTimeoutSeconds".
+    property AiTimeoutSeconds: Integer read FAiTimeoutSeconds write FAiTimeoutSeconds;
+    /// Bir soruda en çok kaç araç turu yapılır. settings.json: "aiMaxToolRounds".
+    property AiMaxToolRounds: Integer read FAiMaxToolRounds write FAiMaxToolRounds;
+    /// Kullanıcı başına dakikalık soru sınırı. settings.json: "aiRequestsPerMinute".
+    property AiRequestsPerMinute: Integer read FAiRequestsPerMinute write FAiRequestsPerMinute;
+    /// Bilgi tabanı klasörü (.md / .txt); boşsa %ProgramData%\HappyVerse\ApiServer\ai\knowledge\.
+    /// settings.json: "aiKnowledgeFolder".
+    property AiKnowledgeFolder: string read FAiKnowledgeFolder write FAiKnowledgeFolder;
+    /// True: model isteği reddederse Anthropic sunucusu önerilen yedek modelle yineler (fallbacks: "default").
+    /// settings.json: "aiServerFallback".
+    property AiServerFallback: Boolean read FAiServerFallback write FAiServerFallback;
+  end;
+
+implementation
+
+uses
+  Winapi.Windows,
+  System.Classes,
+  System.IOUtils,
+  System.StrUtils,
+  uApiCrypto,
+  uApiDpapi;
+
+const
+  C_TRANSLATE_ENDPOINT        = 'https://api.cognitive.microsofttranslator.com';
+  C_TRANSLATE_TIMEOUT_SECONDS = 15;
+  C_TRANSLATE_TIMEOUT_MAX     = 120;
+  C_REALTIME_PORT             = 2302;   // WebSocket; REST 2301'dedir
+  C_AI_MODEL                  = 'claude-opus-5-5';
+  C_AI_EFFORT                 = 'low';
+  C_AI_TIMEOUT_SECONDS        = 90;
+  C_AI_TIMEOUT_MIN            = 10;
+  C_AI_TIMEOUT_MAX            = 600;
+  C_AI_MAX_TOOL_ROUNDS        = 6;
+  C_AI_TOOL_ROUNDS_MAX        = 12;
+  C_AI_REQUESTS_PER_MINUTE    = 10;
+  C_AI_REQUESTS_PER_MINUTE_MAX = 120;
+  C_HTTPS_PREFIX              = 'https://';
+  C_CLIENT_WEB    = 2;
+  C_CLIENT_MOBILE = 3;
+
+constructor TApiSettings.Create;
+begin
+  inherited Create;
+  FBaseUrl            := 'http://+:2301/hv/api/';
+  FLogLevel           := 'INFO';
+  FDbName             := 'HAPPYCORES';
+  FDbPoolMax          := 100;
+  FAccessTokenMinutes := 15;
+  FRefreshDesktopDays := 30;
+  FRefreshWebHours    := 12;
+  FRefreshMobileDays  := 60;
+  FLockThreshold      := 10;
+  FLockMinutes        := 15;
+  FPbkdf2Iterations   := 600000;
+  FMinPasswordLength  := 10;
+  FLegacyMd5Format    := 'utf8-lower';
+  FTranslateEndpoint       := C_TRANSLATE_ENDPOINT;
+  FTranslateTimeoutSeconds := C_TRANSLATE_TIMEOUT_SECONDS;
+  FRealtimePort            := C_REALTIME_PORT;
+  FAiModel                 := C_AI_MODEL;
+  FAiEffort                := C_AI_EFFORT;
+  FAiTimeoutSeconds        := C_AI_TIMEOUT_SECONDS;
+  FAiMaxToolRounds         := C_AI_MAX_TOOL_ROUNDS;
+  FAiRequestsPerMinute     := C_AI_REQUESTS_PER_MINUTE;
+  FAiServerFallback        := True;
+end;
+
+procedure TApiSettings.ReadFrom(AJson: TJSONObject);
+begin
+  FBaseUrl            := AJson.GetValue<string>('baseUrl', FBaseUrl);
+  FCorsEnabled        := AJson.GetValue<Boolean>('corsEnabled', FCorsEnabled);
+  FSwaggerEnabled     := AJson.GetValue<Boolean>('swaggerEnabled', FSwaggerEnabled);
+  FLogLevel           := AJson.GetValue<string>('logLevel', FLogLevel);
+  FDbServer           := AJson.GetValue<string>('dbServer', FDbServer);
+  FDbName             := AJson.GetValue<string>('dbName', FDbName);
+  FDbOsAuth           := AJson.GetValue<Boolean>('dbOsAuth', FDbOsAuth);
+  FDbTrustServerCertificate := AJson.GetValue<Boolean>('dbTrustServerCertificate', FDbTrustServerCertificate);
+  FDbUser             := AJson.GetValue<string>('dbUser', FDbUser);
+  FDbPassword         := TApiDpapi.Unprotect(AJson.GetValue<string>('dbPassword', ''));
+  FDbPoolMax          := AJson.GetValue<Integer>('dbPoolMax', FDbPoolMax);
+  FJwtSecret          := TApiDpapi.Unprotect(AJson.GetValue<string>('jwtSecret', ''));
+  FPepper             := TApiDpapi.Unprotect(AJson.GetValue<string>('pepper', ''));
+  FAccessTokenMinutes := AJson.GetValue<Integer>('accessTokenMinutes', FAccessTokenMinutes);
+  FRefreshDesktopDays := AJson.GetValue<Integer>('refreshDesktopDays', FRefreshDesktopDays);
+  FRefreshWebHours    := AJson.GetValue<Integer>('refreshWebHours', FRefreshWebHours);
+  FRefreshMobileDays  := AJson.GetValue<Integer>('refreshMobileDays', FRefreshMobileDays);
+  FLockThreshold      := AJson.GetValue<Integer>('lockThreshold', FLockThreshold);
+  FLockMinutes        := AJson.GetValue<Integer>('lockMinutes', FLockMinutes);
+  FPbkdf2Iterations   := AJson.GetValue<Integer>('pbkdf2Iterations', FPbkdf2Iterations);
+  FMinPasswordLength  := AJson.GetValue<Integer>('minPasswordLength', FMinPasswordLength);
+  FLegacyMd5Format    := AJson.GetValue<string>('legacyMd5Format', FLegacyMd5Format);
+  FTranslateEndpoint  := AJson.GetValue<string>('translateEndpoint', FTranslateEndpoint);
+  FTranslateRegion    := AJson.GetValue<string>('translateRegion', FTranslateRegion);
+  FTranslateKey       := TApiDpapi.Unprotect(AJson.GetValue<string>('translateKey', ''));
+  FTranslateTimeoutSeconds := AJson.GetValue<Integer>('translateTimeoutSeconds', FTranslateTimeoutSeconds);
+  FRealtimePort            := AJson.GetValue<Integer>('realtimePort', FRealtimePort);
+  FAiApiKey                := TApiDpapi.Unprotect(AJson.GetValue<string>('aiApiKey', ''));
+  FAiModel                 := AJson.GetValue<string>('aiModel', FAiModel);
+  FAiEffort                := AJson.GetValue<string>('aiEffort', FAiEffort);
+  FAiTimeoutSeconds        := AJson.GetValue<Integer>('aiTimeoutSeconds', FAiTimeoutSeconds);
+  FAiMaxToolRounds         := AJson.GetValue<Integer>('aiMaxToolRounds', FAiMaxToolRounds);
+  FAiRequestsPerMinute     := AJson.GetValue<Integer>('aiRequestsPerMinute', FAiRequestsPerMinute);
+  FAiKnowledgeFolder       := AJson.GetValue<string>('aiKnowledgeFolder', FAiKnowledgeFolder);
+  FAiServerFallback        := AJson.GetValue<Boolean>('aiServerFallback', FAiServerFallback);
+end;
+
+function TApiSettings.ToJson: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('baseUrl', FBaseUrl);
+  Result.AddPair('corsEnabled', TJSONBool.Create(FCorsEnabled));
+  Result.AddPair('swaggerEnabled', TJSONBool.Create(FSwaggerEnabled));
+  Result.AddPair('logLevel', FLogLevel);
+  Result.AddPair('dbServer', FDbServer);
+  Result.AddPair('dbName', FDbName);
+  Result.AddPair('dbOsAuth', TJSONBool.Create(FDbOsAuth));
+  Result.AddPair('dbTrustServerCertificate', TJSONBool.Create(FDbTrustServerCertificate));
+  Result.AddPair('dbUser', FDbUser);
+  Result.AddPair('dbPassword', TApiDpapi.Protect(FDbPassword));
+  Result.AddPair('dbPoolMax', TJSONNumber.Create(FDbPoolMax));
+  Result.AddPair('jwtSecret', TApiDpapi.Protect(FJwtSecret));
+  Result.AddPair('pepper', TApiDpapi.Protect(FPepper));
+  Result.AddPair('accessTokenMinutes', TJSONNumber.Create(FAccessTokenMinutes));
+  Result.AddPair('refreshDesktopDays', TJSONNumber.Create(FRefreshDesktopDays));
+  Result.AddPair('refreshWebHours', TJSONNumber.Create(FRefreshWebHours));
+  Result.AddPair('refreshMobileDays', TJSONNumber.Create(FRefreshMobileDays));
+  Result.AddPair('lockThreshold', TJSONNumber.Create(FLockThreshold));
+  Result.AddPair('lockMinutes', TJSONNumber.Create(FLockMinutes));
+  Result.AddPair('pbkdf2Iterations', TJSONNumber.Create(FPbkdf2Iterations));
+  Result.AddPair('minPasswordLength', TJSONNumber.Create(FMinPasswordLength));
+  Result.AddPair('legacyMd5Format', FLegacyMd5Format);
+  Result.AddPair('translateEndpoint', FTranslateEndpoint);
+  Result.AddPair('translateRegion', FTranslateRegion);
+  Result.AddPair('translateKey', TApiDpapi.Protect(FTranslateKey));
+  Result.AddPair('translateTimeoutSeconds', TJSONNumber.Create(FTranslateTimeoutSeconds));
+  Result.AddPair('realtimePort', TJSONNumber.Create(FRealtimePort));
+  Result.AddPair('aiApiKey', TApiDpapi.Protect(FAiApiKey));
+  Result.AddPair('aiModel', FAiModel);
+  Result.AddPair('aiEffort', FAiEffort);
+  Result.AddPair('aiTimeoutSeconds', TJSONNumber.Create(FAiTimeoutSeconds));
+  Result.AddPair('aiMaxToolRounds', TJSONNumber.Create(FAiMaxToolRounds));
+  Result.AddPair('aiRequestsPerMinute', TJSONNumber.Create(FAiRequestsPerMinute));
+  Result.AddPair('aiKnowledgeFolder', FAiKnowledgeFolder);
+  Result.AddPair('aiServerFallback', TJSONBool.Create(FAiServerFallback));
+end;
+
+class function TApiSettings.Load(const AFileName: string): TApiSettings;
+var
+  LJson: TJSONValue;
+begin
+  if not FileExists(AFileName) then
+    raise EApiSettings.CreateFmt('Settings file not found: %s', [AFileName]);
+  LJson := TJSONObject.ParseJSONValue(TFile.ReadAllText(AFileName, TEncoding.UTF8));
+  try
+    if not (LJson is TJSONObject) then
+      raise EApiSettings.CreateFmt('Settings file is not a valid JSON object: %s', [AFileName]);
+    Result := TApiSettings.Create;
+    try
+      Result.ReadFrom(TJSONObject(LJson));
+    except
+      Result.Free;
+      raise;
+    end;
+  finally
+    LJson.Free;
+  end;
+end;
+
+procedure TApiSettings.Save(const AFileName: string);
+var
+  LJson: TJSONObject;
+  LTempFile: string;
+begin
+  ForceDirectories(ExtractFilePath(AFileName));
+  LTempFile := AFileName + '.tmp';
+  LJson     := ToJson;
+  try
+    TFile.WriteAllText(LTempFile, LJson.Format(2), TEncoding.UTF8);
+  finally
+    LJson.Free;
+  end;
+  // Yarım yazılmış dosya servisi açılışta düşürmesin diye geçici dosya üzerinden değiştirilir.
+  if not MoveFileEx(PChar(LTempFile), PChar(AFileName), MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH) then
+    RaiseLastOSError;
+end;
+
+procedure TApiSettings.Validate;
+begin
+  if Trim(FBaseUrl) = '' then
+    raise EApiSettings.Create('Base URL is empty');
+  if (Trim(FDbServer) = '') or (Trim(FDbName) = '') then
+    raise EApiSettings.Create('Database server or database name is empty');
+  if not FDbOsAuth and (Trim(FDbUser) = '') then
+    raise EApiSettings.Create('Database user is empty');
+  if Length(JwtSecretBytes) < 32 then
+    raise EApiSettings.Create('JWT key is not set; generate it in the manager application');
+  if (FAccessTokenMinutes < 1) or (FPbkdf2Iterations < 100000) or (FLockThreshold < 1) then
+    raise EApiSettings.Create('Authentication settings are invalid');
+  ValidateTranslation;
+  ValidateAi;
+end;
+
+procedure TApiSettings.ValidateAi;
+begin
+  if Trim(FAiApiKey) = '' then
+    Exit;
+  if Trim(FAiModel) = '' then
+    raise EApiSettings.Create('AI model is empty');
+  if IndexText(Trim(FAiEffort), ['low', 'medium', 'high', 'xhigh', 'max']) < 0 then
+    raise EApiSettings.Create('AI effort must be one of: low, medium, high, xhigh, max');
+  if (FAiTimeoutSeconds < C_AI_TIMEOUT_MIN) or (FAiTimeoutSeconds > C_AI_TIMEOUT_MAX) then
+    raise EApiSettings.CreateFmt('AI timeout must be between %d and %d seconds',
+      [C_AI_TIMEOUT_MIN, C_AI_TIMEOUT_MAX]);
+  if (FAiMaxToolRounds < 1) or (FAiMaxToolRounds > C_AI_TOOL_ROUNDS_MAX) then
+    raise EApiSettings.CreateFmt('AI tool rounds must be between 1 and %d', [C_AI_TOOL_ROUNDS_MAX]);
+  if (FAiRequestsPerMinute < 1) or (FAiRequestsPerMinute > C_AI_REQUESTS_PER_MINUTE_MAX) then
+    raise EApiSettings.CreateFmt('AI questions per minute must be between 1 and %d',
+      [C_AI_REQUESTS_PER_MINUTE_MAX]);
+end;
+
+procedure TApiSettings.ValidateTranslation;
+begin
+  if Trim(FTranslateKey) = '' then
+    Exit;
+  // Anahtar şifresiz bağlantıdan gönderilmesin diye yalnızca https kabul edilir.
+  if not Trim(FTranslateEndpoint).StartsWith(C_HTTPS_PREFIX, True) then
+    raise EApiSettings.Create('Translation endpoint must start with https://');
+  if (FTranslateTimeoutSeconds < 1) or (FTranslateTimeoutSeconds > C_TRANSLATE_TIMEOUT_MAX) then
+    raise EApiSettings.CreateFmt('Translation timeout must be between 1 and %d seconds', [C_TRANSLATE_TIMEOUT_MAX]);
+end;
+
+procedure TApiSettings.GenerateJwtSecret;
+begin
+  FJwtSecret := TApiCrypto.Base64Encode(TApiCrypto.RandomBytes(64));
+end;
+
+function TApiSettings.JwtSecretBytes: TBytes;
+begin
+  if FJwtSecret = '' then
+    Exit(nil);
+  Result := TApiCrypto.Base64Decode(FJwtSecret);
+end;
+
+function TApiSettings.PepperBytes: TBytes;
+begin
+  if FPepper = '' then
+    Exit(nil);
+  Result := TEncoding.UTF8.GetBytes(FPepper);
+end;
+
+function TApiSettings.RefreshLifetimeMinutes(AClientType: Integer): Integer;
+begin
+  case AClientType of
+    C_CLIENT_WEB:
+      Result := FRefreshWebHours * 60;
+    C_CLIENT_MOBILE:
+      Result := FRefreshMobileDays * 24 * 60;
+  else
+    Result := FRefreshDesktopDays * 24 * 60;
+  end;
+end;
+
+end.

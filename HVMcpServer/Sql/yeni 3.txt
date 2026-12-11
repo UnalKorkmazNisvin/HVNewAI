@@ -1,0 +1,29 @@
+-- Coğrafi kayıtlar
+Kayıt türü	          UpperID	                ReferID	                AlterID                             ReferenceID
+1112 Countries	      - 1111 Continents	      - 1118 Languages	      – 1132 Para birimi                  -
+1113 Cities	          - 1112 Countries	      - 1119 Operation Areas	- 1116 Airports                     -
+1114 Regions	        - 1113 Cities	          - 1119 Operation Areas	- 1121 Meeting Points               -
+1115 Sub Regions	    - 1114 Regions	        - 1116 Airports	        - Transferman(Operation.Persons)    - 1124 Transfer Zores
+1116 Airports	        - 1113 Cities	          - 	                    - 1119 Operation Areas              -
+1117 Transfer Routes	- 1116 Airports	        –	                      –                                   -
+1121 Meeting Points	  - 1114 Regions	        –	                      –                                   -
+1122 Branch Offices	  - 1113 Cities		        –	                      –                                   -
+1123 Markets      	  - 1132 Currency Unıts   –	                      –                                   -
+1124 Transfer Zones	  - 1119 Operation Areas	–	                      –                                   –	
+
+
+-- Users kayıtları
+Form	Alan	        Hedef
+Users	ProfileID	    System 1021 User Profiles
+Users	DepartmentID	Commons 1191 Departments
+Users	LanguageID	  Geographics 1118 Languages (ID)   (yalnızca izinli diller)
+Users	LanguageCode  Geographics 1118 Languages (Code) (yalnızca izinli diller)
+Users	ManagerID	    Users
+
+-- System kayıtları
+Kayıt türü	          Product	                Module	                    Category                        Grants                          Delete                       Method
+1011 System	Product	  - 1011 Products         - 1011 Products(Kendi ID)   - 1003 LabelSets (CaptionID)    - 1003 LabelSets(CaptionID)     - 1003 LabelSets(CaptionID)  - 1003 LabelSets(CaptionID)
+1012 Modules          - 1011 Products         - 1012 Modules (Kendi ID)   - 1003 LabelSets (CaptionID)    - 1003 LabelSets(CaptionID)     - 1003 LabelSets(CaptionID)  - 1003 LabelSets(CaptionID)
+1013 Forms	          - 1011 Products         - 1011 Products             - 1003 LabelSets (CaptionID)    - 1003 LabelSets(CaptionID)     - 1003 LabelSets(CaptionID)  - 1003 LabelSets(CaptionID)
+1014 Reports          - 1011 Products         - 1012 Modules              - 1003 LabelSets (CaptionID)    - 1003 LabelSets(CaptionID)     - 1003 LabelSets(CaptionID)  - 1003 LabelSets(CaptionID)
+1021 Profiles         - 1011 Products         - 1012 Modules              -                               - 1003 LabelSets(CaptionID)     - 1003 LabelSets(CaptionID)  - 1003 LabelSets(CaptionID)

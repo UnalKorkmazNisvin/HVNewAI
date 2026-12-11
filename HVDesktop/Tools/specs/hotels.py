@@ -1,0 +1,72 @@
+# -*- coding: utf-8 -*-
+# [common].[Hotels] giriş formu (otel ve otel grubu; Category 1 / 2). Etiket numaraları [system].[Captions]
+# kayıtlarıdır (0 = henüz kayıt seçilmedi). Sekmeli form: General / Details / Communication Details. Ad ve ipucu
+# çok dillidir. İletişim detaylarıyla aynı bilgiyi taşıyan kolonlar (TaxCode, TaxName, EInvMail) ayrı alan olarak
+# yoktur: iletişim detayları sayfasından girilir, kolonları sunucu JSON'dan yazar.
+E, S, N, D, L = 'edt', 'spn', 'num', 'dtp', 'lkp'
+SM = {'max': 32767}
+SPEC = {
+    'unit': 'fHotelEdit', 'form': 'frmHotelEdit', 'cls': 'TfrmHotelEdit',
+    'entity': 'hotels', 'caption': 'Hotel', 'dir': 'Source/Forms/Common',
+    'doc': '[common].[Hotels] giriş formu: otel / otel grubu kartı.',
+    'tabs': [
+        {'name': 'General', 'caption': 'General', 'cap': 10396,
+         'rows': [
+             [('hid', 'Commons', '', 0, {})],
+             [(E, 'NameEN', 'Name (English)', 11865, {'span': 2, 'maxlen': 4000}),
+              (E, 'NameTR', 'Name (Turkish)', 11866, {'span': 2, 'maxlen': 4000})],
+             [(E, 'HintEN', 'Hint (English)', 11145, {'span': 2, 'maxlen': 4000}),
+              (E, 'HintTR', 'Hint (Turkish)', 11146, {'span': 2, 'maxlen': 4000})],
+             [(E, 'NameUser', 'Name (user language)', 15192, {'span': 2, 'maxlen': 4000}),
+              (E, 'HintUser', 'Hint (user language)', 15725, {'span': 2, 'maxlen': 4000})],
+             [(E, 'HotelCode', 'Code', 10615, {'maxlen': 20}),
+              (L, 'CategoryID', 'Hotel category', 0, {}),
+              (L, 'ClassID', 'Class', 0, {}),
+              (L, 'SubRegionID', 'Sub region', 0, {})],
+             [(L, 'GroupID', 'Hotel group', 22206, {}),
+              (L, 'BranchID', 'Branch office', 0, {}),
+              (L, 'LocationID', 'Location', 0, {}),
+              (S, 'Order', 'Order', 12239, SM)],
+             [(L, 'InvoicingID', 'Invoicing', 12141, {}),
+              (L, 'PaymentID', 'Payment', 12397, {}),
+              (L, 'PricingID', 'Pricing', 0, {}),
+              (L, 'DurationID', 'Duration', 0, {})],
+             [(L, 'ChildrenID', 'Children', 0, {}),
+              (E, 'GiataCode', 'Giata code', 11977, {'maxlen': 10}),
+              (E, 'AlterCode', 'Alter code', 19806, {'maxlen': 120}),
+              (E, 'AcctCode', 'Account code', 10768, {'maxlen': 20})],
+         ],
+         'checks': [
+             [('Status', 'Status', 10306, True), ('IsDefault', 'Is default', 10652, False),
+              ('IsSpecial', 'Is special', 15240, False), ('IsCommon', 'Common', 10604, False)],
+         ]},
+        {'name': 'Details', 'caption': 'Details', 'cap': 10182,
+         'rows': [
+             [(N, 'RateMin', 'Min rate', 11182, {}),
+              (N, 'RateMax', 'Max rate', 11183, {}),
+              (S, 'StayMin', 'Min stay', 14207, SM),
+              (S, 'StayMax', 'Max stay', 14424, SM)],
+             [(S, 'TotalRooms', 'Total rooms', 0, SM),
+              (S, 'TotalFloors', 'Total floors', 0, SM),
+              (S, 'TotalBlocks', 'Total blocks', 0, SM),
+              (N, 'Points', 'Points', 19140, {})],
+             [(S, 'DistanceToCity', 'Distance to city', 0, SM),
+              (S, 'MinutesToCity', 'Minutes to city', 0, SM),
+              (S, 'DistanceToAirport', 'Distance to airport', 0, SM),
+              (S, 'MinutesToAirport', 'Minutes to airport', 0, SM)],
+             [(D, 'DateFrom', 'Date from', 10747, {}),
+              (D, 'DateTo', 'Date to', 10748, {}),
+              (D, 'DateRenovated', 'Date renovated', 0, {}),
+              (E, 'EInvoice', 'E-Invoice', 22987, {'maxlen': 2})],
+             [(S, 'TruvaID', 'Truva ID', 22038, {}),
+              (L, 'ReferenceID', 'Reference', 10906, {}),
+              (S, 'Category', 'Category', 10910, {'max': 255, 'value': 1}),
+              (S, 'Level', 'Level', 10782, {'max': 255, 'value': 1})],
+             [(L, 'IconID', 'Icon ID', 10835, {'tag': 774})],
+             [(E, 'Details', 'Details', 10182, {'span': 4, 'maxlen': 4000, 'text': '{}'})],
+             [(E, 'Factsheet', 'Factsheet', 0, {'span': 4, 'maxlen': 4000, 'text': '{}'})],
+         ],
+         'checks': []},
+        {'name': 'Contact', 'caption': 'Communication Details', 'cap': 18553, 'contact': True},
+    ],
+}

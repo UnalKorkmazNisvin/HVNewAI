@@ -1,0 +1,2 @@
+// Paket degisirse: brcc32 HVIcons.rc
+HV_ICONS RCDATA "HVIcons.hvpack"

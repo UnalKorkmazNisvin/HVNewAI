@@ -1,0 +1,26 @@
+Company name : 10647, 
+Official name : 10649, 
+Company role : 10387, 
+Main company : 10590, 
+Country : 10664, 
+Tax no : 11023, 
+Tax office : 11022, 
+E-Invoice e-mail : 12995, 
+Fax : 10662, 
+Web : 11302, 
+Postal address : 11024, 
+Delivery address : 12597, 
+Payment method : 15894, 
+Payment day : 10778, 
+Payment currency : 17324, 
+Credit limit : 12635, 
+Opened date : 12665, 
+Points : 19140, 
+Next company : 16819, 
+Commons : 20234, 
+Comments : 12537; 
+
+onay kutularında 
+Company : 11870, 
+Accounting : 17392, 
+Operational : 15205. 

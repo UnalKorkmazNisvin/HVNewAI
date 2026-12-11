@@ -1,0 +1,2 @@
+// Gorsel degisirse: brcc32 HVImages.rc
+HV_LOGIN_BANNER RCDATA "Banners\\hv-login-banner-en@2x.png"
