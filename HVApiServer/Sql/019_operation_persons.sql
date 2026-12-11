@@ -373,26 +373,7 @@ GO
 
 /* Modül dashboard'u: ekran başına aktif kişi sayısı ([Type] = View; [operation].[PersonViews]).
    Yetki istenmez (kart yetkisiz kullanıcıda zaten açılmaz). */
-CREATE OR ALTER PROCEDURE [operation].[GetEntityTypeCounts]
-(
-    @Entity varchar(40),
-    @UserId int
-)
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    IF @Entity = 'Persons'
-        SELECT V.[View] AS [Type], COUNT_BIG(*) AS RecordCount
-        FROM   [operation].[PersonViews]() AS V
-               INNER JOIN [operation].[Persons] AS P
-                       ON  P.[TypeID] = V.[TypeID]
-                       AND P.[Active] = 1
-        GROUP BY V.[View];
-    ELSE
-        SELECT CAST(0 AS int) AS [Type], CAST(0 AS bigint) AS RecordCount WHERE 1 = 0;
-END
-GO
+-- operation.GetEntityTypeCounts: tek tanımı R002_entity_type_counts.sql dosyasındadır (tüm numaralı script'lerden sonra çalışır).
 
 /* API kullanıcısı şemadaki yordamları çalıştırabilir ([workspace] şemasındaki gibi). Kullanıcı yoksa atlanır. */
 IF DATABASE_PRINCIPAL_ID(N'hv_api') IS NOT NULL

@@ -54,7 +54,8 @@ uses
   TestLabelSets in 'Source\Desktop\TestLabelSets.pas',
   TestJsonHelper in 'Source\Desktop\TestJsonHelper.pas',
   TestFormPagesContract in 'Source\Contracts\TestFormPagesContract.pas',
-  TestEntityDbContract in 'Source\Contracts\TestEntityDbContract.pas';
+  TestEntityDbContract in 'Source\Contracts\TestEntityDbContract.pas',
+  TestSqlScriptsContract in 'Source\Contracts\TestSqlScriptsContract.pas';
 
 const
   C_EXIT_ERRORS = 1;

@@ -29,7 +29,7 @@ Sql              Veritabanı script'leri
 
 ## Kurulum
 
-1. `Sql` klasöründeki script'leri HAPPYCORES üzerinde sırayla çalıştırın: `000_raise_error.sql`, `001_auth_schema.sql`, `003_caption_procedures.sql`, `004_auth_procedures.sql`, `005_auth_users_fk.sql`, `006_user_grants.sql`, `007_system_crud_procedures.sql`. Delphi kodunda SQL metni yoktur; servis yalnızca bu dosyalardaki saklı yordamları çağırır (`uApiStoredProc.pas`). Yeni bir sorgu gerektiğinde önce yordamı yazılır, sonra repository'den adıyla çağrılır.
+1. Script'ler `Tools\RunSql.ps1` ile uygulanır: numaralı script'ler (`NNN_*.sql`) bir kez ve sırayla çalışır, `[system].[SchemaVersions]` tablosuna yazılır; `R0nn_*.sql` (tek tanımlı ortak nesneler: `EntityFormID`, dashboard sayıları) her seferinde en sonda çalışır. Mevcut veritabanında ilk kez: `.\Tools\RunSql.ps1 -Server <sunucu> -Baseline`; sonrasında: `.\Tools\RunSql.ps1 -Server <sunucu>`. Elle çalıştırılacaksa sıra: `000_raise_error.sql`, `001_auth_schema.sql`, `003_caption_procedures.sql`, `004_auth_procedures.sql`, `005_auth_users_fk.sql`, `006_user_grants.sql`, `007_system_crud_procedures.sql`. Delphi kodunda SQL metni yoktur; servis yalnızca bu dosyalardaki saklı yordamları çağırır (`uApiStoredProc.pas`). Yeni bir sorgu gerektiğinde önce yordamı yazılır, sonra repository'den adıyla çağrılır.
 2. `HVApiManager.exe` → **Ayarlar…**: veritabanı bilgilerini girin, bağlantıyı test edin, kaydedin. JWT anahtarı ilk açılışta otomatik üretilir.
 3. **Servisi kur**, ardından **Başlat**.
 4. Servis yönetici olmayan bir hesapla çalışacaksa URL rezervasyonu gerekir:

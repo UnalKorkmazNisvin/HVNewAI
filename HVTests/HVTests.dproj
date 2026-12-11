@@ -206,6 +206,7 @@
         <DCCReference Include="Source\Desktop\TestJsonHelper.pas"/>
         <DCCReference Include="Source\Contracts\TestFormPagesContract.pas"/>
         <DCCReference Include="Source\Contracts\TestEntityDbContract.pas"/>
+        <DCCReference Include="Source\Contracts\TestSqlScriptsContract.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

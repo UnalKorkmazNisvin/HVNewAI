@@ -10,7 +10,7 @@ type
   /// İstemci ekran listesi (HVDesktop uFormPages.C_PAGES) ile sunucunun yetki eşlemesi
   /// ([system].[EntityFormID] içindeki VALUES listesi) tutarlı mı? Kural (HV-Gelistirme-Kurallari.md):
   /// yeni ekran iki listeye birlikte eklenir; biri unutulursa ekran açılır ama kaydetmez (ya da tersi).
-  /// Sunucu listesi, fonksiyonu tanımlayan en yüksek numaralı script'ten okunur (şu an 047). Veritabanı
+  /// Sunucu listesi, fonksiyonu tanımlayan tek script'ten okunur (Sql\R001_system_entityformid.sql). Veritabanı
   /// gerekmez; script çalıştırılmadıysa SQL kabul testi (HVTests\Sql) farkı yakalar.
   [TestFixture]
   TFormPagesContractTests = class
