@@ -9,6 +9,16 @@ set BDS_RSVARS=C:\Program Files (x86)\Embarcadero\Studio\37.0\bin\rsvars.bat
 call "%BDS_RSVARS%" || exit /b 1
 cd /d "%~dp0"
 
+rem TMS (XData, Sparkle, Bcl, Aurelius ...) birimleri: komut satiri derlemesinde IDE kitaplik yolu okunmazsa
+rem depo kokundeki _tms klasorunden (TMS Smart Setup, Delphi 13 = d13) alinir. IDE ile derlemede etkisi yoktur.
+set TMS_DCU=
+if exist "..\_tms\Products" (
+  for /d %%P in ("%~dp0..\_tms\Products\*") do (
+    if exist "%%~fP\packages\d13\Win64\Debug" call set "TMS_DCU=%%TMS_DCU%%;%%~fP\packages\d13\Win64\Debug"
+  )
+)
+if defined TMS_DCU set "DCC_UnitSearchPath=%TMS_DCU:~1%"
+
 msbuild HVTests.dproj /t:Build /p:Config=Debug /p:Platform=Win64 /v:minimal /nologo || exit /b 1
 
 Win64\Debug\HVTests.exe --exit:Continue --xmlfile:Win64\Debug\HVTests-results.xml %*
