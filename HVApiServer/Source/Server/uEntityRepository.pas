@@ -79,6 +79,7 @@ implementation
 
 uses
   System.Generics.Collections,
+  System.StrUtils,
   FireDAC.Stan.Param,
   uApiStoredProc,
   uCommonEntities,
@@ -135,6 +136,10 @@ const
   C_PARAM_REQUEST       = 'Request';
   C_PARAM_PASSWORD_HASH = 'PasswordHash';
   C_PARAM_HASH_SCHEME   = 'HashScheme';
+  // Kayıt izi ve durum kolonları: bir yordam bu adla parametre alsa bile istemciden doldurulmaz (NULL gider).
+  // Bunları yalnızca yordamın kendisi yazar (Active = 9 silme, Created/Updated izleri, temporal kolonlar).
+  C_SERVER_ONLY_PARAMS: array[0..9] of string = ('Active', 'Version', 'CreatedBy', 'CreatedTerminal',
+    'CreatedAt', 'UpdatedBy', 'UpdatedTerminal', 'UpdatedAt', 'ValidFrom', 'ValidTo');
 
   C_SCHEME_PASSWORD   = 2;   // PBKDF2(parola); bkz. uAuthRepository
   C_MAX_USER_TERMINAL = 60;
@@ -282,6 +287,8 @@ begin
         LParam.Value := C_SCHEME_PASSWORD
       else if AValues.UseKey and SameText(LName, AInfo.KeyParam) then
         LParam.Value := AValues.KeyValue
+      else if MatchText(LName, C_SERVER_ONLY_PARAMS) then
+        LParam.Clear
       else
         SetParamFromJson(LParam, LName, FindMember(AData, LName));
     end;

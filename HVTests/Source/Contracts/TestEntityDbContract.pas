@@ -28,6 +28,11 @@ type
     procedure Disconnect;
     [Test]
     procedure EveryEntity_HasItsProceduresAndParameters;
+    /// K5 (mass assignment): istemcinin entities/save ile yazabildiği alanlar (Crud… giriş parametreleri,
+    /// sunucu değerleri hariç) onaylı listeyle (EntityWriteParams.txt) aynı olmalı. Yordama alan eklenince test
+    /// düşer; alanın istemciden yazılabilmesi gözden geçirilip liste güncellenir.
+    [Test]
+    procedure WriteParameters_MatchApprovedList;
     [Test]
     procedure RaiseError_IsMappedToHttpStatusAndCaption;
     [Test]
@@ -44,10 +49,13 @@ implementation
 
 uses
   System.SysUtils,
+  System.Classes,
+  System.StrUtils,
   System.Variants,
   System.IOUtils,
   System.RegularExpressions,
   System.Generics.Collections,
+  Data.DB,
   FireDAC.Stan.Intf,
   FireDAC.Stan.Def,
   FireDAC.Stan.Async,
@@ -68,6 +76,10 @@ const
   C_ENTITY_PATTERN   = '\(Name:\s*''(\w+)'';\s*Schema:';
   C_PARAM_USER_ID    = 'UserId';
   C_PARAM_REQUEST    = 'Request';
+  C_APPROVED_FILE    = 'HVTests\Source\Contracts\EntityWriteParams.txt';
+  C_COMMENT_PREFIX   = '#';
+  // Değerini her zaman sunucunun verdiği parametreler (TEntityRepository.BindParams); onaylı listede yer almaz.
+  C_SERVER_PARAMS: array[0..4] of string = ('UserId', 'UserTerminal', 'Request', 'PasswordHash', 'HashScheme');
   C_NO_USER          = -1;
   C_FORM_HOTELS      = 10183;
   C_GRANT_READ       = 10444;
@@ -267,6 +279,125 @@ begin
     Exit;
   Assert.AreEqual<Integer>(50400, ExpectDbError('system', 'RequireGrant', ['UsersID', 'Form', 'Level'],
     [C_NO_USER, C_FORM_HOTELS, 10450], LMessage), LMessage);
+end;
+
+// Kaynak koddaki C_ENTITIES listelerinden entity adları (EveryEntity_HasItsProceduresAndParameters ile aynı yol).
+function SourceEntityNames: TArray<string>;
+var
+  LFile: string;
+  LMatch: TMatch;
+  LNames: TList<string>;
+begin
+  LNames := TList<string>.Create;
+  try
+    for LFile in TDirectory.GetFiles(TTestPaths.ApiSourceFolder, '*.pas', TSearchOption.soAllDirectories) do
+    begin
+      for LMatch in TRegEx.Matches(TFile.ReadAllText(LFile, TEncoding.UTF8), C_ENTITY_PATTERN) do
+        LNames.Add(LMatch.Groups[1].Value);
+    end;
+    Result := LNames.ToArray;
+  finally
+    LNames.Free;
+  end;
+end;
+
+// Büyük/küçük harf duyarsız, yerel ayardan bağımsız (Türkçe I/i) sıralı liste.
+function NewNameList: TStringList;
+begin
+  Result               := TStringList.Create;
+  Result.CaseSensitive := False;
+  Result.UseLocale     := False;
+  Result.Sorted        := True;
+  Result.Duplicates    := dupIgnore;
+end;
+
+// AExpected'ta olup AActual'da olmayanları APrefix ile ABuilder'a yazar.
+procedure AppendMissing(ABuilder: TStringBuilder; AExpected: TStrings; AActual: TStrings; const APrefix: string);
+var
+  LName: string;
+begin
+  for LName in AExpected do
+  begin
+    if AActual.IndexOf(LName) < 0 then
+      ABuilder.Append(' ').Append(APrefix).Append(LName);
+  end;
+end;
+
+procedure TEntityDbContractTests.WriteParameters_MatchApprovedList;
+var
+  LActual: TStringList;
+  LApproved: TStringList;
+  LDiff: TStringBuilder;
+  LErrors: TStringBuilder;
+  LEntity: string;
+  LExpected: TStringList;
+  LIndex: Integer;
+  LInfo: TEntityInfo;
+  LLine: string;
+  LName: string;
+  LParam: TFDParam;
+  LPos: Integer;
+  LProc: TFDStoredProc;
+begin
+  if SkipIfNoDatabase then
+    Exit;
+  LErrors   := TStringBuilder.Create;
+  LApproved := TStringList.Create;
+  try
+    // Onaylı liste: entity -> virgüllü alanlar
+    for LLine in TFile.ReadAllLines(TTestPaths.RepoRoot + C_APPROVED_FILE, TEncoding.UTF8) do
+    begin
+      LPos := Pos('=', LLine);
+      if (Trim(LLine) <> '') and not Trim(LLine).StartsWith(C_COMMENT_PREFIX) and (LPos > 0) then
+        LApproved.Values[LowerCase(Trim(Copy(LLine, 1, LPos - 1)))] := Trim(Copy(LLine, LPos + 1, MaxInt));
+    end;
+    for LEntity in SourceEntityNames do
+    begin
+      if TEntityRepository.TryFind(LEntity, LInfo) and (LInfo.CrudProc <> '') then
+      begin
+        LActual   := NewNameList;
+        LExpected := NewNameList;
+        LDiff     := TStringBuilder.Create;
+        try
+          LProc := TApiStoredProc.New(FConnection, LInfo.Schema, LInfo.CrudProc);
+          try
+            for LIndex := 0 to LProc.Params.Count - 1 do
+            begin
+              LParam := LProc.Params[LIndex];
+              LName  := LParam.Name;
+              if LName.StartsWith('@') then
+                LName := LName.Substring(1);
+              if (LParam.ParamType in [ptUnknown, ptInput, ptInputOutput]) and
+                not MatchText(LName, C_SERVER_PARAMS) and not SameText(LName, LInfo.KeyParam) then
+                LActual.Add(LName);
+            end;
+          finally
+            LProc.Free;
+          end;
+          if LApproved.IndexOfName(LowerCase(LEntity)) < 0 then
+            LErrors.AppendFormat('%s: not in %s (add: %s=%s); ', [LEntity, C_APPROVED_FILE, LowerCase(LEntity),
+              String.Join(',', LActual.ToStringArray)])
+          else
+          begin
+            LExpected.CommaText := LApproved.Values[LowerCase(LEntity)];
+            AppendMissing(LDiff, LActual, LExpected, '+');
+            AppendMissing(LDiff, LExpected, LActual, '-');
+            if LDiff.Length > 0 then
+              LErrors.AppendFormat('%s [%s].[%s]:%s; ', [LEntity, LInfo.Schema, LInfo.CrudProc, LDiff.ToString]);
+          end;
+        finally
+          LDiff.Free;
+          LExpected.Free;
+          LActual.Free;
+        end;
+      end;
+    end;
+    Assert.AreEqual<string>('', LErrors.ToString,
+      'Review whether the client may write the new fields, then update ' + C_APPROVED_FILE + '.');
+  finally
+    LApproved.Free;
+    LErrors.Free;
+  end;
 end;
 
 initialization
