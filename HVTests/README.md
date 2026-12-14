@@ -32,6 +32,16 @@ set HV_TEST_SQL_SERVER=.
 RunTests.bat
 ```
 
+PowerShell'de `set` çalışmaz (hata vermeden PowerShell değişkeni tanımlar, exe görmez); `$env:` kullanılır:
+
+```powershell
+$env:HV_TEST_DB = "Server=.;Database=HAPPYCORES;OSAuthent=Yes"
+$env:HV_TEST_SQL_SERVER = "."
+.\RunTests.bat
+```
+
+`Server` adlandırılmış instance ise `Server=MAKINE\INSTANCE` yazılır. ODBC Driver 18 bağlantıyı varsayılan olarak şifreler; sunucu sertifikası güvenilir bir yetkiliden değilse ("Sertifika zinciri güvenilmeyen bir yetkili tarafından verildi") yerel geliştirmede sona `;ODBCAdvanced=TrustServerCertificate=yes` eklenir (API sunucusundaki `dbTrustServerCertificate` ayarının karşılığı). Aynı durumda `sqlcmd` için `-C` gerekir.
+
 `HV_TEST_DB` yoksa `Integration` testleri "geçti (atlandı)" olarak görünür. Sonuçlar NUnit XML olarak `Win64\Debug\HVTests-results.xml` dosyasına da yazılır (CI için). Başarısız test varsa çıkış kodu 1'dir.
 
 Test exe'si depo kökünü kendi klasöründen yukarı doğru `HVApiServer\Sql` arayarak bulur; exe başka yere kopyalanırsa `HV_REPO_ROOT` verilir.
