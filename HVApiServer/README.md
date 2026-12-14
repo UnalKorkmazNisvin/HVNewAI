@@ -56,6 +56,7 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 | `GET auth/me` | Token | Oturumdaki kullanıcı |
 | `GET health` | Anonim | Sunucu ve veritabanı durumu |
 | `GET v1/meta/entities` | Token | Tablo listesi ve desteklenen işlemler (list/item/save/delete) |
+| `GET v1/meta/screens` | Token | Ekran tanımları (`[system].[Screen*]`, `072`): form numarası → ekran, liste sütunları, yan liste, seçim kutusu, arama bağlantıları. İstemci açılışta bir kez okur |
 | `GET v1/meta/entities/{Name}` | Token | Yordam parametreleri (ad, tip, uzunluk, rol: key/paging/filter/field) ve liste/kayıt kolonları; SQL kataloğundan okunur (`[system].[GetProcedureMetadata]`) |
 | `POST v1/entities/{Name}/list` | Token | Gövde doğrudan JSON: süzgeçler + `Search`, `SortBy`, `Page`, `PageSize` → `{"items":[...],"total":n}` |
 | `GET v1/entities/{Name}/{Id}?Language=TR` | Token | `{"item":{...}}`, yoksa 404 |

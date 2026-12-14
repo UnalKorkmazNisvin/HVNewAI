@@ -75,6 +75,8 @@ type
       out ALookup: TEntityLookup): Boolean; static;
     /// AEntity tablosunun ARecordType türündeki kayıtları için geçerli bütün bağlantılar.
     class function ForEntity(const AEntity: string; ARecordType: Integer): TArray<TEntityLookup>; static;
+    /// Bütün bağlantılar; veritabanındaki ekran tanımlarıyla ([system].[ScreenLookups]) karşılaştırma testi için.
+    class function All: TArray<TEntityLookup>; static;
     /// True: liste sunucudan okunmaz, bellekteki seçim listelerinden (TLabelSets) kurulur. Böyle bağlantılarda
     /// TryRows ve TryRow yalnızca ana thread'den çağrılır; Ensure bir şey yapmaz, Load çağrılmaz.
     class function IsLocal(const ALookup: TEntityLookup): Boolean; static;
@@ -516,6 +518,11 @@ begin
       Result  := True;
     end;
   end;
+end;
+
+class function TEntityLookups.All: TArray<TEntityLookup>;
+begin
+  Result := Copy(FItems);
 end;
 
 class function TEntityLookups.ForEntity(const AEntity: string; ARecordType: Integer): TArray<TEntityLookup>;

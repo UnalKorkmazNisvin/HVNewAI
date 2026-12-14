@@ -193,6 +193,8 @@
         <DCCReference Include="..\HVDesktop\Source\Core\uLabelSets.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uUserGrants.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uFormPages.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uEntityDefs.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uEntityLookups.pas"/>
         <DCCReference Include="Source\uTestPaths.pas"/>
         <DCCReference Include="Source\Api\TestApiCrypto.pas"/>
         <DCCReference Include="Source\Api\TestApiPassword.pas"/>
@@ -211,6 +213,7 @@
         <DCCReference Include="Source\Desktop\TestJsonHelper.pas"/>
         <DCCReference Include="Source\Contracts\TestFormPagesContract.pas"/>
         <DCCReference Include="Source\Contracts\TestEntityDbContract.pas"/>
+        <DCCReference Include="Source\Contracts\TestScreenDefsContract.pas"/>
         <DCCReference Include="Source\Contracts\TestSqlScriptsContract.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

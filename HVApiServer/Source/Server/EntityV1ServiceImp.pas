@@ -24,6 +24,7 @@ type
   public
     function GetEntities: TStream;
     function GetEntityMetadata(Name: string): TStream;
+    function GetScreens: TStream;
     function ListItems(Name: string; Body: TStream): TStream;
     function GetItem(Name: string; Id: Integer; Language: string): TStream;
     function CreateItem(Name: string; Body: TStream): Integer;
@@ -38,7 +39,8 @@ uses
   XData.Sys.Exceptions,
   EntityServiceImp,
   uApiDatabase,
-  uApiRequestInfo;
+  uApiRequestInfo,
+  uScreenDefsRepository;
 
 const
   C_HTTP_BAD_REQUEST = 400;
@@ -134,6 +136,27 @@ begin
     LRepository := TEntityRepository.Create(LConnection);
     try
       LText := LRepository.MetadataJson(LInfo, TApiRequestInfo.UsersID);
+    finally
+      LRepository.Free;
+    end;
+  finally
+    LConnection.Free;
+  end;
+  Result := ToStream(LText);
+end;
+
+// Ekran tanımları veritabanındadır ([system].[Screen*]); istemci açılışta bir kez okur ve önbelleğe alır.
+function TEntityV1Service.GetScreens: TStream;
+var
+  LConnection: TFDConnection;
+  LRepository: TScreenDefsRepository;
+  LText: string;
+begin
+  LConnection := TApiDatabase.NewConnection;
+  try
+    LRepository := TScreenDefsRepository.Create(LConnection);
+    try
+      LText := LRepository.ScreensJson(TApiRequestInfo.UsersID);
     finally
       LRepository.Free;
     end;

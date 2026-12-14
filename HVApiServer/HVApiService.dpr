@@ -33,6 +33,7 @@ uses
   EntityServiceImp in 'Source\Server\EntityServiceImp.pas',
   EntityV1Service in 'Source\Server\EntityV1Service.pas',
   EntityV1ServiceImp in 'Source\Server\EntityV1ServiceImp.pas',
+  uScreenDefsRepository in 'Source\Server\uScreenDefsRepository.pas',
   uTranslation in 'Source\Core\uTranslation.pas',
   TranslateService in 'Source\Server\TranslateService.pas',
   TranslateServiceImp in 'Source\Server\TranslateServiceImp.pas',

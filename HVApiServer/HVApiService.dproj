@@ -216,6 +216,7 @@
         <DCCReference Include="Source\Server\EntityServiceImp.pas"/>
         <DCCReference Include="Source\Server\EntityV1Service.pas"/>
         <DCCReference Include="Source\Server\EntityV1ServiceImp.pas"/>
+        <DCCReference Include="Source\Server\uScreenDefsRepository.pas"/>
         <DCCReference Include="Source\Core\uTranslation.pas"/>
         <DCCReference Include="Source\Server\TranslateService.pas"/>
         <DCCReference Include="Source\Server\TranslateServiceImp.pas"/>

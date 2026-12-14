@@ -42,6 +42,8 @@ uses
   uLabelSets in '..\HVDesktop\Source\Core\uLabelSets.pas',
   uUserGrants in '..\HVDesktop\Source\Core\uUserGrants.pas',
   uFormPages in '..\HVDesktop\Source\Core\uFormPages.pas',
+  uEntityDefs in '..\HVDesktop\Source\Core\uEntityDefs.pas',
+  uEntityLookups in '..\HVDesktop\Source\Core\uEntityLookups.pas',
   uTestPaths in 'Source\uTestPaths.pas',
   TestApiCrypto in 'Source\Api\TestApiCrypto.pas',
   TestApiPassword in 'Source\Api\TestApiPassword.pas',
@@ -60,6 +62,7 @@ uses
   TestJsonHelper in 'Source\Desktop\TestJsonHelper.pas',
   TestFormPagesContract in 'Source\Contracts\TestFormPagesContract.pas',
   TestEntityDbContract in 'Source\Contracts\TestEntityDbContract.pas',
+  TestScreenDefsContract in 'Source\Contracts\TestScreenDefsContract.pas',
   TestSqlScriptsContract in 'Source\Contracts\TestSqlScriptsContract.pas';
 
 const

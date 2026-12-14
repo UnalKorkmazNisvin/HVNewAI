@@ -18,6 +18,8 @@ type
   ///   GET    v1/meta/entities                 -> {"entities":[{"name","schema","key",
   ///                                               "list","item","save","delete"}]}
   ///   GET    v1/meta/entities/{Name}          -> {"entity","schema","key","list":{...},"item":{...},"save":{...}}
+  ///   GET    v1/meta/screens                  -> {"pages":[...],"screens":[...],"lookups":[...]} ekran tanımları
+  ///                                               (Sql\072, uScreenDefsRepository)
   ///   POST   v1/entities/{Name}/list          gövde: süzgeç + Search/SortBy/Page/PageSize -> {"items":[...],"total":n}
   ///   GET    v1/entities/{Name}/{Id}?Language= -> {"item":{...}}   kayıt yoksa 404
   ///   POST   v1/entities/{Name}               gövde: alanlar -> {"value": <yeni kayıt no>}
@@ -36,6 +38,9 @@ type
     [Authorize]
     [HttpGet, Route('meta/entities/{Name}')]
     function GetEntityMetadata(Name: string): TStream;
+    [Authorize]
+    [HttpGet, Route('meta/screens')]
+    function GetScreens: TStream;
     [Authorize]
     [HttpPost, Route('entities/{Name}/list')]
     function ListItems(Name: string; Body: TStream): TStream;
