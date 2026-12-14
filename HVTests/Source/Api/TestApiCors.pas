@@ -36,7 +36,7 @@ var
   LList: TArray<string>;
 begin
   LList := TApiCorsMiddleware.SplitOrigins(' https://a.example.com , ;https://b.example.com:8443;; ');
-  Assert.AreEqual(2, Length(LList));
+  Assert.AreEqual(2, Integer(Length(LList)));
   Assert.AreEqual('https://a.example.com', LList[0]);
   Assert.AreEqual('https://b.example.com:8443', LList[1]);
 end;
@@ -46,7 +46,7 @@ var
   LList: TArray<string>;
 begin
   LList := TApiCorsMiddleware.SplitOrigins('https://a.example.com/');
-  Assert.AreEqual(1, Length(LList));
+  Assert.AreEqual(1, Integer(Length(LList)));
   Assert.AreEqual('https://a.example.com', LList[0]);
 end;
 
