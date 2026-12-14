@@ -14,6 +14,8 @@ type
   public
     /// Ad büyük/küçük harfe bakılmadan aranır; tablo bu listede yoksa False döner.
     class function TryFind(const AName: string; out AInfo: TEntityInfo): Boolean; static;
+    /// Listedeki tüm tablolar (metadata ucu: GET v1/meta/entities).
+    class function All: TArray<TEntityInfo>; static;
   end;
 
 implementation
@@ -78,6 +80,15 @@ begin
       Result := True;
     end;
   end;
+end;
+
+class function TOperationEntities.All: TArray<TEntityInfo>;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, Length(C_ENTITIES));
+  for LIndex := Low(C_ENTITIES) to High(C_ENTITIES) do
+    Result[LIndex - Low(C_ENTITIES)] := C_ENTITIES[LIndex];
 end;
 
 end.

@@ -60,7 +60,15 @@ type
   public
     /// Yalnızca listedeki tablolar çağrılabilir; ad büyük/küçük harfe bakılmadan aranır.
     class function TryFind(const AName: string; out AInfo: TEntityInfo): Boolean; static;
+    /// Tüm şemalardaki tablolar ([system], [common], [workspace], [operation], [excursion] sırasıyla).
+    class function AllEntities: TArray<TEntityInfo>; static;
     constructor Create(AConnection: TFDConnection);
+    /// Tablonun sözleşmesi (GET v1/meta/entities/{name}): her işlemin yordamı, istemcinin gönderebileceği
+    /// parametreler (ad, tip, uzunluk, rol) ve okuma yordamlarının sonuç kolonları. Sunucunun verdiği
+    /// parametreler (UserId, UserTerminal, Request, PasswordHash, HashScheme) ve sunucu kolonları listelenmez.
+    /// Roller: key (kayıt anahtarı; URL'den gelir), paging (Search, SortBy, Page, PageSize), filter (okuma
+    /// süzgeci), field (yazılabilir alan).
+    function MetadataJson(const AInfo: TEntityInfo; AUsersID: Integer): string;
     /// Liste yordamını çağırır ve yanıt metnini döndürür: {"items":[{"Kolon": değer, ...}, ...],"total":n}.
     /// Satırlar tek tek metne yazılır; tüm liste bellekte JSON ağacı olarak tutulmaz.
     function ListJson(const AInfo: TEntityInfo; AData: TJSONObject; const AValues: TEntityServerValues): string;
@@ -151,6 +159,18 @@ const
 
   C_FIELD_ITEM_ID = 'ItemID';
   C_FIELD_TOTAL_COUNT = 'TotalCount';
+
+  // Metadata
+  C_META_SCHEMA        = 'system';
+  C_META_PROC          = 'GetProcedureMetadata';
+  C_META_PARAM_USER    = 'UserId';
+  C_META_PARAM_SCHEMA  = 'Schema';
+  C_META_PARAM_PROC    = 'Procedure';
+  C_PAGING_PARAMS: array[0..3] of string = ('Search', 'SortBy', 'Page', 'PageSize');
+  C_ROLE_KEY    = 'key';
+  C_ROLE_PAGING = 'paging';
+  C_ROLE_FILTER = 'filter';
+  C_ROLE_FIELD  = 'field';
   C_FIELD_RESULT  = 'RequestResult';
   C_RESULT_OK     = 1;
 
@@ -178,6 +198,17 @@ begin
     Result := TOperationEntities.TryFind(AName, AInfo);
   if not Result then
     Result := TExcursionEntities.TryFind(AName, AInfo);
+end;
+
+class function TEntityRepository.AllEntities: TArray<TEntityInfo>;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, Length(C_ENTITIES));
+  for LIndex := Low(C_ENTITIES) to High(C_ENTITIES) do
+    Result[LIndex - Low(C_ENTITIES)] := C_ENTITIES[LIndex];
+  Result := Result + TCommonEntities.All + TWorkspaceEntities.All + TOperationEntities.All +
+    TExcursionEntities.All;
 end;
 
 constructor TEntityRepository.Create(AConnection: TFDConnection);
@@ -430,6 +461,106 @@ begin
   end;
   if LResult <> C_RESULT_OK then
     raise EEntitySaveFailed.CreateFmt('%s failed (result %d)', [AInfo.CrudProc, LResult]);
+end;
+
+// Sunucunun verdiği parametre mi (istemciye listelenmez)?
+function IsServerParam(const AName: string): Boolean;
+begin
+  Result := SameText(AName, C_PARAM_USER_ID) or SameText(AName, C_PARAM_USER_TERMINAL) or
+    SameText(AName, C_PARAM_REQUEST) or SameText(AName, C_PARAM_PASSWORD_HASH) or
+    SameText(AName, C_PARAM_HASH_SCHEME) or MatchText(AName, C_SERVER_ONLY_PARAMS);
+end;
+
+function TEntityRepository.MetadataJson(const AInfo: TEntityInfo; AUsersID: Integer): string;
+var
+  LResult: TJSONObject;
+
+  // Bir yordamın parametrelerini ve (AWithColumns ise) sonuç kolonlarını AResult'a AName adıyla ekler.
+  procedure AddProcedure(const AName: string; const AProc: string; const ADataRole: string; AWithColumns: Boolean);
+  var
+    LColumn: TJSONObject;
+    LColumns: TJSONArray;
+    LMeta: TFDStoredProc;
+    LName: string;
+    LOperation: TJSONObject;
+    LParam: TJSONObject;
+    LParams: TJSONArray;
+    LRole: string;
+  begin
+    if AProc = '' then
+      Exit;
+    LOperation := TJSONObject.Create;
+    LResult.AddPair(AName, LOperation);
+    LOperation.AddPair('procedure', AProc);
+    LParams := TJSONArray.Create;
+    LOperation.AddPair('parameters', LParams);
+    LMeta := TApiStoredProc.New(FConnection, C_META_SCHEMA, C_META_PROC);
+    try
+      TApiStoredProc.Param(LMeta, C_META_PARAM_USER).Value   := AUsersID;
+      TApiStoredProc.Param(LMeta, C_META_PARAM_SCHEMA).Value := AInfo.Schema;
+      TApiStoredProc.Param(LMeta, C_META_PARAM_PROC).Value   := AProc;
+      LMeta.Open;
+      while not LMeta.Eof do
+      begin
+        LName := LMeta.FieldByName('Name').AsString;
+        if not IsServerParam(LName) and not LMeta.FieldByName('IsOutput').AsBoolean then
+        begin
+          if (AInfo.KeyParam <> '') and SameText(LName, AInfo.KeyParam) then
+            LRole := C_ROLE_KEY
+          else if MatchText(LName, C_PAGING_PARAMS) then
+            LRole := C_ROLE_PAGING
+          else
+            LRole := ADataRole;
+          LParam := TJSONObject.Create;
+          LParams.AddElement(LParam);
+          LParam.AddPair('name', LName);
+          LParam.AddPair('type', LMeta.FieldByName('Type').AsString);
+          LParam.AddPair('maxLength', TJSONNumber.Create(LMeta.FieldByName('MaxLength').AsInteger));
+          if LMeta.FieldByName('Scale').AsInteger > 0 then
+          begin
+            LParam.AddPair('precision', TJSONNumber.Create(LMeta.FieldByName('Precision').AsInteger));
+            LParam.AddPair('scale', TJSONNumber.Create(LMeta.FieldByName('Scale').AsInteger));
+          end;
+          LParam.AddPair('role', LRole);
+        end;
+        LMeta.Next;
+      end;
+      if AWithColumns and LMeta.NextRecordSet then
+      begin
+        LColumns := TJSONArray.Create;
+        LOperation.AddPair('columns', LColumns);
+        while not LMeta.Eof do
+        begin
+          // Sayfalama sayısı satıra ait değil; liste yanıtında "total" olarak gelir.
+          if not SameText(LMeta.FieldByName('Name').AsString, C_FIELD_TOTAL_COUNT) then
+          begin
+            LColumn := TJSONObject.Create;
+            LColumns.AddElement(LColumn);
+            LColumn.AddPair('name', LMeta.FieldByName('Name').AsString);
+            LColumn.AddPair('type', LMeta.FieldByName('Type').AsString);
+            LColumn.AddPair('nullable', TJSONBool.Create(LMeta.FieldByName('Nullable').AsBoolean));
+          end;
+          LMeta.Next;
+        end;
+      end;
+    finally
+      LMeta.Free;
+    end;
+  end;
+
+begin
+  LResult := TJSONObject.Create;
+  try
+    LResult.AddPair('entity', AInfo.Name);
+    LResult.AddPair('schema', AInfo.Schema);
+    LResult.AddPair('key', AInfo.KeyParam);
+    AddProcedure('list', AInfo.ListProc, C_ROLE_FILTER, True);
+    AddProcedure('item', AInfo.ItemProc, C_ROLE_FILTER, True);
+    AddProcedure('save', AInfo.CrudProc, C_ROLE_FIELD, False);
+    Result := LResult.ToJSON;
+  finally
+    LResult.Free;
+  end;
 end;
 
 end.

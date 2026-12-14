@@ -55,6 +55,12 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 | `POST auth/change-password` | Token | `{CurrentPassword, NewPassword}`; tüm oturumlar kapanır |
 | `GET auth/me` | Token | Oturumdaki kullanıcı |
 | `GET health` | Anonim | Sunucu ve veritabanı durumu |
+| `GET v1/meta/entities` | Token | Tablo listesi ve desteklenen işlemler (list/item/save/delete) |
+| `GET v1/meta/entities/{Name}` | Token | Yordam parametreleri (ad, tip, uzunluk, rol: key/paging/filter/field) ve liste/kayıt kolonları; SQL kataloğundan okunur (`[system].[GetProcedureMetadata]`) |
+| `POST v1/entities/{Name}/list` | Token | Gövde doğrudan JSON: süzgeçler + `Search`, `SortBy`, `Page`, `PageSize` → `{"items":[...],"total":n}` |
+| `GET v1/entities/{Name}/{Id}?Language=TR` | Token | `{"item":{...}}`, yoksa 404 |
+| `POST v1/entities/{Name}` / `PUT v1/entities/{Name}/{Id}` | Token | Gövde doğrudan JSON (alanlar; güncellemede `Version`) → `{"value": id}` |
+| `DELETE v1/entities/{Name}/{Id}` | Token | Silinmiş işaretler |
 
 `ClientType`: 1 masaüstü, 2 web, 3 mobil. Access token `Authorization: Bearer <token>` başlığıyla gönderilir.
 
@@ -109,6 +115,7 @@ Kod, TMS XData/Sparkle kaynakları görülmeden yazıldı. Şu çağrılar belge
 | `AuthServiceImp.pas` | `TXDataOperationContext.Current.Request.RemoteIp` ve `.User.Claims.Find('sub').AsString` |
 | `AuthServiceImp.pas` | `EXDataHttpException.Create(StatusCode, Message)`, `EXDataHttpUnauthorized.Create(Message)` |
 | `AuthService.pas` | `[FromBody]` ile tek nesne parametresi |
+| `EntityV1Service.pas` | Route parametreleriyle birlikte ham gövde için `TStream` parametresi; `[FromQuery] Language` gönderilmediğinde boş gelmesi |
 
 Ayrıca: `TJwtMiddleware` süresi dolmuş (`exp`) token'ı reddediyor mu, bir test isteğiyle doğrulayın.
 

@@ -31,6 +31,8 @@ uses
   uExcursionEntities in 'Source\Excursion\uExcursionEntities.pas',
   EntityService in 'Source\Server\EntityService.pas',
   EntityServiceImp in 'Source\Server\EntityServiceImp.pas',
+  EntityV1Service in 'Source\Server\EntityV1Service.pas',
+  EntityV1ServiceImp in 'Source\Server\EntityV1ServiceImp.pas',
   uTranslation in 'Source\Core\uTranslation.pas',
   TranslateService in 'Source\Server\TranslateService.pas',
   TranslateServiceImp in 'Source\Server\TranslateServiceImp.pas',
