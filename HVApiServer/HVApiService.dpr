@@ -43,7 +43,11 @@ uses
   AiServiceImp in 'Source\Server\AiServiceImp.pas',
   uApiErrorMapper in 'Source\Server\uApiErrorMapper.pas',
   uApiRequestInfo in 'Source\Server\uApiRequestInfo.pas',
+  uApiCors in 'Source\Server\uApiCors.pas',
+  uRealtimeTickets in 'Source\Server\uRealtimeTickets.pas',
   uRealtimeHub in 'Source\Server\uRealtimeHub.pas',
+  RealtimeService in 'Source\Server\RealtimeService.pas',
+  RealtimeServiceImp in 'Source\Server\RealtimeServiceImp.pas',
   uNotificationDispatcher in 'Source\Server\uNotificationDispatcher.pas',
   uApiHost in 'Source\Server\uApiHost.pas',
   sApiService in 'Source\Server\sApiService.pas' {HVApiService: TService};

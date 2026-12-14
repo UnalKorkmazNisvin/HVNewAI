@@ -73,6 +73,30 @@ Eski istemci parolayı MD5'e çevirip saklıyor. Aktarım bu değeri PBKDF2 ile 
 
 Bunun çalışması için **Ayarlar → Kimlik doğrulama → Eski istemcinin MD5 biçimi** eski istemcinin ürettiği metinle birebir aynı olmalı (kodlama ve büyük/küçük harf). Yanlış seçilirse aktarılan kullanıcılar giriş yapamaz; veri bozulmaz, ayarı düzeltmek yeterlidir.
 
+## Güvenlik ayarları (CORS, WebSocket, TLS)
+
+`settings.json` alanları:
+
+| Alan | Anlamı |
+|---|---|
+| `corsEnabled` | CORS ara katmanı açık mı. |
+| `corsOrigins` | İzin verilen tarayıcı kaynakları, virgülle ayrılmış: `"https://web.happyverse.com,https://localhost:5173"`. Boşsa hiçbir kaynağa izin verilmez; `"*"` hepsine izin verir (yalnızca geliştirme). Masaüstü ve mobil istemci Origin göndermediği için etkilenmez. |
+| `realtimeCertificateFile`, `realtimeKeyFile` | WebSocket için PEM sertifika ve özel anahtar. Doluysa bağlantı `wss` olur, yalnızca TLS 1.2 kabul edilir. Indy OpenSSL DLL'leri (`libeay32.dll`, `ssleay32.dll`) exe klasöründe olmalı. |
+| `realtimeRootCertificateFile` | Ara / kök sertifika zinciri (isteğe bağlı). |
+
+WebSocket kimliği:
+
+- Masaüstü: el sıkışmada `X-HV-Token: <access token>` başlığı (değişmedi).
+- Tarayıcı / mobil: önce `POST realtime/ticket` (`[Authorize]`) ile 30 saniyelik, tek kullanımlık bilet alınır, sonra `wss://sunucu:2302/hv/realtime?ticket=<bilet>` adresine bağlanılır. Access token adrese yazılmaz. Tarayıcıdan gelen bağlantının `Origin` değeri `corsOrigins` listesinde olmalıdır.
+
+REST için HTTPS (http.sys): `baseUrl` `https://+:443/hv/api/` yapılır ve sertifika bağlanır:
+
+```
+netsh http add sslcert ipport=0.0.0.0:443 certhash=<parmak izi> appid={<herhangi bir GUID>}
+```
+
+REST https olduğunda masaüstü istemci WebSocket'e de `wss` ile bağlanır; bu yüzden `realtimeCertificateFile` da verilmelidir. Servis http ile ya da sertifikasız WebSocket ile başlarsa logda uyarı yazar.
+
 ## Doğrulanacak noktalar (ilk derlemede)
 
 Kod, TMS XData/Sparkle kaynakları görülmeden yazıldı. Şu çağrılar belgelerden bilinen biçimde kullanıldı; sürümünüzde imza farklıysa derleyici burada duracaktır:
@@ -80,7 +104,7 @@ Kod, TMS XData/Sparkle kaynakları görülmeden yazıldı. Şu çağrılar belge
 | Dosya | Çağrı |
 |---|---|
 | `uApiHost.pas` | `THttpSysServer.Create`, `AddModule`, `TXDataServerModule.Create(BaseUrl)` |
-| `uApiHost.pas` | `TCorsMiddleware.Create`, `TCompressMiddleware.Create`, `TJwtMiddleware.Create(TBytes)` |
+| `uApiHost.pas` | `TApiCorsMiddleware.Create` (`uApiCors.pas`), `TCompressMiddleware.Create`, `TJwtMiddleware.Create(TBytes)` |
 | `uApiHost.pas` | `RegisterOpenAPIService`, `RegisterSwaggerUIService` |
 | `AuthServiceImp.pas` | `TXDataOperationContext.Current.Request.RemoteIp` ve `.User.Claims.Find('sub').AsString` |
 | `AuthServiceImp.pas` | `EXDataHttpException.Create(StatusCode, Message)`, `EXDataHttpUnauthorized.Create(Message)` |
@@ -93,6 +117,6 @@ Ayrıca: `TJwtMiddleware` süresi dolmuş (`exp`) token'ı reddediyor mu, bir te
 - İki adımlı doğrulama (TOTP). Tablo kolonları ayrıldı.
 - Web istemcisi için refresh token'ın `HttpOnly` cookie ile taşınması; şimdilik gövdede döner.
 - IP başına hız sınırı (hesap kilidi var).
-- HTTPS bağlaması; üretimde `https://+:443/...` ve sertifika bağlaması yapılmalı.
+- HTTPS bağlaması kurulumda elle yapılır (bkz. Güvenlik ayarları); yönetim uygulamasında `corsOrigins` ve sertifika alanları henüz yok, `settings.json`'dan girilir.
 - Mevcut iş servislerinin (`WinService` altındaki birimler) bu sunucuya taşınması.
 - DUnitX testleri (PBKDF2 için RFC test vektörleri dahil).

@@ -17,6 +17,8 @@ type
     class function ClientTerminal: string; static;
     /// Token'daki kullanıcı numarası ("sub"). Oturum geçersizse HTTP 401 fırlatır.
     class function UsersID: Integer; static;
+    /// Token'ın bitişi ("exp", Unix saniyesi, UTC). Claim yoksa 0.
+    class function TokenExpiresAt: Int64; static;
   end;
 
 implementation
@@ -76,6 +78,20 @@ begin
   end;
   if Result <= 0 then
     raise EXDataHttpUnauthorized.Create('The session is invalid; please sign in again');
+end;
+
+class function TApiRequestInfo.TokenExpiresAt: Int64;
+var
+  LClaim: TUserClaim;
+  LUser: IUserIdentity;
+begin
+  Result := 0;
+  LUser  := TXDataOperationContext.Current.Request.User;
+  if LUser = nil then
+    Exit;
+  LClaim := LUser.Claims.Find('exp');
+  if LClaim <> nil then
+    Result := LClaim.AsInt64;
 end;
 
 end.

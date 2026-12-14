@@ -176,6 +176,8 @@
         <DCCReference Include="..\HVApiServer\Source\Core\uAiRateLimiter.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uApiErrorMapper.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uAiTools.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Server\uApiCors.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Server\uRealtimeTickets.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uEntityRepository.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Common\uCommonEntities.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Workspace\uWorkspaceEntities.pas"/>
@@ -201,6 +203,8 @@
         <DCCReference Include="Source\Api\TestAiTools.pas"/>
         <DCCReference Include="Source\Api\TestAiRateLimiter.pas"/>
         <DCCReference Include="Source\Api\TestAiKnowledge.pas"/>
+        <DCCReference Include="Source\Api\TestApiCors.pas"/>
+        <DCCReference Include="Source\Api\TestRealtimeTickets.pas"/>
         <DCCReference Include="Source\Desktop\TestUserGrants.pas"/>
         <DCCReference Include="Source\Desktop\TestLabelSets.pas"/>
         <DCCReference Include="Source\Desktop\TestJsonHelper.pas"/>

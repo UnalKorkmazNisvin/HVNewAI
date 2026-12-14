@@ -23,15 +23,16 @@ type
 implementation
 
 uses
+  System.StrUtils,
   Sparkle.HttpServer.Module,
   Sparkle.Middleware.Compress,
-  Sparkle.Middleware.Cors,
   Sparkle.Middleware.Jwt,
   XData.Server.Module,
   XData.Module.Events,
   XData.OpenAPI.Service,
   XData.SwaggerUI.Service,
   uApiConsts,
+  uApiCors,
   uApiDatabase,
   uApiErrorMapper,
   uApiLog,
@@ -55,6 +56,7 @@ end;
 procedure TApiHost.StartServer;
 var
   LModule: TXDataServerModule;
+  LOrigins: TArray<string>;
   LSettings: TApiSettings;
 begin
   LSettings := TApiRuntime.Settings;
@@ -69,8 +71,19 @@ begin
       begin
         TApiErrorMapper.Handle(Args);
       end);
+    // CORS yalnızca beyaz listedeki kaynaklara açılır (corsOrigins). Liste boşsa tarayıcıdan gelen başka
+    // kaynaklı istekler engellenir; masaüstü ve mobil istemciler (Origin göndermez) etkilenmez.
     if LSettings.CorsEnabled then
-      LModule.AddMiddleware(TCorsMiddleware.Create);
+    begin
+      LOrigins := TApiCorsMiddleware.SplitOrigins(LSettings.CorsOrigins);
+      if Length(LOrigins) = 0 then
+        TApiLog.Warn('CORS is enabled but corsOrigins is empty; no browser origin is allowed')
+      else if MatchStr('*', LOrigins) then
+        TApiLog.Warn('CORS allows every origin (corsOrigins = "*"); use it only for development')
+      else
+        TApiLog.Info('CORS origins: ' + String.Join(', ', LOrigins));
+      LModule.AddMiddleware(TApiCorsMiddleware.Create(LOrigins));
+    end;
     LModule.AddMiddleware(TCompressMiddleware.Create);
     // İmzası ya da süresi geçersiz token'ı reddeder; token taşımayan istek anonim sayılır
     // ve [Authorize] işaretli uçlara erişemez.
@@ -117,12 +130,24 @@ begin
   end;
   StartServer;
   TApiLog.Info('Server started: ' + LSettings.BaseUrl);
+  // Token'lar ve parolalar şifresiz HTTP üzerinden taşınmasın: üretimde BaseUrl https olmalı
+  // (http.sys sertifika bağlaması: netsh http add sslcert ipport=0.0.0.0:<port> certhash=... appid={...}).
+  if not LSettings.BaseUrl.StartsWith('https://', True) then
+    TApiLog.Warn('Base URL is not HTTPS; tokens and passwords travel unencrypted. Use https in production.');
   // Anlık bildirimler (WebSocket) ayrı portta dinlenir. Başlatılamazsa REST servisi çalışmaya devam eder;
   // istemciler olay alamaz ama veriyi yine REST'ten okur.
   try
-    TRealtimeHub.Start(LSettings.RealtimePort);
-    if TRealtimeHub.IsRunning then
-      TApiLog.Info(Format('Realtime (WebSocket) started on port %d', [LSettings.RealtimePort]))
+    TRealtimeHub.Start(LSettings);
+    if TRealtimeHub.IsRunning and TRealtimeHub.IsSecure then
+      TApiLog.Info(Format('Realtime (WebSocket, TLS) started on port %d', [LSettings.RealtimePort]))
+    else if TRealtimeHub.IsRunning then
+    begin
+      TApiLog.Info(Format('Realtime (WebSocket) started on port %d', [LSettings.RealtimePort]));
+      // Masaüstü istemci REST https ise wss ile bağlanır; sertifika yoksa bağlantı kurulamaz.
+      if LSettings.BaseUrl.StartsWith('https://', True) then
+        TApiLog.Warn('Base URL is HTTPS but realtime has no certificate (realtimeCertificateFile); ' +
+          'clients will fail to connect with wss');
+    end
     else
       TApiLog.Info('Realtime (WebSocket) is disabled (realtimePort = 0)');
   except

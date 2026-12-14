@@ -8,8 +8,11 @@ uses
   System.SyncObjs,
   System.Generics.Collections,
   FireDAC.Comp.Client,
+  IdServerIOHandler,
   VCL.TMSFNCWebSocketCommon,
-  VCL.TMSFNCWebSocketServer;
+  VCL.TMSFNCWebSocketServer,
+  uApiSettings,
+  uRealtimeTickets;
 
 type
   /// Bir WebSocket bağlantısının oturumu (bağlantının UserData nesnesi; bağlantıyla birlikte serbest kalır).
@@ -28,10 +31,17 @@ type
   /// olayı alınca veriyi REST ucundan çeker. Bu yüzden bağlantı koparsa veri kaybolmaz ve yetki denetimi
   /// yalnızca REST tarafındadır.
   ///
-  /// Kimlik: istemci el sıkışmada "X-HV-Token: <access token>" başlığını gönderir. Authorization başlığı
-  /// kullanılmaz: kütüphanenin altındaki Indy HTTP sunucusu Basic dışındaki şemaları (Bearer) isteği bizim koda
-  /// iletmeden reddeder. Token
-  /// TApiJwt.TryReadToken ile doğrulanır, geçersizse bağlantı reddedilir. Token ve olay içeriği loglanmaz.
+  /// Kimlik, iki yoldan biriyle:
+  ///  1. Masaüstü: el sıkışmada "X-HV-Token: <access token>" başlığı. Authorization başlığı kullanılmaz:
+  ///     kütüphanenin altındaki Indy HTTP sunucusu Basic dışındaki şemaları (Bearer) isteği bizim koda
+  ///     iletmeden reddeder. Token TApiJwt.TryReadToken ile doğrulanır.
+  ///  2. Tarayıcı / mobil: başlık eklenemediği için "?ticket=<bilet>" (POST realtime/ticket ile alınan tek
+  ///     kullanımlık bilet, TRealtimeTicketStore). İstek Origin başlığı taşıyorsa (tarayıcı) kaynak
+  ///     "corsOrigins" listesinde olmalıdır; başka sitelerin sayfaları bilet çalsa da bağlanamaz.
+  /// Geçersizse bağlantı reddedilir. Token, bilet ve olay içeriği loglanmaz.
+  ///
+  /// TLS: "realtimeCertificateFile" ve "realtimeKeyFile" (PEM) verilirse bağlantı wss olur; yalnızca TLS 1.2
+  /// kabul edilir. Indy OpenSSL DLL'lerini (libeay32.dll, ssleay32.dll) exe klasöründe bekler.
   ///
   /// Thread'ler: kütüphanenin olayları bağlantının kendi thread'inde çalışır (AutoSyncEvents kapalı: serviste
   /// ana thread mesaj döngüsü yoktur); NotifyUsers REST istek thread'lerinden çağrılır. Bağlantı listesine her
@@ -40,22 +50,39 @@ type
   TRealtimeHub = class
   strict private
     class var FInstance: TRealtimeHub;
+    FCertificateFile: string;
     FConnections: TList<TTMSFNCWebSocketServerConnection>;
+    FKeyFile: string;
     FLock: TCriticalSection;
+    FOrigins: TArray<string>;
+    FPort: Integer;
+    FRootCertificateFile: string;
     FServer: TTMSFNCWebSocketServer;
+    FTickets: TRealtimeTicketStore;
+    function ReadTicket(AConnection: TTMSFNCWebSocketConnection): string;
     function ReadToken(AConnection: TTMSFNCWebSocketConnection): string;
+    procedure ServerCreateIOHandler(Sender: TObject; var AIOHandler: TIdServerIOHandler);
     procedure SendTo(const AUsers: TArray<Integer>; const AJson: string);
     procedure ServerAllow(Sender: TObject; AConnection: TTMSFNCWebSocketServerConnection; var AAllow: Boolean);
     procedure ServerDisconnect(Sender: TObject; AConnection: TTMSFNCWebSocketConnection);
     procedure ServerHandshakeSent(Sender: TObject; AConnection: TTMSFNCWebSocketServerConnection);
     procedure ServerMessage(Sender: TObject; AConnection: TTMSFNCWebSocketConnection; const AMessage: string);
   public
-    constructor Create(APort: Integer);
+    constructor Create(ASettings: TApiSettings);
     destructor Destroy; override;
-    /// Sunucuyu başlatır (APort <= 0 ise başlatmaz). Port dinlenemezse exception fırlatır.
-    class procedure Start(APort: Integer); static;
+    /// Sunucuyu başlatır (RealtimePort <= 0 ise başlatmaz). Port dinlenemezse exception fırlatır.
+    class procedure Start(ASettings: TApiSettings); static;
     class procedure Stop; static;
     class function IsRunning: Boolean; static;
+    /// True ise bağlantılar wss (TLS) ile kabul edilir.
+    class function IsSecure: Boolean; static;
+    /// Tarayıcı / mobil istemci için tek kullanımlık bilet üretir (POST realtime/ticket). Sunucu çalışmıyorsa
+    /// ya da bekleyen bilet sınırı aşılmışsa ERealtimeTicket fırlatır.
+    class function IssueTicket(AUsersID: Integer; ATokenExpiresAt: Int64): string; static;
+    class function TicketLifetimeSeconds: Integer; static;
+    class function Port: Integer; static;
+    /// İstemcinin bağlanacağı yol, '/' ile başlar (ör. /hv/realtime).
+    class function PathName: string; static;
     /// AJson olayını, AUsers içindeki kullanıcıların açık bağlantılarına gönderir. Sunucu çalışmıyorsa bir şey
     /// yapmaz; bir bağlantıya gönderilemezse diğerlerine devam eder. Exception fırlatmaz.
     class procedure NotifyUsers(const AUsers: TArray<Integer>; const AJson: string); static;
@@ -79,6 +106,8 @@ implementation
 uses
   System.JSON,
   FireDAC.Stan.Param,
+  IdSSLOpenSSL,
+  uApiCors,
   uApiJwt,
   uApiLog,
   uApiRuntime,
@@ -99,17 +128,33 @@ const
   C_TYPE_MESSAGE         = 'message';
   C_TYPE_CHANNEL         = 'channel';
   C_MAX_CLIENT_MESSAGE   = 8192;   // istemciden beklenen tek mesaj: token yenileme
+  C_TICKET_LIFETIME      = 30;     // saniye; istemci bileti alır almaz bağlanır
 
 { TRealtimeHub }
 
-constructor TRealtimeHub.Create(APort: Integer);
+constructor TRealtimeHub.Create(ASettings: TApiSettings);
 begin
   inherited Create;
+  FPort                := ASettings.RealtimePort;
+  FOrigins             := TApiCorsMiddleware.SplitOrigins(ASettings.CorsOrigins);
+  FCertificateFile     := Trim(ASettings.RealtimeCertificateFile);
+  FKeyFile             := Trim(ASettings.RealtimeKeyFile);
+  FRootCertificateFile := Trim(ASettings.RealtimeRootCertificateFile);
   FLock        := TCriticalSection.Create;
   FConnections := TList<TTMSFNCWebSocketServerConnection>.Create;
+  FTickets     := TRealtimeTicketStore.Create(C_TICKET_LIFETIME);
   FServer      := TTMSFNCWebSocketServer.Create(nil);
   FServer.AutoSyncEvents          := False;
-  FServer.Port                    := APort;
+  FServer.Port                    := FPort;
+  if FCertificateFile <> '' then
+  begin
+    // Kütüphanenin varsayılan SSL ayarı SSLv2/SSLv3/TLS 1.0'a da izin verir; işleyici burada kurulur.
+    FServer.OnCreateIOHandler   := ServerCreateIOHandler;
+    FServer.CertificateFile     := FCertificateFile;
+    FServer.CertificateKeyFile  := FKeyFile;
+    FServer.RootCertificateFile := FRootCertificateFile;
+    FServer.UseSSL              := True;
+  end;
   FServer.PathName                := C_PATH_NAME;
   FServer.OnAllow                 := ServerAllow;
   FServer.OnHandshakeResponseSent := ServerHandshakeSent;
@@ -130,16 +175,17 @@ begin
     end;
   end;
   FServer.Free;
+  FTickets.Free;
   FConnections.Free;
   FLock.Free;
   inherited;
 end;
 
-class procedure TRealtimeHub.Start(APort: Integer);
+class procedure TRealtimeHub.Start(ASettings: TApiSettings);
 begin
-  if (FInstance <> nil) or (APort <= 0) then
+  if (FInstance <> nil) or (ASettings = nil) or (ASettings.RealtimePort <= 0) then
     Exit;
-  FInstance := TRealtimeHub.Create(APort);
+  FInstance := TRealtimeHub.Create(ASettings);
 end;
 
 class procedure TRealtimeHub.Stop;
@@ -150,6 +196,52 @@ end;
 class function TRealtimeHub.IsRunning: Boolean;
 begin
   Result := FInstance <> nil;
+end;
+
+class function TRealtimeHub.IsSecure: Boolean;
+begin
+  Result := (FInstance <> nil) and (FInstance.FCertificateFile <> '');
+end;
+
+class function TRealtimeHub.IssueTicket(AUsersID: Integer; ATokenExpiresAt: Int64): string;
+begin
+  if FInstance = nil then
+    raise ERealtimeTicket.Create('Realtime server is not running');
+  Result := FInstance.FTickets.Issue(AUsersID, ATokenExpiresAt, TApiJwt.UnixNow);
+end;
+
+class function TRealtimeHub.TicketLifetimeSeconds: Integer;
+begin
+  Result := C_TICKET_LIFETIME;
+end;
+
+class function TRealtimeHub.Port: Integer;
+begin
+  if FInstance <> nil then
+    Result := FInstance.FPort
+  else
+    Result := 0;
+end;
+
+class function TRealtimeHub.PathName: string;
+begin
+  Result := '/' + C_PATH_NAME;
+end;
+
+// TLS işleyicisi: yalnızca TLS 1.2, istemci sertifikası istenmez. Sahibi FServer'dır.
+procedure TRealtimeHub.ServerCreateIOHandler(Sender: TObject; var AIOHandler: TIdServerIOHandler);
+var
+  LHandler: TIdServerIOHandlerSSLOpenSSL;
+begin
+  LHandler := TIdServerIOHandlerSSLOpenSSL.Create(FServer);
+  LHandler.SSLOptions.CertFile     := FCertificateFile;
+  LHandler.SSLOptions.KeyFile      := FKeyFile;
+  LHandler.SSLOptions.RootCertFile := FRootCertificateFile;
+  LHandler.SSLOptions.Mode         := sslmServer;
+  LHandler.SSLOptions.VerifyMode   := [];
+  LHandler.SSLOptions.VerifyDepth  := 0;
+  LHandler.SSLOptions.SSLVersions  := [sslvTLSv1_2];
+  AIOHandler := LHandler;
 end;
 
 class procedure TRealtimeHub.NotifyUsers(const AUsers: TArray<Integer>; const AJson: string);
@@ -174,12 +266,24 @@ begin
   Result := Trim(AConnection.HandshakeRequest.RawHeaders.Values[C_HEADER_TOKEN]);
 end;
 
-// El sıkışma: token geçerli değilse bağlantı reddedilir (kütüphane 400 döndürür).
+// El sıkışma adresindeki "?ticket=<bilet>" değerini döndürür (yoksa boş).
+function TRealtimeHub.ReadTicket(AConnection: TTMSFNCWebSocketConnection): string;
+begin
+  Result := '';
+  if AConnection.HandshakeRequest = nil then
+    Exit;
+  Result := TRealtimeTicketStore.TicketFromQuery(AConnection.HandshakeRequest.QueryParams);
+end;
+
+// El sıkışma: başlıktaki token ya da adresteki bilet geçerli değilse bağlantı reddedilir (kütüphane 400
+// döndürür). Başlık varsa bilete bakılmaz.
 procedure TRealtimeHub.ServerAllow(Sender: TObject; AConnection: TTMSFNCWebSocketServerConnection;
   var AAllow: Boolean);
 var
   LExpiresAt: Int64;
+  LOrigin: string;
   LSession: TRealtimeSession;
+  LToken: string;
   LUsersID: Integer;
 begin
   if not AAllow then
@@ -192,7 +296,23 @@ begin
       TApiLog.Warn('Realtime: handshake refused by the library. Peer=' + AConnection.PeerIP);
     Exit;
   end;
-  AAllow := TApiJwt.TryReadToken(ReadToken(AConnection), TApiRuntime.JwtSecret, LUsersID, LExpiresAt);
+  LToken := ReadToken(AConnection);
+  if LToken <> '' then
+    AAllow := TApiJwt.TryReadToken(LToken, TApiRuntime.JwtSecret, LUsersID, LExpiresAt)
+  else
+  begin
+    LOrigin := '';
+    if AConnection.HandshakeRequest <> nil then
+      LOrigin := AConnection.HandshakeRequest.Origin;
+    if (LOrigin <> '') and not TApiCorsMiddleware.OriginAllowed(LOrigin, FOrigins) then
+    begin
+      TApiLog.Warn('Realtime: connection rejected (origin not allowed). Peer=' + AConnection.PeerIP +
+        ' Origin=' + Copy(LOrigin, 1, 200));
+      AAllow := False;
+      Exit;
+    end;
+    AAllow := FTickets.Redeem(ReadTicket(AConnection), TApiJwt.UnixNow, LUsersID, LExpiresAt);
+  end;
   if AAllow then
   begin
     LSession           := TRealtimeSession.Create;
@@ -202,7 +322,7 @@ begin
     AConnection.OwnsUserData := True;
   end
   else
-    TApiLog.Warn('Realtime: connection rejected (invalid token). Peer=' + AConnection.PeerIP);
+    TApiLog.Warn('Realtime: connection rejected (invalid token or ticket). Peer=' + AConnection.PeerIP);
 end;
 
 // El sıkışma tamamlandı: bağlantı olay almaya hazır.

@@ -226,7 +226,11 @@
         <DCCReference Include="Source\Server\AiServiceImp.pas"/>
         <DCCReference Include="Source\Server\uApiErrorMapper.pas"/>
         <DCCReference Include="Source\Server\uApiRequestInfo.pas"/>
+        <DCCReference Include="Source\Server\uApiCors.pas"/>
+        <DCCReference Include="Source\Server\uRealtimeTickets.pas"/>
         <DCCReference Include="Source\Server\uRealtimeHub.pas"/>
+        <DCCReference Include="Source\Server\RealtimeService.pas"/>
+        <DCCReference Include="Source\Server\RealtimeServiceImp.pas"/>
         <DCCReference Include="Source\Server\uNotificationDispatcher.pas"/>
         <DCCReference Include="Source\Server\uApiHost.pas"/>
         <DCCReference Include="Source\Server\sApiService.pas">

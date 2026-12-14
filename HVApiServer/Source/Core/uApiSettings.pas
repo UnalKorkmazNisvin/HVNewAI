@@ -16,6 +16,7 @@ type
   strict private
     FBaseUrl: string;
     FCorsEnabled: Boolean;
+    FCorsOrigins: string;
     FSwaggerEnabled: Boolean;
     FLogLevel: string;
     FDbServer: string;
@@ -41,6 +42,9 @@ type
     FTranslateKey: string;
     FTranslateTimeoutSeconds: Integer;
     FRealtimePort: Integer;
+    FRealtimeCertificateFile: string;
+    FRealtimeKeyFile: string;
+    FRealtimeRootCertificateFile: string;
     FAiApiKey: string;
     FAiModel: string;
     FAiEffort: string;
@@ -61,6 +65,8 @@ type
     procedure ValidateTranslation;
     /// Yapay zekâ ayarlarını denetler; anahtar girilmemişse (asistan kapalı) denetim yapılmaz.
     procedure ValidateAi;
+    /// Anlık bildirim TLS ayarlarını denetler: sertifika ve anahtar birlikte verilmeli, dosyalar bulunmalı.
+    procedure ValidateRealtime;
     procedure GenerateJwtSecret;
     function JwtSecretBytes: TBytes;
     function PepperBytes: TBytes;
@@ -69,6 +75,11 @@ type
 
     property BaseUrl: string read FBaseUrl write FBaseUrl;
     property CorsEnabled: Boolean read FCorsEnabled write FCorsEnabled;
+    /// CORS beyaz listesi: izin verilen kaynaklar, virgül ya da noktalı virgülle ayrılır
+    /// (ör. "https://web.happyverse.com,https://localhost:5173"). Boşsa hiçbir kaynağa izin verilmez; "*" tümüne
+    /// izin verir (yalnızca geliştirme). WebSocket bilet bağlantısında da Origin bu listeyle denetlenir.
+    /// settings.json: "corsOrigins".
+    property CorsOrigins: string read FCorsOrigins write FCorsOrigins;
     property SwaggerEnabled: Boolean read FSwaggerEnabled write FSwaggerEnabled;
     property LogLevel: string read FLogLevel write FLogLevel;
     property DbServer: string read FDbServer write FDbServer;
@@ -100,6 +111,13 @@ type
     /// Anlık bildirimlerin (WebSocket) dinlendiği TCP portu; REST adresinden ayrıdır. 0 = kapalı.
     /// settings.json: "realtimePort".
     property RealtimePort: Integer read FRealtimePort write FRealtimePort;
+    /// WebSocket TLS sertifikası (PEM). Doluysa bağlantılar wss olur. settings.json: "realtimeCertificateFile".
+    property RealtimeCertificateFile: string read FRealtimeCertificateFile write FRealtimeCertificateFile;
+    /// Sertifikanın özel anahtarı (PEM). settings.json: "realtimeKeyFile".
+    property RealtimeKeyFile: string read FRealtimeKeyFile write FRealtimeKeyFile;
+    /// Ara / kök sertifika zinciri (PEM, isteğe bağlı). settings.json: "realtimeRootCertificateFile".
+    property RealtimeRootCertificateFile: string read FRealtimeRootCertificateFile
+      write FRealtimeRootCertificateFile;
     /// Claude API anahtarı; dosyada DPAPI ile şifreli tutulur, loga ve istemciye gitmez. Boşsa asistan kapalıdır
     /// (ai/ask ucu 501 döner). settings.json: "aiApiKey".
     property AiApiKey: string read FAiApiKey write FAiApiKey;
@@ -180,6 +198,7 @@ procedure TApiSettings.ReadFrom(AJson: TJSONObject);
 begin
   FBaseUrl            := AJson.GetValue<string>('baseUrl', FBaseUrl);
   FCorsEnabled        := AJson.GetValue<Boolean>('corsEnabled', FCorsEnabled);
+  FCorsOrigins        := AJson.GetValue<string>('corsOrigins', FCorsOrigins);
   FSwaggerEnabled     := AJson.GetValue<Boolean>('swaggerEnabled', FSwaggerEnabled);
   FLogLevel           := AJson.GetValue<string>('logLevel', FLogLevel);
   FDbServer           := AJson.GetValue<string>('dbServer', FDbServer);
@@ -205,6 +224,10 @@ begin
   FTranslateKey       := TApiDpapi.Unprotect(AJson.GetValue<string>('translateKey', ''));
   FTranslateTimeoutSeconds := AJson.GetValue<Integer>('translateTimeoutSeconds', FTranslateTimeoutSeconds);
   FRealtimePort            := AJson.GetValue<Integer>('realtimePort', FRealtimePort);
+  FRealtimeCertificateFile := AJson.GetValue<string>('realtimeCertificateFile', FRealtimeCertificateFile);
+  FRealtimeKeyFile         := AJson.GetValue<string>('realtimeKeyFile', FRealtimeKeyFile);
+  FRealtimeRootCertificateFile := AJson.GetValue<string>('realtimeRootCertificateFile',
+    FRealtimeRootCertificateFile);
   FAiApiKey                := TApiDpapi.Unprotect(AJson.GetValue<string>('aiApiKey', ''));
   FAiModel                 := AJson.GetValue<string>('aiModel', FAiModel);
   FAiEffort                := AJson.GetValue<string>('aiEffort', FAiEffort);
@@ -220,6 +243,7 @@ begin
   Result := TJSONObject.Create;
   Result.AddPair('baseUrl', FBaseUrl);
   Result.AddPair('corsEnabled', TJSONBool.Create(FCorsEnabled));
+  Result.AddPair('corsOrigins', FCorsOrigins);
   Result.AddPair('swaggerEnabled', TJSONBool.Create(FSwaggerEnabled));
   Result.AddPair('logLevel', FLogLevel);
   Result.AddPair('dbServer', FDbServer);
@@ -245,6 +269,9 @@ begin
   Result.AddPair('translateKey', TApiDpapi.Protect(FTranslateKey));
   Result.AddPair('translateTimeoutSeconds', TJSONNumber.Create(FTranslateTimeoutSeconds));
   Result.AddPair('realtimePort', TJSONNumber.Create(FRealtimePort));
+  Result.AddPair('realtimeCertificateFile', FRealtimeCertificateFile);
+  Result.AddPair('realtimeKeyFile', FRealtimeKeyFile);
+  Result.AddPair('realtimeRootCertificateFile', FRealtimeRootCertificateFile);
   Result.AddPair('aiApiKey', TApiDpapi.Protect(FAiApiKey));
   Result.AddPair('aiModel', FAiModel);
   Result.AddPair('aiEffort', FAiEffort);
@@ -309,6 +336,21 @@ begin
     raise EApiSettings.Create('Authentication settings are invalid');
   ValidateTranslation;
   ValidateAi;
+  ValidateRealtime;
+end;
+
+procedure TApiSettings.ValidateRealtime;
+begin
+  if (Trim(FRealtimeCertificateFile) = '') and (Trim(FRealtimeKeyFile) = '') then
+    Exit;
+  if (Trim(FRealtimeCertificateFile) = '') or (Trim(FRealtimeKeyFile) = '') then
+    raise EApiSettings.Create('Realtime TLS needs both a certificate file and a key file');
+  if not FileExists(Trim(FRealtimeCertificateFile)) then
+    raise EApiSettings.CreateFmt('Realtime certificate file not found: %s', [FRealtimeCertificateFile]);
+  if not FileExists(Trim(FRealtimeKeyFile)) then
+    raise EApiSettings.CreateFmt('Realtime key file not found: %s', [FRealtimeKeyFile]);
+  if (Trim(FRealtimeRootCertificateFile) <> '') and not FileExists(Trim(FRealtimeRootCertificateFile)) then
+    raise EApiSettings.CreateFmt('Realtime root certificate file not found: %s', [FRealtimeRootCertificateFile]);
 end;
 
 procedure TApiSettings.ValidateAi;
