@@ -499,6 +499,8 @@ var
       TApiStoredProc.Param(LMeta, C_META_PARAM_USER).Value   := AUsersID;
       TApiStoredProc.Param(LMeta, C_META_PARAM_SCHEMA).Value := AInfo.Schema;
       TApiStoredProc.Param(LMeta, C_META_PARAM_PROC).Value   := AProc;
+      // İkinci sonuç kümesi (kolonlar) NextRecordSet ile okunur; AutoClose açıkken komut ilk kümeden sonra kapanır.
+      LMeta.FetchOptions.AutoClose := False;
       LMeta.Open;
       while not LMeta.Eof do
       begin

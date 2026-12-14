@@ -153,6 +153,9 @@ begin
     LProc := TApiStoredProc.New(FConnection, C_SCHEMA, C_PROC);
     try
       TApiStoredProc.Param(LProc, C_PARAM_USER_ID).Value := AUsersID;
+      // Yordam 5 sonuç kümesi döndürür. AutoClose açıkken FireDAC ilk kümenin son satırında komutu kapatır ve
+      // NextRecordSet sonraki kümeleri bulamaz (ekran listesi gelir, tanımlar boş kalır).
+      LProc.FetchOptions.AutoClose := False;
       LProc.Open;
       // 1. Ekran listesi
       LArray := TJSONArray.Create;

@@ -180,6 +180,7 @@ uses
   uEntityLookups,
   uFormPages,
   uScreenDefs,
+  uClientLog,
   uLanguageTexts,
   uNotificationSettings,
   fSystemEdit,
@@ -299,13 +300,24 @@ end;
 // ([system].[Screen*]). Kullanıcıya göre değişmez; yüklenemezse eldekiler kalır, hiç yüklenmediyse formlar
 // "henüz hazır değil" bilgisiyle açılır.
 procedure TfrmMain.LoadScreenDefs;
+var
+  LError: string;
 begin
+  LError := '';
   try
     AppendLog(TScreenDefs.Load(FClient));
+    if TScreenDefs.DefCount = 0 then
+      LError := 'The server returned no screen definitions (GET v1/meta/screens).';
   except
     on E: Exception do
-      AppendLog('Screen definitions could not be loaded: ' + E.Message);
+      LError := 'Screen definitions could not be loaded (GET v1/meta/screens): ' + E.Message;
   end;
+  if LError = '' then
+    Exit;
+  AppendLog(LError);
+  TClientLog.Error(LError);
+  // Tanımlar olmadan ekranlar "henüz hazır değil" diye açılır; nedeni kullanıcı doğrudan görsün.
+  TfrmMessage.Execute(0, 1, LError);
 end;
 
 procedure TfrmMain.LoadUserGrants;
