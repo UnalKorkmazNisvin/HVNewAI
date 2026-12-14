@@ -98,7 +98,7 @@ uses
 const
   C_SCHEMA_SYSTEM = 'system';
 
-  C_ENTITIES: array[0..11] of TEntityInfo = (
+  C_ENTITIES: array[0..14] of TEntityInfo = (
     (Name: 'system'; Schema: C_SCHEMA_SYSTEM;
      ListProc: 'GetSystemList'; ItemProc: 'GetSystemItem'; CrudProc: 'CrudSystem';
      KeyParam: 'SystemID'),
@@ -134,7 +134,15 @@ const
     // Oturum açan kullanıcının kendi profili (dil, ikon). Kayıt anahtarı yoktur: yordamlar kaydı her zaman
     // token'daki kullanıcıdan (@UserId) bulur; istemcinin gönderdiği Id dikkate alınmaz. Liste yoktur.
     (Name: 'myprofile'; Schema: C_SCHEMA_SYSTEM; ListProc: ''; ItemProc: 'GetMyProfile';
-     CrudProc: 'SaveMyProfile'; KeyParam: ''));
+     CrudProc: 'SaveMyProfile'; KeyParam: ''),
+    // Ekran tanımları (Ö3; Sql\073): System > Screens düzenleme ekranları. Okuma yetki istemez, yazma yalnızca
+    // tam yetkili profile açıktır (yordamlarda RequireGrant @UserId, 0, ...). İstemci tanımları v1/meta/screens ile okur.
+    (Name: 'screendefs'; Schema: C_SCHEMA_SYSTEM; ListProc: 'GetScreenDefList'; ItemProc: 'GetScreenDefItem';
+     CrudProc: 'CrudScreenDefs'; KeyParam: 'ScreenDefID'),
+    (Name: 'screenpages'; Schema: C_SCHEMA_SYSTEM; ListProc: 'GetScreenPageList'; ItemProc: 'GetScreenPageItem';
+     CrudProc: 'CrudScreenPages'; KeyParam: 'ScreenPageID'),
+    (Name: 'screenlookups'; Schema: C_SCHEMA_SYSTEM; ListProc: 'GetScreenLookupList'; ItemProc: 'GetScreenLookupItem';
+     CrudProc: 'CrudScreenLookups'; KeyParam: 'ScreenLookupID'));
   // [common] şemasındaki tablolar Source\Common\uCommonEntities.pas, [workspace] şemasındakiler
   // Source\Workspace\uWorkspaceEntities.pas içindeki listededir.
 

@@ -219,6 +219,9 @@ uses
   fCocktails,
   fUserEdit,
   fEntityFormEdit,
+  fScreenDefEdit,
+  fScreenLookupEdit,
+  fScreenPageEdit,
   uIconLibrary,
   uAppContext,
   uAppTheme,
@@ -746,6 +749,13 @@ begin
     Result := TfrmRouteHotelEdit
   else if SameText(AEntity, 'defaults') then
     Result := TfrmDefaultEdit
+  // Ekran tanımları (System > Screens, Sql\073): yazma yalnızca tam yetkili profile açıktır.
+  else if SameText(AEntity, 'screendefs') then
+    Result := TfrmScreenDefEdit
+  else if SameText(AEntity, 'screenpages') then
+    Result := TfrmScreenPageEdit
+  else if SameText(AEntity, 'screenlookups') then
+    Result := TfrmScreenLookupEdit
   else
     Result := nil;
 end;

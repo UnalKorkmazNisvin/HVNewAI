@@ -50,3 +50,6 @@ channels=ChannelName,IconID,IsClosed,MembersJson,PeerUserID,Status,Topic,View
 messages=Body,ChannelID,ReplyToID
 notifications=
 notificationsettings=DefaultReminderMinutes,NotifyReminders,NotifyTaskAssigned,NotifyTaskCompleted
+screendefs=ColumnsJson,Entity,FilterApplyToSide,FilterCaptionID,FilterDefault,FilterEntity,FilterEntityType,FilterField,FilterLabelSet,FilterTitle,FormID,HasLanguage,HasSubTypes,KeyField,OptionsJson,RowVersion,ServerOrder,SideCaptionID,SideEntity,SideFilterField,SideFlat,SideKeyField,SideTitle,SideTypeField,SideTypeValue,Title,TypeFilter,TypeValue
+screenpages=Entity,FormID,RecordType,RowVersion
+screenlookups=Entity,Field,FilterField,FilterValue,LabelSets,RecordType,RowVersion,TargetEntity,TargetType

@@ -379,6 +379,15 @@
         <DCCReference Include="Source\Forms\fEntityFormEdit.pas">
             <Form>frmEntityFormEdit</Form>
         </DCCReference>
+        <DCCReference Include="Source\Forms\System\fScreenDefEdit.pas">
+            <Form>frmScreenDefEdit</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\System\fScreenLookupEdit.pas">
+            <Form>frmScreenLookupEdit</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\System\fScreenPageEdit.pas">
+            <Form>frmScreenPageEdit</Form>
+        </DCCReference>
         <DCCReference Include="Source\Forms\fPermissions.pas">
             <Form>frmPermissions</Form>
         </DCCReference>

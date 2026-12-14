@@ -48,6 +48,7 @@ uses
   System.SysUtils,
   System.IOUtils,
   System.RegularExpressions,
+  System.StrUtils,
   uFormPages,
   uTestPaths,
   uTestScreenDefs;
@@ -57,6 +58,9 @@ const
   C_ROW_PATTERN     = '\(\s*''(\w+)''\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)';
   C_VALUES_MARKER   = '(VALUES';
   C_ENTITY_PERSONS  = 'persons';
+  /// Yazması yalnızca tam yetkili profile açık ekranlar (yordamlar RequireGrant @UserId, 0, ... çağırır;
+  /// Sql\073): [system].[EntityFormID] satırları yoktur, form numarası yalnızca menü ve başlık içindir.
+  C_FULL_AUTHORITY_ENTITIES: array[0..2] of string = ('screendefs', 'screenpages', 'screenlookups');
 
 type
   /// İstemcideki kişi ekranları (fPersonEdit C_VIEW_*) görünüm numarasıyla açılır; sunucu yetkiyi kişinin
@@ -244,6 +248,8 @@ begin
         if not LFound then
           LErrors.AppendFormat('persons view %d has no type mapping in the test; ', [LPage.RecordType]);
       end
+      else if MatchText(LPage.Entity, C_FULL_AUTHORITY_ENTITIES) then
+        Continue
       else
       begin
         LServerForm := Resolve(LPage.Entity, LPage.RecordType);
