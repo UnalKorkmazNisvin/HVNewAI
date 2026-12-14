@@ -1338,8 +1338,7 @@ GO
 
 /* ============================================================================
    Düzenleme ekranlarının kendi tanımları (liste sütunları ve arama bağlantıları). Ekran listesi satırları
-   (ScreenPages: form numarası -> screendefs / screenpages / screenlookups) form kayıtları açıldıktan sonra
-   aşağıda eklenir.
+   (ScreenPages: form numarası -> screendefs / screenpages / screenlookups) aşağıdadır.
    ============================================================================ */
 INSERT INTO [system].[ScreenDefs] ([Entity], [TypeValue], [Title], [KeyField], [ServerOrder])
 SELECT V.[Entity], 0, V.[Title], V.[KeyField], 1
@@ -1391,9 +1390,27 @@ WHERE  NOT EXISTS (SELECT 1 FROM [system].[ScreenLookups] AS L
                    WHERE L.[Entity] = V.[Entity] AND L.[Field] = 'FormID' AND L.[RecordType] = 0 AND L.[Active] = 1);
 GO
 
--- @@SCREEN_PAGES@@
+/* Ekran listesi: System modülündeki form kayıtları (Ünal, 14.12.2026) -> düzenleme ekranları. Tanımın başlığı yerine
+   menüde form kaydının adı görünür; FormID tanım satırına da yazılır. */
+INSERT INTO [system].[ScreenPages] ([FormID], [Entity], [RecordType])
+SELECT V.[FormID], V.[Entity], 0
+FROM  (VALUES (11933, 'screendefs'),     -- Screens
+              (11934, 'screenpages'),    -- Screen Pages
+              (11937, 'screenlookups')   -- Screen Lookups
+      ) AS V ([FormID], [Entity])
+WHERE  NOT EXISTS (SELECT 1 FROM [system].[ScreenPages] AS P WHERE P.[FormID] = V.[FormID] AND P.[Active] = 1);
 
-/* Kontrol: satır sayıları (072 sonrası beklenen: tanım 39 + 3, sütun 376 + 26, seçenek 4, ekran 118, bağlantı 162 + 2). */
+UPDATE D
+SET    D.[FormID] = V.[FormID]
+FROM   [system].[ScreenDefs] AS D
+       INNER JOIN (VALUES (11933, 'screendefs'), (11934, 'screenpages'), (11937, 'screenlookups')) AS V ([FormID], [Entity])
+               ON V.[Entity] = D.[Entity]
+WHERE  D.[TypeValue] = 0
+AND    D.[Active] = 1
+AND    D.[FormID] = 0;
+GO
+
+/* Kontrol: satır sayıları (072 sonrası beklenen: tanım 39 + 3, sütun 376 + 26, seçenek 4, ekran 118 + 3, bağlantı 162 + 2). */
 SELECT (SELECT COUNT(*) FROM [system].[ScreenDefs] WHERE [Active] = 1)          AS [Defs],
        (SELECT COUNT(*) FROM [system].[ScreenColumns] WHERE [Active] = 1)       AS [Columns],
        (SELECT COUNT(*) FROM [system].[ScreenFilterOptions] WHERE [Active] = 1) AS [Options],
