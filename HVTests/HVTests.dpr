@@ -54,6 +54,7 @@ uses
   TestAiKnowledge in 'Source\Api\TestAiKnowledge.pas',
   TestApiCors in 'Source\Api\TestApiCors.pas',
   TestRealtimeTickets in 'Source\Api\TestRealtimeTickets.pas',
+  TestEntityListJson in 'Source\Api\TestEntityListJson.pas',
   TestUserGrants in 'Source\Desktop\TestUserGrants.pas',
   TestLabelSets in 'Source\Desktop\TestLabelSets.pas',
   TestJsonHelper in 'Source\Desktop\TestJsonHelper.pas',

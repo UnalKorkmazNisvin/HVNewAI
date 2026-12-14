@@ -15,14 +15,23 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-/* Aktif kayıtlar. Süzgeçler: <= 0 ise tümü; @Status < 0 ise tümü. Adlar İngilizce ve @Language dilinde gelir. */
+/* Aktif kayıtlar. Süzgeçler: <= 0 ise tümü; @Status < 0 ise tümü. Adlar İngilizce ve @Language dilinde gelir.
+   Sayfalama (isteğe bağlı; gönderilmezse tüm kayıtlar döner):
+     @Search   : İngilizce adda, kullanıcı dilindeki adda ya da kodda geçen parça (joker karakterler düz sayılır).
+     @SortBy   : Name (varsayılan), Code, Id; başına '-' azalan sıra. Bilinmeyen değer varsayılan sırayı verir.
+     @Page     : 1'den başlar. @PageSize: boş ya da <= 0 ise sayfalama yok; en çok 500.
+   TotalCount: süzgeçlere uyan toplam kayıt sayısı (her satırda aynı; API bunu "total" olarak ayırır). */
 CREATE OR ALTER PROCEDURE [common].[GetExcursionsList]
 (
     @UserId     int,
     @Language   varchar(3),
     @CategoryID int      = 0,
     @RegionID   int      = 0,
-    @Status     smallint = -1
+    @Status     smallint = -1,
+    @Search     nvarchar(100) = NULL,
+    @SortBy     varchar(20)   = NULL,
+    @Page       int           = NULL,
+    @PageSize   int           = NULL
 )
 AS
 BEGIN
@@ -31,16 +40,34 @@ BEGIN
     DECLARE @FormID int = [system].[EntityFormID]('Excursions', ISNULL(@CategoryID, 0));
     EXECUTE [system].[RequireGrant] @UserId, @FormID, 10444;
 
+    DECLARE @Size int    = IIF(ISNULL(@PageSize, 0) <= 0, NULL, IIF(@PageSize > 500, 500, @PageSize));
+    DECLARE @Skip bigint = IIF(@Size IS NULL OR ISNULL(@Page, 1) < 1, 0, CAST(@Page - 1 AS bigint) * @Size);
+    DECLARE @Sort varchar(20) = UPPER(LTRIM(RTRIM(ISNULL(@SortBy, ''))));
+    DECLARE @Like nvarchar(210) = NULL;
+    SET @Search = LTRIM(RTRIM(ISNULL(@Search, N'')));
+    IF @Search <> N''
+        SET @Like = N'%' + REPLACE(REPLACE(REPLACE(REPLACE(@Search, N'\', N'\\'), N'%', N'\%'), N'_', N'\_'),
+                                   N'[', N'\[') + N'%';
+
     SELECT C.[ExcursionID], C.[ExcursionCode], C.[CategoryID], C.[ClassID], C.[RegionFromID], C.[RegionToID],
            C.[RegionID], C.[InvoicingID], C.[GroupID], C.[Order], C.[TotalDays], C.[TotalHours], C.[Category],
-           C.[Level], C.[Status], C.[IconID], N.TextEN AS NameEN, N.TextUser AS NameUser
+           C.[Level], C.[Status], C.[IconID], N.TextEN AS NameEN, N.TextUser AS NameUser,
+           COUNT(*) OVER () AS [TotalCount]
     FROM   [common].[Excursions] AS C
     CROSS APPLY [system].[CaptionTexts](C.[ExcursionName], @Language) AS N
     WHERE  C.[Active] = 1
     AND    (ISNULL(@CategoryID, 0) <= 0 OR C.[CategoryID] = @CategoryID)
     AND    (ISNULL(@RegionID, 0) <= 0 OR C.[RegionID] = @RegionID)
     AND    (ISNULL(@Status, -1) < 0 OR C.[Status] = @Status)
-    ORDER BY N.TextEN, C.[ExcursionID]
+    AND    (@Like IS NULL OR N.TextEN LIKE @Like ESCAPE N'\' OR N.TextUser LIKE @Like ESCAPE N'\'
+            OR C.[ExcursionCode] LIKE @Like ESCAPE N'\')
+    ORDER BY CASE WHEN @Sort = '-NAME' THEN N.TextEN END DESC,
+             CASE WHEN @Sort = 'CODE' THEN C.[ExcursionCode] END,
+             CASE WHEN @Sort = '-CODE' THEN C.[ExcursionCode] END DESC,
+             CASE WHEN @Sort = 'ID' THEN C.[ExcursionID] END,
+             CASE WHEN @Sort = '-ID' THEN C.[ExcursionID] END DESC,
+             N.TextEN, C.[ExcursionID]
+    OFFSET @Skip ROWS FETCH NEXT ISNULL(@Size, 2147483647) ROWS ONLY
     OPTION (RECOMPILE);
 END
 GO

@@ -13,6 +13,8 @@ type
   ///   Id     : kayıt numarası (item, delete; save'de 0 = yeni kayıt)
   ///   Data   : JSON metni. list'te süzgeçler, save'de kaydın alanları; alan adları yordamın
   ///            parametre adlarıdır (ör. {"Language":"TR","Type":1013}).
+  ///            Sayfalı liste yordamlarında (ör. hotels, rooms) isteğe bağlı: "Search", "SortBy",
+  ///            "Page" (1'den), "PageSize" (en çok 500). Gönderilmezse tüm kayıtlar döner.
   TEntityRequest = class
   strict private
     FEntity: string;
@@ -29,7 +31,7 @@ type
   /// Yetki ve iş kuralları yordamlardadır; kullanıcı ve terminal bilgisi istekten değil token'dan
   /// ve istek başlığından alınır.
   ///
-  ///   POST entities/list    -> {"items":[{...}, ...]}
+  ///   POST entities/list    -> {"items":[{...}, ...],"total":n}   total: süzgeçlere uyan kayıt sayısı
   ///   POST entities/item    -> {"item":{...}}            kayıt yoksa 404
   ///   POST entities/save    -> {"value": <kayıt no>}     Id = 0 ise ekler, değilse günceller
   ///   POST entities/delete  -> kaydı silinmiş işaretler

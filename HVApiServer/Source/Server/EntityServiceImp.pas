@@ -20,7 +20,8 @@ type
     function ParseData(const AData: string): TJSONObject;
     function ServerValues(const ARequestKind: string; AUseKey: Boolean; AKeyValue: Integer): TEntityServerValues;
     function HashNewPassword(const AInfo: TEntityInfo; AData: TJSONObject): string;
-    function ToStream(AJson: TJSONObject): TStream;
+    function ToStream(AJson: TJSONObject): TStream; overload;
+    function ToStream(const AText: string): TStream; overload;
   public
     function GetList(ARequest: TEntityRequest): TStream;
     function GetItem(ARequest: TEntityRequest): TStream;
@@ -115,49 +116,51 @@ end;
 // Akış olduğu gibi yanıt gövdesi olur; XData akışı kendisi serbest bırakır.
 function TEntityService.ToStream(AJson: TJSONObject): TStream;
 begin
-  Result          := TStringStream.Create(AJson.ToJSON, TEncoding.UTF8);
+  Result := ToStream(AJson.ToJSON);
+end;
+
+function TEntityService.ToStream(const AText: string): TStream;
+begin
+  Result          := TStringStream.Create(AText, TEncoding.UTF8);
   Result.Position := 0;
   TXDataOperationContext.Current.Response.Headers.SetValue('content-type', C_CONTENT_TYPE);
 end;
 
+// Sayfalama isteğe bağlıdır: Data içinde Search, SortBy, Page, PageSize gönderilir ve yordamın aynı adlı
+// parametreleri varsa onlara gider (BindParams). Yanıt: {"items":[...],"total":n}.
 function TEntityService.GetList(ARequest: TEntityRequest): TStream;
 var
   LConnection: TFDConnection;
   LData: TJSONObject;
   LInfo: TEntityInfo;
-  LJson: TJSONObject;
   LRepository: TEntityRepository;
+  LText: string;
 begin
   LInfo := Resolve(ARequest);
   if LInfo.ListProc = '' then
     raise EXDataHttpException.Create(C_HTTP_NOT_FOUND, 'This entity has no list endpoint');
   LData := ParseData(ARequest.Data);
   try
-    LJson := TJSONObject.Create;
+    LConnection := TApiDatabase.NewConnection;
     try
-      LConnection := TApiDatabase.NewConnection;
+      LRepository := TEntityRepository.Create(LConnection);
       try
-        LRepository := TEntityRepository.Create(LConnection);
         try
-          try
-            LRepository.FillList(LInfo, LData, ServerValues('', False, 0), LJson);
-          except
-            on E: EEntityData do
-              raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST, E.Message);
-          end;
-        finally
-          LRepository.Free;
+          LText := LRepository.ListJson(LInfo, LData, ServerValues('', False, 0));
+        except
+          on E: EEntityData do
+            raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST, E.Message);
         end;
       finally
-        LConnection.Free;
+        LRepository.Free;
       end;
-      Result := ToStream(LJson);
     finally
-      LJson.Free;
+      LConnection.Free;
     end;
   finally
     LData.Free;
   end;
+  Result := ToStream(LText);
 end;
 
 function TEntityService.GetItem(ARequest: TEntityRequest): TStream;

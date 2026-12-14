@@ -15,12 +15,21 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-/* Aktif kayıtlar. Süzgeçler: <= 0 ise tümü; @Status < 0 ise tümü. Adlar İngilizce ve @Language dilinde gelir. */
+/* Aktif kayıtlar. Süzgeçler: <= 0 ise tümü; @Status < 0 ise tümü. Adlar İngilizce ve @Language dilinde gelir.
+   Sayfalama (isteğe bağlı; gönderilmezse tüm kayıtlar döner):
+     @Search   : İngilizce adda, kullanıcı dilindeki adda ya da kodda geçen parça (joker karakterler düz sayılır).
+     @SortBy   : Name (varsayılan), Code, Id; başına '-' azalan sıra. Bilinmeyen değer varsayılan sırayı verir.
+     @Page     : 1'den başlar. @PageSize: boş ya da <= 0 ise sayfalama yok; en çok 500.
+   TotalCount: süzgeçlere uyan toplam kayıt sayısı (her satırda aynı; API bunu "total" olarak ayırır). */
 CREATE OR ALTER PROCEDURE [common].[Get%(e)sList]
 (
     @UserId     int,
     @Language   varchar(3),
-%(filter_params)s    @Status     smallint = -1
+%(filter_params)s    @Status     smallint = -1,
+    @Search     nvarchar(100) = NULL,
+    @SortBy     varchar(20)   = NULL,
+    @Page       int           = NULL,
+    @PageSize   int           = NULL
 )
 AS
 BEGIN
@@ -29,12 +38,30 @@ BEGIN
     DECLARE @FormID int = [system].[EntityFormID]('%(e)s', %(list_type)s);
     EXECUTE [system].[RequireGrant] @UserId, @FormID, 10444;
 
-    SELECT %(list)s
+    DECLARE @Size int    = IIF(ISNULL(@PageSize, 0) <= 0, NULL, IIF(@PageSize > 500, 500, @PageSize));
+    DECLARE @Skip bigint = IIF(@Size IS NULL OR ISNULL(@Page, 1) < 1, 0, CAST(@Page - 1 AS bigint) * @Size);
+    DECLARE @Sort varchar(20) = UPPER(LTRIM(RTRIM(ISNULL(@SortBy, ''))));
+    DECLARE @Like nvarchar(210) = NULL;
+    SET @Search = LTRIM(RTRIM(ISNULL(@Search, N'')));
+    IF @Search <> N''
+        SET @Like = N'%%' + REPLACE(REPLACE(REPLACE(REPLACE(@Search, N'\', N'\\'), N'%%', N'\%%'), N'_', N'\_'),
+                                   N'[', N'\[') + N'%%';
+
+    SELECT %(list)s,
+           COUNT(*) OVER () AS [TotalCount]
     FROM   [common].[%(t)s] AS C
     CROSS APPLY [system].[CaptionTexts](C.[%(name)s], @Language) AS N
     WHERE  C.[Active] = 1
 %(filter_where)s    AND    (ISNULL(@Status, -1) < 0 OR C.[Status] = @Status)
-    ORDER BY N.TextEN, C.[%(key)s]
+    AND    (@Like IS NULL OR N.TextEN LIKE @Like ESCAPE N'\' OR N.TextUser LIKE @Like ESCAPE N'\'
+            OR C.[%(code)s] LIKE @Like ESCAPE N'\')
+    ORDER BY CASE WHEN @Sort = '-NAME' THEN N.TextEN END DESC,
+             CASE WHEN @Sort = 'CODE' THEN C.[%(code)s] END,
+             CASE WHEN @Sort = '-CODE' THEN C.[%(code)s] END DESC,
+             CASE WHEN @Sort = 'ID' THEN C.[%(key)s] END,
+             CASE WHEN @Sort = '-ID' THEN C.[%(key)s] END DESC,
+             N.TextEN, C.[%(key)s]
+    OFFSET @Skip ROWS FETCH NEXT ISNULL(@Size, 2147483647) ROWS ONLY
     OPTION (RECOMPILE);
 END
 GO

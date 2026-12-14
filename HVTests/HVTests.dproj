@@ -205,6 +205,7 @@
         <DCCReference Include="Source\Api\TestAiKnowledge.pas"/>
         <DCCReference Include="Source\Api\TestApiCors.pas"/>
         <DCCReference Include="Source\Api\TestRealtimeTickets.pas"/>
+        <DCCReference Include="Source\Api\TestEntityListJson.pas"/>
         <DCCReference Include="Source\Desktop\TestUserGrants.pas"/>
         <DCCReference Include="Source\Desktop\TestLabelSets.pas"/>
         <DCCReference Include="Source\Desktop\TestJsonHelper.pas"/>

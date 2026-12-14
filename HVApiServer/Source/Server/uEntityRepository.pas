@@ -6,6 +6,7 @@ uses
   System.SysUtils,
   System.Classes,
   System.JSON,
+  Data.DB,
   FireDAC.Comp.Client;
 
 type
@@ -60,9 +61,13 @@ type
     /// Yalnızca listedeki tablolar çağrılabilir; ad büyük/küçük harfe bakılmadan aranır.
     class function TryFind(const AName: string; out AInfo: TEntityInfo): Boolean; static;
     constructor Create(AConnection: TFDConnection);
-    /// AJson'a "items" dizisini ekler; her satır {"Kolon": değer, ...} nesnesidir.
-    procedure FillList(const AInfo: TEntityInfo; AData: TJSONObject; const AValues: TEntityServerValues;
-      AJson: TJSONObject);
+    /// Liste yordamını çağırır ve yanıt metnini döndürür: {"items":[{"Kolon": değer, ...}, ...],"total":n}.
+    /// Satırlar tek tek metne yazılır; tüm liste bellekte JSON ağacı olarak tutulmaz.
+    function ListJson(const AInfo: TEntityInfo; AData: TJSONObject; const AValues: TEntityServerValues): string;
+    /// Veri kümesinin geçerli konumundan sonuna kadar olan satırları liste yanıtına çevirir. Sonuçta TotalCount
+    /// kolonu varsa (sayfalı liste yordamları) satırlara yazılmaz, değeri "total" olur; yoksa "total" satır
+    /// sayısıdır.
+    class function DataSetToListJson(ADataSet: TDataSet): string; static;
     /// Kaydın alanlarını AJson'a ekler. Kayıt yoksa False döner.
     function FillItem(const AInfo: TEntityInfo; AData: TJSONObject; const AValues: TEntityServerValues;
       AJson: TJSONObject): Boolean;
@@ -74,7 +79,6 @@ implementation
 
 uses
   System.Generics.Collections,
-  Data.DB,
   FireDAC.Stan.Param,
   uApiStoredProc,
   uCommonEntities,
@@ -141,6 +145,7 @@ const
   C_ISO_DATE_LENGTH  = 10;
 
   C_FIELD_ITEM_ID = 'ItemID';
+  C_FIELD_TOTAL_COUNT = 'TotalCount';
   C_FIELD_RESULT  = 'RequestResult';
   C_RESULT_OK     = 1;
 
@@ -285,7 +290,8 @@ end;
 
 // Geçerli satırı {"Kolon": değer, ...} nesnesine çevirir. Tarihler yyyy-mm-dd, tarih-saatler
 // yyyy-mm-ddThh:nn:ss biçiminde metin olarak gider.
-function RowToJson(ADataSet: TDataSet): TJSONObject;
+// ASkip verilmişse o kolon yazılmaz (sayfalı listelerdeki TotalCount).
+function RowToJson(ADataSet: TDataSet; ASkip: TField = nil): TJSONObject;
 var
   LField: TField;
   LIndex: Integer;
@@ -295,23 +301,27 @@ begin
     for LIndex := 0 to ADataSet.FieldCount - 1 do
     begin
       LField := ADataSet.Fields[LIndex];
-      if LField.IsNull then
-        Result.AddPair(LField.FieldName, TJSONNull.Create)
-      else
+      // TotalCount (ASkip) satıra ait değil; liste yanıtında "total" olarak ayrıca yazılır.
+      if LField <> ASkip then
       begin
-        case LField.DataType of
-          ftSmallint, ftInteger, ftWord, ftByte, ftShortint, ftLongWord, ftLargeint, ftAutoInc:
-            Result.AddPair(LField.FieldName, TJSONNumber.Create(LField.AsLargeInt));
-          ftFloat, ftCurrency, ftBCD, ftFMTBcd, ftSingle, ftExtended:
-            Result.AddPair(LField.FieldName, TJSONNumber.Create(LField.AsFloat));
-          ftBoolean:
-            Result.AddPair(LField.FieldName, TJSONBool.Create(LField.AsBoolean));
-          ftDate:
-            Result.AddPair(LField.FieldName, FormatDateTime(C_FORMAT_DATE, LField.AsDateTime));
-          ftDateTime, ftTimeStamp:
-            Result.AddPair(LField.FieldName, FormatDateTime(C_FORMAT_DATE_TIME, LField.AsDateTime));
+        if LField.IsNull then
+          Result.AddPair(LField.FieldName, TJSONNull.Create)
         else
-          Result.AddPair(LField.FieldName, LField.AsString);
+        begin
+          case LField.DataType of
+            ftSmallint, ftInteger, ftWord, ftByte, ftShortint, ftLongWord, ftLargeint, ftAutoInc:
+              Result.AddPair(LField.FieldName, TJSONNumber.Create(LField.AsLargeInt));
+            ftFloat, ftCurrency, ftBCD, ftFMTBcd, ftSingle, ftExtended:
+              Result.AddPair(LField.FieldName, TJSONNumber.Create(LField.AsFloat));
+            ftBoolean:
+              Result.AddPair(LField.FieldName, TJSONBool.Create(LField.AsBoolean));
+            ftDate:
+              Result.AddPair(LField.FieldName, FormatDateTime(C_FORMAT_DATE, LField.AsDateTime));
+            ftDateTime, ftTimeStamp:
+              Result.AddPair(LField.FieldName, FormatDateTime(C_FORMAT_DATE_TIME, LField.AsDateTime));
+          else
+            Result.AddPair(LField.FieldName, LField.AsString);
+          end;
         end;
       end;
     end;
@@ -321,23 +331,57 @@ begin
   end;
 end;
 
-procedure TEntityRepository.FillList(const AInfo: TEntityInfo; AData: TJSONObject;
-  const AValues: TEntityServerValues; AJson: TJSONObject);
+class function TEntityRepository.DataSetToListJson(ADataSet: TDataSet): string;
 var
-  LItems: TJSONArray;
+  LBuilder: TStringBuilder;
+  LCount: Int64;
+  LRow: TJSONObject;
+  LTotal: Int64;
+  LTotalField: TField;
+begin
+  LTotalField := ADataSet.FindField(C_FIELD_TOTAL_COUNT);
+  LCount      := 0;
+  LTotal      := 0;
+  LBuilder    := TStringBuilder.Create;
+  try
+    LBuilder.Append('{"items":[');
+    while not ADataSet.Eof do
+    begin
+      if (LCount = 0) and (LTotalField <> nil) and not LTotalField.IsNull then
+        LTotal := LTotalField.AsLargeInt;
+      if LCount > 0 then
+        LBuilder.Append(',');
+      LRow := RowToJson(ADataSet, LTotalField);
+      try
+        LBuilder.Append(LRow.ToJSON);
+      finally
+        LRow.Free;
+      end;
+      Inc(LCount);
+      ADataSet.Next;
+    end;
+    // Sayfa boşsa (ör. son sayfadan sonrası) toplam bilinmez; sayfasız listede toplam satır sayısıdır.
+    if LTotalField = nil then
+      LTotal := LCount;
+    LBuilder.Append('],"total":');
+    LBuilder.Append(LTotal);
+    LBuilder.Append('}');
+    Result := LBuilder.ToString;
+  finally
+    LBuilder.Free;
+  end;
+end;
+
+function TEntityRepository.ListJson(const AInfo: TEntityInfo; AData: TJSONObject;
+  const AValues: TEntityServerValues): string;
+var
   LProc: TFDStoredProc;
 begin
-  LItems := TJSONArray.Create;
-  AJson.AddPair('items', LItems);
   LProc := TApiStoredProc.New(FConnection, AInfo.Schema, AInfo.ListProc);
   try
     BindParams(LProc, AInfo, AData, AValues);
     LProc.Open;
-    while not LProc.Eof do
-    begin
-      LItems.AddElement(RowToJson(LProc));
-      LProc.Next;
-    end;
+    Result := DataSetToListJson(LProc);
   finally
     LProc.Free;
   end;

@@ -31,14 +31,23 @@ SET QUOTED_IDENTIFIER ON;
 GO
 
 /* Aktif odalar, otel ve sıraya göre. Süzgeçler: <= 0 ise tümü; @Status < 0 ise tümü.
-   Adlar İngilizce ve @Language dilinde gelir; oda tipi ve manzara adları @Language dilinde. */
+   Adlar İngilizce ve @Language dilinde gelir; oda tipi ve manzara adları @Language dilinde.
+   Sayfalama (isteğe bağlı; gönderilmezse tüm kayıtlar döner):
+     @Search   : oda adında (İngilizce / kullanıcı dili), oda kodunda ya da otel adında geçen parça.
+     @SortBy   : Hotel (varsayılan: otel, sıra), Name, Code, Id; başına '-' azalan sıra.
+     @Page     : 1'den başlar. @PageSize: boş ya da <= 0 ise sayfalama yok; en çok 500.
+   TotalCount: süzgeçlere uyan toplam kayıt sayısı (API bunu "total" olarak ayırır). */
 CREATE OR ALTER PROCEDURE [common].[GetRoomsList]
 (
     @UserId     int,
     @Language   varchar(3),
     @HotelID    int      = 0,
     @CategoryID int      = 0,
-    @Status     smallint = -1
+    @Status     smallint = -1,
+    @Search     nvarchar(100) = NULL,
+    @SortBy     varchar(20)   = NULL,
+    @Page       int           = NULL,
+    @PageSize   int           = NULL
 )
 AS
 BEGIN
@@ -47,11 +56,21 @@ BEGIN
     DECLARE @FormID int = [system].[EntityFormID]('Rooms', 0);
     EXECUTE [system].[RequireGrant] @UserId, @FormID, 10444;
 
+    DECLARE @Size int    = IIF(ISNULL(@PageSize, 0) <= 0, NULL, IIF(@PageSize > 500, 500, @PageSize));
+    DECLARE @Skip bigint = IIF(@Size IS NULL OR ISNULL(@Page, 1) < 1, 0, CAST(@Page - 1 AS bigint) * @Size);
+    DECLARE @Sort varchar(20) = UPPER(LTRIM(RTRIM(ISNULL(@SortBy, ''))));
+    DECLARE @Like nvarchar(210) = NULL;
+    SET @Search = LTRIM(RTRIM(ISNULL(@Search, N'')));
+    IF @Search <> N''
+        SET @Like = N'%' + REPLACE(REPLACE(REPLACE(REPLACE(@Search, N'\', N'\\'), N'%', N'\%'), N'_', N'\_'),
+                                   N'[', N'\[') + N'%';
+
     SELECT C.[RoomID], C.[HotelID], HN.TextEN AS [HotelName], C.[RoomCode], C.[Order], C.[CategoryID],
            ISNULL(NULLIF(CT.TextUser, N''), CT.TextEN) AS [CategoryText], C.[ViewID],
            ISNULL(NULLIF(VT.TextUser, N''), VT.TextEN) AS [ViewText], C.[AdultMin], C.[AdultMax],
            C.[ChildMax], C.[InfantMax], C.[MaxPax], C.[RoomCount], C.[Level], C.[Status], C.[IconID],
-           N.TextEN AS NameEN, N.TextUser AS NameUser
+           N.TextEN AS NameEN, N.TextUser AS NameUser,
+           COUNT(*) OVER () AS [TotalCount]
     FROM   [common].[Rooms] AS C
            CROSS APPLY [system].[CaptionTexts](C.[RoomName], @Language) AS N
            LEFT JOIN [common].[Hotels] AS H
@@ -67,7 +86,17 @@ BEGIN
     AND    (ISNULL(@HotelID, 0) <= 0 OR C.[HotelID] = @HotelID)
     AND    (ISNULL(@CategoryID, 0) <= 0 OR C.[CategoryID] = @CategoryID)
     AND    (ISNULL(@Status, -1) < 0 OR C.[Status] = @Status)
-    ORDER BY HN.TextEN, C.[HotelID], C.[Order], C.[RoomID]
+    AND    (@Like IS NULL OR N.TextEN LIKE @Like ESCAPE N'\' OR N.TextUser LIKE @Like ESCAPE N'\'
+            OR C.[RoomCode] LIKE @Like ESCAPE N'\' OR HN.TextEN LIKE @Like ESCAPE N'\')
+    ORDER BY CASE WHEN @Sort = 'NAME' THEN N.TextEN END,
+             CASE WHEN @Sort = '-NAME' THEN N.TextEN END DESC,
+             CASE WHEN @Sort = 'CODE' THEN C.[RoomCode] END,
+             CASE WHEN @Sort = '-CODE' THEN C.[RoomCode] END DESC,
+             CASE WHEN @Sort = 'ID' THEN C.[RoomID] END,
+             CASE WHEN @Sort = '-ID' THEN C.[RoomID] END DESC,
+             CASE WHEN @Sort = '-HOTEL' THEN HN.TextEN END DESC,
+             HN.TextEN, C.[HotelID], C.[Order], C.[RoomID]
+    OFFSET @Skip ROWS FETCH NEXT ISNULL(@Size, 2147483647) ROWS ONLY
     OPTION (RECOMPILE);
 END
 GO
