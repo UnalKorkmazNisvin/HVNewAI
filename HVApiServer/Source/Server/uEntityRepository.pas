@@ -525,7 +525,10 @@ var
         end;
         LMeta.Next;
       end;
-      if AWithColumns and LMeta.NextRecordSet then
+      // FireDAC: NextRecordSet bir procedure; sonraki sonuç kümesi yoksa veri kümesi kapanır.
+      if AWithColumns then
+        LMeta.NextRecordSet;
+      if AWithColumns and LMeta.Active then
       begin
         LColumns := TJSONArray.Create;
         LOperation.AddPair('columns', LColumns);
