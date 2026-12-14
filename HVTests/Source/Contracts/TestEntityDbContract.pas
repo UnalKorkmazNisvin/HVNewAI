@@ -96,6 +96,8 @@ begin
   if LSettings = '' then
   begin
     FSkipReason := C_ENV_TEST_DB + ' is not set; database tests skipped.';
+    // Atlanan testler XML'de "Success" görünür; nedeni konsola da yazılır.
+    WriteLn('[Integration] ' + FSkipReason);
     Exit;
   end;
   FConnection := TFDConnection.Create(nil);
