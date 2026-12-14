@@ -68,6 +68,8 @@ GO
      arasında tekildir%(scope_doc)s (409).
    - DateFrom ve DateTo birlikte verilmişse DateTo, DateFrom'dan önce olamaz (400).
    - Gönderilmeyen (NULL) alanlar tablodaki varsayılanlarla yazılır.
+   - Eşzamanlı düzenleme: @RowVersion, kaydın okunduğu andaki sürümdür (Get...Item RowVersion = [Version]).
+     Kayıt arada başka bir oturumda değiştiyse güncelleme ve silme yapılmaz (409). NULL ise denetlenmez.
 %(contact_rule)s   - DELETE kaydı silinmiş işaretler (Active = 9).
 %(contacts_doc)s   Sonuç: ItemID, RequestResult = 1. */
 CREATE OR ALTER PROCEDURE [common].[Crud%(e)s]
@@ -84,6 +86,7 @@ CREATE OR ALTER PROCEDURE [common].[Crud%(e)s]
     @%(p_NamesJson)s nvarchar(max) = NULL,
     @%(p_HintsJson)s nvarchar(max) = NULL,
 %(params)s
+    @%(p_RowVersion)s bigint = NULL,
     @%(p_UserId)s int,
     @%(p_UserTerminal)s nvarchar(60),
     @%(p_Request)s varchar(12)
@@ -97,6 +100,7 @@ BEGIN
     DECLARE @HintJson   nvarchar(max);
     DECLARE @Found      bit = 0;
     DECLARE @GrantLevel int;
+    DECLARE @CurrentVer bigint;
 %(crud_form)s
     SET @Language = UPPER(@Language);
 
@@ -127,6 +131,7 @@ BEGIN
         IF @Request IN ('UPDATE', 'DELETE')
         BEGIN
             SELECT @Found    = 1,%(rowtype_select)s
+                   @CurrentVer = CONVERT(bigint, C.[Version]),
                    @NameJson = C.[%(name)s],
                    @HintJson = C.[%(hint)s]
             FROM   [common].[%(t)s] AS C WITH (UPDLOCK, ROWLOCK)
@@ -135,6 +140,10 @@ BEGIN
 
             IF @Found = 0
                 EXECUTE [system].[RaiseError] 404, 0, N'Record not found.';
+
+            -- Eşzamanlı düzenleme: istemcinin okuduğu sürüm artık güncel değilse yazılmaz.
+            IF @RowVersion IS NOT NULL AND @RowVersion <> @CurrentVer
+                EXECUTE [system].[RaiseError] 409, 0, N'The record was changed by another user. Reload it.';
 %(type_check)s        END;
 %(grant_late)s
         IF @Request IN ('CREATE', 'UPDATE')

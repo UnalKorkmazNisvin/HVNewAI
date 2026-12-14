@@ -74,8 +74,9 @@ BEGIN
            CAST(IIF(C.[IsDefault] = 1, 1, 0) AS bit) AS [IsDefault],
            CAST(IIF(C.[IsSpecial] = 1, 1, 0) AS bit) AS [IsSpecial], C.[IconID], N.TextEN AS NameEN,
            N.TextTR AS NameTR, N.TextUser AS NameUser, H.TextEN AS HintEN, H.TextTR AS HintTR, H.TextUser AS HintUser,
-           C.[ExcursionName] AS NamesJson, C.[ExcursionHint] AS HintsJson, C.[CreatedBy], C.[CreatedTerminal],
-           C.[CreatedAt], C.[UpdatedBy], C.[UpdatedTerminal], C.[UpdatedAt]
+           C.[ExcursionName] AS NamesJson, C.[ExcursionHint] AS HintsJson,
+           CONVERT(bigint, C.[Version]) AS [RowVersion], C.[CreatedBy], C.[CreatedTerminal], C.[CreatedAt],
+           C.[UpdatedBy], C.[UpdatedTerminal], C.[UpdatedAt]
     FROM   [common].[Excursions] AS C
     CROSS APPLY [system].[CaptionTexts](C.[ExcursionName], @Language) AS N
     CROSS APPLY [system].[CaptionTexts](C.[ExcursionHint], @Language) AS H
@@ -91,6 +92,8 @@ GO
      arasında tekildir (aynı [CategoryID] değeri içinde) (409).
    - DateFrom ve DateTo birlikte verilmişse DateTo, DateFrom'dan önce olamaz (400).
    - Gönderilmeyen (NULL) alanlar tablodaki varsayılanlarla yazılır.
+   - Eşzamanlı düzenleme: @RowVersion, kaydın okunduğu andaki sürümdür (Get...Item RowVersion = [Version]).
+     Kayıt arada başka bir oturumda değiştiyse güncelleme ve silme yapılmaz (409). NULL ise denetlenmez.
    - DELETE kaydı silinmiş işaretler (Active = 9).
    Sonuç: ItemID, RequestResult = 1. */
 CREATE OR ALTER PROCEDURE [common].[CrudExcursions]
@@ -143,6 +146,7 @@ CREATE OR ALTER PROCEDURE [common].[CrudExcursions]
     @IsDefault       tinyint,
     @IsSpecial       tinyint,
     @IconID          int,
+    @RowVersion      bigint = NULL,
     @UserId          int,
     @UserTerminal    nvarchar(60),
     @Request         varchar(12)
@@ -156,6 +160,7 @@ BEGIN
     DECLARE @HintJson   nvarchar(max);
     DECLARE @Found      bit = 0;
     DECLARE @GrantLevel int;
+    DECLARE @CurrentVer bigint;
     DECLARE @FormID     int;
     DECLARE @RowType    int;
     -- Gönderilen tür: aşağıda varsayılanla doldurulmadan önceki değer (NULL = gönderilmedi).
@@ -229,6 +234,7 @@ BEGIN
         BEGIN
             SELECT @Found    = 1,
                    @RowType  = C.[CategoryID],
+                   @CurrentVer = CONVERT(bigint, C.[Version]),
                    @NameJson = C.[ExcursionName],
                    @HintJson = C.[ExcursionHint]
             FROM   [common].[Excursions] AS C WITH (UPDLOCK, ROWLOCK)
@@ -237,6 +243,10 @@ BEGIN
 
             IF @Found = 0
                 EXECUTE [system].[RaiseError] 404, 0, N'Record not found.';
+
+            -- Eşzamanlı düzenleme: istemcinin okuduğu sürüm artık güncel değilse yazılmaz.
+            IF @RowVersion IS NOT NULL AND @RowVersion <> @CurrentVer
+                EXECUTE [system].[RaiseError] 409, 0, N'The record was changed by another user. Reload it.';
 
             IF @Request = 'UPDATE' AND ISNULL(@TypeIn, @RowType) <> @RowType
                 EXECUTE [system].[RaiseError] 422, 0, N'The type of a record cannot be changed.';

@@ -52,6 +52,10 @@ type
     FDefaultJson: string;
     FPrepared: Boolean;
     FRecordID: Integer;
+    /// Kaydın okunduğu andaki sürümü (Get...Item "RowVersion"; yordamın [Version] kolonu). Kaydederken geri
+    /// gönderilir; kayıt arada başka bir kullanıcı tarafından değiştirildiyse sunucu 409 döner ve yazmaz.
+    /// Tablonun item yordamı sürüm döndürmüyorsa boştur ve gönderilmez. Kayıttan sonra Reload ile tazelenir.
+    FRowVersion: string;
     FSaveJson: string;
     FSavedID: Integer;
     FTitle: string;
@@ -160,6 +164,7 @@ const
   C_FIELD_ITEM     = 'item';
   C_FIELD_NAMES_JSON = 'NamesJson';
   C_FIELD_HINTS_JSON = 'HintsJson';
+  C_FIELD_ROW_VERSION = 'RowVersion';
 
   C_CONTROL_NAME_EN    = 'edtNameEN';
   C_CONTROL_NAME_USER  = 'edtNameUser';
@@ -765,12 +770,40 @@ begin
   PreloadLookups;
 end;
 
+// Kayıt yanıtındaki ({"item":{...}}) sürüm değerini metin olarak döndürür (bigint; Double'a çevrilmez).
+// Alan yoksa ya da sayı değilse boş döner.
+function ReadRowVersion(const AJson: string): string;
+var
+  LJson: TJSONValue;
+  LRoot: TJSONObject;
+  LValue: TJSONValue;
+begin
+  Result := '';
+  LJson  := TJSONObject.ParseJSONValue(AJson);
+  try
+    if LJson is TJSONObject then
+    begin
+      LRoot := TJSONObject(LJson);
+      if TJsonHelper.Find(LRoot, C_FIELD_ITEM) is TJSONObject then
+        LRoot := TJSONObject(TJsonHelper.Find(LRoot, C_FIELD_ITEM));
+      LValue := TJsonHelper.Find(LRoot, C_FIELD_ROW_VERSION);
+      if LValue is TJSONNumber then
+        Result := LValue.Value;
+    end;
+  finally
+    LJson.Free;
+  end;
+end;
+
 procedure TfrmEntityEdit.LoadData;
 var
   LHints: string;
   LNames: string;
 begin
   PrepareControls;
+  FRowVersion := '';
+  if Mode = emEdit then
+    FRowVersion := ReadRowVersion(FData);
   // Dil detayları için kayıttaki tüm dillerin metinleri; yeni kayıtta boş.
   LNames := '';
   LHints := '';
@@ -830,18 +863,25 @@ end;
 procedure TfrmEntityEdit.CollectData;
 var
   LJson: TJSONValue;
+  LVersion: Int64;
 begin
   FSaveJson := ControlsToJson;
   // Dil detayları formunda değişiklik yapıldıysa bütün dillerin metinleri de gönderilir
   // (yordamdaki @NamesJson / @HintsJson); yapılmadıysa gönderilmez ve diğer dillere dokunulmaz.
-  if LanguageTextsEdited then
+  // Kaydın okunduğu sürüm (varsa) her zaman gönderilir (yordamdaki @RowVersion).
+  if LanguageTextsEdited or ((Mode = emEdit) and (FRowVersion <> '')) then
   begin
     LJson := TJSONObject.ParseJSONValue(FSaveJson);
     try
       if LJson is TJSONObject then
       begin
-        TJSONObject(LJson).AddPair(C_FIELD_NAMES_JSON, LanguageNamesJson);
-        TJSONObject(LJson).AddPair(C_FIELD_HINTS_JSON, LanguageHintsJson);
+        if LanguageTextsEdited then
+        begin
+          TJSONObject(LJson).AddPair(C_FIELD_NAMES_JSON, LanguageNamesJson);
+          TJSONObject(LJson).AddPair(C_FIELD_HINTS_JSON, LanguageHintsJson);
+        end;
+        if (Mode = emEdit) and TryStrToInt64(FRowVersion, LVersion) then
+          TJSONObject(LJson).AddPair(C_FIELD_ROW_VERSION, TJSONNumber.Create(LVersion));
         FSaveJson := LJson.ToJSON;
       end;
     finally

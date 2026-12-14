@@ -98,7 +98,7 @@ BEGIN
            C.[IsCommon], C.[IsDefault], C.[IsSpecial], C.[IconID],
            N.TextEN AS NameEN, N.TextTR AS NameTR, N.TextUser AS NameUser, H.TextEN AS HintEN,
            H.TextTR AS HintTR, H.TextUser AS HintUser, C.[RoomName] AS NamesJson, C.[RoomHint] AS HintsJson,
-           C.[CreatedBy], C.[CreatedTerminal], C.[CreatedAt], C.[UpdatedBy], C.[UpdatedTerminal],
+           CONVERT(bigint, C.[Version]) AS [RowVersion], C.[CreatedBy], C.[CreatedTerminal], C.[CreatedAt], C.[UpdatedBy], C.[UpdatedTerminal],
            C.[UpdatedAt]
     FROM   [common].[Rooms] AS C
            CROSS APPLY [system].[CaptionTexts](C.[RoomName], @Language) AS N
@@ -191,6 +191,9 @@ CREATE OR ALTER PROCEDURE [common].[CrudRooms]
     @IsDefault    tinyint,
     @IsSpecial    tinyint,
     @IconID       int,
+    -- Eşzamanlı düzenleme: kaydın okunduğu andaki sürüm (GetRoomsItem RowVersion = [Version]). Kayıt arada
+    -- başka bir oturumda değiştiyse güncelleme ve silme yapılmaz (409). NULL ise denetlenmez.
+    @RowVersion   bigint = NULL,
     @UserId       int,
     @UserTerminal nvarchar(60),
     @Request      varchar(12)
@@ -204,6 +207,7 @@ BEGIN
     DECLARE @HintJson   nvarchar(max);
     DECLARE @Found      bit = 0;
     DECLARE @GrantLevel int;
+    DECLARE @CurrentVer bigint;
     DECLARE @FormID     int = [system].[EntityFormID]('Rooms', 0);
     DECLARE @RowHotel   int;
     DECLARE @OrderOld   smallint;
@@ -324,6 +328,7 @@ BEGIN
         IF @Request IN ('UPDATE', 'DELETE')
         BEGIN
             SELECT @Found    = 1,
+                   @CurrentVer = CONVERT(bigint, C.[Version]),
                    @RowHotel = C.[HotelID],
                    @OrderOld = C.[Order],
                    @RowCode  = C.[RoomCode],
@@ -338,6 +343,10 @@ BEGIN
 
             IF @Found = 0
                 EXECUTE [system].[RaiseError] 404, 0, N'Record not found.';
+
+            -- Eşzamanlı düzenleme: istemcinin okuduğu sürüm artık güncel değilse yazılmaz.
+            IF @RowVersion IS NOT NULL AND @RowVersion <> @CurrentVer
+                EXECUTE [system].[RaiseError] 409, 0, N'The record was changed by another user. Reload it.';
 
             IF @Request = 'UPDATE' AND ISNULL(NULLIF(@HotelIn, 0), @RowHotel) <> @RowHotel
                 EXECUTE [system].[RaiseError] 422, 0, N'The hotel of a room cannot be changed.';

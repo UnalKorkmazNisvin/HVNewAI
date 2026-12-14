@@ -74,8 +74,8 @@ BEGIN
            CAST(IIF(C.[IsDefault] = 1, 1, 0) AS bit) AS [IsDefault],
            CAST(IIF(C.[IsSpecial] = 1, 1, 0) AS bit) AS [IsSpecial], C.[IconID], N.TextEN AS NameEN,
            N.TextTR AS NameTR, N.TextUser AS NameUser, H.TextEN AS HintEN, H.TextTR AS HintTR, H.TextUser AS HintUser,
-           C.[HotelName] AS NamesJson, C.[HotelHint] AS HintsJson, C.[CreatedBy], C.[CreatedTerminal], C.[CreatedAt],
-           C.[UpdatedBy], C.[UpdatedTerminal], C.[UpdatedAt]
+           C.[HotelName] AS NamesJson, C.[HotelHint] AS HintsJson, CONVERT(bigint, C.[Version]) AS [RowVersion],
+           C.[CreatedBy], C.[CreatedTerminal], C.[CreatedAt], C.[UpdatedBy], C.[UpdatedTerminal], C.[UpdatedAt]
     FROM   [common].[Hotels] AS C
     CROSS APPLY [system].[CaptionTexts](C.[HotelName], @Language) AS N
     CROSS APPLY [system].[CaptionTexts](C.[HotelHint], @Language) AS H
@@ -91,6 +91,8 @@ GO
      arasında tekildir (aynı [Category] değeri içinde) (409).
    - DateFrom ve DateTo birlikte verilmişse DateTo, DateFrom'dan önce olamaz (400).
    - Gönderilmeyen (NULL) alanlar tablodaki varsayılanlarla yazılır.
+   - Eşzamanlı düzenleme: @RowVersion, kaydın okunduğu andaki sürümdür (Get...Item RowVersion = [Version]).
+     Kayıt arada başka bir oturumda değiştiyse güncelleme ve silme yapılmaz (409). NULL ise denetlenmez.
    - İletişim detayları (@Commons JSON'ı) esastır: TaxCode, TaxName, EInvMail kolonları JSON'daki değerlerle yazılır;
      JSON'da olmayan anahtarın kolonu gönderilen değerle kalır, metinler kolon uzunluğuna kesilir.
    - DELETE kaydı silinmiş işaretler (Active = 9).
@@ -157,6 +159,7 @@ CREATE OR ALTER PROCEDURE [common].[CrudHotels]
     @IsDefault          tinyint,
     @IsSpecial          tinyint,
     @IconID             int,
+    @RowVersion         bigint = NULL,
     @UserId             int,
     @UserTerminal       nvarchar(60),
     @Request            varchar(12)
@@ -170,6 +173,7 @@ BEGIN
     DECLARE @HintJson   nvarchar(max);
     DECLARE @Found      bit = 0;
     DECLARE @GrantLevel int;
+    DECLARE @CurrentVer bigint;
     DECLARE @FormID     int = [system].[EntityFormID]('Hotels', 0);
 
     SET @Language = UPPER(@Language);
@@ -263,6 +267,7 @@ BEGIN
         IF @Request IN ('UPDATE', 'DELETE')
         BEGIN
             SELECT @Found    = 1,
+                   @CurrentVer = CONVERT(bigint, C.[Version]),
                    @NameJson = C.[HotelName],
                    @HintJson = C.[HotelHint]
             FROM   [common].[Hotels] AS C WITH (UPDLOCK, ROWLOCK)
@@ -271,6 +276,10 @@ BEGIN
 
             IF @Found = 0
                 EXECUTE [system].[RaiseError] 404, 0, N'Record not found.';
+
+            -- Eşzamanlı düzenleme: istemcinin okuduğu sürüm artık güncel değilse yazılmaz.
+            IF @RowVersion IS NOT NULL AND @RowVersion <> @CurrentVer
+                EXECUTE [system].[RaiseError] 409, 0, N'The record was changed by another user. Reload it.';
         END;
 
         IF @Request IN ('CREATE', 'UPDATE')

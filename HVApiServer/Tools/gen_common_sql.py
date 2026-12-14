@@ -112,7 +112,7 @@ def build(sp):
         'item': wrap([sel(n) for n in [key] + names] +
                      ['N.TextEN AS NameEN', 'N.TextTR AS NameTR', 'N.TextUser AS NameUser', 'H.TextEN AS HintEN',
                       'H.TextTR AS HintTR', 'H.TextUser AS HintUser', 'C.[%s] AS NamesJson' % name,
-                      'C.[%s] AS HintsJson' % hint, 'C.[CreatedBy]', 'C.[CreatedTerminal]', 'C.[CreatedAt]',
+                      'C.[%s] AS HintsJson' % hint, 'CONVERT(bigint, C.[Version]) AS [RowVersion]', 'C.[CreatedBy]', 'C.[CreatedTerminal]', 'C.[CreatedAt]',
                       'C.[UpdatedBy]', 'C.[UpdatedTerminal]', 'C.[UpdatedAt]'], '           ').lstrip(),
         'params': '\n'.join('    @%s %s,' % (n.ljust(w), ty) for n, ty, d in cols),
         'defaults': ',\n'.join('                   @%s = ISNULL(@%s, %s)' % (n.ljust(w), n, d)
@@ -141,7 +141,7 @@ def build(sp):
     }
     p.update(tp)
     for k in ('key', 'Language', 'NameEN', 'NameTR', 'NameUser', 'HintEN', 'HintTR', 'HintUser', 'NamesJson',
-              'HintsJson', 'UserId', 'UserTerminal', 'Request'):
+              'HintsJson', 'RowVersion', 'UserId', 'UserTerminal', 'Request'):
         p['p_' + k] = (key if k == 'key' else k).ljust(w)
     dates = ''
     if 'DateFrom' in names and 'DateTo' in names:
