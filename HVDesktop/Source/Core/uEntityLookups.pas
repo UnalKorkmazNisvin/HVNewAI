@@ -43,21 +43,15 @@ type
     Passive: Boolean;
   end;
 
-  /// Arama ve seçme bağlantıları ile okunan listelerin önbelleği. Yeni bir bağlantı için Register
-  /// içine bir satır eklenir; giriş formunda alanın denetimi lkp<Alan> adlı bir TButtonedEdit olmalıdır.
+  /// Arama ve seçme bağlantıları ile okunan listelerin önbelleği. Bağlantılar sunucudadır ([system].[ScreenLookups],
+  /// Ö3; TScreenDefs.Load ile okunur); yeni bağlantı yeni numaralı bir SQL script'iyle eklenir; giriş formunda alanın denetimi lkp<Alan> adlı bir TButtonedEdit olmalıdır.
   /// Listeler ilk kullanımda sunucudan okunur ve oturum boyunca bellekte kalır; ilgili tabloya kayıt
   /// yazılınca (Invalidate) ya da dil / kullanıcı değişince (Clear) yeniden okunur.
   /// Önbellek kilitlidir: Load ve Ensure arka plan thread'inden çağrılabilir.
   TEntityLookups = class
   strict private
     class var FCache: TDictionary<string, TArray<TEntityLookupRow>>;
-    class var FItems: TArray<TEntityLookup>;
     class var FLock: TObject;
-    class procedure Add(const AEntity: string; const AField: string; ARecordType: Integer;
-      const ATargetEntity: string; ATargetType: Integer; const AFilterField: string = '';
-      AFilterValue: Integer = 0); static;
-    class procedure AddLabelSet(const AEntity: string; const AField: string; ARecordType: Integer;
-      const ASetNames: string); static;
     /// Seçme formunun sütunları. ATitles False ise başlıklar çevrilmez: arka plan thread'inde (ParseRows)
     /// yalnızca alan adları gerekir ve TLocalizer'ın sözlüğüne oradan dokunulmaz.
     class function BuildColumns(const ALookup: TEntityLookup; ATitles: Boolean): TArray<TEntityColumn>; static;
@@ -66,7 +60,6 @@ type
     class function FilterJson(const ADef: TEntityDef): string; static;
     class function ParseRows(const ADef: TEntityDef; const ALookup: TEntityLookup;
       const AJson: string): TArray<TEntityLookupRow>; static;
-    class procedure Register; static;
   public
     class constructor Create;
     class destructor Destroy;
@@ -75,7 +68,7 @@ type
       out ALookup: TEntityLookup): Boolean; static;
     /// AEntity tablosunun ARecordType türündeki kayıtları için geçerli bütün bağlantılar.
     class function ForEntity(const AEntity: string; ARecordType: Integer): TArray<TEntityLookup>; static;
-    /// Bütün bağlantılar; veritabanındaki ekran tanımlarıyla ([system].[ScreenLookups]) karşılaştırma testi için.
+    /// Bütün bağlantılar ([system].[ScreenLookups]).
     class function All: TArray<TEntityLookup>; static;
     /// True: liste sunucudan okunmaz, bellekteki seçim listelerinden (TLabelSets) kurulur. Böyle bağlantılarda
     /// TryRows ve TryRow yalnızca ana thread'den çağrılır; Ensure bir şey yapmaz, Load çağrılmaz.
@@ -100,55 +93,15 @@ uses
   System.JSON,
   uJsonHelper,
   uLabelSets,
-  uLocalizer;
+  uLocalizer,
+  uScreenDefs;
 
 const
-  C_ENTITY_SYSTEM      = 'system';
-  C_ENTITY_COMMONS     = 'commons';
-  C_ENTITY_GEOGRAPHICS = 'geographics';
-  C_ENTITY_FINANCIALS  = 'financials';
-  C_ENTITY_USERS       = 'users';
-  C_ENTITY_COMPANY     = 'company';
-  C_ENTITY_COMPANIA    = 'compania';
-  C_ENTITY_OPERATORS   = 'operators';
-  C_ENTITY_HOTELS      = 'hotels';
-  C_ENTITY_EXCURSIONS  = 'excursions';
-  C_ENTITY_ROOMS       = 'rooms';
-  C_ENTITY_CONTACTS    = 'contacts';
-  C_ENTITY_TASKS       = 'tasks';
-  C_ENTITY_EVENTS      = 'events';
-  C_ENTITY_NOTES       = 'notes';
-  C_ENTITY_PERSONS     = 'persons';
-  C_ENTITY_OPERATIONS  = 'operations';
-  C_ENTITY_VEHICLES    = 'vehicles';
-  C_ENTITY_REGIONS     = 'regions';
-  C_ENTITY_FLIGHTS         = 'flights';
-  C_ENTITY_PARAMETERS      = 'parameters';
-  C_ENTITY_SUBREGIONS      = 'subregions';
-  C_ENTITY_AIRPORTREGIONS  = 'airportregions';
-  C_ENTITY_ROUTEREGIONS    = 'routeregions';
-  C_ENTITY_ROUTESUBREGIONS = 'routesubregions';
-  C_ENTITY_ROUTEHOTELS     = 'routehotels';
-  C_ENTITY_DEFAULTS        = 'defaults';
-  C_COMPANY_TRANSFER   = 5;   // Company.Category: transfer şirketleri
-  C_PERSONS_DRIVERS    = 3;   // Persons: Drivers ekranı (View)
-  C_COMPANY_AIRLINE    = 6;   // Company.Category: havayolları
-  C_COMPANY_EXCURSION  = 7;   // Company.Category: tur şirketleri
-  // ProductTypes setinden ürün tipleri (Excursions.CategoryID)
-  C_PRODUCT_TOURS          = 10402;
-  C_PRODUCT_RESTAURANT     = 10403;
-  C_PRODUCT_VISITING_PLACE = 10404;
-  C_PRODUCT_GENERAL        = 10409;   // General - Other
-  C_FIELD_CATEGORY     = 'Category';
-  C_CATEGORY_HOTEL       = 1;   // Hotels.Category: 1 otel, 2 otel grubu
-  C_CATEGORY_HOTEL_GROUP = 2;
-
   C_FIELD_ITEMS     = 'items';
   C_FIELD_LANGUAGE  = 'Language';
   C_FIELD_NAME_EN   = 'NameEN';
   C_FIELD_NAME_USER = 'NameUser';
   C_FIELD_ICON_ID   = 'IconID';
-  C_FIELD_LEVEL     = 'Level';
   C_FIELD_STATUS    = 'Status';
   C_STATUS_ACTIVE   = 1;
   C_FIELD_CODE_SUFFIX = 'Code';   // GeographicCode, CommonCode, FinancialCode, Code
@@ -165,297 +118,17 @@ const
   // Çok dilli adı olmayan tabloda (ör. users) gösterilecek sütun sayısı ve adın sütun sırası.
   C_PLAIN_COLUMN_COUNT = 3;
   C_PLAIN_NAME_COLUMN  = 1;
-  C_LEVEL_ALLOWED      = 1;   // sistemde kullanımına izin verilen diller; operasyonel ülkeler ve şehirler
 
 class constructor TEntityLookups.Create;
 begin
   FLock  := TObject.Create;
   FCache := TDictionary<string, TArray<TEntityLookupRow>>.Create;
-  Register;
 end;
 
 class destructor TEntityLookups.Destroy;
 begin
   FCache.Free;
   FLock.Free;
-end;
-
-class procedure TEntityLookups.Add(const AEntity: string; const AField: string; ARecordType: Integer;
-  const ATargetEntity: string; ATargetType: Integer; const AFilterField: string; AFilterValue: Integer);
-var
-  LItem: TEntityLookup;
-begin
-  LItem.Entity       := AEntity;
-  LItem.Field        := AField;
-  LItem.RecordType   := ARecordType;
-  LItem.TargetEntity := ATargetEntity;
-  LItem.TargetType   := ATargetType;
-  LItem.FilterField  := AFilterField;
-  LItem.FilterValue  := AFilterValue;
-  FItems := FItems + [LItem];
-end;
-
-// Bağlantı listesi (01.12.2026'da kullanıcının verdiği tablo). Tür numaraları:
-// Geographics 1111 Continents, 1112 Countries, 1113 Cities, 1114 Regions, 1115 Sub Regions, 1116 Airports,
-// 1117 Transfer Routes, 1118 Languages, 1119 Operation Areas, 1121 Meeting Points, 1122 Branch Offices,
-// 1123 Markets, 1124 Transfer Zones; Financials 1132 Currency Units; System 1011 Products, 1012 Modules,
-// 1013 Forms, 1014 Reports, 1021 User Profiles; Commons 1191 Departments.
-// Commons tablosunda numara yönlendirmesi yoktur.
-class procedure TEntityLookups.Register;
-begin
-  // Geographics: UpperID
-  Add(C_ENTITY_GEOGRAPHICS, 'UpperID', 1112, C_ENTITY_GEOGRAPHICS, 1111);
-  Add(C_ENTITY_GEOGRAPHICS, 'UpperID', 1113, C_ENTITY_GEOGRAPHICS, 1112);
-  Add(C_ENTITY_GEOGRAPHICS, 'UpperID', 1114, C_ENTITY_GEOGRAPHICS, 1113);
-  Add(C_ENTITY_GEOGRAPHICS, 'UpperID', 1115, C_ENTITY_GEOGRAPHICS, 1114);
-  Add(C_ENTITY_GEOGRAPHICS, 'UpperID', 1116, C_ENTITY_GEOGRAPHICS, 1113);
-  Add(C_ENTITY_GEOGRAPHICS, 'UpperID', 1117, C_ENTITY_GEOGRAPHICS, 1116);
-  Add(C_ENTITY_GEOGRAPHICS, 'UpperID', 1121, C_ENTITY_GEOGRAPHICS, 1114);
-  Add(C_ENTITY_GEOGRAPHICS, 'UpperID', 1122, C_ENTITY_GEOGRAPHICS, 1113);
-  Add(C_ENTITY_GEOGRAPHICS, 'UpperID', 1123, C_ENTITY_FINANCIALS, 1132);
-  Add(C_ENTITY_GEOGRAPHICS, 'UpperID', 1124, C_ENTITY_GEOGRAPHICS, 1119);
-  // Geographics: ReferID
-  Add(C_ENTITY_GEOGRAPHICS, 'ReferID', 1112, C_ENTITY_GEOGRAPHICS, 1118);
-  Add(C_ENTITY_GEOGRAPHICS, 'ReferID', 1113, C_ENTITY_GEOGRAPHICS, 1119);
-  Add(C_ENTITY_GEOGRAPHICS, 'ReferID', 1114, C_ENTITY_GEOGRAPHICS, 1119);
-  Add(C_ENTITY_GEOGRAPHICS, 'ReferID', 1115, C_ENTITY_GEOGRAPHICS, 1116);
-  // Geographics: AlterID. Sub Regions (1115) transfermana bakar (Operation.Persons); o tablo yeni sistemde
-  // henüz olmadığı için bağlı değildir.
-  Add(C_ENTITY_GEOGRAPHICS, 'AlterID', 1112, C_ENTITY_FINANCIALS, 1132);
-  Add(C_ENTITY_GEOGRAPHICS, 'AlterID', 1113, C_ENTITY_GEOGRAPHICS, 1116);
-  Add(C_ENTITY_GEOGRAPHICS, 'AlterID', 1114, C_ENTITY_GEOGRAPHICS, 1121);
-  Add(C_ENTITY_GEOGRAPHICS, 'AlterID', 1116, C_ENTITY_GEOGRAPHICS, 1119);
-  // Geographics: ReferenceID
-  Add(C_ENTITY_GEOGRAPHICS, 'ReferenceID', 1115, C_ENTITY_GEOGRAPHICS, 1124);
-  // Users (LanguageCode'u sunucu dil kaydından alır)
-  Add(C_ENTITY_USERS, 'ProfileID', 0, C_ENTITY_SYSTEM, 1021);
-  Add(C_ENTITY_USERS, 'DepartmentID', 0, C_ENTITY_COMMONS, 1191);
-  Add(C_ENTITY_USERS, 'LanguageID', 0, C_ENTITY_GEOGRAPHICS, 1118, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_USERS, 'ManagerID', 0, C_ENTITY_USERS, 0);
-  // Company ([common] şeması). Alanların anlamı eski tscommon.GetCompanies yordamından çıkarıldı:
-  // MainID -> Company, CountryID -> Geographics, CategoryID ve PaymentMethod -> Captions (seçim listesi).
-  // Set adları (CompanyRoles, CompanyPaymentType, PaymentDayType) kullanıcı tarafından onaylandı (01.12.2026).
-  Add(C_ENTITY_COMPANY, 'MainID', 0, C_ENTITY_COMPANY, 0);
-  // Ülke: yalnızca operasyonel ülkeler (Level = 1; kullanıcı onayı 01.12.2026).
-  Add(C_ENTITY_COMPANY, 'CountryID', 0, C_ENTITY_GEOGRAPHICS, 1112, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  AddLabelSet(C_ENTITY_COMPANY, 'CategoryID', 0, 'CompanyRoles');
-  AddLabelSet(C_ENTITY_COMPANY, 'PaymentMethod', 0, 'CompanyPaymentType');
-  AddLabelSet(C_ENTITY_COMPANY, 'PaymentDayType', 0, 'PaymentDayType');
-  // Compania ([common] şeması). Kesin olanlar: LocalCurrency -> Financials 1132 (eski tspGetCompanias), ülke ve
-  // ödeme alanları Company ile aynı. Ad benzerliğinden bağlananlar (kullanıcı onayı bekliyor): diğer döviz
-  // alanları, MainID, ReceiptFormat, ReceiptOrdering, CurrencyRateType.
-  // Henüz bağlı olmayanlar (düz numara): CurrencyRateBank, DateControlMethod, OperationID, NextID, PreviousID,
-  // ReferenceID.
-  Add(C_ENTITY_COMPANIA, 'MainID', 0, C_ENTITY_COMPANIA, 0);
-  Add(C_ENTITY_COMPANIA, 'CountryID', 0, C_ENTITY_GEOGRAPHICS, 1112, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_COMPANIA, 'LocalCurrency', 0, C_ENTITY_FINANCIALS, 1132);
-  Add(C_ENTITY_COMPANIA, 'FirstCurrency', 0, C_ENTITY_FINANCIALS, 1132);
-  Add(C_ENTITY_COMPANIA, 'SecondCurrency', 0, C_ENTITY_FINANCIALS, 1132);
-  Add(C_ENTITY_COMPANIA, 'ThirdCurrency', 0, C_ENTITY_FINANCIALS, 1132);
-  AddLabelSet(C_ENTITY_COMPANIA, 'PaymentMethod', 0, 'CompanyPaymentType');
-  AddLabelSet(C_ENTITY_COMPANIA, 'PaymentDayType', 0, 'PaymentDayType');
-  AddLabelSet(C_ENTITY_COMPANIA, 'ReceiptFormat', 0, 'ReceiptFormat');
-  AddLabelSet(C_ENTITY_COMPANIA, 'ReceiptOrdering', 0, 'ReceiptOrderingType');
-  AddLabelSet(C_ENTITY_COMPANIA, 'CurrencyRateType', 0, 'ExchangeRateTypes');
-  // Contacts ([workspace] şeması, 03.12.2026): CategoryID -> Commons 1141 (Contact Categories),
-  // GeographicID -> Geographics 1114 (Regions; bölgeye göre acil numaralar için).
-  Add(C_ENTITY_CONTACTS, 'CategoryID', 0, C_ENTITY_COMMONS, 1141);
-  Add(C_ENTITY_CONTACTS, 'GeographicID', 0, C_ENTITY_GEOGRAPHICS, 1114);
-  // Tasks ([workspace] şeması, 03.12.2026): TaskTypeID -> Commons 1143 (Task Categories), ProgressID -> TaskStatus
-  // seti, PriorityID -> TaskPriority seti, AssigneeID -> Users, DepartmentID -> Commons 1191 (Departments).
-  // Bağlı değil (düz numara): ParentID.
-  Add(C_ENTITY_TASKS, 'TaskTypeID', 0, C_ENTITY_COMMONS, 1143);
-  AddLabelSet(C_ENTITY_TASKS, 'ProgressID', 0, 'TaskStatus');
-  AddLabelSet(C_ENTITY_TASKS, 'PriorityID', 0, 'TaskPriority');
-  Add(C_ENTITY_TASKS, 'AssigneeID', 0, C_ENTITY_USERS, 0);
-  Add(C_ENTITY_TASKS, 'DepartmentID', 0, C_ENTITY_COMMONS, 1191);
-  // Events ([workspace] şeması, 04.12.2026): EventTypeID -> Commons 1144 (Event Types), OrganizerID -> Users,
-  // DepartmentID -> Commons 1191 (Departments), GeographicID -> Geographics 1114 (Regions).
-  Add(C_ENTITY_EVENTS, 'EventTypeID', 0, C_ENTITY_COMMONS, 1144);
-  Add(C_ENTITY_EVENTS, 'OrganizerID', 0, C_ENTITY_USERS, 0);
-  Add(C_ENTITY_EVENTS, 'DepartmentID', 0, C_ENTITY_COMMONS, 1191);
-  Add(C_ENTITY_EVENTS, 'GeographicID', 0, C_ENTITY_GEOGRAPHICS, 1114);
-  // Notes ([workspace] şeması, 04.12.2026): DepartmentID -> Commons 1191 (Departments).
-  Add(C_ENTITY_NOTES, 'DepartmentID', 0, C_ENTITY_COMMONS, 1191);
-  // Persons ([operation] şeması, 05.12.2026; değerler tablodaki kayıtlardan doğrulandı): TypeID -> OperationPersons
-  // seti, GenderID -> Gender seti, LanguageID -> Geographics 1118 (Languages), NationalityID -> Geographics 1112
-  // (Countries; bütün ülkeler), ProfileID -> System 1021 (Profiles). CompanyID -> Company (bütün türler);
-  // eski kayıtlardaki bazı numaralar (ör. 1066) Company tablosunda yoktur, adları boş görünür.
-  // Bağlı değil (düz numara): TruvaID, ReferenceID.
-  AddLabelSet(C_ENTITY_PERSONS, 'TypeID', 0, 'OperationPersons');
-  AddLabelSet(C_ENTITY_PERSONS, 'GenderID', 0, 'Gender');
-  Add(C_ENTITY_PERSONS, 'CompanyID', 0, C_ENTITY_COMPANY, 0);
-  // Dil: yalnızca operasyonel diller (Level = 1; Ünal 05.12.2026).
-  Add(C_ENTITY_PERSONS, 'LanguageID', 0, C_ENTITY_GEOGRAPHICS, 1118, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_PERSONS, 'NationalityID', 0, C_ENTITY_GEOGRAPHICS, 1112);
-  Add(C_ENTITY_PERSONS, 'ProfileID', 0, C_ENTITY_SYSTEM, 1021);
-  // Operations ([operation] şeması, 06.12.2026; tablodaki kayıtlardan doğrulandı): ReferenceID üst kayıttır,
-  // uçak ve araç modellerinde marka (1611 / 1631), araç tiplerinde model (1632). OptionsID araç tipinin
-  // kullanımıdır (VehicleUsage seti); Category'yi sunucu kullanımın sırasından yazar.
-  Add(C_ENTITY_OPERATIONS, 'ReferenceID', 1612, C_ENTITY_OPERATIONS, 1611);
-  Add(C_ENTITY_OPERATIONS, 'ReferenceID', 1632, C_ENTITY_OPERATIONS, 1631);
-  Add(C_ENTITY_OPERATIONS, 'ReferenceID', 1633, C_ENTITY_OPERATIONS, 1632);
-  AddLabelSet(C_ENTITY_OPERATIONS, 'OptionsID', 1633, 'VehicleUsage');
-  // Vehicles ([operation] şeması, 06.12.2026; aktarılan 21 kayıttan doğrulandı): TypeID / ModelID / BrandID / FuelID
-  // -> Operations 1633 / 1632 / 1631 / 1634, ProviderID -> Company 5 (transfer şirketleri), DriverID -> Persons
-  // Drivers ekranı, OperationID -> VehicleOperation seti (çalışma şekli). Bağlı değil (düz numara): ReferenceID,
-  // TruvaID, OptionsID.
-  Add(C_ENTITY_VEHICLES, 'TypeID', 0, C_ENTITY_OPERATIONS, 1633);
-  Add(C_ENTITY_VEHICLES, 'ModelID', 0, C_ENTITY_OPERATIONS, 1632);
-  Add(C_ENTITY_VEHICLES, 'BrandID', 0, C_ENTITY_OPERATIONS, 1631);
-  Add(C_ENTITY_VEHICLES, 'FuelID', 0, C_ENTITY_OPERATIONS, 1634);
-  Add(C_ENTITY_VEHICLES, 'ProviderID', 0, C_ENTITY_COMPANY, C_COMPANY_TRANSFER);
-  Add(C_ENTITY_VEHICLES, 'DriverID', 0, C_ENTITY_PERSONS, C_PERSONS_DRIVERS);
-  AddLabelSet(C_ENTITY_VEHICLES, 'OperationID', 0, 'VehicleOperation');
-  // Regions ([operation] şeması, 06.12.2026; aktarılan 211 kayıttan doğrulandı): CityID -> Geographics 1113,
-  // RegionID / RegionToID -> Geographics 1114. Yalnızca operasyonel şehir ve bölgeler (Level = 1): aktarılan
-  // verideki 4 şehrin hepsi ve 28 bölgenin 27'si Level 1'dir.
-  Add(C_ENTITY_REGIONS, 'CityID', 0, C_ENTITY_GEOGRAPHICS, 1113, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_REGIONS, 'RegionID', 0, C_ENTITY_GEOGRAPHICS, 1114, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_REGIONS, 'RegionToID', 0, C_ENTITY_GEOGRAPHICS, 1114, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  // Flights (06.12.2026; Sql\054): TakeOffID / LandingID / TransferID -> Geographics 1116 (havalimanı), CarrierID ->
-  // Company 6 (havayolu), AircraftID -> Operations 1612 (uçak modeli), ConnectionID / ReturnID -> Flights 1614.
-  Add(C_ENTITY_FLIGHTS, 'TakeOffID', 0, C_ENTITY_GEOGRAPHICS, 1116, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_FLIGHTS, 'LandingID', 0, C_ENTITY_GEOGRAPHICS, 1116, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_FLIGHTS, 'TransferID', 0, C_ENTITY_GEOGRAPHICS, 1116, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_FLIGHTS, 'CarrierID', 0, C_ENTITY_COMPANY, C_COMPANY_AIRLINE);
-  Add(C_ENTITY_FLIGHTS, 'AircraftID', 0, C_ENTITY_OPERATIONS, 1612);
-  Add(C_ENTITY_FLIGHTS, 'ConnectionID', 0, C_ENTITY_FLIGHTS, 1614);
-  Add(C_ENTITY_FLIGHTS, 'ReturnID', 0, C_ENTITY_FLIGHTS, 1614);
-  // Parameters (Sql\055): AirportID -> Geographics 1116, CompanyID -> Company 5 (boşsa havalimanının genel ayarı).
-  Add(C_ENTITY_PARAMETERS, 'AirportID', 0, C_ENTITY_GEOGRAPHICS, 1116, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_PARAMETERS, 'CompanyID', 0, C_ENTITY_COMPANY, C_COMPANY_TRANSFER);
-  // SubRegions / AirportRegions (Sql\056): alt bölge 1115, bölge 1114, şehir 1113, havalimanı 1116 (Level 1).
-  Add(C_ENTITY_SUBREGIONS, 'SubRegionFrom', 0, C_ENTITY_GEOGRAPHICS, 1115, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_SUBREGIONS, 'SubRegionTo', 0, C_ENTITY_GEOGRAPHICS, 1115, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_SUBREGIONS, 'RegionID', 0, C_ENTITY_GEOGRAPHICS, 1114, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_SUBREGIONS, 'RegionToID', 0, C_ENTITY_GEOGRAPHICS, 1114, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_SUBREGIONS, 'CityID', 0, C_ENTITY_GEOGRAPHICS, 1113, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_AIRPORTREGIONS, 'AirportID', 0, C_ENTITY_GEOGRAPHICS, 1116, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_AIRPORTREGIONS, 'RegionID', 0, C_ENTITY_GEOGRAPHICS, 1114, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_AIRPORTREGIONS, 'CityID', 0, C_ENTITY_GEOGRAPHICS, 1113, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  // Güzergah ayarları (Sql\057): AirportID 1116, RouteID 1117 (güzergah), CityID 1113, RegionID 1114, SubRegionID
-  // 1115, HotelID -> Hotels (yalnızca oteller: Category = 1).
-  Add(C_ENTITY_ROUTEREGIONS, 'AirportID', 0, C_ENTITY_GEOGRAPHICS, 1116, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTEREGIONS, 'RouteID', 0, C_ENTITY_GEOGRAPHICS, 1117, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTEREGIONS, 'CityID', 0, C_ENTITY_GEOGRAPHICS, 1113, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTEREGIONS, 'RegionID', 0, C_ENTITY_GEOGRAPHICS, 1114, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTESUBREGIONS, 'AirportID', 0, C_ENTITY_GEOGRAPHICS, 1116, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTESUBREGIONS, 'RouteID', 0, C_ENTITY_GEOGRAPHICS, 1117, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTESUBREGIONS, 'CityID', 0, C_ENTITY_GEOGRAPHICS, 1113, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTESUBREGIONS, 'RegionID', 0, C_ENTITY_GEOGRAPHICS, 1114, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTESUBREGIONS, 'SubRegionID', 0, C_ENTITY_GEOGRAPHICS, 1115, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTEHOTELS, 'AirportID', 0, C_ENTITY_GEOGRAPHICS, 1116, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTEHOTELS, 'RouteID', 0, C_ENTITY_GEOGRAPHICS, 1117, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTEHOTELS, 'CityID', 0, C_ENTITY_GEOGRAPHICS, 1113, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTEHOTELS, 'RegionID', 0, C_ENTITY_GEOGRAPHICS, 1114, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTEHOTELS, 'SubRegionID', 0, C_ENTITY_GEOGRAPHICS, 1115, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_ROUTEHOTELS, 'HotelID', 0, C_ENTITY_HOTELS, 0, C_FIELD_CATEGORY, C_CATEGORY_HOTEL);
-  // Defaults (Sql\058): AirportID -> Geographics 1116, CompanyID -> Company 5. ParamID düz numaradır.
-  Add(C_ENTITY_DEFAULTS, 'AirportID', 0, C_ENTITY_GEOGRAPHICS, 1116, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_DEFAULTS, 'CompanyID', 0, C_ENTITY_COMPANY, C_COMPANY_TRANSFER);
-  // Operators ([common] şeması). Eski tspGetOperators yordamından: CategoryID -> OperatorTypes seti,
-  // CountryID -> Geographics 1112, MainOperatorID -> Operators. Kullanıcının onayladığı öneriler (02.12.2026):
-  // MarketID -> Geographics 1123, InvoicingID -> InvoicingTypes, PaymentID -> PaymentType.
-  // Henüz bağlı olmayanlar (düz numara): GroupID, OperationID, AccountingID, LocationID, ReferenceID.
-  AddLabelSet(C_ENTITY_OPERATORS, 'CategoryID', 0, 'OperatorTypes');
-  Add(C_ENTITY_OPERATORS, 'CountryID', 0, C_ENTITY_GEOGRAPHICS, 1112, C_FIELD_LEVEL, C_LEVEL_ALLOWED);
-  Add(C_ENTITY_OPERATORS, 'MainOperatorID', 0, C_ENTITY_OPERATORS, 0);
-  Add(C_ENTITY_OPERATORS, 'MarketID', 0, C_ENTITY_GEOGRAPHICS, 1123);
-  AddLabelSet(C_ENTITY_OPERATORS, 'InvoicingID', 0, 'InvoicingTypes');
-  AddLabelSet(C_ENTITY_OPERATORS, 'PaymentID', 0, 'PaymentType');
-  // Hotels ([common] şeması). Eski tspGetHotels yordamından: ClassID -> Commons 1171 (Hotel Stars),
-  // SubRegionID -> Geographics 1115, GroupID -> Hotels (yalnızca otel grupları: Category = 2),
-  // BranchID -> Geographics 1122. Kullanıcının onayladığı öneriler (02.12.2026): CategoryID -> Commons 1172,
-  // LocationID -> Commons 1179, PaymentID -> HotelPaymentMethod, InvoicingID -> InvoicingTypes,
-  // PricingID -> RateType, DurationID -> DurationType, ChildrenID -> ChildCalculation.
-  // Henüz bağlı olmayan (düz numara): ReferenceID.
-  Add(C_ENTITY_HOTELS, 'ClassID', 0, C_ENTITY_COMMONS, 1171);
-  Add(C_ENTITY_HOTELS, 'SubRegionID', 0, C_ENTITY_GEOGRAPHICS, 1115);
-  Add(C_ENTITY_HOTELS, 'GroupID', 0, C_ENTITY_HOTELS, 0, C_FIELD_CATEGORY, C_CATEGORY_HOTEL_GROUP);
-  Add(C_ENTITY_HOTELS, 'BranchID', 0, C_ENTITY_GEOGRAPHICS, 1122);
-  Add(C_ENTITY_HOTELS, 'CategoryID', 0, C_ENTITY_COMMONS, 1172);
-  Add(C_ENTITY_HOTELS, 'LocationID', 0, C_ENTITY_COMMONS, 1179);
-  AddLabelSet(C_ENTITY_HOTELS, 'PaymentID', 0, 'HotelPaymentMethod');
-  AddLabelSet(C_ENTITY_HOTELS, 'InvoicingID', 0, 'InvoicingTypes');
-  AddLabelSet(C_ENTITY_HOTELS, 'PricingID', 0, 'RateType');
-  AddLabelSet(C_ENTITY_HOTELS, 'DurationID', 0, 'DurationType');
-  AddLabelSet(C_ENTITY_HOTELS, 'ChildrenID', 0, 'ChildCalculation');
-  // Rooms ([common] şeması; eski tspCrudRooms varsayılanlarından, 05.12.2026): HotelID -> Hotels (yalnızca
-  // oteller: Category = 1), CategoryID -> Commons 1152 (Room Types), ViewID -> Commons 1177 (Room Views),
-  // BuildingID -> Commons 1175 (Hotel Buildings), DurationID -> DurationType, AllotmentID -> AllotmentType,
-  // ChildrenID -> ChildCalculation, PricingID -> RateType (otel kartıyla aynı).
-  // Henüz bağlı olmayan (düz numara): SellingID, BaseID, GroupID, CommonID, ReferenceID.
-  Add(C_ENTITY_ROOMS, 'HotelID', 0, C_ENTITY_HOTELS, 0, C_FIELD_CATEGORY, C_CATEGORY_HOTEL);
-  Add(C_ENTITY_ROOMS, 'CategoryID', 0, C_ENTITY_COMMONS, 1152);
-  Add(C_ENTITY_ROOMS, 'ViewID', 0, C_ENTITY_COMMONS, 1177);
-  Add(C_ENTITY_ROOMS, 'BuildingID', 0, C_ENTITY_COMMONS, 1175);
-  AddLabelSet(C_ENTITY_ROOMS, 'DurationID', 0, 'DurationType');
-  AddLabelSet(C_ENTITY_ROOMS, 'AllotmentID', 0, 'AllotmentType');
-  AddLabelSet(C_ENTITY_ROOMS, 'ChildrenID', 0, 'ChildCalculation');
-  AddLabelSet(C_ENTITY_ROOMS, 'PricingID', 0, 'RateType');
-  // Excursions ([common] şeması). Eski tscommon.GetExcursions yordamından: CategoryID -> ProductTypes seti
-  // (kolon varsayılanı 10402 Tours), InvoicingID -> Company (tur şirketleri: Category 7),
-  // Bu tabloda kaydın türü ürün tipidir (CategoryID); bağlantılar ona göre değişir (kullanıcı kararları
-  // 02.12.2026):
-  //   BranchID     -> Geographics 1122 (Branch Offices)
-  //   RegionFromID -> Tours (10402): operasyonel şehirler (Geographics 1113, Level = 1);
-  //                   Restaurant (10403), Visiting Place (10404), General - Other (10409): Geographics 1115
-  //   InvoicingID  -> Tours dışındaki tiplerde Company (tur şirketleri); Tours'ta alan kapalıdır
-  //   ClassID / GroupID -> yalnızca Visiting Place'te: PlaceCategory / PlaceType setleri; diğerlerinde kapalı
-  //   PaymentID, ReferenceID -> şimdilik bütün tiplerde boş (formda kapalı)
-  AddLabelSet(C_ENTITY_EXCURSIONS, 'CategoryID', 0, 'ProductTypes');
-  Add(C_ENTITY_EXCURSIONS, 'InvoicingID', C_PRODUCT_RESTAURANT, C_ENTITY_COMPANY, C_COMPANY_EXCURSION);
-  Add(C_ENTITY_EXCURSIONS, 'InvoicingID', C_PRODUCT_VISITING_PLACE, C_ENTITY_COMPANY, C_COMPANY_EXCURSION);
-  Add(C_ENTITY_EXCURSIONS, 'InvoicingID', C_PRODUCT_GENERAL, C_ENTITY_COMPANY, C_COMPANY_EXCURSION);
-  Add(C_ENTITY_EXCURSIONS, 'RegionFromID', C_PRODUCT_TOURS, C_ENTITY_GEOGRAPHICS, 1113, C_FIELD_LEVEL,
-    C_LEVEL_ALLOWED);
-  Add(C_ENTITY_EXCURSIONS, 'RegionFromID', C_PRODUCT_RESTAURANT, C_ENTITY_GEOGRAPHICS, 1115);
-  Add(C_ENTITY_EXCURSIONS, 'RegionFromID', C_PRODUCT_VISITING_PLACE, C_ENTITY_GEOGRAPHICS, 1115);
-  Add(C_ENTITY_EXCURSIONS, 'RegionFromID', C_PRODUCT_GENERAL, C_ENTITY_GEOGRAPHICS, 1115);
-  // RegionToID ve RegionID formda kapalıdır; değerleri RegionFromID'den aktarılır (TfrmExcursionEdit). Adları
-  // görünsün diye aynı listelere bağlıdırlar.
-  Add(C_ENTITY_EXCURSIONS, 'RegionToID', C_PRODUCT_TOURS, C_ENTITY_GEOGRAPHICS, 1113, C_FIELD_LEVEL,
-    C_LEVEL_ALLOWED);
-  Add(C_ENTITY_EXCURSIONS, 'RegionToID', C_PRODUCT_RESTAURANT, C_ENTITY_GEOGRAPHICS, 1115);
-  Add(C_ENTITY_EXCURSIONS, 'RegionToID', C_PRODUCT_VISITING_PLACE, C_ENTITY_GEOGRAPHICS, 1115);
-  Add(C_ENTITY_EXCURSIONS, 'RegionToID', C_PRODUCT_GENERAL, C_ENTITY_GEOGRAPHICS, 1115);
-  Add(C_ENTITY_EXCURSIONS, 'RegionID', C_PRODUCT_TOURS, C_ENTITY_GEOGRAPHICS, 1113, C_FIELD_LEVEL,
-    C_LEVEL_ALLOWED);
-  Add(C_ENTITY_EXCURSIONS, 'RegionID', C_PRODUCT_RESTAURANT, C_ENTITY_GEOGRAPHICS, 1115);
-  Add(C_ENTITY_EXCURSIONS, 'RegionID', C_PRODUCT_VISITING_PLACE, C_ENTITY_GEOGRAPHICS, 1115);
-  Add(C_ENTITY_EXCURSIONS, 'RegionID', C_PRODUCT_GENERAL, C_ENTITY_GEOGRAPHICS, 1115);
-  Add(C_ENTITY_EXCURSIONS, 'BranchID', 0, C_ENTITY_GEOGRAPHICS, 1122);
-  AddLabelSet(C_ENTITY_EXCURSIONS, 'ClassID', C_PRODUCT_VISITING_PLACE, 'PlaceCategory');
-  AddLabelSet(C_ENTITY_EXCURSIONS, 'GroupID', C_PRODUCT_VISITING_PLACE, 'PlaceType');
-  // System: Product her türde ürünlere bakar. Module: ürünlerde (1011) kaydın kendi numarasıdır, bağlı değil.
-  Add(C_ENTITY_SYSTEM, 'Product', 0, C_ENTITY_SYSTEM, 1011);
-  Add(C_ENTITY_SYSTEM, 'Module', 1012, C_ENTITY_SYSTEM, 1012);
-  Add(C_ENTITY_SYSTEM, 'Module', 1013, C_ENTITY_SYSTEM, 1012);
-  Add(C_ENTITY_SYSTEM, 'Module', 1014, C_ENTITY_SYSTEM, 1012);
-  Add(C_ENTITY_SYSTEM, 'Module', 1021, C_ENTITY_SYSTEM, 1012);
-  // System: seçim listelerinden (LabelSets) seçilen alanlar; değer CaptionID'dir.
-  AddLabelSet(C_ENTITY_SYSTEM, 'Category', 1011, 'ProductTypes');
-  AddLabelSet(C_ENTITY_SYSTEM, 'Category', 1012, 'ModuleTypes');
-  AddLabelSet(C_ENTITY_SYSTEM, 'Category', 1013, 'FormTypes');
-  AddLabelSet(C_ENTITY_SYSTEM, 'Category', 1014, 'FormTypes');
-  AddLabelSet(C_ENTITY_SYSTEM, 'Category', 1021, 'UserLevels');
-  AddLabelSet(C_ENTITY_SYSTEM, 'Grants', 0, 'UserRights');
-  AddLabelSet(C_ENTITY_SYSTEM, 'Delete', 0, 'UserRights');
-  AddLabelSet(C_ENTITY_SYSTEM, 'Method', 0, 'PermissionMethods');
-end;
-
-class procedure TEntityLookups.AddLabelSet(const AEntity: string; const AField: string; ARecordType: Integer;
-  const ASetNames: string);
-var
-  LItem: TEntityLookup;
-begin
-  LItem            := Default(TEntityLookup);
-  LItem.Entity     := AEntity;
-  LItem.Field      := AField;
-  LItem.RecordType := ARecordType;
-  LItem.LabelSets  := ASetNames;
-  FItems := FItems + [LItem];
 end;
 
 class function TEntityLookups.IsLocal(const ALookup: TEntityLookup): Boolean;
@@ -502,39 +175,46 @@ begin
   end;
 end;
 
+// Kaydın türüne özgü bağlantı (RecordType = ARecordType), yoksa tablonun her türünde geçerli olan (RecordType = 0).
 class function TEntityLookups.TryFind(const AEntity: string; const AField: string; ARecordType: Integer;
   out ALookup: TEntityLookup): Boolean;
 var
-  LIndex: Integer;
+  LItem: TEntityLookup;
 begin
   ALookup := Default(TEntityLookup);
   Result  := False;
-  for LIndex := 0 to High(FItems) do
+  for LItem in TScreenDefs.Lookups do
   begin
-    if not Result and SameText(FItems[LIndex].Entity, AEntity) and SameText(FItems[LIndex].Field, AField) and
-      ((FItems[LIndex].RecordType = 0) or (FItems[LIndex].RecordType = ARecordType)) then
+    if SameText(LItem.Entity, AEntity) and SameText(LItem.Field, AField) then
     begin
-      ALookup := FItems[LIndex];
-      Result  := True;
+      if LItem.RecordType = ARecordType then
+      begin
+        ALookup := LItem;
+        Exit(True);
+      end;
+      if (LItem.RecordType = 0) and not Result then
+      begin
+        ALookup := LItem;
+        Result  := True;
+      end;
     end;
   end;
 end;
 
 class function TEntityLookups.All: TArray<TEntityLookup>;
 begin
-  Result := Copy(FItems);
+  Result := Copy(TScreenDefs.Lookups);
 end;
 
 class function TEntityLookups.ForEntity(const AEntity: string; ARecordType: Integer): TArray<TEntityLookup>;
 var
-  LIndex: Integer;
+  LItem: TEntityLookup;
 begin
   Result := nil;
-  for LIndex := 0 to High(FItems) do
+  for LItem in TScreenDefs.Lookups do
   begin
-    if SameText(FItems[LIndex].Entity, AEntity) and
-      ((FItems[LIndex].RecordType = 0) or (FItems[LIndex].RecordType = ARecordType)) then
-      Result := Result + [FItems[LIndex]];
+    if SameText(LItem.Entity, AEntity) and ((LItem.RecordType = 0) or (LItem.RecordType = ARecordType)) then
+      Result := Result + [LItem];
   end;
 end;
 

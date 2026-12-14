@@ -7,7 +7,7 @@ uses
   DUnitX.TestFramework;
 
 type
-  /// İstemci ekran listesi (HVDesktop uFormPages.C_PAGES) ile sunucunun yetki eşlemesi
+  /// Ekran listesi ([system].[ScreenPages]; masaüstü TFormPages ile okur) ile sunucunun yetki eşlemesi
   /// ([system].[EntityFormID] içindeki VALUES listesi) tutarlı mı? Kural (HV-Gelistirme-Kurallari.md):
   /// yeni ekran iki listeye birlikte eklenir; biri unutulursa ekran açılır ama kaydetmez (ya da tersi).
   /// Sunucu listesi, fonksiyonu tanımlayan tek script'ten okunur (Sql\R001_system_entityformid.sql). Veritabanı
@@ -25,6 +25,8 @@ type
       FRows: TList<TServerRow>;
       FScriptName: string;
     function Resolve(const AEntity: string; ARecordType: Integer): Integer;
+    /// Ekran listesi veritabanından gelir (uTestScreenDefs); HV_TEST_DB yoksa test atlanır.
+    function SkipIfNoPages: Boolean;
   public
     [SetupFixture]
     procedure LoadServerMapping;
@@ -47,7 +49,8 @@ uses
   System.IOUtils,
   System.RegularExpressions,
   uFormPages,
-  uTestPaths;
+  uTestPaths,
+  uTestScreenDefs;
 
 const
   C_FUNCTION_MARKER = 'AS V ([Entity], [Type], [FormID])';
@@ -134,6 +137,15 @@ begin
     Result := LGeneral;
 end;
 
+function TFormPagesContractTests.SkipIfNoPages: Boolean;
+var
+  LReason: string;
+begin
+  Result := not TTestScreenDefs.TryLoad(LReason);
+  if Result then
+    Assert.Pass(LReason);
+end;
+
 procedure TFormPagesContractTests.ServerScript_IsFoundAndParsed;
 begin
   Assert.IsTrue(FScriptName <> '', 'No script defines [system].[EntityFormID] with a VALUES list.');
@@ -174,6 +186,8 @@ var
   LPage: TFormPage;
   LSeen: TDictionary<Integer, string>;
 begin
+  if SkipIfNoPages then
+    Exit;
   LErrors := TStringBuilder.Create;
   try
     LSeen := TDictionary<Integer, string>.Create;
@@ -204,6 +218,8 @@ var
   LType: Integer;
   LView: TPersonView;
 begin
+  if SkipIfNoPages then
+    Exit;
   LErrors := TStringBuilder.Create;
   try
     for LPage in TFormPages.Pages do

@@ -145,6 +145,7 @@ type
     procedure ApplyUserLanguage;
     procedure LoadLabelSets;
     procedure LoadUserGrants;
+    procedure LoadScreenDefs;
     procedure EnsureIconsLoaded;
     procedure UpdateIconGrid;
     procedure RunAction(const ATitle: string; const AAction: TFunc<string>);
@@ -178,6 +179,7 @@ uses
   uLabelSets,
   uEntityLookups,
   uFormPages,
+  uScreenDefs,
   uLanguageTexts,
   uNotificationSettings,
   fSystemEdit,
@@ -236,6 +238,7 @@ begin
   FClient := TAppContext.Client;
   ApplyUserLanguage;
   LoadUserGrants;
+  LoadScreenDefs;
   LoadLabelSets;
   LoadUserProfile;
   BuildNav;
@@ -289,6 +292,19 @@ begin
       TLabelSets.Clear;
       AppendLog('Label sets could not be loaded: ' + E.Message);
     end;
+  end;
+end;
+
+// Ekran tanımları (menüdeki formun açtığı ekran, liste sütunları, arama bağlantıları) sunucudadır
+// ([system].[Screen*]). Kullanıcıya göre değişmez; yüklenemezse eldekiler kalır, hiç yüklenmediyse formlar
+// "henüz hazır değil" bilgisiyle açılır.
+procedure TfrmMain.LoadScreenDefs;
+begin
+  try
+    AppendLog(TScreenDefs.Load(FClient));
+  except
+    on E: Exception do
+      AppendLog('Screen definitions could not be loaded: ' + E.Message);
   end;
 end;
 
@@ -495,6 +511,7 @@ begin
   memLog.Clear;
   ApplyUserLanguage;
   LoadUserGrants;
+  LoadScreenDefs;
   LoadLabelSets;
   LoadUserProfile;
   ShowSession;

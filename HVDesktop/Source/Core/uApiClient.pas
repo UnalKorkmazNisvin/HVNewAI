@@ -89,6 +89,8 @@ type
     function GetCaption(ACaptionID: Integer; const ALanguage: string): string;
     /// Oturum açan kullanıcının yetkilerini (ham JSON) döndürür. Bkz. uUserGrants.
     function GetGrants: string;
+    /// Ekran tanımları (GET v1/meta/screens; ham JSON). Bkz. TScreenDefs.LoadFromJson.
+    function GetScreenDefs: string;
     /// Tanım tablolarının ortak uçları (sunucuda entities/...). AEntity: 'system', 'commons', ...
     /// AFilterJson liste yordamının süzgeçleridir, ör. {"Language":"TR","Type":1013}. Yanıt ham JSON'dur.
     function EntityList(const AEntity: string; const AFilterJson: string): string;
@@ -652,6 +654,11 @@ end;
 function THVApiClient.GetGrants: string;
 begin
   Result := SendAuthorized(C_METHOD_GET, 'grants');
+end;
+
+function THVApiClient.GetScreenDefs: string;
+begin
+  Result := SendAuthorized(C_METHOD_GET, 'v1/meta/screens');
 end;
 
 function THVApiClient.GetCaption(ACaptionID: Integer; const ALanguage: string): string;

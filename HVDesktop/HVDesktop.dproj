@@ -225,6 +225,7 @@
         <DCCReference Include="Source\Core\uEntityLookups.pas"/>
         <DCCReference Include="Source\Core\uSystemCatalog.pas"/>
         <DCCReference Include="Source\Core\uFormPages.pas"/>
+        <DCCReference Include="Source\Core\uScreenDefs.pas"/>
         <DCCReference Include="Source\Core\uFontIconPage.pas"/>
         <DCCReference Include="Source\Core\uAiAssistantPage.pas"/>
         <DCCReference Include="Source\Forms\fEntityPicker.pas">

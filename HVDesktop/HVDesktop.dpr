@@ -31,6 +31,7 @@ uses
   uEntityLookups in 'Source\Core\uEntityLookups.pas',
   uSystemCatalog in 'Source\Core\uSystemCatalog.pas',
   uFormPages in 'Source\Core\uFormPages.pas',
+  uScreenDefs in 'Source\Core\uScreenDefs.pas',
   uFontIconPage in 'Source\Core\uFontIconPage.pas',
   uAiAssistantPage in 'Source\Core\uAiAssistantPage.pas',
   fEntityPicker in 'Source\Forms\fEntityPicker.pas' {frmEntityPicker},
