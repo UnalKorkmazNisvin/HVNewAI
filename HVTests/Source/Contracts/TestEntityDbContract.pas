@@ -351,7 +351,8 @@ begin
     begin
       LPos := Pos('=', LLine);
       if (Trim(LLine) <> '') and not Trim(LLine).StartsWith(C_COMMENT_PREFIX) and (LPos > 0) then
-        LApproved.Values[LowerCase(Trim(Copy(LLine, 1, LPos - 1)))] := Trim(Copy(LLine, LPos + 1, MaxInt));
+        // Values[] := '' satırı siler (alanı olmayan entity, ör. notifications=); Add ile eklenir.
+        LApproved.Add(LowerCase(Trim(Copy(LLine, 1, LPos - 1))) + '=' + Trim(Copy(LLine, LPos + 1, MaxInt)));
     end;
     for LEntity in SourceEntityNames do
     begin
