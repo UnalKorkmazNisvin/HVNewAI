@@ -36,6 +36,7 @@ implementation
 uses
   System.StrUtils,
   System.Generics.Collections,
+  FireDAC.Stan.Param,
   uApiStoredProc;
 
 const
