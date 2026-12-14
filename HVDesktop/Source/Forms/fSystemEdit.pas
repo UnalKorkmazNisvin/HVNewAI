@@ -78,9 +78,18 @@ type
     chkStatus: TCheckBox;
     chkIsDefault: TCheckBox;
     chkIsSpecial: TCheckBox;
+    lblFieldScreenEntity: TLabel;
+    lblFieldScreenRecordType: TLabel;
+    edtScreenEntity: TEdit;
+    spnScreenRecordType: TRzSpinEdit;
+  strict private
+    /// Ekran satırı gizliyken altındaki onay kutuları satır yüksekliği kadar yukarı alınmıştır.
+    FScreenRowHidden: Boolean;
+    procedure ShowScreenRow(AVisible: Boolean);
   protected
     function EntityName: string; override;
     procedure ApplyNewDefaults; override;
+    procedure LoadData; override;
   end;
 
 implementation
@@ -116,6 +125,34 @@ begin
     lkpCategory.Tag := C_CATEGORY_MODULE_FORM
   else
     lkpCategory.Tag := 0;
+end;
+
+// Ekran alanları (ScreenEntity / ScreenRecordType -> [system].[ScreenPages], Sql\074) yalnızca form kayıtlarında
+// görünür. Sunucu diğer türlerde bu alanları dikkate almaz; ekranı değiştirmek tam yetkili profile açıktır.
+procedure TfrmSystemEdit.LoadData;
+begin
+  inherited;
+  ShowScreenRow(Round(spnType.Value) = C_TYPE_FORM);
+end;
+
+procedure TfrmSystemEdit.ShowScreenRow(AVisible: Boolean);
+var
+  LShift: Integer;
+begin
+  if AVisible = not FScreenRowHidden then
+    Exit;
+  lblFieldScreenEntity.Visible     := AVisible;
+  lblFieldScreenRecordType.Visible := AVisible;
+  edtScreenEntity.Visible          := AVisible;
+  spnScreenRecordType.Visible      := AVisible;
+  // Satır yüksekliği: ekran satırı ile bir önceki satırın (AlterCode / Details) etiketleri arası (ölçekli).
+  LShift := lblFieldScreenEntity.Top - lblFieldAlterCode.Top;
+  if AVisible then
+    LShift := -LShift;
+  chkStatus.Top    := chkStatus.Top - LShift;
+  chkIsDefault.Top := chkIsDefault.Top - LShift;
+  chkIsSpecial.Top := chkIsSpecial.Top - LShift;
+  FScreenRowHidden := not AVisible;
 end;
 
 end.

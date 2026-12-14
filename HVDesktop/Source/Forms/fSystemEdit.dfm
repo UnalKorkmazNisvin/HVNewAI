@@ -1,16 +1,16 @@
 inherited frmSystemEdit: TfrmSystemEdit
   Tag = 11302
   Caption = 'System definition'
-  ClientHeight = 680
-  ExplicitHeight = 719
+  ClientHeight = 736
+  ExplicitHeight = 775
   TextHeight = 17
   inherited pnlFooter: TPanel
-    Top = 620
-    ExplicitTop = 620
+    Top = 676
+    ExplicitTop = 676
   end
   inherited pnlContent: TPanel
-    Height = 504
-    ExplicitHeight = 504
+    Height = 560
+    ExplicitHeight = 560
     object lblFieldNameEN: TLabel
       Tag = 11865
       Left = 24
@@ -390,34 +390,65 @@ inherited frmSystemEdit: TfrmSystemEdit
       MaxLength = 4000
       TabOrder = 23
     end
+    object lblFieldScreenEntity: TLabel
+      Left = 24
+      Top = 460
+      Width = 136
+      Height = 17
+      Caption = 'Screen (entity name)'
+    end
+    object lblFieldScreenRecordType: TLabel
+      Tag = 16988
+      Left = 286
+      Top = 460
+      Width = 80
+      Height = 17
+      Caption = 'Record type'
+    end
+    object edtScreenEntity: TEdit
+      Left = 24
+      Top = 480
+      Width = 250
+      Height = 25
+      MaxLength = 50
+      TabOrder = 24
+    end
+    object spnScreenRecordType: TRzSpinEdit
+      Left = 286
+      Top = 480
+      Width = 119
+      Height = 25
+      Max = 2147483647.000000000000000000
+      TabOrder = 25
+    end
     object chkStatus: TCheckBox
       Tag = 10306
       Left = 24
-      Top = 468
+      Top = 524
       Width = 125
       Height = 20
       Caption = 'Status'
       Checked = True
       State = cbChecked
-      TabOrder = 24
+      TabOrder = 26
     end
     object chkIsDefault: TCheckBox
       Tag = 10652
       Left = 155
-      Top = 468
+      Top = 524
       Width = 125
       Height = 20
       Caption = 'Is default'
-      TabOrder = 25
+      TabOrder = 27
     end
     object chkIsSpecial: TCheckBox
       Tag = 15240
       Left = 286
-      Top = 468
+      Top = 524
       Width = 125
       Height = 20
       Caption = 'Is special'
-      TabOrder = 26
+      TabOrder = 28
     end
   end
 end
