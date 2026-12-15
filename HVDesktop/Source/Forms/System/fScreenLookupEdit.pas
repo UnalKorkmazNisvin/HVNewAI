@@ -34,6 +34,7 @@ type
     lblFieldFilterField: TLabel;
     lblFieldFilterValue: TLabel;
     lblFieldLabelSets: TLabel;
+    lblFieldFormID: TLabel;
     edtEntity: TEdit;
     edtField: TEdit;
     spnRecordType: TRzSpinEdit;
@@ -42,6 +43,7 @@ type
     edtFilterField: TEdit;
     spnFilterValue: TRzSpinEdit;
     edtLabelSets: TEdit;
+    lkpFormID: TButtonedEdit;
   protected
     function EntityName: string; override;
   end;

@@ -13,10 +13,10 @@ type
     RecordType: Integer;
   end;
 
-  /// Form numarası -> ekran eşlemesi. Eşleme sunucudadır ([system].[ScreenPages], Ö3): oturum açılınca
-  /// TScreenDefs.Load ile okunur. Menü öğesi form numarasını taşır, açılacak ekran buradan bulunur. Yeni bir ekran
-  /// yazıldığında satırı [system].[ScreenPages] tablosuna yeni numaralı bir SQL script'iyle eklenir; listede olmayan
-  /// form menüde görünür ama "henüz hazır değil" bilgisiyle açılır.
+  /// Form numarası -> ekran eşlemesi. Eşleme sunucudadır (form kaydının Details.screen JSON'u, Sql\075): oturum
+  /// açılınca TScreenDefs.Load ile okunur. Menü öğesi form numarasını taşır, açılacak ekran buradan bulunur. Yeni bir
+  /// ekran System > Forms giriş formunun Screen sekmesinden form kaydına bağlanır; ekranı olmayan form menüde
+  /// görünür ama "henüz hazır değil" bilgisiyle açılır.
   /// Kullanım:
   ///   if TFormPages.TryFind(LFormID, LPage) then ...
   TFormPages = class

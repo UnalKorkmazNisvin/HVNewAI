@@ -1,15 +1,15 @@
 inherited frmScreenLookupEdit: TfrmScreenLookupEdit
   Caption = 'Screen Lookup'
-  ClientHeight = 372
-  ExplicitHeight = 411
+  ClientHeight = 428
+  ExplicitHeight = 467
   TextHeight = 17
   inherited pnlFooter: TPanel
-    Top = 312
-    ExplicitTop = 312
+    Top = 368
+    ExplicitTop = 368
   end
   inherited pnlContent: TPanel
-    Height = 196
-    ExplicitHeight = 196
+    Height = 252
+    ExplicitHeight = 252
     object lblFieldEntity: TLabel
       Tag = 17364
       Left = 24
@@ -131,6 +131,21 @@ inherited frmScreenLookupEdit: TfrmScreenLookupEdit
       Height = 25
       MaxLength = 200
       TabOrder = 7
+    end
+    object lblFieldFormID: TLabel
+      Tag = 12540
+      Left = 24
+      Top = 180
+      Width = 32
+      Height = 17
+      Caption = 'Form'
+    end
+    object lkpFormID: TButtonedEdit
+      Left = 24
+      Top = 200
+      Width = 250
+      Height = 25
+      TabOrder = 8
     end
   end
 end

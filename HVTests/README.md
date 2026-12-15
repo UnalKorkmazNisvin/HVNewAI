@@ -9,7 +9,7 @@ DUnitX konsol projesi (Delphi 13, Win64/Win32) ve SQL kabul testleri. Kapsam şi
 | `HVTests.dpr / .dproj` | Test projesi. Üretim unit'leri `..\HVApiServer`, `..\HVDesktop`, `..\HVMcpServer` altından `in` yoluyla alınır; kopya yoktur. |
 | `Source\Api` | Sunucu: `uApiCrypto`, `uApiPassword`, `uApiJwt`, `uApiErrorMapper`; AI asistanı: `uAiClaude`, `uAiTools`, `uAiRateLimiter`, `uAiKnowledge`; MCP: `uMcpSqlGuard` |
 | `Source\Desktop` | İstemci: `uUserGrants`, `uLabelSets`, `uJsonHelper` |
-| `Source\Contracts` | Katmanlar arası sözleşme: `[system].[ScreenPages]` ↔ `[system].[EntityFormID]`, ekran tanımlarının yordam → sunucu JSON'u → masaüstü yolu (`TestScreenDefsContract`), entity ↔ yordam imzaları (veritabanlı, `Integration`) |
+| `Source\Contracts` | Katmanlar arası sözleşme: form kayıtlarının ekranı (`Details.screen`, `075`) ↔ `[system].[EntityFormID]`, ekran tanımlarının yordam → sunucu JSON'u → masaüstü yolu (`TestScreenDefsContract`), entity ↔ yordam imzaları (veritabanlı, `Integration`) |
 | `Sql` | T-SQL kabul testleri (`T001_core_rules.sql`, `T002_ai_assistant_tools.sql`); salt okunur |
 | `RunTests.bat` | Derle + çalıştır + (isteğe bağlı) SQL testleri |
 
@@ -51,7 +51,7 @@ Test exe'si depo kökünü kendi klasöründen yukarı doğru `HVApiServer\Sql` 
 - Her test unit'i `initialization` içinde `TDUnitX.RegisterTestFixture` çağırır ve `HVTests.dpr`'ye eklenir.
 - Testler canlı veriye yazmaz. Veri değiştiren bir senaryo gerekirse test veritabanı kopyasında, transaction + `ROLLBACK` ile yazılır.
 - Test verisinde kullanılan numaralar (CaptionID 99999, 900001 …) tablodaki kayıtlar değildir; gerçek CaptionID / FormID gerektiren yerde tablodaki değer kullanılır ve yanına not düşülür.
-- Yeni ekran (`[system].[ScreenPages]` + `EntityFormID`) ya da yeni entity (`C_ENTITIES` + yordamlar) eklendiğinde sözleşme testleri kendiliğinden kapsar; ayrıca test yazmak gerekmez.
+- Yeni ekran (form kaydının `Details.screen`'i + `EntityFormID`) ya da yeni entity (`C_ENTITIES` + yordamlar) eklendiğinde sözleşme testleri kendiliğinden kapsar; ayrıca test yazmak gerekmez.
 - Yeni sunucu kuralı (yordam) için `Sql\T0nn_<konu>.sql` eklenir: `@Results` tablosu, sonda başarısızlık varsa `THROW 50000`.
 
 ## Üretim kodunda yapılan değişiklikler (test edilebilirlik)

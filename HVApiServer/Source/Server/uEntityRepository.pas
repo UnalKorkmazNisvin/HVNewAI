@@ -98,7 +98,7 @@ uses
 const
   C_SCHEMA_SYSTEM = 'system';
 
-  C_ENTITIES: array[0..14] of TEntityInfo = (
+  C_ENTITIES: array[0..13] of TEntityInfo = (
     (Name: 'system'; Schema: C_SCHEMA_SYSTEM;
      ListProc: 'GetSystemList'; ItemProc: 'GetSystemItem'; CrudProc: 'CrudSystem';
      KeyParam: 'SystemID'),
@@ -137,10 +137,9 @@ const
      CrudProc: 'SaveMyProfile'; KeyParam: ''),
     // Ekran tanımları (Ö3; Sql\073): System > Screens düzenleme ekranları. Okuma yetki istemez, yazma yalnızca
     // tam yetkili profile açıktır (yordamlarda RequireGrant @UserId, 0, ...). İstemci tanımları v1/meta/screens ile okur.
+    // Form -> ekran eşlemesi form kaydının Details.screen JSON'undadır (Sql\075; ScreenPages kaldırıldı).
     (Name: 'screendefs'; Schema: C_SCHEMA_SYSTEM; ListProc: 'GetScreenDefList'; ItemProc: 'GetScreenDefItem';
      CrudProc: 'CrudScreenDefs'; KeyParam: 'ScreenDefID'),
-    (Name: 'screenpages'; Schema: C_SCHEMA_SYSTEM; ListProc: 'GetScreenPageList'; ItemProc: 'GetScreenPageItem';
-     CrudProc: 'CrudScreenPages'; KeyParam: 'ScreenPageID'),
     (Name: 'screenlookups'; Schema: C_SCHEMA_SYSTEM; ListProc: 'GetScreenLookupList'; ItemProc: 'GetScreenLookupItem';
      CrudProc: 'CrudScreenLookups'; KeyParam: 'ScreenLookupID'));
   // [common] şemasındaki tablolar Source\Common\uCommonEntities.pas, [workspace] şemasındakiler

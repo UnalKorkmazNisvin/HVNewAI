@@ -194,6 +194,7 @@
         <DCCReference Include="Source\Core\uAppContext.pas"/>
         <DCCReference Include="Source\Core\uAppTheme.pas"/>
         <DCCReference Include="Source\Core\uLocalizer.pas"/>
+        <DCCReference Include="Source\Core\uEditGrid.pas"/>
         <DCCReference Include="Source\Core\uJsonHelper.pas"/>
         <DCCReference Include="Source\Core\uCaptionIds.pas"/>
         <DCCReference Include="Source\Core\uUserGrants.pas"/>
@@ -385,8 +386,8 @@
         <DCCReference Include="Source\Forms\System\fScreenLookupEdit.pas">
             <Form>frmScreenLookupEdit</Form>
         </DCCReference>
-        <DCCReference Include="Source\Forms\System\fScreenPageEdit.pas">
-            <Form>frmScreenPageEdit</Form>
+        <DCCReference Include="Source\Forms\System\fFormEdit.pas">
+            <Form>frmFormEdit</Form>
         </DCCReference>
         <DCCReference Include="Source\Forms\fPermissions.pas">
             <Form>frmPermissions</Form>

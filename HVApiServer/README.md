@@ -56,7 +56,7 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 | `GET auth/me` | Token | Oturumdaki kullanıcı |
 | `GET health` | Anonim | Sunucu ve veritabanı durumu |
 | `GET v1/meta/entities` | Token | Tablo listesi ve desteklenen işlemler (list/item/save/delete) |
-| `GET v1/meta/screens` | Token | Ekran tanımları (`[system].[Screen*]`, `072`): form numarası → ekran, liste sütunları, yan liste, seçim kutusu, arama bağlantıları. İstemci açılışta bir kez okur. Düzenleme: `v1/entities/screendefs`, `screenpages`, `screenlookups` (`073`; yazma yalnızca tam yetkili profil) |
+| `GET v1/meta/screens` | Token | Ekran tanımları (`[system].[Screen*]`, `072`): form numarası → ekran, liste sütunları, yan liste, seçim kutusu, arama bağlantıları. İstemci açılışta bir kez okur. Düzenleme: `v1/entities/screendefs`, `screenlookups` (`073`; yazma yalnızca tam yetkili profil). Form → ekran eşlemesi form kaydının `Details.screen` JSON'undadır (`075`): System > Forms giriş formu ekranı, liste tanımını ve arama bağlantılarını birlikte yazar (`CrudSystem` `@ScreenDefJson` / `@LookupsJson`) |
 | `GET v1/meta/entities/{Name}` | Token | Yordam parametreleri (ad, tip, uzunluk, rol: key/paging/filter/field) ve liste/kayıt kolonları; SQL kataloğundan okunur (`[system].[GetProcedureMetadata]`) |
 | `POST v1/entities/{Name}/list` | Token | Gövde doğrudan JSON: süzgeçler + `Search`, `SortBy`, `Page`, `PageSize` → `{"items":[...],"total":n}` |
 | `GET v1/entities/{Name}/{Id}?Language=TR` | Token | `{"item":{...}}`, yoksa 404 |

@@ -221,7 +221,7 @@ uses
   fEntityFormEdit,
   fScreenDefEdit,
   fScreenLookupEdit,
-  fScreenPageEdit,
+  fFormEdit,
   uIconLibrary,
   uAppContext,
   uAppTheme,
@@ -752,8 +752,6 @@ begin
   // Ekran tanımları (System > Screens, Sql\073): yazma yalnızca tam yetkili profile açıktır.
   else if SameText(AEntity, 'screendefs') then
     Result := TfrmScreenDefEdit
-  else if SameText(AEntity, 'screenpages') then
-    Result := TfrmScreenPageEdit
   else if SameText(AEntity, 'screenlookups') then
     Result := TfrmScreenLookupEdit
   else
@@ -812,6 +810,9 @@ begin
       TEntityDefs.ApplyTypeRules(LDef);
       Result.Def       := LDef;
       Result.EditClass := EditClassOf(LPage.Entity);
+      // Form kayıtları (System > Forms) ekranın bütün tanımını da düzenleyen kendi formunda açılır (Sql\075).
+      if SameText(LPage.Entity, 'system') and (LPage.RecordType = C_SYSTEM_TYPE_FORMS) then
+        Result.EditClass := TfrmFormEdit;
     end;
   end;
   Result.Def.FormID := AForm.SystemID;

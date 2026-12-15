@@ -7,7 +7,7 @@ uses
   DUnitX.TestFramework;
 
 type
-  /// Ekran listesi ([system].[ScreenPages]; masaüstü TFormPages ile okur) ile sunucunun yetki eşlemesi
+  /// Ekran listesi (form kayıtlarının Details.screen'i, Sql\075; masaüstü TFormPages ile okur) ile sunucunun yetki eşlemesi
   /// ([system].[EntityFormID] içindeki VALUES listesi) tutarlı mı? Kural (HV-Gelistirme-Kurallari.md):
   /// yeni ekran iki listeye birlikte eklenir; biri unutulursa ekran açılır ama kaydetmez (ya da tersi).
   /// Sunucu listesi, fonksiyonu tanımlayan tek script'ten okunur (Sql\R001_system_entityformid.sql). Veritabanı
@@ -60,7 +60,7 @@ const
   C_ENTITY_PERSONS  = 'persons';
   /// Yazması yalnızca tam yetkili profile açık ekranlar (yordamlar RequireGrant @UserId, 0, ... çağırır;
   /// Sql\073): [system].[EntityFormID] satırları yoktur, form numarası yalnızca menü ve başlık içindir.
-  C_FULL_AUTHORITY_ENTITIES: array[0..2] of string = ('screendefs', 'screenpages', 'screenlookups');
+  C_FULL_AUTHORITY_ENTITIES: array[0..1] of string = ('screendefs', 'screenlookups');
 
 type
   /// İstemcideki kişi ekranları (fPersonEdit C_VIEW_*) görünüm numarasıyla açılır; sunucu yetkiyi kişinin
