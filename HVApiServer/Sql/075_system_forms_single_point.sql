@@ -1,6 +1,7 @@
 ﻿/* ============================================================================
    HappyVerse - Ekranların tek noktadan yönetimi: System > Forms (15.12.2026)
-   Bir kez çalışır (numaralı script). Önce 073 ve 074 çalışmış olmalıdır.
+   Bir kez çalışır (numaralı script). Önce 073 ve 074 çalışmış olmalıdır. Adımlar tekrar çalıştırılabilir: yarıda
+   kalırsa script yeniden çalıştırılır.
 
    Kullanıcı kararı (15.12.2026): modül, menü, form ve ekran tanımları tek yerden, System > Forms giriş formundan
    yönetilir; tanımlar tablolarda kalır.
@@ -68,15 +69,18 @@ CREATE OR ALTER FUNCTION [system].[FormScreens]()
 RETURNS TABLE
 AS
 RETURN
-    SELECT S.[SystemID] AS [FormID],
-           ISNULL(NULLIF(JSON_VALUE(S.[Details], '$.screen.source'), ''), 'cores') AS [Source],
-           CAST(JSON_VALUE(S.[Details], '$.screen.entity') AS varchar(50)) AS [Entity],
-           ISNULL(TRY_CAST(JSON_VALUE(S.[Details], '$.screen.type') AS int), 0) AS [RecordType]
-    FROM   [system].[System] AS S
-    WHERE  S.[Type] = 1013
-    AND    S.[Active] = 1
-    AND    ISJSON(S.[Details]) = 1
-    AND    ISNULL(JSON_VALUE(S.[Details], '$.screen.entity'), '') <> '';
+    -- JSON olmayan Details '{}' sayılır. CASE şarttır: WHERE'deki ISJSON süzgeci JSON_VALUE'dan önce
+    -- değerlendirilmeyebilir (sorgu planı sırayı değiştirir; JSON olmayan satırda 13609 hatası).
+    SELECT X.[FormID],
+           ISNULL(NULLIF(JSON_VALUE(X.[Details], '$.screen.source'), ''), 'cores') AS [Source],
+           CAST(JSON_VALUE(X.[Details], '$.screen.entity') AS varchar(50)) AS [Entity],
+           ISNULL(TRY_CAST(JSON_VALUE(X.[Details], '$.screen.type') AS int), 0) AS [RecordType]
+    FROM  (SELECT S.[SystemID] AS [FormID],
+                  CASE WHEN ISJSON(S.[Details]) = 1 THEN S.[Details] ELSE '{}' END AS [Details]
+           FROM   [system].[System] AS S
+           WHERE  S.[Type] = 1013
+           AND    S.[Active] = 1) AS X
+    WHERE  ISNULL(JSON_VALUE(X.[Details], '$.screen.entity'), '') <> '';
 GO
 
 /* 4. Taşıma tuttuysa ScreenPages'i kaldır; tutmuyorsa script durur. */
