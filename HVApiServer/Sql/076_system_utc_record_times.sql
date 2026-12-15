@@ -37,7 +37,8 @@ IF OBJECT_ID(N'[system].[UtcConversions]', N'U') IS NULL
     );
 GO
 
-/* 1. Mevcut değerleri UTC'ye çevir. */
+/* 1. Mevcut değerleri UTC'ye çevir. UPDATE'ler iç sp_executesql ile çalışır: aynı batch'te derlenirse geçmiş
+      tablosu henüz geçmiş tablosu sayılır ve 13561 hatası verir (sürümleme kapatılmadan önce derlenir). */
 DECLARE @Zone nvarchar(60) = CURRENT_TIMEZONE_ID();
 DECLARE @Sql  nvarchar(max);
 
@@ -78,8 +79,11 @@ WITH [Cols] AS
 SELECT @Sql = STRING_AGG(CAST(CONCAT(
            N'BEGIN TRANSACTION;', NCHAR(10),
            IIF(X.[temporal_type] = 2, CONCAT(N'ALTER TABLE ', X.[Tbl], N' SET (SYSTEM_VERSIONING = OFF);', NCHAR(10)), N''),
-           N'UPDATE ', X.[Tbl], N' SET ', X.[SetList], N';', NCHAR(10),
-           IIF(X.[temporal_type] = 2, CONCAT(N'UPDATE ', X.[Hist], N' SET ', X.[SetList], N';', NCHAR(10),
+           N'EXECUTE sys.sp_executesql N''', REPLACE(CONCAT(N'UPDATE ', X.[Tbl], N' SET ', X.[SetList], N';'), N'''', N''''''),
+           N''', N''@Zone nvarchar(60)'', @Zone = @Zone;', NCHAR(10),
+           IIF(X.[temporal_type] = 2, CONCAT(
+               N'EXECUTE sys.sp_executesql N''', REPLACE(CONCAT(N'UPDATE ', X.[Hist], N' SET ', X.[SetList], N';'), N'''', N''''''),
+               N''', N''@Zone nvarchar(60)'', @Zone = @Zone;', NCHAR(10),
                N'ALTER TABLE ', X.[Tbl], N' SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ', X.[Hist],
                N', DATA_CONSISTENCY_CHECK = ON', X.[Retention], N'));', NCHAR(10)), N''),
            N'INSERT INTO [system].[UtcConversions] ([TableName], [TimeZone], [Columns]) VALUES (N''',
