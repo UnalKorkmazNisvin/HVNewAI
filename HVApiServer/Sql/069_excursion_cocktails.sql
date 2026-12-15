@@ -428,7 +428,7 @@ BEGIN
                        [OperatorID]      = ISNULL(@OperatorID, [OperatorID]),
                        [UpdatedBy]       = @UserId,
                        [UpdatedTerminal] = @UserTerminal,
-                       [UpdatedAt]       = GETDATE()
+                       [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [CocktailsID] = @CocktailsID;
         END
         ELSE
@@ -457,7 +457,7 @@ BEGIN
                        [Status]          = ISNULL(@Status, [Status]),
                        [UpdatedBy]       = @UserId,
                        [UpdatedTerminal] = @UserTerminal,
-                       [UpdatedAt]       = GETDATE()
+                       [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [CocktailsID] = @CocktailsID;
             END
             ELSE
@@ -465,7 +465,7 @@ BEGIN
                 SET    [Active]          = 9,
                        [UpdatedBy]       = @UserId,
                        [UpdatedTerminal] = @UserTerminal,
-                       [UpdatedAt]       = GETDATE()
+                       [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [CocktailsID] = @CocktailsID;
         END;
 

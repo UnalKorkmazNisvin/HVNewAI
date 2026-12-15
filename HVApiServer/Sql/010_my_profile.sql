@@ -79,7 +79,7 @@ BEGIN
                [IconID]          = @IconID,
                [UpdatedBy]       = @UserId,
                [UpdatedTerminal] = @UserTerminal,
-               [UpdatedAt]       = GETDATE()
+               [UpdatedAt]       = SYSUTCDATETIME()
         WHERE  [UsersID] = @UserId
         AND    [Active]  = 1
         AND    [Status]  = 1;

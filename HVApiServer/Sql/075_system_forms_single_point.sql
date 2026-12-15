@@ -521,7 +521,7 @@ BEGIN
                [FilterApplyToSide] = @FilterApplyToSide,
                [UpdatedBy]         = @UserId,
                [UpdatedTerminal]   = @UserTerminal,
-               [UpdatedAt]         = GETDATE()
+               [UpdatedAt]         = SYSUTCDATETIME()
         WHERE  [ScreenDefID] = @ScreenDefID
         AND    [Active] = 1;
     END;
@@ -529,7 +529,7 @@ BEGIN
     IF @ColumnsJson IS NOT NULL
     BEGIN
         UPDATE C
-        SET    C.[Active] = 9, C.[UpdatedBy] = @UserId, C.[UpdatedTerminal] = @UserTerminal, C.[UpdatedAt] = GETDATE()
+        SET    C.[Active] = 9, C.[UpdatedBy] = @UserId, C.[UpdatedTerminal] = @UserTerminal, C.[UpdatedAt] = SYSUTCDATETIME()
         FROM   [system].[ScreenColumns] AS C
         WHERE  C.[ScreenDefID] = @ScreenDefID
         AND    C.[Active] = 1
@@ -543,7 +543,7 @@ BEGIN
                C.[FormID]          = @FormID,
                C.[UpdatedBy]       = @UserId,
                C.[UpdatedTerminal] = @UserTerminal,
-               C.[UpdatedAt]       = GETDATE()
+               C.[UpdatedAt]       = SYSUTCDATETIME()
         FROM   [system].[ScreenColumns] AS C
                INNER JOIN @Columns AS S
                        ON S.[ColumnOrder] = C.[ColumnOrder]
@@ -572,7 +572,7 @@ BEGIN
     IF @OptionsJson IS NOT NULL
     BEGIN
         UPDATE O
-        SET    O.[Active] = 9, O.[UpdatedBy] = @UserId, O.[UpdatedTerminal] = @UserTerminal, O.[UpdatedAt] = GETDATE()
+        SET    O.[Active] = 9, O.[UpdatedBy] = @UserId, O.[UpdatedTerminal] = @UserTerminal, O.[UpdatedAt] = SYSUTCDATETIME()
         FROM   [system].[ScreenFilterOptions] AS O
         WHERE  O.[ScreenDefID] = @ScreenDefID
         AND    O.[Active] = 1
@@ -585,7 +585,7 @@ BEGIN
                O.[FormID]          = @FormID,
                O.[UpdatedBy]       = @UserId,
                O.[UpdatedTerminal] = @UserTerminal,
-               O.[UpdatedAt]       = GETDATE()
+               O.[UpdatedAt]       = SYSUTCDATETIME()
         FROM   [system].[ScreenFilterOptions] AS O
                INNER JOIN @Options AS S
                        ON S.[OptionOrder] = O.[OptionOrder]
@@ -610,11 +610,11 @@ BEGIN
 
     -- Tanımın formu değiştiyse dokunulmayan sütun ve seçenekler de aynı forma bağlanır.
     UPDATE [system].[ScreenColumns]
-    SET    [FormID] = @FormID, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+    SET    [FormID] = @FormID, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
     WHERE  [ScreenDefID] = @ScreenDefID AND [Active] = 1 AND [FormID] <> @FormID;
 
     UPDATE [system].[ScreenFilterOptions]
-    SET    [FormID] = @FormID, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+    SET    [FormID] = @FormID, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
     WHERE  [ScreenDefID] = @ScreenDefID AND [Active] = 1 AND [FormID] <> @FormID;
 END
 GO
@@ -683,7 +683,7 @@ BEGIN
         EXECUTE [system].[RaiseError] 400, 0, N'A field can have only one lookup for each record type.';
 
     UPDATE L
-    SET    L.[Active] = 9, L.[UpdatedBy] = @UserId, L.[UpdatedTerminal] = @UserTerminal, L.[UpdatedAt] = GETDATE()
+    SET    L.[Active] = 9, L.[UpdatedBy] = @UserId, L.[UpdatedTerminal] = @UserTerminal, L.[UpdatedAt] = SYSUTCDATETIME()
     FROM   [system].[ScreenLookups] AS L WITH (UPDLOCK, HOLDLOCK)
     WHERE  L.[Entity] = @Entity
     AND    L.[Active] = 1
@@ -699,7 +699,7 @@ BEGIN
            L.[FormID]          = IIF(L.[FormID] = 0 AND @FormID > 0, @FormID, L.[FormID]),
            L.[UpdatedBy]       = @UserId,
            L.[UpdatedTerminal] = @UserTerminal,
-           L.[UpdatedAt]       = GETDATE()
+           L.[UpdatedAt]       = SYSUTCDATETIME()
     FROM   [system].[ScreenLookups] AS L
            INNER JOIN @Rows AS R
                    ON R.[Field] = L.[Field] AND R.[RecordType] = L.[RecordType]
@@ -865,17 +865,17 @@ BEGIN
                 EXECUTE [system].[RaiseError] 422, 0, N'This screen definition is the screen of a form. Remove the screen from the form first.';
 
             UPDATE [system].[ScreenColumns]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [ScreenDefID] = @ScreenDefID
             AND    [Active] = 1;
 
             UPDATE [system].[ScreenFilterOptions]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [ScreenDefID] = @ScreenDefID
             AND    [Active] = 1;
 
             UPDATE [system].[ScreenDefs]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [ScreenDefID] = @ScreenDefID
             AND    [Active] = 1;
         END;
@@ -1095,14 +1095,14 @@ BEGIN
                    [FormID]          = @FormID,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [ScreenLookupID] = @ScreenLookupID
             AND    [Active] = 1;
         END
         ELSE
         BEGIN
             UPDATE [system].[ScreenLookups]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [ScreenLookupID] = @ScreenLookupID
             AND    [Active] = 1;
         END;
@@ -1462,7 +1462,7 @@ BEGIN
                    [IconID]          = @IconID,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [SystemID] = @SystemID
             AND    [Active] = 1;
         END
@@ -1472,7 +1472,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [SystemID] = @SystemID
             AND    [Active] = 1;
         END;

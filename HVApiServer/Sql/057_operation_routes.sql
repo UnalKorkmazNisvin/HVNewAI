@@ -406,20 +406,20 @@ BEGIN
                    [ReturnTime] = @ReturnTime, [Minutes] = @Minutes, [ReturnMinutes] = @ReturnMinutes,
                    [Multiply] = @Multiply, [Amount] = @Amount, [Option] = @Option, [Notes] = @Notes,
                    [Details] = @Details, [Category] = @Category, [Level] = @Level, [Status] = @Status,
-                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [RouteRegionsID] = @RouteRegionsID
             AND    [Active] = 1;
         END
         ELSE
         BEGIN
             UPDATE [operation].[RouteRegions]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [RouteRegionsID] = @RouteRegionsID
             AND    [Active] = 1;
 
             -- Eski yordam gibi: güzergahın bu bölgedeki alt bölge ve otel satırları da silinir.
             UPDATE [operation].[RouteSubRegions]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [Active]    = 1
             AND    [Type]      = @RowType
             AND    [AirportID] = @RowAirport
@@ -429,7 +429,7 @@ BEGIN
             SET @DelSub = @@ROWCOUNT;
 
             UPDATE [operation].[RouteHotels]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [Active]    = 1
             AND    [Type]      = @RowType
             AND    [AirportID] = @RowAirport
@@ -792,14 +792,14 @@ BEGIN
                    [ReturnTime] = @ReturnTime, [Minutes] = @Minutes, [ReturnMinutes] = @ReturnMinutes,
                    [Multiply] = @Multiply, [Amount] = @Amount, [Option] = @Option, [Notes] = @Notes,
                    [Details] = @Details, [Category] = @Category, [Level] = @Level, [Status] = @Status,
-                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [RouteSubRegionsID] = @RouteSubRegionsID
             AND    [Active] = 1;
         END
         ELSE
         BEGIN
             UPDATE [operation].[RouteSubRegions]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [RouteSubRegionsID] = @RouteSubRegionsID
             AND    [Active] = 1;
         END;
@@ -1171,14 +1171,14 @@ BEGIN
                    [Multiply] = @Multiply, [Amount] = @Amount, [Codes] = @Codes, [Option] = @Option,
                    [Notes] = @Notes, [Details] = @Details, [Category] = @Category, [Level] = @Level,
                    [Status] = @Status, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt] = GETDATE()
+                   [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [RouteHotelsID] = @RouteHotelsID
             AND    [Active] = 1;
         END
         ELSE
         BEGIN
             UPDATE [operation].[RouteHotels]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [RouteHotelsID] = @RouteHotelsID
             AND    [Active] = 1;
         END;

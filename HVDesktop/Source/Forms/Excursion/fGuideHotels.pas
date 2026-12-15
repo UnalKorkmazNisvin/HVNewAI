@@ -654,7 +654,7 @@ begin
             LTerminal   := TJsonHelper.Str(LItem, C_FIELD_CHANGED_TERM);
             LInfo.Changed := Trim(TJsonHelper.Str(LItem, C_FIELD_CHANGED_NAME) + '   ' + LTerminal);
             if TJsonHelper.Str(LItem, C_FIELD_CHANGED_AT) <> '' then
-              LInfo.Changed := LInfo.Changed + ' - ' + TJsonHelper.Str(LItem, C_FIELD_CHANGED_AT);
+              LInfo.Changed := LInfo.Changed + ' - ' + TJsonHelper.LocalTimeText(TJsonHelper.Str(LItem, C_FIELD_CHANGED_AT));
             FPeriods := FPeriods + [LInfo];
           end;
         end;

@@ -185,7 +185,7 @@ BEGIN
                            AND    N.[OccursAt] = D.[StartAt]);
 
         UPDATE N
-        SET    N.[DispatchedAt] = @Now
+        SET    N.[DispatchedAt] = SYSUTCDATETIME()   -- kayıt anı UTC (Sql\076); @Now yerel saattir (etkinlik saatleriyle karşılaştırılır)
         OUTPUT inserted.[UsersID] INTO @Users ([UsersID])
         FROM   [workspace].[Notifications] AS N
         WHERE  N.[DispatchedAt] IS NULL;
@@ -288,7 +288,7 @@ BEGIN
         BEGIN
             UPDATE [workspace].[Notifications]
             SET    [IsRead] = 1,
-                   [ReadAt] = GETDATE()
+                   [ReadAt] = SYSUTCDATETIME()
             WHERE  [UsersID] = @UserId
             AND    [IsRead] = 0;
 
@@ -298,7 +298,7 @@ BEGIN
         BEGIN
             UPDATE [workspace].[Notifications]
             SET    [IsRead] = 1,
-                   [ReadAt] = ISNULL([ReadAt], GETDATE())
+                   [ReadAt] = ISNULL([ReadAt], SYSUTCDATETIME())
             WHERE  [NotificationID] = @NotificationID
             AND    [UsersID] = @UserId;
 

@@ -259,14 +259,14 @@ BEGIN
                    [CodeArrival] = @CodeArrival, [CodeDeparture] = @CodeDeparture,
                    [StatusArrival] = @StatusArrival, [StatusDeparture] = @StatusDeparture, [Notes] = @Notes,
                    [Details] = @Details, [Category] = @Category, [Level] = @Level, [Status] = @Status,
-                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [DefaultID] = @DefaultID
             AND    [Active] = 1;
         END
         ELSE
         BEGIN
             UPDATE [operation].[Defaults]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [DefaultID] = @DefaultID
             AND    [Active] = 1;
         END;

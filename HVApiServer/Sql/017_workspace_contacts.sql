@@ -280,7 +280,7 @@ BEGIN
            C.[PostalAddress]   = S.[PostalAddress],
            C.[UpdatedBy]       = @UserId,
            C.[UpdatedTerminal] = @UserTerminal,
-           C.[UpdatedAt]       = GETDATE()
+           C.[UpdatedAt]       = SYSUTCDATETIME()
     FROM   [workspace].[Contacts] AS C WITH (UPDLOCK, HOLDLOCK)
            INNER JOIN #Src AS S
                    ON  S.[OwnerType]  = C.[OwnerType]
@@ -303,7 +303,7 @@ BEGIN
     SET    C.[Active]          = 9,
            C.[UpdatedBy]       = @UserId,
            C.[UpdatedTerminal] = @UserTerminal,
-           C.[UpdatedAt]       = GETDATE()
+           C.[UpdatedAt]       = SYSUTCDATETIME()
     FROM   [workspace].[Contacts] AS C
     WHERE  C.[Active] = 1
     AND    C.[SourceType] > 0

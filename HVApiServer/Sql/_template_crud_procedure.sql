@@ -69,7 +69,7 @@ BEGIN
             SET    /* ... */
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [<Entity>ID] = @<Entity>ID
             AND    [Active]     = 1;
 
@@ -82,7 +82,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [<Entity>ID] = @<Entity>ID
             AND    [Active]     = 1;
 

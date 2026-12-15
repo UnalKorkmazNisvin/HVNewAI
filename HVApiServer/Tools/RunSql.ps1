@@ -15,10 +15,18 @@
   Mevcut veritabanında ilk kullanım içindir: numaralı script'ler ÇALIŞTIRILMADAN uygulanmış (Kind = B) olarak
   günlüğe yazılır. R script'leri yine çalışır.
 
+.PARAMETER Reapply
+  Günlükte olan script'leri yeniden çalıştırır (yordam değişikliği script'in kendisinde yapıldığında).
+
+.PARAMETER Accept
+  Değişmiş ama yeniden ÇALIŞTIRILMAMASI gereken script'lerin yeni checksum'ını çalıştırmadan günlüğe yazar
+  (Kind = B). Örnek: tanımı sonraki bir script'e taşınan yordamın eski script'ten çıkarılması.
+
 .EXAMPLE
   .\RunSql.ps1 -Server NISWIN52\MSSQLSERVER01 -Baseline     # ilk kez, mevcut HAPPYCORES üzerinde
   .\RunSql.ps1 -Server NISWIN52\MSSQLSERVER01 -WhatIf       # neyin çalışacağını gösterir
   .\RunSql.ps1 -Server NISWIN52\MSSQLSERVER01               # yeni script'leri uygular
+  .\RunSql.ps1 -Server NISWIN52\MSSQLSERVER01 -Reapply 027_a.sql -Accept 073_b.sql
 #>
 [CmdletBinding()]
 param(
@@ -26,10 +34,16 @@ param(
     [string]$Database = 'HAPPYCORES',
     [switch]$Baseline,
     [string[]]$Reapply = @(),
+    [string[]]$Accept = @(),
     [switch]$WhatIf
 )
 
 $ErrorActionPreference = 'Stop'
+foreach ($LName in $Accept) {
+    if ($Reapply -contains $LName) {
+        throw "$LName is given to both -Reapply and -Accept."
+    }
+}
 $SqlFolder   = Join-Path (Split-Path -Parent $PSScriptRoot) 'Sql'
 $JournalFile = '070_system_schema_versions.sql'
 
@@ -105,6 +119,16 @@ foreach ($LFile in $LNumbered) {
         $LSkipped++
         continue
     }
+    if ($LKnown -and ($Accept -contains $LFile.Name)) {
+        # Değişmiş, yeniden çalıştırılmayacak: yalnızca yeni checksum yazılır.
+        if ($WhatIf) {
+            Write-Host "[would accept] $($LFile.Name)"
+            continue
+        }
+        Save-Version $LFile.Name $LHash 'B' 0
+        Write-Host "[accepted]  $($LFile.Name)"
+        continue
+    }
     if ($LKnown -and ($Reapply -notcontains $LFile.Name)) {
         # Uygulandıktan sonra değişmiş: sessizce yeniden çalıştırılmaz.
         $LChanged += $LFile.Name
@@ -139,6 +163,6 @@ foreach ($LFile in $LRepeating) {
 
 Write-Host ("Done. Run: {0}, already applied: {1}, repeatable: {2}" -f $LRun, $LSkipped, $LRepeating.Count)
 if ($LChanged.Count -gt 0) {
-    Write-Warning ("Changed after they were applied (not run; use -Reapply <name> if intended): " +
+    Write-Warning ("Changed after they were applied (not run; use -Reapply <name> or -Accept <name>): " +
         ($LChanged -join ', '))
 }

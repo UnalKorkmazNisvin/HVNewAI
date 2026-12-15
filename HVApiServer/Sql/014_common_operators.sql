@@ -422,7 +422,7 @@ BEGIN
                    [IconID]           = @IconID,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [OperatorID] = @OperatorID
             AND    [Active] = 1;
         END
@@ -432,7 +432,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [OperatorID] = @OperatorID
             AND    [Active] = 1;
         END;

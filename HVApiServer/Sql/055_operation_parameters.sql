@@ -273,14 +273,14 @@ BEGIN
                    [FlightCountArrival] = @FlightCountArrival, [FlightCountDeparture] = @FlightCountDeparture,
                    [Notes] = @Notes, [Details] = @Details, [Category] = @Category, [Level] = @Level,
                    [Status] = @Status,
-                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [ParametersID] = @ParametersID
             AND    [Active] = 1;
         END
         ELSE
         BEGIN
             UPDATE [operation].[Parameters]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [ParametersID] = @ParametersID
             AND    [Active] = 1;
         END;

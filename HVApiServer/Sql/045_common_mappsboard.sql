@@ -210,7 +210,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [MappsID] = @MappsID;
         END
         ELSE
@@ -269,7 +269,7 @@ BEGIN
                 VALUES (@MappsID, @OperatorID, @HotelID, @SeasonID, @BoardID, ISNULL(@BoardNext, 0), @MappingCode,
                         @BoardCode, ISNULL(@NextCode, ''), ISNULL(@ReferenceID, 0), ISNULL(@Details, ''),
                         ISNULL(@Category, 1), ISNULL(@Level, 1), ISNULL(@Status, 1), 1, @UserId, @UserTerminal,
-                        GETDATE(), '');
+                        SYSUTCDATETIME(), '');
 
                 IF @DateFrom IS NOT NULL OR @DateTo IS NOT NULL
                     UPDATE [common].[MappsBoard]
@@ -295,7 +295,7 @@ BEGIN
                        [Active]          = 1,
                        [UpdatedBy]       = @UserId,
                        [UpdatedTerminal] = @UserTerminal,
-                       [UpdatedAt]       = GETDATE()
+                       [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [MappsID] = @MappsID;
             END;
         END;

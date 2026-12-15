@@ -331,7 +331,7 @@ BEGIN
                    [Status]          = @Status,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [RegionsID] = @RegionsID
             AND    [Active] = 1;
         END
@@ -341,7 +341,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [RegionsID] = @RegionsID
             AND    [Active] = 1;
         END;

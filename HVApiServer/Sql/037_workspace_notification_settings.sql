@@ -84,7 +84,7 @@ BEGIN
                                   '$.NotifyReminders', @NotifyReminders),
                                   '$.DefaultReminderMinutes', @DefaultReminderMinutes),
                S.[UpdatedTerminal] = LEFT(ISNULL(@UserTerminal, N''), 60),
-               S.[UpdatedAt] = GETDATE()
+               S.[UpdatedAt] = SYSUTCDATETIME()
         FROM   [workspace].[Settings] AS S WITH (UPDLOCK, HOLDLOCK)
         WHERE  S.[UsersID] = @UserId;
 
@@ -97,7 +97,7 @@ BEGIN
                         '$.NotifyReminders', @NotifyReminders),
                         '$.DefaultReminderMinutes', @DefaultReminderMinutes),
                     LEFT(ISNULL(@UserTerminal, N''), 60),
-                    GETDATE());
+                    SYSUTCDATETIME());
 
         COMMIT;
 

@@ -206,7 +206,7 @@ BEGIN
                    [IconID]          = @IconID,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [ListID] = @ListID
             AND    [Active] = 1;
 
@@ -219,7 +219,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [ListID] = @ListID
             AND    [Active] = 1;
 
@@ -233,7 +233,7 @@ BEGIN
             SET    M.[Active]          = 9,
                    M.[UpdatedBy]       = @UserId,
                    M.[UpdatedTerminal] = @UserTerminal,
-                   M.[UpdatedAt]       = GETDATE()
+                   M.[UpdatedAt]       = SYSUTCDATETIME()
             FROM   [workspace].[Members] AS M
             WHERE  M.[ItemType] = 1
             AND    M.[ItemID] = @ListID

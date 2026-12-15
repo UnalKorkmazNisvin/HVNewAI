@@ -543,7 +543,7 @@ begin
           if FDef.Columns[LCol].FieldName = C_COLUMN_NAME then
             LText := TJsonHelper.Str(LItem, C_FIELD_NAME_EN)
           else
-            LText := TJsonHelper.Str(LItem, FDef.Columns[LCol].FieldName);
+            LText := TJsonHelper.LocalTimeText(TJsonHelper.Str(LItem, FDef.Columns[LCol].FieldName));
           FRows[LRow][LCol] := LText;
         end;
       end;

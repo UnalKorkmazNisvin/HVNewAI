@@ -17,6 +17,9 @@ type
     procedure WithTotalCount_ColumnIsRemovedAndBecomesTotal;
     [Test]
     procedure EmptyResult_ProducesEmptyItems;
+    /// Ö4 (Sql\076): UTC kayıt anları "Z" ekiyle, yerel tarih-saatler eksiz gider.
+    [Test]
+    procedure UtcFields_GetZSuffix_LocalTimesDoNot;
   end;
 
 implementation
@@ -127,6 +130,37 @@ begin
   finally
     LTable.Free;
   end;
+end;
+
+procedure TEntityListJsonTests.UtcFields_GetZSuffix_LocalTimesDoNot;
+var
+  LItem: TJSONObject;
+  LJson: TJSONObject;
+  LTable: TFDMemTable;
+begin
+  LTable := TFDMemTable.Create(nil);
+  try
+    LTable.FieldDefs.Add('CreatedAt', ftDateTime);
+    LTable.FieldDefs.Add('StartAt', ftDateTime);
+    LTable.CreateDataSet;
+    LTable.Append;
+    LTable.FieldByName('CreatedAt').AsDateTime := EncodeDate(2026, 12, 15) + EncodeTime(10, 30, 0, 0);
+    LTable.FieldByName('StartAt').AsDateTime   := EncodeDate(2026, 12, 15) + EncodeTime(13, 30, 0, 0);
+    LTable.Post;
+    LTable.First;
+    LJson := ParseObject(TEntityRepository.DataSetToListJson(LTable));
+    try
+      LItem := LJson.GetValue<TJSONArray>('items').Items[0] as TJSONObject;
+      Assert.AreEqual('2026-12-15T10:30:00Z', LItem.GetValue<string>('CreatedAt'));
+      Assert.AreEqual('2026-12-15T13:30:00', LItem.GetValue<string>('StartAt'));
+    finally
+      LJson.Free;
+    end;
+  finally
+    LTable.Free;
+  end;
+  Assert.IsTrue(TEntityRepository.IsUtcField('updatedat'));
+  Assert.IsFalse(TEntityRepository.IsUtcField('DueAt'));
 end;
 
 initialization

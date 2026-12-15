@@ -379,7 +379,7 @@ BEGIN
                    [Status]          = @Status,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [RegionsID] = @RegionsID
             AND    [Active] = 1;
         END
@@ -389,7 +389,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [RegionsID] = @RegionsID
             AND    [Active] = 1;
         END;
@@ -745,14 +745,14 @@ BEGIN
                    [Minutes] = @Minutes, [ReturnMinutes] = @ReturnMinutes, [Multiply] = @Multiply,
                    [Amount] = @Amount, [Codes] = @Codes, [Option] = @Option, [Notes] = @Notes,
                    [Details] = @Details, [Category] = @Category, [Level] = @Level, [Status] = @Status,
-                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [SubRegionsID] = @SubRegionsID
             AND    [Active] = 1;
         END
         ELSE
         BEGIN
             UPDATE [operation].[SubRegions]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [SubRegionsID] = @SubRegionsID
             AND    [Active] = 1;
         END;

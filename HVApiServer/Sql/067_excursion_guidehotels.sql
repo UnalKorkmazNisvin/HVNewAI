@@ -480,7 +480,7 @@ BEGIN
                    [Status]          = @Status,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [GuideHotelID] = @GuideHotelID
             AND    [Active] = 1;
 
@@ -492,7 +492,7 @@ BEGIN
                        [DateTo]          = @DateTo,
                        [UpdatedBy]       = @UserId,
                        [UpdatedTerminal] = @UserTerminal,
-                       [UpdatedAt]       = GETDATE()
+                       [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [MainID] = @GuideHotelID
                 AND    [Category] IN (2, 3)
                 AND    [Active] = 1
@@ -507,7 +507,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [Active] = 1
             AND    ([GuideHotelID] = @GuideHotelID
                     OR (@RowCat = 1 AND [MainID] = @GuideHotelID AND [Category] IN (2, 3)));

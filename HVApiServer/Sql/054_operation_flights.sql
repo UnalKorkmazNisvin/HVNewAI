@@ -352,14 +352,14 @@ BEGIN
                    [CarrierID] = @CarrierID, [TruvaID] = @TruvaID, [ReferenceID] = @ReferenceID,
                    [OptionsID] = @OptionsID, [DateFrom] = @DateFrom, [DateTo] = @DateTo, [Category] = @Category,
                    [Level] = @Level, [Status] = @Status, [IconID] = @IconID,
-                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [FlightsID] = @FlightsID
             AND    [Active] = 1;
         END
         ELSE
         BEGIN
             UPDATE [operation].[Flights]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [FlightsID] = @FlightsID
             AND    [Active] = 1;
         END;

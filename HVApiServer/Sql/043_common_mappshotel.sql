@@ -236,7 +236,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [MappsID] = @MappsID;
         END
         ELSE
@@ -271,7 +271,7 @@ BEGIN
                         @HotelCode, ISNULL(NULLIF(@BranchID, 0), ISNULL(@HBranch, 0)),
                         ISNULL(NULLIF(@ClassID, 0), ISNULL(@HClass, 0)), ISNULL(@ReferenceID, 0),
                         ISNULL(@Details, ''), ISNULL(@Category, 1), ISNULL(@Level, 1), ISNULL(@Status, 1), 1,
-                        @UserId, @UserTerminal, GETDATE(), '');
+                        @UserId, @UserTerminal, SYSUTCDATETIME(), '');
             END
             ELSE
             BEGIN
@@ -291,7 +291,7 @@ BEGIN
                        [Active]          = 1,
                        [UpdatedBy]       = @UserId,
                        [UpdatedTerminal] = @UserTerminal,
-                       [UpdatedAt]       = GETDATE()
+                       [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [MappsID] = @MappsID;
             END;
 
@@ -302,7 +302,7 @@ BEGIN
                 SET    [GiataCode]       = LEFT(@MappingCode, CHARINDEX(';', @MappingCode) - 1),
                        [UpdatedBy]       = @UserId,
                        [UpdatedTerminal] = @UserTerminal,
-                       [UpdatedAt]       = GETDATE()
+                       [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [HotelID] = @HotelID
                 AND    ISNULL([GiataCode], '') <> LEFT(@MappingCode, CHARINDEX(';', @MappingCode) - 1);
         END;

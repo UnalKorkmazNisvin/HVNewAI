@@ -152,7 +152,7 @@ BEGIN
                     [Level], [Status], [Active], [CreatedBy], [CreatedTerminal], [CreatedAt], [UpdatedTerminal])
             VALUES (@NotesID, @NotesType, @OwnerID, ISNULL(@ReferenceID, 0), ISNULL(@NotesTime, GETDATE()),
                     LTRIM(RTRIM(@Notes)), ISNULL(@Details, ''), ISNULL(@Category, 1), ISNULL(@Level, 1),
-                    ISNULL(@Status, 1), 1, @UserId, @UserTerminal, GETDATE(), '');
+                    ISNULL(@Status, 1), 1, @UserId, @UserTerminal, SYSUTCDATETIME(), '');
         END
         ELSE IF @Request = 'UPDATE'
         BEGIN
@@ -166,7 +166,7 @@ BEGIN
                    [Status]          = ISNULL(@Status, [Status]),
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [NotesID] = @NotesID;
         END
         ELSE
@@ -175,7 +175,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [NotesID] = @NotesID;
         END;
 

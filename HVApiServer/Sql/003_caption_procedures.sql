@@ -341,7 +341,7 @@ BEGIN
                    [LabelSets]       = CASE WHEN @LabelSets IS NULL THEN [LabelSets] ELSE NULLIF(@LabelSets, '') END,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [CaptionID]   = @CaptionID
             AND    [CaptionType] = @CaptionType
             AND    [Active]      = 1;
@@ -354,7 +354,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [CaptionID]   = @CaptionID
             AND    [CaptionType] = @CaptionType
             AND    [Active]      = 1;

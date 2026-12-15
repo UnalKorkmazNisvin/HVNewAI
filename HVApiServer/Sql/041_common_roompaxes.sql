@@ -189,7 +189,7 @@ BEGIN
                                                          FOR JSON PATH))),
            C.[UpdatedBy]       = @UserId,
            C.[UpdatedTerminal] = @UserTerminal,
-           C.[UpdatedAt]       = GETDATE()
+           C.[UpdatedAt]       = SYSUTCDATETIME()
     FROM   [common].[Rooms] AS C
            INNER JOIN #Rooms AS R
                    ON R.[RoomID] = C.[RoomID]
@@ -426,7 +426,7 @@ BEGIN
     SET    X.[Level]           = 3,
            X.[UpdatedBy]       = @UserId,
            X.[UpdatedTerminal] = @UserTerminal,
-           X.[UpdatedAt]       = GETDATE()
+           X.[UpdatedAt]       = SYSUTCDATETIME()
     FROM   [common].[RoomPaxes] AS X
            INNER JOIN #Rooms AS R
                    ON R.[RoomID] = X.[RoomID]
@@ -459,7 +459,7 @@ BEGIN
            X.[Level]           = 1,
            X.[UpdatedBy]       = @UserId,
            X.[UpdatedTerminal] = @UserTerminal,
-           X.[UpdatedAt]       = GETDATE()
+           X.[UpdatedAt]       = SYSUTCDATETIME()
     FROM   [common].[RoomPaxes] AS X
            INNER JOIN #Paxes AS P
                    ON P.[RoomID] = X.[RoomID]
@@ -577,7 +577,7 @@ BEGIN
            X.[Status]          = ISNULL(@Status, X.[Status]),
            X.[UpdatedBy]       = @UserId,
            X.[UpdatedTerminal] = @UserTerminal,
-           X.[UpdatedAt]       = GETDATE()
+           X.[UpdatedAt]       = SYSUTCDATETIME()
     FROM   [common].[RoomPaxes] AS X
     WHERE  X.[RoomPaxID] = @RoomPaxID
     AND    X.[Active] = 1;

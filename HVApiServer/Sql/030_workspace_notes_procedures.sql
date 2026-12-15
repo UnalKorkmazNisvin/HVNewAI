@@ -304,7 +304,7 @@ BEGIN
                    [IconID]          = @IconID,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [NoteID] = @NoteID
             AND    [Active] = 1;
 
@@ -317,7 +317,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [NoteID] = @NoteID
             AND    [Active] = 1;
 

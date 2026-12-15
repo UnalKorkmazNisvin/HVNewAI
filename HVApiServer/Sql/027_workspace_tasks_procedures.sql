@@ -419,7 +419,7 @@ BEGIN
 
             -- Tamamlanma: Completed (4) olunca tarih yazılır (doluysa korunur) ve yüzde 100 olur.
             IF @Progress = 4
-                SELECT @CompletedAt = ISNULL(@RowCompleted, GETDATE()),
+                SELECT @CompletedAt = ISNULL(@RowCompleted, SYSUTCDATETIME()),
                        @Completion  = 100;
             ELSE
                 SELECT @CompletedAt = NULL,
@@ -473,7 +473,7 @@ BEGIN
                    [IconID]          = @IconID,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [TaskID] = @TaskID
             AND    [Active] = 1;
 
@@ -486,7 +486,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [TaskID] = @TaskID
             AND    [Active] = 1;
 

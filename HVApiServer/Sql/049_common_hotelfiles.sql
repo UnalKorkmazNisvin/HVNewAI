@@ -154,7 +154,7 @@ BEGIN
                    ([FileID], [HotelID], [FileDetail], [FilePath], [File], [FileOrder], [Active], [CreatedBy],
                     [CreatedTerminal], [CreatedAt], [UpdatedTerminal])
             VALUES (@FileID, @HotelID, ISNULL(@FileDetail, ''), LTRIM(RTRIM(@FilePath)), @File,
-                    ISNULL(@FileOrder, 1), 1, @UserId, @UserTerminal, GETDATE(), '');
+                    ISNULL(@FileOrder, 1), 1, @UserId, @UserTerminal, SYSUTCDATETIME(), '');
         END
         ELSE IF @Request = 'UPDATE'
         BEGIN
@@ -163,7 +163,7 @@ BEGIN
                    [FileOrder]       = ISNULL(@FileOrder, [FileOrder]),
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [FileID] = @FileID;
         END
         ELSE
@@ -172,7 +172,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [FileID] = @FileID;
         END;
 

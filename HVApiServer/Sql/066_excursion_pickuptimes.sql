@@ -414,7 +414,7 @@ BEGIN
                    [Status]          = @Status,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [PickUpsID] = @PickUpsID
             AND    [Active] = 1;
         END
@@ -424,7 +424,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [Active] = 1
             AND    ([PickUpsID] = @PickUpsID
                     OR (@RowTypes = 101 AND [Types] = 103 AND [ExcursionID] = @RowTour AND [SubRegionID] = @RowSub));

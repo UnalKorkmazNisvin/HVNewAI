@@ -228,7 +228,7 @@ BEGIN
                                                        '$.WeekDays', @WeekDays),
                        [UpdatedBy]       = @UserId,
                        [UpdatedTerminal] = @UserTerminal,
-                       [UpdatedAt]       = GETDATE()
+                       [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [ExcursionID] = @ExcursionID
                 AND    [Active] = 1;
 
@@ -262,7 +262,7 @@ BEGIN
                            [Details]         = ISNULL(@Details, [Details]),
                            [UpdatedBy]       = @UserId,
                            [UpdatedTerminal] = @UserTerminal,
-                           [UpdatedAt]       = GETDATE()
+                           [UpdatedAt]       = SYSUTCDATETIME()
                     WHERE  [StopsID] = @StopsID;
             END;
         END
@@ -293,7 +293,7 @@ BEGIN
                        [Level]           = ISNULL(@Level, [Level]),
                        [UpdatedBy]       = @UserId,
                        [UpdatedTerminal] = @UserTerminal,
-                       [UpdatedAt]       = GETDATE()
+                       [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [StopsID] = @StopsID;
             END
             ELSE
@@ -301,7 +301,7 @@ BEGIN
                 SET    [Active]          = 9,
                        [UpdatedBy]       = @UserId,
                        [UpdatedTerminal] = @UserTerminal,
-                       [UpdatedAt]       = GETDATE()
+                       [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [StopsID] = @StopsID;
         END;
 

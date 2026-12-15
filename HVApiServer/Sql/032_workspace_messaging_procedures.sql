@@ -341,7 +341,7 @@ BEGIN
                    [IconID]          = @IconID,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [ChannelID] = @ChannelID
             AND    [Active] = 1;
         END
@@ -351,7 +351,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [ChannelID] = @ChannelID
             AND    [Active] = 1;
         END;
@@ -363,7 +363,7 @@ BEGIN
             SET    M.[Active]          = 9,
                    M.[UpdatedBy]       = @UserId,
                    M.[UpdatedTerminal] = @UserTerminal,
-                   M.[UpdatedAt]       = GETDATE()
+                   M.[UpdatedAt]       = SYSUTCDATETIME()
             FROM   [workspace].[Members] AS M
             WHERE  M.[ItemType] = 2
             AND    M.[ItemID] = @ChannelID
@@ -585,7 +585,7 @@ BEGIN
 
         UPDATE [workspace].[Channels]
         SET    [LastMessageID] = @MessageID,
-               [LastMessageAt] = GETDATE()
+               [LastMessageAt] = SYSUTCDATETIME()
         WHERE  [ChannelID] = @ChannelID;
 
         UPDATE [workspace].[Members]

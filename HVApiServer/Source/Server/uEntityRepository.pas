@@ -76,6 +76,9 @@ type
     /// kolonu varsa (sayfalı liste yordamları) satırlara yazılmaz, değeri "total" olur; yoksa "total" satır
     /// sayısıdır.
     class function DataSetToListJson(ADataSet: TDataSet): string; static;
+    /// Kolon UTC kayıt anı mı (Sql\076, Ö4: CreatedAt, UpdatedAt, ReadAt ...)? Bu kolonlar JSON'da "Z" ekiyle gider;
+    /// istemci yerel saate çevirir. Diğer tarih-saatler (iş saatleri, takvim) yerel saattir, eksiz gider.
+    class function IsUtcField(const AFieldName: string): Boolean; static;
     /// Kaydın alanlarını AJson'a ekler. Kayıt yoksa False döner.
     function FillItem(const AInfo: TEntityInfo; AData: TJSONObject; const AValues: TEntityServerValues;
       AJson: TJSONObject): Boolean;
@@ -162,6 +165,10 @@ const
 
   C_FORMAT_DATE      = 'yyyy-mm-dd';
   C_FORMAT_DATE_TIME = 'yyyy-mm-dd"T"hh:nn:ss';
+  C_UTC_SUFFIX       = 'Z';
+  // UTC tutulan kayıt anı kolonları (Sql\076'daki listeyle aynı).
+  C_UTC_FIELDS: array[0..8] of string = ('CreatedAt', 'UpdatedAt', 'DeletedAt', 'ReadAt', 'DispatchedAt',
+    'LastMessageAt', 'EditedAt', 'CompletedAt', 'GeneratedAt');
   C_ISO_DATE_LENGTH  = 10;
 
   C_FIELD_ITEM_ID = 'ItemID';
@@ -334,7 +341,7 @@ begin
 end;
 
 // Geçerli satırı {"Kolon": değer, ...} nesnesine çevirir. Tarihler yyyy-mm-dd, tarih-saatler
-// yyyy-mm-ddThh:nn:ss biçiminde metin olarak gider.
+// yyyy-mm-ddThh:nn:ss biçiminde metin olarak gider; UTC kayıt anları (CreatedAt ...) sonuna Z eklenir.
 // ASkip verilmişse o kolon yazılmaz (sayfalı listelerdeki TotalCount).
 function RowToJson(ADataSet: TDataSet; ASkip: TField = nil): TJSONObject;
 var
@@ -363,7 +370,10 @@ begin
             ftDate:
               Result.AddPair(LField.FieldName, FormatDateTime(C_FORMAT_DATE, LField.AsDateTime));
             ftDateTime, ftTimeStamp:
-              Result.AddPair(LField.FieldName, FormatDateTime(C_FORMAT_DATE_TIME, LField.AsDateTime));
+              if TEntityRepository.IsUtcField(LField.FieldName) then
+                Result.AddPair(LField.FieldName, FormatDateTime(C_FORMAT_DATE_TIME, LField.AsDateTime) + C_UTC_SUFFIX)
+              else
+                Result.AddPair(LField.FieldName, FormatDateTime(C_FORMAT_DATE_TIME, LField.AsDateTime));
           else
             Result.AddPair(LField.FieldName, LField.AsString);
           end;
@@ -374,6 +384,11 @@ begin
     Result.Free;
     raise;
   end;
+end;
+
+class function TEntityRepository.IsUtcField(const AFieldName: string): Boolean;
+begin
+  Result := MatchText(AFieldName, C_UTC_FIELDS);
 end;
 
 class function TEntityRepository.DataSetToListJson(ADataSet: TDataSet): string;

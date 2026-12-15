@@ -331,14 +331,14 @@ BEGIN
                    [Minutes] = @Minutes, [ReturnMinutes] = @ReturnMinutes, [Multiply] = @Multiply,
                    [Amount] = @Amount, [Codes] = @Codes, [Option] = @Option, [Notes] = @Notes,
                    [Details] = @Details, [Category] = @Category, [Level] = @Level, [Status] = @Status,
-                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [SubRegionsID] = @SubRegionsID
             AND    [Active] = 1;
         END
         ELSE
         BEGIN
             UPDATE [operation].[SubRegions]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [SubRegionsID] = @SubRegionsID
             AND    [Active] = 1;
         END;
@@ -628,14 +628,14 @@ BEGIN
                    [ReturnTime] = @ReturnTime, [Minutes] = @Minutes, [ReturnMinutes] = @ReturnMinutes,
                    [Multiply] = @Multiply, [Amount] = @Amount, [Option] = @Option, [Notes] = @Notes,
                    [Details] = @Details, [Category] = @Category, [Level] = @Level, [Status] = @Status,
-                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+                   [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [AirportRegionsID] = @AirportRegionsID
             AND    [Active] = 1;
         END
         ELSE
         BEGIN
             UPDATE [operation].[AirportRegions]
-            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = GETDATE()
+            SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = SYSUTCDATETIME()
             WHERE  [AirportRegionsID] = @AirportRegionsID
             AND    [Active] = 1;
         END;

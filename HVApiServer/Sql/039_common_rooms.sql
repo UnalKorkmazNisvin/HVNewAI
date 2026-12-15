@@ -588,7 +588,7 @@ BEGIN
                    [IconID]          = @IconID,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [RoomID] = @RoomID
             AND    [Active] = 1;
         END
@@ -598,7 +598,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [RoomID] = @RoomID
             AND    [Active] = 1;
         END;
@@ -640,7 +640,7 @@ BEGIN
         SET    X.[Order]           = R.[Order],
                X.[UpdatedBy]       = @UserId,
                X.[UpdatedTerminal] = @UserTerminal,
-               X.[UpdatedAt]       = GETDATE()
+               X.[UpdatedAt]       = SYSUTCDATETIME()
         FROM   [common].[RoomPaxes] AS X
                INNER JOIN [common].[Rooms] AS R
                        ON R.[RoomID] = X.[RoomID]
