@@ -82,6 +82,10 @@ type
     /// Kaydın alanlarını AJson'a ekler. Kayıt yoksa False döner.
     function FillItem(const AInfo: TEntityInfo; AData: TJSONObject; const AValues: TEntityServerValues;
       AJson: TJSONObject): Boolean;
+    /// Kaydın değişiklik geçmişi ([system].[GetRecordHistory], temporal tablodan): {"items":[...],"total":n}.
+    /// Yetki denetlemez; çağıran önce FillItem ile kaydın okunabildiğini doğrular. Tablosu temporal olmayan ya da
+    /// anahtarı tek kolon olmayan tabloda liste boştur.
+    function HistoryJson(const AInfo: TEntityInfo; ARecordID: Integer): string;
     /// Crud yordamını çağırır (AValues.Request) ve işlenen kaydın numarasını döndürür.
     function Save(const AInfo: TEntityInfo; AData: TJSONObject; const AValues: TEntityServerValues): Integer;
   end;
@@ -167,8 +171,9 @@ const
   C_FORMAT_DATE_TIME = 'yyyy-mm-dd"T"hh:nn:ss';
   C_UTC_SUFFIX       = 'Z';
   // UTC tutulan kayıt anı kolonları (Sql\076'daki listeyle aynı).
-  C_UTC_FIELDS: array[0..8] of string = ('CreatedAt', 'UpdatedAt', 'DeletedAt', 'ReadAt', 'DispatchedAt',
-    'LastMessageAt', 'EditedAt', 'CompletedAt', 'GeneratedAt');
+  // ChangedAt: kayıt geçmişindeki sürümün başladığı an (temporal ValidFrom, Sql\078).
+  C_UTC_FIELDS: array[0..9] of string = ('CreatedAt', 'UpdatedAt', 'DeletedAt', 'ReadAt', 'DispatchedAt',
+    'LastMessageAt', 'EditedAt', 'CompletedAt', 'GeneratedAt', 'ChangedAt');
   C_ISO_DATE_LENGTH  = 10;
 
   C_FIELD_ITEM_ID = 'ItemID';
@@ -180,6 +185,13 @@ const
   C_META_PARAM_USER    = 'UserId';
   C_META_PARAM_SCHEMA  = 'Schema';
   C_META_PARAM_PROC    = 'Procedure';
+  // Kayıt geçmişi (Sql\078)
+  C_HISTORY_SCHEMA       = 'system';
+  C_HISTORY_PROC         = 'GetRecordHistory';
+  C_HISTORY_PARAM_ENTITY = 'Entity';
+  C_HISTORY_PARAM_SCHEMA = 'Schema';
+  C_HISTORY_PARAM_KEY    = 'KeyColumn';
+  C_HISTORY_PARAM_ID     = 'RecordID';
   C_PAGING_PARAMS: array[0..3] of string = ('Search', 'SortBy', 'Page', 'PageSize');
   C_ROLE_KEY    = 'key';
   C_ROLE_PAGING = 'paging';
@@ -459,6 +471,23 @@ begin
     Result := not LProc.Eof;
     if Result then
       AJson.AddPair('item', RowToJson(LProc));
+  finally
+    LProc.Free;
+  end;
+end;
+
+function TEntityRepository.HistoryJson(const AInfo: TEntityInfo; ARecordID: Integer): string;
+var
+  LProc: TFDStoredProc;
+begin
+  LProc := TApiStoredProc.New(FConnection, C_HISTORY_SCHEMA, C_HISTORY_PROC);
+  try
+    TApiStoredProc.Param(LProc, C_HISTORY_PARAM_ENTITY).Value := AInfo.Name;
+    TApiStoredProc.Param(LProc, C_HISTORY_PARAM_SCHEMA).Value := AInfo.Schema;
+    TApiStoredProc.Param(LProc, C_HISTORY_PARAM_KEY).Value    := AInfo.KeyParam;
+    TApiStoredProc.Param(LProc, C_HISTORY_PARAM_ID).Value     := ARecordID;
+    LProc.Open;
+    Result := DataSetToListJson(LProc);
   finally
     LProc.Free;
   end;

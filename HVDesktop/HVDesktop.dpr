@@ -35,6 +35,7 @@ uses
   uScreenDefs in 'Source\Core\uScreenDefs.pas',
   uFontIconPage in 'Source\Core\uFontIconPage.pas',
   uAiAssistantPage in 'Source\Core\uAiAssistantPage.pas',
+  fRecordHistory in 'Source\Forms\fRecordHistory.pas',
   fEntityPicker in 'Source\Forms\fEntityPicker.pas' {frmEntityPicker},
   fLanguageTexts in 'Source\Forms\fLanguageTexts.pas' {frmLanguageTexts},
   fUserProfile in 'Source\Forms\fUserProfile.pas' {frmUserProfile},

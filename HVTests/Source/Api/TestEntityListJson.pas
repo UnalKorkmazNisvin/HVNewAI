@@ -160,6 +160,7 @@ begin
     LTable.Free;
   end;
   Assert.IsTrue(TEntityRepository.IsUtcField('updatedat'));
+  Assert.IsTrue(TEntityRepository.IsUtcField('ChangedAt'));
   Assert.IsFalse(TEntityRepository.IsUtcField('DueAt'));
 end;
 

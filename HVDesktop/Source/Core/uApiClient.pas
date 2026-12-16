@@ -98,6 +98,9 @@ type
     /// AId = 0 ise yeni kayıt ekler; kaydın numarasını döndürür. ADataJson kaydın alanlarıdır.
     function EntitySave(const AEntity: string; AId: Integer; const ADataJson: string): Integer;
     procedure EntityDelete(const AEntity: string; AId: Integer);
+    /// Kaydın değişiklik geçmişi (POST entities/history; ham JSON {"items":[...],"total":n}). Kayıt okunamıyorsa
+    /// (yetki ya da silinmiş) EApiError 404.
+    function EntityHistory(const AEntity: string; AId: Integer; const ALanguage: string): string;
     /// Form listesini (başlık, ipucu, ikon; ham JSON) döndürür. Bkz. TLocalizer.LoadFormSet.
     function GetForms(const ALanguage: string): string;
     procedure UpdateCaption(const ABodyJson: string);
@@ -621,6 +624,19 @@ begin
   try
     LData.AddPair('Language', ALanguage);
     Result := SendAuthorized(C_METHOD_POST, 'entities/item', EntityBody(AEntity, AId, LData.ToJSON));
+  finally
+    LData.Free;
+  end;
+end;
+
+function THVApiClient.EntityHistory(const AEntity: string; AId: Integer; const ALanguage: string): string;
+var
+  LData: TJSONObject;
+begin
+  LData := TJSONObject.Create;
+  try
+    LData.AddPair('Language', ALanguage);
+    Result := SendAuthorized(C_METHOD_POST, 'entities/history', EntityBody(AEntity, AId, LData.ToJSON));
   finally
     LData.Free;
   end;

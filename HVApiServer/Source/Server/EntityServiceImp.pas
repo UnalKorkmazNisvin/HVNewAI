@@ -27,6 +27,7 @@ type
     function GetItem(ARequest: TEntityRequest): TStream;
     function Save(ARequest: TEntityRequest): Integer;
     procedure Delete(ARequest: TEntityRequest);
+    function GetHistory(ARequest: TEntityRequest): TStream;
   end;
 
 implementation
@@ -279,6 +280,48 @@ begin
     LConnection.Free;
   end;
   TApiLog.Info(Format('Entity deleted. Entity=%s Id=%d UsersID=%d', [LInfo.Name, ARequest.Id, LValues.UsersID]));
+end;
+
+// Yetki item ucununkiyle aynıdır: kayıt Get…Item yordamıyla okunabiliyorsa geçmişi verilir. Data item
+// yordamının süzgeçleri içindir (ör. Language).
+function TEntityService.GetHistory(ARequest: TEntityRequest): TStream;
+var
+  LConnection: TFDConnection;
+  LData: TJSONObject;
+  LInfo: TEntityInfo;
+  LItem: TJSONObject;
+  LRepository: TEntityRepository;
+  LText: string;
+begin
+  LInfo := Resolve(ARequest);
+  if (LInfo.ItemProc = '') or (LInfo.KeyParam = '') then
+    raise EXDataHttpException.Create(C_HTTP_NOT_FOUND, 'This entity has no history');
+  if ARequest.Id <= 0 then
+    raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST, 'Id is required');
+  LData := ParseData(ARequest.Data);
+  try
+    LItem := TJSONObject.Create;
+    try
+      LConnection := TApiDatabase.NewConnection;
+      try
+        LRepository := TEntityRepository.Create(LConnection);
+        try
+          if not LRepository.FillItem(LInfo, LData, ServerValues('', True, ARequest.Id), LItem) then
+            raise EXDataHttpException.Create(C_HTTP_NOT_FOUND, 'Record not found');
+          LText := LRepository.HistoryJson(LInfo, ARequest.Id);
+        finally
+          LRepository.Free;
+        end;
+      finally
+        LConnection.Free;
+      end;
+    finally
+      LItem.Free;
+    end;
+  finally
+    LData.Free;
+  end;
+  Result := ToStream(LText);
 end;
 
 initialization

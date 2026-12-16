@@ -229,6 +229,7 @@
         <DCCReference Include="Source\Core\uScreenDefs.pas"/>
         <DCCReference Include="Source\Core\uFontIconPage.pas"/>
         <DCCReference Include="Source\Core\uAiAssistantPage.pas"/>
+        <DCCReference Include="Source\Forms\fRecordHistory.pas"/>
         <DCCReference Include="Source\Forms\fEntityPicker.pas">
             <Form>frmEntityPicker</Form>
         </DCCReference>

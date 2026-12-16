@@ -35,6 +35,10 @@ type
   ///   POST entities/item    -> {"item":{...}}            kayıt yoksa 404
   ///   POST entities/save    -> {"value": <kayıt no>}     Id = 0 ise ekler, değilse günceller
   ///   POST entities/delete  -> kaydı silinmiş işaretler
+  ///   POST entities/history -> {"items":[...],"total":n}  kaydın değişiklik geçmişi (Sql\078), en yenisi başta.
+  ///                            Kayıt item ucuyla okunamıyorsa (yetki ya da silinmiş) 404. Satırlar: VersionNo,
+  ///                            ChangedAt (UTC, "Z"), Action (Created | Updated | Deleted), ChangedBy,
+  ///                            ChangedByName, ChangedTerminal, FieldName, OldValue, NewValue.
   ///
   /// Kullanıcı kaydında (Entity = 'users') Data içindeki "Password" alanı doluysa parola sunucuda
   /// hash'lenir ve kullanıcı ilk girişinde parolasını değiştirmek zorunda kalır.
@@ -54,6 +58,9 @@ type
     [Authorize]
     [HttpPost, Route('delete')]
     procedure Delete([FromBody] ARequest: TEntityRequest);
+    [Authorize]
+    [HttpPost, Route('history')]
+    function GetHistory([FromBody] ARequest: TEntityRequest): TStream;
   end;
 
 implementation

@@ -66,6 +66,12 @@ type
     FNewDefaultsJson: string;
     /// RefreshLookups arama alanlarının metnini yazarken True: OnChange bu sırada bir şey yapmaz.
     FLookupUpdating: Boolean;
+    /// Alt şeritte Delete'in sağındaki "History" düğmesi (kodda kurulur; yalnızca düzenlemede görünür) ve
+    /// arka planda okunan geçmiş yanıtı (Sql\078, POST entities/history).
+    FHistoryButton: TButton;
+    FHistoryJson: string;
+    procedure ArrangeHistoryButton;
+    procedure HistoryClick(Sender: TObject);
     procedure ApplyFixedType;
     function BoundField(AComponent: TComponent; out AFieldName: string): Boolean;
     function ControlsToJson: string;
@@ -140,7 +146,8 @@ uses
   uIconLibrary,
   uJsonHelper,
   uLanguageTexts,
-  uLocalizer;
+  uLocalizer,
+  fRecordHistory;
 
 const
   C_PREFIX_LENGTH = 3;
@@ -152,6 +159,8 @@ const
   C_PREFIX_DATE   = 'dtp';
   C_PREFIX_LOOKUP = 'lkp';
   C_FIELD_ICON_ID = 'IconID';
+  C_HISTORY_BUTTON_NAME = 'btnHistory';
+  C_HISTORY_TITLE_FORMAT = '%s - %s';
   C_LOOKUP_HINT_FORMAT = '%d - %s';
 
   // Arama ve seçme alanları (lkp<Alan>)
@@ -822,6 +831,53 @@ begin
     ApplyNewDefaults;
   RefreshLookups;
   ShowTitle;
+  ArrangeHistoryButton;
+end;
+
+// Düğme ilk yüklemede kurulur; yeri her yüklemede Delete'e göre yeniden hesaplanır (alt şerit düğmeleri form
+// genişledikten sonra yerleşir). Yeni kayıtta geçmiş yoktur, düğme gizlenir.
+procedure TfrmEntityEdit.ArrangeHistoryButton;
+var
+  LGap: Integer;
+begin
+  if FHistoryButton = nil then
+  begin
+    FHistoryButton := TButton.Create(Self);
+    FHistoryButton.Name    := C_HISTORY_BUTTON_NAME;
+    FHistoryButton.Parent  := pnlFooter;
+    FHistoryButton.Caption := TLocalizer.Text('EntityEdit.History', 'History');
+    FHistoryButton.OnClick := HistoryClick;
+  end;
+  LGap := btnSave.Left - btnNew.Left - btnNew.Width;
+  FHistoryButton.SetBounds(btnDelete.Left + btnDelete.Width + LGap, btnDelete.Top, btnDelete.Width,
+    btnDelete.Height);
+  FHistoryButton.TabOrder := btnDelete.TabOrder + 1;
+  FHistoryButton.Visible  := (Mode = emEdit) and (FRecordID > 0);
+end;
+
+procedure TfrmEntityEdit.HistoryClick(Sender: TObject);
+var
+  LEntity: string;
+  LLanguage: string;
+  LRecordID: Integer;
+begin
+  // Form meşgulken (kaydetme, yükleme) içerik kapalıdır; o sırada geçmiş açılmaz.
+  if not pnlContent.Enabled or (FRecordID <= 0) then
+    Exit;
+  LEntity   := EntityName;
+  LLanguage := TLocalizer.Language;
+  LRecordID := FRecordID;
+  FHistoryJson := '';
+  RunInBackground(
+    procedure
+    begin
+      FHistoryJson := TAppContext.Client.EntityHistory(LEntity, LRecordID, LLanguage);
+    end,
+    procedure
+    begin
+      TfrmRecordHistory.ShowHistory(Self, Format(C_HISTORY_TITLE_FORMAT,
+        [lblTitle.Caption, TLocalizer.Text('EntityEdit.History', 'History')]), FHistoryJson);
+    end);
 end;
 
 procedure TfrmEntityEdit.ApplyNewDefaults;
