@@ -63,6 +63,7 @@ type
     lblFieldLevel: TLabel;
     lblFieldDetails: TLabel;
     lblFieldIconID: TLabel;
+    lblFieldTimeZoneID: TLabel;
     edtNameEN: TEdit;
     edtNameTR: TEdit;
     edtHintEN: TEdit;
@@ -99,6 +100,8 @@ type
     spnLevel: TRzSpinEdit;
     edtDetails: TEdit;
     lkpIconID: TButtonedEdit;
+    /// Windows saat dilimi adı (Sql\077); boş = üst kayıttan alınır. Sunucu adı doğrular.
+    edtTimeZoneID: TEdit;
     chkStatus: TCheckBox;
     chkIsCommon: TCheckBox;
     chkIsDefault: TCheckBox;

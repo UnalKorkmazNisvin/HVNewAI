@@ -1,16 +1,16 @@
 inherited frmGeographicEdit: TfrmGeographicEdit
   Tag = 11201
   Caption = 'Geographic definition'
-  ClientHeight = 848
-  ExplicitHeight = 887
+  ClientHeight = 904
+  ExplicitHeight = 943
   TextHeight = 17
   inherited pnlFooter: TPanel
-    Top = 788
-    ExplicitTop = 788
+    Top = 844
+    ExplicitTop = 844
   end
   inherited pnlContent: TPanel
-    Height = 672
-    ExplicitHeight = 672
+    Height = 728
+    ExplicitHeight = 728
     object lblFieldNameEN: TLabel
       Tag = 11865
       Left = 24
@@ -590,43 +590,59 @@ inherited frmGeographicEdit: TfrmGeographicEdit
       Height = 25
       TabOrder = 35
     end
+    object lblFieldTimeZoneID: TLabel
+      Left = 24
+      Top = 628
+      Width = 250
+      Height = 17
+      Caption = 'Time zone (empty: from upper record)'
+    end
+    object edtTimeZoneID: TEdit
+      Left = 24
+      Top = 648
+      Width = 250
+      Height = 25
+      MaxLength = 64
+      TabOrder = 36
+      TextHint = 'Turkey Standard Time'
+    end
     object chkStatus: TCheckBox
       Tag = 10306
       Left = 24
-      Top = 636
+      Top = 692
       Width = 125
       Height = 20
       Caption = 'Status'
       Checked = True
       State = cbChecked
-      TabOrder = 36
+      TabOrder = 37
     end
     object chkIsCommon: TCheckBox
       Tag = 10604
       Left = 155
-      Top = 636
+      Top = 692
       Width = 125
       Height = 20
       Caption = 'Is common'
-      TabOrder = 37
+      TabOrder = 38
     end
     object chkIsDefault: TCheckBox
       Tag = 10652
       Left = 286
-      Top = 636
+      Top = 692
       Width = 125
       Height = 20
       Caption = 'Is default'
-      TabOrder = 38
+      TabOrder = 39
     end
     object chkIsSpecial: TCheckBox
       Tag = 15240
       Left = 417
-      Top = 636
+      Top = 692
       Width = 125
       Height = 20
       Caption = 'Is special'
-      TabOrder = 39
+      TabOrder = 40
     end
   end
 end
