@@ -26,14 +26,7 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-/* Tam yetkili (sistem yöneticisi) profilin numarası: [system].[System].[SystemID], Type = 1021.
-   Numara yalnızca burada yazılıdır; başka her yer bu fonksiyonu çağırır. */
-CREATE OR ALTER FUNCTION [system].[SuperProfileID] ()
-RETURNS int
-AS
-BEGIN
-    RETURN 11133;
-END
+PRINT N'[system].[SuperProfileID]: see 079';
 GO
 
 /* Kullanıcı tam yetkili profildeyse 1. Böyle bir kullanıcı:
@@ -57,24 +50,7 @@ BEGIN
 END
 GO
 
-/* Kullanıcı grubu: kullanıcının profil numarasına göre hangi kullanıcı ekranında görüneceği.
-     1031  normal kullanıcılar (aşağıdaki iki aralığın dışındaki tüm profiller)
-     1032  otel online / portal kullanıcıları     ProfileID 11184 - 11187
-     1033  operatör / entegratör API kullanıcıları ProfileID 11188 - 11191
-   Aralıklar yalnızca burada yazılıdır. [system].[EntityForms] tablosunda 'Users' satırlarının
-   [Type] değeri bu grup numarasıdır (ekranın form numarası ve menüdeki yeri). */
-CREATE OR ALTER FUNCTION [system].[UserGroupOf]
-(
-    @ProfileID int
-)
-RETURNS int
-AS
-BEGIN
-    RETURN CASE WHEN @ProfileID BETWEEN 11184 AND 11187 THEN 1032
-                WHEN @ProfileID BETWEEN 11188 AND 11191 THEN 1033
-                ELSE 1031
-           END;
-END
+PRINT N'[system].[UserGroupOf]: see 079';
 GO
 
 CREATE OR ALTER FUNCTION [system].[UserGrantRows]
