@@ -34,7 +34,7 @@ DECLARE @Super   int = (SELECT TOP (1) U.[UsersID]
 /* ---------- Şema: temporal tablo ve satır sürümü (Ö5, K3) ---------- */
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT CONCAT(N'workspace.', E.[Name], N' is system-versioned with a rowversion column'), N'temporal 2, rowversion',
-       CONCAT(N'temporal ', ISNULL(T.[temporal_type], -1), N', ',
+       CONCAT(N'temporal ', ISNULL(CONVERT(int, T.[temporal_type]), -1), N', ',
               IIF(EXISTS (SELECT 1 FROM sys.columns AS C WHERE C.[object_id] = T.[object_id] AND C.[system_type_id] = 189),
                   N'rowversion', N'no rowversion')),
        IIF(T.[temporal_type] = 2
@@ -155,14 +155,14 @@ INSERT @Results ([Test], [Expected], [Actual], [Passed])
 VALUES (N'CrudNotifications DELETE unknown user -> 403', N'50403', LEFT(CONCAT(@Number, N' ', @Message), 400), IIF(@Number = 50403, 1, 0));
 
 BEGIN TRY
-    EXECUTE [workspace].[CrudNotificationSettings] @UsersID = 0, @NotifyTaskAssigned = NULL, @NotifyTaskCompleted = NULL, @NotifyReminders = NULL, @DefaultReminderMinutes = NULL, @UserId = -1, @UserTerminal = N'TEST', @Request = 'DELETE';
+    EXECUTE [workspace].[CrudNotificationSettings] @UsersID = 0, @NotifyTaskAssigned = NULL, @NotifyTaskCompleted = NULL, @NotifyReminders = NULL, @DefaultReminderMinutes = NULL, @UserId = -1, @UserTerminal = N'TEST', @Request = 'UPDATE';
     SELECT @Number = 0, @Message = N'(no error)';
 END TRY
 BEGIN CATCH
     SELECT @Number = ERROR_NUMBER(), @Message = ERROR_MESSAGE();
 END CATCH;
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
-VALUES (N'CrudNotificationSettings DELETE unknown user -> 403', N'50403', LEFT(CONCAT(@Number, N' ', @Message), 400), IIF(@Number = 50403, 1, 0));
+VALUES (N'CrudNotificationSettings UPDATE unknown user -> 403', N'50403', LEFT(CONCAT(@Number, N' ', @Message), 400), IIF(@Number = 50403, 1, 0));
 
 /* ---------- Okuma yordamları: yetkisiz kullanıcı 403 ---------- */
 BEGIN TRY

@@ -36,7 +36,7 @@ DECLARE @Super   int = (SELECT TOP (1) U.[UsersID]
 /* ---------- Şema: temporal tablo ve satır sürümü (Ö5, K3) ---------- */
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT CONCAT(N'common.', E.[Name], N' is system-versioned with a rowversion column'), N'temporal 2, rowversion',
-       CONCAT(N'temporal ', ISNULL(T.[temporal_type], -1), N', ',
+       CONCAT(N'temporal ', ISNULL(CONVERT(int, T.[temporal_type]), -1), N', ',
               IIF(EXISTS (SELECT 1 FROM sys.columns AS C WHERE C.[object_id] = T.[object_id] AND C.[system_type_id] = 189),
                   N'rowversion', N'no rowversion')),
        IIF(T.[temporal_type] = 2
