@@ -68,6 +68,7 @@ uses
   TestRealtimeTickets in 'Source\Api\TestRealtimeTickets.pas',
   TestEntityListJson in 'Source\Api\TestEntityListJson.pas',
   TestEntityBinding in 'Source\Api\TestEntityBinding.pas',
+  TestAuthFlow in 'Source\Api\TestAuthFlow.pas',
   TestUserGrants in 'Source\Desktop\TestUserGrants.pas',
   TestLabelSets in 'Source\Desktop\TestLabelSets.pas',
   TestJsonHelper in 'Source\Desktop\TestJsonHelper.pas',
