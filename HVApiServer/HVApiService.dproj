@@ -231,6 +231,7 @@
         <DCCReference Include="Source\Server\uApiRequestInfo.pas"/>
         <DCCReference Include="Source\Server\uApiCors.pas"/>
         <DCCReference Include="Source\Server\uApiRequestLog.pas"/>
+        <DCCReference Include="Source\Server\uApiRateLimit.pas"/>
         <DCCReference Include="Source\Server\uRealtimeTickets.pas"/>
         <DCCReference Include="Source\Server\uRealtimeHub.pas"/>
         <DCCReference Include="Source\Server\RealtimeService.pas"/>

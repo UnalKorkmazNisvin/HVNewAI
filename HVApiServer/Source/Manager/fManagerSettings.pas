@@ -27,6 +27,8 @@ type
     chkRequestLog: TCheckBox;
     edtSlowRequestMs: TLabeledEdit;
     edtLogRetentionDays: TLabeledEdit;
+    edtRateLimit: TLabeledEdit;
+    edtAuthRateLimit: TLabeledEdit;
     edtDbServer: TLabeledEdit;
     edtDbName: TLabeledEdit;
     chkDbOsAuth: TCheckBox;
@@ -144,6 +146,8 @@ begin
   chkRequestLog.Checked      := FSettings.RequestLog;
   edtSlowRequestMs.Text      := IntToStr(FSettings.SlowRequestMs);
   edtLogRetentionDays.Text   := IntToStr(FSettings.LogRetentionDays);
+  edtRateLimit.Text          := IntToStr(FSettings.RateLimitPerMinute);
+  edtAuthRateLimit.Text      := IntToStr(FSettings.AuthRateLimitPerMinute);
   edtDbServer.Text           := FSettings.DbServer;
   edtDbName.Text             := FSettings.DbName;
   chkDbOsAuth.Checked        := FSettings.DbOsAuth;
@@ -194,6 +198,8 @@ begin
   FSettings.RequestLog         := chkRequestLog.Checked;
   FSettings.SlowRequestMs      := ReadInt(edtSlowRequestMs, 0, 600000);
   FSettings.LogRetentionDays   := ReadInt(edtLogRetentionDays, 0, 3650);
+  FSettings.RateLimitPerMinute := ReadInt(edtRateLimit, 0, 100000);
+  FSettings.AuthRateLimitPerMinute := ReadInt(edtAuthRateLimit, 0, 100000);
   FSettings.DbServer           := Trim(edtDbServer.Text);
   FSettings.DbName             := Trim(edtDbName.Text);
   FSettings.DbOsAuth           := chkDbOsAuth.Checked;

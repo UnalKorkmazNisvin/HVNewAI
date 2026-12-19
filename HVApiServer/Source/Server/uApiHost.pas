@@ -36,6 +36,7 @@ uses
   uApiDatabase,
   uApiErrorMapper,
   uApiRequestLog,
+  uApiRateLimit,
   uApiLog,
   uApiRuntime,
   uApiSettings,
@@ -91,6 +92,12 @@ begin
     // İmzası ya da süresi geçersiz token'ı reddeder; token taşımayan istek anonim sayılır
     // ve [Authorize] işaretli uçlara erişemez.
     LModule.AddMiddleware(TJwtMiddleware.Create(TApiRuntime.JwtSecret));
+    // İstek sınırı JWT'den sonra: token taşıyan istek kullanıcı, anonim istek IP başına sayılır (429 + Retry-After).
+    if (LSettings.RateLimitPerMinute > 0) or (LSettings.AuthRateLimitPerMinute > 0) then
+      LModule.AddMiddleware(TApiRateLimitMiddleware.Create(LSettings.RateLimitPerMinute,
+        LSettings.AuthRateLimitPerMinute))
+    else
+      TApiLog.Warn('Rate limiting is disabled (rateLimitPerMinute and authRateLimitPerMinute are 0)');
     if LSettings.SwaggerEnabled then
     begin
       RegisterOpenAPIService;

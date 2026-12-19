@@ -56,6 +56,8 @@ type
     FRequestLog: Boolean;
     FSlowRequestMs: Integer;
     FLogRetentionDays: Integer;
+    FRateLimitPerMinute: Integer;
+    FAuthRateLimitPerMinute: Integer;
     procedure ReadFrom(AJson: TJSONObject);
     function ToJson: TJSONObject;
   public
@@ -149,6 +151,12 @@ type
     /// Log dosyalarının saklama süresi (gün); daha eskiler günde bir silinir, 0 = silinmez.
     /// settings.json: "logRetentionDays".
     property LogRetentionDays: Integer read FLogRetentionDays write FLogRetentionDays;
+    /// Dakikalık istek sınırı: token taşıyan istekte kullanıcı, anonim istekte IP başına (uApiRateLimit, Ö7);
+    /// 0 = kapalı. settings.json: "rateLimitPerMinute".
+    property RateLimitPerMinute: Integer read FRateLimitPerMinute write FRateLimitPerMinute;
+    /// auth/login, auth/refresh, auth/change-password için IP başına dakikalık sınır; 0 = kapalı.
+    /// settings.json: "authRateLimitPerMinute".
+    property AuthRateLimitPerMinute: Integer read FAuthRateLimitPerMinute write FAuthRateLimitPerMinute;
   end;
 
 implementation
@@ -178,6 +186,9 @@ const
   C_SLOW_REQUEST_MS           = 1000;
   C_LOG_RETENTION_DAYS        = 30;
   C_LOG_RETENTION_DAYS_MAX    = 3650;
+  C_RATE_LIMIT_PER_MINUTE     = 600;
+  C_AUTH_RATE_LIMIT_PER_MINUTE = 30;
+  C_RATE_LIMIT_MAX            = 100000;
   C_HTTPS_PREFIX              = 'https://';
   C_CLIENT_WEB    = 2;
   C_CLIENT_MOBILE = 3;
@@ -210,6 +221,8 @@ begin
   FRequestLog              := True;
   FSlowRequestMs           := C_SLOW_REQUEST_MS;
   FLogRetentionDays        := C_LOG_RETENTION_DAYS;
+  FRateLimitPerMinute      := C_RATE_LIMIT_PER_MINUTE;
+  FAuthRateLimitPerMinute  := C_AUTH_RATE_LIMIT_PER_MINUTE;
 end;
 
 procedure TApiSettings.ReadFrom(AJson: TJSONObject);
@@ -257,6 +270,8 @@ begin
   FRequestLog              := AJson.GetValue<Boolean>('requestLog', FRequestLog);
   FSlowRequestMs           := AJson.GetValue<Integer>('slowRequestMs', FSlowRequestMs);
   FLogRetentionDays        := AJson.GetValue<Integer>('logRetentionDays', FLogRetentionDays);
+  FRateLimitPerMinute      := AJson.GetValue<Integer>('rateLimitPerMinute', FRateLimitPerMinute);
+  FAuthRateLimitPerMinute  := AJson.GetValue<Integer>('authRateLimitPerMinute', FAuthRateLimitPerMinute);
 end;
 
 function TApiSettings.ToJson: TJSONObject;
@@ -304,6 +319,8 @@ begin
   Result.AddPair('requestLog', TJSONBool.Create(FRequestLog));
   Result.AddPair('slowRequestMs', TJSONNumber.Create(FSlowRequestMs));
   Result.AddPair('logRetentionDays', TJSONNumber.Create(FLogRetentionDays));
+  Result.AddPair('rateLimitPerMinute', TJSONNumber.Create(FRateLimitPerMinute));
+  Result.AddPair('authRateLimitPerMinute', TJSONNumber.Create(FAuthRateLimitPerMinute));
 end;
 
 class function TApiSettings.Load(const AFileName: string): TApiSettings;
@@ -370,6 +387,10 @@ begin
     raise EApiSettings.Create('slowRequestMs cannot be negative');
   if (FLogRetentionDays < 0) or (FLogRetentionDays > C_LOG_RETENTION_DAYS_MAX) then
     raise EApiSettings.CreateFmt('logRetentionDays must be between 0 and %d', [C_LOG_RETENTION_DAYS_MAX]);
+  if (FRateLimitPerMinute < 0) or (FRateLimitPerMinute > C_RATE_LIMIT_MAX) then
+    raise EApiSettings.CreateFmt('rateLimitPerMinute must be between 0 and %d', [C_RATE_LIMIT_MAX]);
+  if (FAuthRateLimitPerMinute < 0) or (FAuthRateLimitPerMinute > C_RATE_LIMIT_MAX) then
+    raise EApiSettings.CreateFmt('authRateLimitPerMinute must be between 0 and %d', [C_RATE_LIMIT_MAX]);
 end;
 
 procedure TApiSettings.ValidateRealtime;

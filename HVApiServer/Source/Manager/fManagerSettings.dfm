@@ -104,6 +104,30 @@ object frmManagerSettings: TfrmManagerSettings
         TabOrder = 6
         Text = ''
       end
+      object edtRateLimit: TLabeledEdit
+        Left = 16
+        Top = 288
+        Width = 160
+        Height = 23
+        EditLabel.Width = 176
+        EditLabel.Height = 15
+        EditLabel.Caption = 'Requests per minute (0 = off)'
+        NumbersOnly = True
+        TabOrder = 7
+        Text = ''
+      end
+      object edtAuthRateLimit: TLabeledEdit
+        Left = 200
+        Top = 288
+        Width = 160
+        Height = 23
+        EditLabel.Width = 230
+        EditLabel.Height = 15
+        EditLabel.Caption = 'Sign-in requests per minute per IP'
+        NumbersOnly = True
+        TabOrder = 8
+        Text = ''
+      end
     end
     object tsDatabase: TTabSheet
       Caption = 'Database'

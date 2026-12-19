@@ -48,6 +48,7 @@ uses
   uApiRequestInfo in 'Source\Server\uApiRequestInfo.pas',
   uApiCors in 'Source\Server\uApiCors.pas',
   uApiRequestLog in 'Source\Server\uApiRequestLog.pas',
+  uApiRateLimit in 'Source\Server\uApiRateLimit.pas',
   uRealtimeTickets in 'Source\Server\uRealtimeTickets.pas',
   uRealtimeHub in 'Source\Server\uRealtimeHub.pas',
   RealtimeService in 'Source\Server\RealtimeService.pas',

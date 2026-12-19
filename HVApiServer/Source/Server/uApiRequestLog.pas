@@ -28,6 +28,8 @@ type
     class function CleanRequestID(const AValue: string): string; static;
     /// 16 karakterlik yeni kimlik (küçük harf onaltılık).
     class function NewRequestID: string; static;
+    /// Token'daki kullanıcı ("sub"); anonim istekte ya da JWT middleware'i çalışmadan önce boş.
+    class function RequestUser(AContext: THttpServerContext): string; static;
   end;
 
 const
@@ -76,9 +78,8 @@ begin
     C_REQUEST_ID_LENGTH));
 end;
 
-// Token'daki kullanıcı ("sub"); anonim istekte boş. JWT middleware'i Next içinde çalıştığı için istek bittikten
-// sonra okunur.
-function RequestUser(AContext: THttpServerContext): string;
+// JWT middleware'i Next içinde çalıştığı için istek logunda istek bittikten sonra okunur.
+class function TApiRequestLogMiddleware.RequestUser(AContext: THttpServerContext): string;
 var
   LClaim: TUserClaim;
   LUser: IUserIdentity;
