@@ -225,6 +225,7 @@
         <DCCReference Include="Source\Core\uAiClaude.pas"/>
         <DCCReference Include="Source\Core\uAiKnowledge.pas"/>
         <DCCReference Include="Source\Core\uAiRateLimiter.pas"/>
+        <DCCReference Include="Source\Core\uAiPiiMasker.pas"/>
         <DCCReference Include="Source\Server\uAiTools.pas"/>
         <DCCReference Include="Source\Server\uAiAssistant.pas"/>
         <DCCReference Include="Source\Server\AiService.pas"/>

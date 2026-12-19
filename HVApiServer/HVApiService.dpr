@@ -42,6 +42,7 @@ uses
   uAiClaude in 'Source\Core\uAiClaude.pas',
   uAiKnowledge in 'Source\Core\uAiKnowledge.pas',
   uAiRateLimiter in 'Source\Core\uAiRateLimiter.pas',
+  uAiPiiMasker in 'Source\Core\uAiPiiMasker.pas',
   uAiTools in 'Source\Server\uAiTools.pas',
   uAiAssistant in 'Source\Server\uAiAssistant.pas',
   AiService in 'Source\Server\AiService.pas',

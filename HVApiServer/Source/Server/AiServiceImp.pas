@@ -121,10 +121,10 @@ begin
   end;
   // Soru ve yanıt metni loga yazılmaz (kişisel / ticari veri içerebilir); yalnızca ölçümler yazılır.
   TApiLog.Info(Format('AI ask: user %d, lang %s, model %s, rounds %d, tools [%s], tokens in %d / out %d / ' +
-    'cache %d+%d, refused %s, truncated %s, %d ms',
+    'cache %d+%d, refused %s, truncated %s, masked %d, %d ms',
     [LUsersID, LLanguage, LAnswer.Model, LAnswer.Rounds, string.Join(',', LAnswer.Tools), LAnswer.InputTokens,
     LAnswer.OutputTokens, LAnswer.CacheReadTokens, LAnswer.CacheWriteTokens, BoolToStr(LAnswer.Refused, True),
-    BoolToStr(LAnswer.Truncated, True), LWatch.ElapsedMilliseconds]));
+    BoolToStr(LAnswer.Truncated, True), LAnswer.Masked, LWatch.ElapsedMilliseconds]));
   Result          := TStringStream.Create(AnswerToJson(LAnswer, LWatch.ElapsedMilliseconds), TEncoding.UTF8);
   Result.Position := 0;
   TXDataOperationContext.Current.Response.Headers.SetValue('content-type', C_CONTENT_TYPE);

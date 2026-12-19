@@ -174,6 +174,7 @@
         <DCCReference Include="..\HVApiServer\Source\Core\uAiClaude.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uAiKnowledge.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uAiRateLimiter.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Core\uAiPiiMasker.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uApiErrorMapper.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uAiTools.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uApiCors.pas"/>
@@ -212,6 +213,7 @@
         <DCCReference Include="Source\Api\TestAiClaude.pas"/>
         <DCCReference Include="Source\Api\TestAiTools.pas"/>
         <DCCReference Include="Source\Api\TestAiRateLimiter.pas"/>
+        <DCCReference Include="Source\Api\TestAiPiiMasker.pas"/>
         <DCCReference Include="Source\Api\TestAiKnowledge.pas"/>
         <DCCReference Include="Source\Api\TestApiCors.pas"/>
         <DCCReference Include="Source\Api\TestApiRequestLog.pas"/>
