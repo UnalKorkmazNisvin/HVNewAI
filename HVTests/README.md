@@ -73,4 +73,3 @@ Test exe'si depo kökünü kendi klasöründen yukarı doğru `HVApiServer\Sql` 
 ## Sonraki adımlar
 
 - Veri yazan senaryolar (ör. eski `RowVersion` ile güncellemenin 409 dönmesi, RoomPaxes üretimi): test veritabanı kopyasında, transaction + `ROLLBACK` ile.
-- Mass assignment denetimi: her `Crud…` yordamının istemciden doldurulabilen parametre listesinin onaylı bir listeyle karşılaştırılması.
