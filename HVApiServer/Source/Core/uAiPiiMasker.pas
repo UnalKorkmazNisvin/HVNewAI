@@ -5,7 +5,8 @@ interface
 uses
   System.SysUtils,
   System.Generics.Collections,
-  System.JSON;
+  System.JSON,
+  System.RegularExpressions;
 
 type
   /// Yapay zekâ asistanına giden metinlerdeki kişisel verileri modele gitmeden yer tutucuyla değiştirir (İ13, KVKK).
@@ -18,12 +19,17 @@ type
   TAiPiiMasker = class
   strict private
     FCounts: TDictionary<string, Integer>;
+    /// TRegEx.Replace'in değerlendiricisi metot göstericisidir (of object); o anki desenin türü ve doğrulaması.
+    FPatternKind: string;
+    FPatternValidate: TFunc<string, Boolean>;
     FTokens: TDictionary<string, string>;
     FValues: TDictionary<string, string>;
     function Token(const AKind: string; const AValue: string): string;
     function MaskPattern(const AText: string; const APattern: string; const AKind: string;
       AValidate: TFunc<string, Boolean>): string;
     function MaskPassports(const AText: string): string;
+    function PatternMatch(const AMatch: TMatch): string;
+    function PassportMatch(const AMatch: TMatch): string;
     procedure MaskValue(AValue: TJSONValue);
     class function KindOfField(const AFieldName: string): string; static;
   public
@@ -44,9 +50,6 @@ type
   end;
 
 implementation
-
-uses
-  System.RegularExpressions;
 
 const
   C_KIND_EMAIL    = 'EMAIL';
@@ -219,30 +222,38 @@ begin
   Result := LRemainder = 1;
 end;
 
+function TAiPiiMasker.PatternMatch(const AMatch: TMatch): string;
+begin
+  if Assigned(FPatternValidate) and not FPatternValidate(AMatch.Value) then
+    Result := AMatch.Value
+  else
+    Result := Token(FPatternKind, AMatch.Value);
+end;
+
 function TAiPiiMasker.MaskPattern(const AText: string; const APattern: string; const AKind: string;
   AValidate: TFunc<string, Boolean>): string;
 begin
-  Result := TRegEx.Replace(AText, APattern,
-    function(const AMatch: TMatch): string
-    begin
-      if Assigned(AValidate) and not AValidate(AMatch.Value) then
-        Result := AMatch.Value
-      else
-        Result := Token(AKind, AMatch.Value);
-    end);
+  FPatternKind     := AKind;
+  FPatternValidate := AValidate;
+  try
+    Result := TRegEx.Replace(AText, APattern, PatternMatch);
+  finally
+    FPatternValidate := nil;
+  end;
+end;
+
+function TAiPiiMasker.PassportMatch(const AMatch: TMatch): string;
+begin
+  if DigitsOf(AMatch.Groups[3].Value) = '' then
+    Result := AMatch.Value
+  else
+    Result := AMatch.Groups[1].Value + AMatch.Groups[2].Value + Token(C_KIND_PASSPORT, AMatch.Groups[3].Value);
 end;
 
 function TAiPiiMasker.MaskPassports(const AText: string): string;
 begin
   // Numara harf ve rakamdan oluşur; tek başına (bağlamsız) tanınamaz, yalnızca "pasaport" sözcüğünden sonra.
-  Result := TRegEx.Replace(AText, C_PATTERN_PASSPORT,
-    function(const AMatch: TMatch): string
-    begin
-      if DigitsOf(AMatch.Groups[3].Value) = '' then
-        Result := AMatch.Value
-      else
-        Result := AMatch.Groups[1].Value + AMatch.Groups[2].Value + Token(C_KIND_PASSPORT, AMatch.Groups[3].Value);
-    end);
+  Result := TRegEx.Replace(AText, C_PATTERN_PASSPORT, PassportMatch);
 end;
 
 function TAiPiiMasker.Mask(const AText: string): string;
