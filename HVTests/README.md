@@ -8,9 +8,9 @@ DUnitX konsol projesi (Delphi 13, Win64/Win32) ve SQL kabul testleri. Kapsam şi
 |---|---|
 | `HVTests.dpr / .dproj` | Test projesi. Üretim unit'leri `..\HVApiServer`, `..\HVDesktop`, `..\HVMcpServer` altından `in` yoluyla alınır; kopya yoktur. |
 | `Source\Api` | Sunucu: `uApiCrypto`, `uApiPassword`, `uApiJwt`, `uApiErrorMapper`; AI asistanı: `uAiClaude`, `uAiTools`, `uAiRateLimiter`, `uAiKnowledge`; MCP: `uMcpSqlGuard` |
-| `Source\Desktop` | İstemci: `uUserGrants`, `uLabelSets`, `uJsonHelper` |
+| `Source\Desktop` | İstemci: `uUserGrants`, `uLabelSets`, `uJsonHelper`, `uListLayouts`, `uShortcuts`, `uViewState`; Türkçe sözlük (`TestLanguageDictionary`) |
 | `Source\Contracts` | Katmanlar arası sözleşme: form kayıtlarının ekranı (`Details.screen`, `075`) ↔ `[system].[EntityFormID]`, ekran tanımlarının yordam → sunucu JSON'u → masaüstü yolu (`TestScreenDefsContract`), entity ↔ yordam imzaları (veritabanlı, `Integration`) |
-| `Sql` | T-SQL kabul testleri (`T001_core_rules.sql`, `T002_ai_assistant_tools.sql`); salt okunur |
+| `Sql` | T-SQL kabul testleri (`T001` … `T021`); salt okunur. Common: `T018`, `T020`; Workspace: `T021` |
 | `RunTests.bat` | Derle + çalıştır + (isteğe bağlı) SQL testleri |
 
 ## Çalıştırma
@@ -23,6 +23,16 @@ Komut satırı:
 RunTests.bat
 RunTests.bat --exclude:Integration
 ```
+
+Auth akışı testi (`TestAuthFlow`, `Integration`) çalışan API'ye gider; yalnızca auth kayıtları (token, giriş denemesi) yazar:
+
+```bat
+set HV_TEST_API=http://localhost:2301/hv/api/
+set HV_TEST_USER=<test kullanıcısı>
+set HV_TEST_PASSWORD=<parolası>
+```
+
+Test bir kez yanlış parola dener, ardından doğru girişle sayaç sıfırlanır; kilitlenmeye yakın bir kullanıcıyla çalıştırılmaz. Masaüstünün kayıtlı oturumuna dokunmaz. Değişkenlerden biri yoksa atlanır.
 
 Veritabanı testlerini açmak için (yalnızca okur, kayıt yazmaz):
 
@@ -58,9 +68,9 @@ Test exe'si depo kökünü kendi klasöründen yukarı doğru `HVApiServer\Sql` 
 
 - `uApiErrorMapper`: `SplitMessage` unit içi yordamdan `TApiErrorMapper.SplitMessage` (public, static) oldu; davranış aynı.
 - `uFormPages`: `TFormPages.Pages` eklendi (listenin kopyası).
+- `uEntityRepository`: `BindParams` (artık `TFDParams` alır) ve `RowToJson` public class yordamları oldu; davranış aynı (İ12).
 
 ## Sonraki adımlar
 
-- `uEntityRepository.BindParams` / `RowToJson` için FireDAC `TFDMemTable` ile birim testi (JSON → parametre tipleri, tarih biçimi).
-- RoomPaxes kuralları ve Workspace yordamları için `T003`, `T004` (test veritabanında, `ROLLBACK` ile).
+- Veri yazan senaryolar (ör. eski `RowVersion` ile güncellemenin 409 dönmesi, RoomPaxes üretimi): test veritabanı kopyasında, transaction + `ROLLBACK` ile.
 - Mass assignment denetimi: her `Crud…` yordamının istemciden doldurulabilen parametre listesinin onaylı bir listeyle karşılaştırılması.
