@@ -10,8 +10,7 @@ type
     FLastUserName: string;
     FRemember: Boolean;
     FAutoTranslate: Boolean;
-    FRealtimePort: Integer;
-    FRealtimePath: string;
+    FRealtimeEnabled: Boolean;
     class function FileName: string; static;
   public
     constructor Create;
@@ -22,10 +21,9 @@ type
     property Remember: Boolean read FRemember write FRemember;
     /// Giriş formlarında İngilizce metin girilince diğer dillere otomatik çeviri.
     property AutoTranslate: Boolean read FAutoTranslate write FAutoTranslate;
-    /// Anlık bildirim (WebSocket) portu ve yolu; sunucu REST adresindeki sunucudur. Port 0 ise anlık bildirim
-    /// kullanılmaz. Sunucudaki karşılığı settings.json -> realtimePort (varsayılan 2302).
-    property RealtimePort: Integer read FRealtimePort write FRealtimePort;
-    property RealtimePath: string read FRealtimePath write FRealtimePath;
+    /// Anlık bildirim (WebSocket). Adres REST adresinden türer: aynı sunucu ve port, yol <BaseUrl>realtime/ws.
+    /// False ise bağlanılmaz. Eski client.json'daki realtimePort = 0 da kapalı sayılır.
+    property RealtimeEnabled: Boolean read FRealtimeEnabled write FRealtimeEnabled;
   end;
 
 implementation
@@ -41,15 +39,15 @@ uses
 const
   C_FILE_NAME        = 'client.json';
   C_DEFAULT_BASE_URL = 'http://localhost:2301/hv/api/';
-  C_DEFAULT_REALTIME_PORT = 2302;
-  C_DEFAULT_REALTIME_PATH = '/hv/realtime';
+  C_KEY_REALTIME_ENABLED  = 'realtimeEnabled';
+  // Eski ayar (ayrı port); yalnızca okunur: 0 ise anlık bildirim kapalıydı.
+  C_KEY_REALTIME_PORT_OLD = 'realtimePort';
 
 constructor TClientSettings.Create;
 begin
   inherited Create;
   FBaseUrl      := C_DEFAULT_BASE_URL;
-  FRealtimePort := C_DEFAULT_REALTIME_PORT;
-  FRealtimePath := C_DEFAULT_REALTIME_PATH;
+  FRealtimeEnabled := True;
 end;
 
 class function TClientSettings.FileName: string;
@@ -72,8 +70,10 @@ begin
         FLastUserName := LJson.GetValue<string>('lastUserName', FLastUserName);
         FRemember     := LJson.GetValue<Boolean>('remember', FRemember);
         FAutoTranslate := LJson.GetValue<Boolean>('autoTranslate', FAutoTranslate);
-        FRealtimePort  := LJson.GetValue<Integer>('realtimePort', FRealtimePort);
-        FRealtimePath  := LJson.GetValue<string>('realtimePath', FRealtimePath);
+        if TJSONObject(LJson).GetValue(C_KEY_REALTIME_ENABLED) <> nil then
+          FRealtimeEnabled := LJson.GetValue<Boolean>(C_KEY_REALTIME_ENABLED, FRealtimeEnabled)
+        else
+          FRealtimeEnabled := LJson.GetValue<Integer>(C_KEY_REALTIME_PORT_OLD, 1) > 0;
       end;
     finally
       LJson.Free;
@@ -95,8 +95,7 @@ begin
     LJson.AddPair('lastUserName', FLastUserName);
     LJson.AddPair('remember', TJSONBool.Create(FRemember));
     LJson.AddPair('autoTranslate', TJSONBool.Create(FAutoTranslate));
-    LJson.AddPair('realtimePort', TJSONNumber.Create(FRealtimePort));
-    LJson.AddPair('realtimePath', FRealtimePath);
+    LJson.AddPair(C_KEY_REALTIME_ENABLED, TJSONBool.Create(FRealtimeEnabled));
     TFile.WriteAllText(FileName, LJson.Format(2), TEncoding.UTF8);
   finally
     LJson.Free;

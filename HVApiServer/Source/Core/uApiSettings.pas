@@ -41,10 +41,8 @@ type
     FTranslateRegion: string;
     FTranslateKey: string;
     FTranslateTimeoutSeconds: Integer;
-    FRealtimePort: Integer;
-    FRealtimeCertificateFile: string;
-    FRealtimeKeyFile: string;
-    FRealtimeRootCertificateFile: string;
+    FRealtimeEnabled: Boolean;
+    FRealtimeMaxConnections: Integer;
     FAiApiKey: string;
     FAiModel: string;
     FAiEffort: string;
@@ -114,16 +112,12 @@ type
     /// Azure Translator anahtarı; dosyada DPAPI ile şifreli tutulur, loga yazılmaz.
     property TranslateKey: string read FTranslateKey write FTranslateKey;
     property TranslateTimeoutSeconds: Integer read FTranslateTimeoutSeconds write FTranslateTimeoutSeconds;
-    /// Anlık bildirimlerin (WebSocket) dinlendiği TCP portu; REST adresinden ayrıdır. 0 = kapalı.
-    /// settings.json: "realtimePort".
-    property RealtimePort: Integer read FRealtimePort write FRealtimePort;
-    /// WebSocket TLS sertifikası (PEM). Doluysa bağlantılar wss olur. settings.json: "realtimeCertificateFile".
-    property RealtimeCertificateFile: string read FRealtimeCertificateFile write FRealtimeCertificateFile;
-    /// Sertifikanın özel anahtarı (PEM). settings.json: "realtimeKeyFile".
-    property RealtimeKeyFile: string read FRealtimeKeyFile write FRealtimeKeyFile;
-    /// Ara / kök sertifika zinciri (PEM, isteğe bağlı). settings.json: "realtimeRootCertificateFile".
-    property RealtimeRootCertificateFile: string read FRealtimeRootCertificateFile
-      write FRealtimeRootCertificateFile;
+    /// Anlık bildirimler (WebSocket, İ3): REST ile aynı http.sys adresinde, <BaseUrl>realtime/ws yolunda. TLS REST'in
+    /// sertifikasından gelir (https -> wss). settings.json: "realtimeEnabled".
+    property RealtimeEnabled: Boolean read FRealtimeEnabled write FRealtimeEnabled;
+    /// Aynı anda açık WebSocket bağlantısı sınırı. Her bağlantı bir sunucu thread'ini tutar; sınır dolunca yeni
+    /// bağlantı 503 alır (REST etkilenmez). settings.json: "realtimeMaxConnections".
+    property RealtimeMaxConnections: Integer read FRealtimeMaxConnections write FRealtimeMaxConnections;
     /// Claude API anahtarı; dosyada DPAPI ile şifreli tutulur, loga ve istemciye gitmez. Boşsa asistan kapalıdır
     /// (ai/ask ucu 501 döner). settings.json: "aiApiKey".
     property AiApiKey: string read FAiApiKey write FAiApiKey;
@@ -173,7 +167,9 @@ const
   C_TRANSLATE_ENDPOINT        = 'https://api.cognitive.microsofttranslator.com';
   C_TRANSLATE_TIMEOUT_SECONDS = 15;
   C_TRANSLATE_TIMEOUT_MAX     = 120;
-  C_REALTIME_PORT             = 2302;   // WebSocket; REST 2301'dedir
+  C_REALTIME_MAX_CONNECTIONS  = 200;
+  // http.sys sunucusu Windows iş parçacığı havuzunu kullanır (işlem başına en çok ~512 thread); REST'e yer kalsın.
+  C_REALTIME_MAX_CONNECTIONS_LIMIT = 400;
   C_AI_MODEL                  = 'claude-opus-5-5';
   C_AI_EFFORT                 = 'low';
   C_AI_TIMEOUT_SECONDS        = 90;
@@ -211,7 +207,8 @@ begin
   FLegacyMd5Format    := 'utf8-lower';
   FTranslateEndpoint       := C_TRANSLATE_ENDPOINT;
   FTranslateTimeoutSeconds := C_TRANSLATE_TIMEOUT_SECONDS;
-  FRealtimePort            := C_REALTIME_PORT;
+  FRealtimeEnabled         := True;
+  FRealtimeMaxConnections  := C_REALTIME_MAX_CONNECTIONS;
   FAiModel                 := C_AI_MODEL;
   FAiEffort                := C_AI_EFFORT;
   FAiTimeoutSeconds        := C_AI_TIMEOUT_SECONDS;
@@ -254,11 +251,8 @@ begin
   FTranslateRegion    := AJson.GetValue<string>('translateRegion', FTranslateRegion);
   FTranslateKey       := TApiDpapi.Unprotect(AJson.GetValue<string>('translateKey', ''));
   FTranslateTimeoutSeconds := AJson.GetValue<Integer>('translateTimeoutSeconds', FTranslateTimeoutSeconds);
-  FRealtimePort            := AJson.GetValue<Integer>('realtimePort', FRealtimePort);
-  FRealtimeCertificateFile := AJson.GetValue<string>('realtimeCertificateFile', FRealtimeCertificateFile);
-  FRealtimeKeyFile         := AJson.GetValue<string>('realtimeKeyFile', FRealtimeKeyFile);
-  FRealtimeRootCertificateFile := AJson.GetValue<string>('realtimeRootCertificateFile',
-    FRealtimeRootCertificateFile);
+  FRealtimeEnabled         := AJson.GetValue<Boolean>('realtimeEnabled', FRealtimeEnabled);
+  FRealtimeMaxConnections  := AJson.GetValue<Integer>('realtimeMaxConnections', FRealtimeMaxConnections);
   FAiApiKey                := TApiDpapi.Unprotect(AJson.GetValue<string>('aiApiKey', ''));
   FAiModel                 := AJson.GetValue<string>('aiModel', FAiModel);
   FAiEffort                := AJson.GetValue<string>('aiEffort', FAiEffort);
@@ -304,10 +298,8 @@ begin
   Result.AddPair('translateRegion', FTranslateRegion);
   Result.AddPair('translateKey', TApiDpapi.Protect(FTranslateKey));
   Result.AddPair('translateTimeoutSeconds', TJSONNumber.Create(FTranslateTimeoutSeconds));
-  Result.AddPair('realtimePort', TJSONNumber.Create(FRealtimePort));
-  Result.AddPair('realtimeCertificateFile', FRealtimeCertificateFile);
-  Result.AddPair('realtimeKeyFile', FRealtimeKeyFile);
-  Result.AddPair('realtimeRootCertificateFile', FRealtimeRootCertificateFile);
+  Result.AddPair('realtimeEnabled', TJSONBool.Create(FRealtimeEnabled));
+  Result.AddPair('realtimeMaxConnections', TJSONNumber.Create(FRealtimeMaxConnections));
   Result.AddPair('aiApiKey', TApiDpapi.Protect(FAiApiKey));
   Result.AddPair('aiModel', FAiModel);
   Result.AddPair('aiEffort', FAiEffort);
@@ -395,16 +387,8 @@ end;
 
 procedure TApiSettings.ValidateRealtime;
 begin
-  if (Trim(FRealtimeCertificateFile) = '') and (Trim(FRealtimeKeyFile) = '') then
-    Exit;
-  if (Trim(FRealtimeCertificateFile) = '') or (Trim(FRealtimeKeyFile) = '') then
-    raise EApiSettings.Create('Realtime TLS needs both a certificate file and a key file');
-  if not FileExists(Trim(FRealtimeCertificateFile)) then
-    raise EApiSettings.CreateFmt('Realtime certificate file not found: %s', [FRealtimeCertificateFile]);
-  if not FileExists(Trim(FRealtimeKeyFile)) then
-    raise EApiSettings.CreateFmt('Realtime key file not found: %s', [FRealtimeKeyFile]);
-  if (Trim(FRealtimeRootCertificateFile) <> '') and not FileExists(Trim(FRealtimeRootCertificateFile)) then
-    raise EApiSettings.CreateFmt('Realtime root certificate file not found: %s', [FRealtimeRootCertificateFile]);
+  if (FRealtimeMaxConnections < 1) or (FRealtimeMaxConnections > C_REALTIME_MAX_CONNECTIONS_LIMIT) then
+    raise EApiSettings.CreateFmt('realtimeMaxConnections must be between 1 and %d', [C_REALTIME_MAX_CONNECTIONS_LIMIT]);
 end;
 
 procedure TApiSettings.ValidateAi;

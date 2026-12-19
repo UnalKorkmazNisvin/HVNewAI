@@ -88,13 +88,13 @@ Bunun çalışması için **Ayarlar → Kimlik doğrulama → Eski istemcinin MD
 |---|---|
 | `corsEnabled` | CORS ara katmanı açık mı. |
 | `corsOrigins` | İzin verilen tarayıcı kaynakları, virgülle ayrılmış: `"https://web.happyverse.com,https://localhost:5173"`. Boşsa hiçbir kaynağa izin verilmez; `"*"` hepsine izin verir (yalnızca geliştirme). Masaüstü ve mobil istemci Origin göndermediği için etkilenmez. |
-| `realtimeCertificateFile`, `realtimeKeyFile` | WebSocket için PEM sertifika ve özel anahtar. Doluysa bağlantı `wss` olur, yalnızca TLS 1.2 kabul edilir. Indy OpenSSL DLL'leri (`libeay32.dll`, `ssleay32.dll`) exe klasöründe olmalı. |
-| `realtimeRootCertificateFile` | Ara / kök sertifika zinciri (isteğe bağlı). |
+| `realtimeEnabled` | Anlık bildirim (WebSocket) açık mı (varsayılan `true`). WebSocket REST ile aynı http.sys adresinde ve portta çalışır: `<baseUrl>realtime/ws`. Ayrı port, PEM sertifika ya da OpenSSL DLL'i gerekmez; REST https ise WebSocket de `wss` olur. |
+| `realtimeMaxConnections` | Aynı anda açık WebSocket sayısı (varsayılan 200, en çok 400). Her bağlantı bir http.sys iş parçacığını tutar; sınır REST isteklerine iş parçacığı bırakmak içindir. Dolunca yeni bağlantı 503 alır. |
 
 WebSocket kimliği:
 
-- Masaüstü: el sıkışmada `X-HV-Token: <access token>` başlığı (değişmedi).
-- Tarayıcı / mobil: önce `POST realtime/ticket` (`[Authorize]`) ile 30 saniyelik, tek kullanımlık bilet alınır, sonra `wss://sunucu:2302/hv/realtime?ticket=<bilet>` adresine bağlanılır. Access token adrese yazılmaz. Tarayıcıdan gelen bağlantının `Origin` değeri `corsOrigins` listesinde olmalıdır.
+- Masaüstü: el sıkışmada `Authorization: Bearer <access token>` başlığı (REST ile aynı JWT doğrulaması).
+- Tarayıcı / mobil: önce `POST realtime/ticket` (`[Authorize]`) ile 30 saniyelik, tek kullanımlık bilet alınır, sonra `wss://sunucu/hv/api/realtime/ws?ticket=<bilet>` adresine bağlanılır (bilet yanıtındaki `port` ve `path`). Access token adrese yazılmaz. Tarayıcıdan gelen bağlantının `Origin` değeri `corsOrigins` listesinde olmalıdır.
 
 REST için HTTPS (http.sys): `baseUrl` `https://+:443/hv/api/` yapılır ve sertifika bağlanır:
 
@@ -102,7 +102,7 @@ REST için HTTPS (http.sys): `baseUrl` `https://+:443/hv/api/` yapılır ve sert
 netsh http add sslcert ipport=0.0.0.0:443 certhash=<parmak izi> appid={<herhangi bir GUID>}
 ```
 
-REST https olduğunda masaüstü istemci WebSocket'e de `wss` ile bağlanır; bu yüzden `realtimeCertificateFile` da verilmelidir. Servis http ile ya da sertifikasız WebSocket ile başlarsa logda uyarı yazar.
+REST https olduğunda WebSocket de aynı sertifikayla `wss` olur; ayrıca bir şey yapılmaz. Eski 2302 portu ve güvenlik duvarı kuralı artık gerekmez.
 
 ## Doğrulanacak noktalar (ilk derlemede)
 

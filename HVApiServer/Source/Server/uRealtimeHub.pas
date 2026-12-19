@@ -4,86 +4,88 @@ interface
 
 uses
   System.SysUtils,
-  System.Classes,
   System.SyncObjs,
   System.Generics.Collections,
   FireDAC.Comp.Client,
-  IdServerIOHandler,
-  VCL.TMSFNCWebSocketCommon,
-  VCL.TMSFNCWebSocketServer,
+  Sparkle.WebSocket,
   uApiSettings,
   uRealtimeTickets;
 
 type
-  /// Bir WebSocket bağlantısının oturumu (bağlantının UserData nesnesi; bağlantıyla birlikte serbest kalır).
-  TRealtimeSession = class
+  /// Açık bir WebSocket bağlantısı. Gönderim REST istek thread'lerinden, okuma bağlantının kendi thread'inden
+  /// yapılır; gönderimler FSendLock ile sıraya girer (aynı anda iki thread aynı sokete yazmaz).
+  TRealtimeConnection = class
+  strict private
+    FSendLock: TCriticalSection;
+    FSocket: IWebSocket;
   public
     UsersID: Integer;
-    /// Token'ın bitişi (Unix saniyesi, UTC). Süresi dolan bağlantıya olay gönderilmez ve bağlantı kapatılır;
+    /// Token'ın bitişi (Unix saniyesi, UTC). Süresi dolan bağlantıya olay gönderilmez ve bağlantı kesilir;
     /// istemci yeni token ile yeniden bağlanır ya da açık bağlantıda {"type":"auth","token":"..."} gönderir.
     ExpiresAt: Int64;
+    constructor Create(const ASocket: IWebSocket; AUsersID: Integer; AExpiresAt: Int64);
+    destructor Destroy; override;
+    procedure Send(const AText: string);
+    /// Bağlantıyı hemen keser (kapanış el sıkışması beklenmez); okuma döngüsü sona erer.
+    procedure Abort;
+    property Socket: IWebSocket read FSocket;
   end;
 
-  /// Anlık bildirim merkezi (WebSocket sunucusu, TMS FNC WebSocket). REST servisiyle aynı süreçte, ayrı bir
-  /// portta çalışır (ayar: realtimePort).
+  /// Anlık bildirim merkezi (İ3, 19.12.2026; kullanıcı kararı: Sparkle WebSocket, aynı port). Bağlantılar REST
+  /// ile aynı http.sys adresine gelir: GET <BaseUrl>realtime/ws (Upgrade: websocket). TLS REST'in http.sys
+  /// sertifika bağlamasından gelir (https -> wss); ayrı port, PEM dosyası ve OpenSSL DLL'i yoktur. İstek; istek
+  /// logu, CORS, JWT ve istek sınırı middleware'lerinden geçer (uApiHost). Kimlik RealtimeServiceImp'te
+  /// doğrulanır: masaüstü "Authorization: Bearer <token>", tarayıcı / mobil "?ticket=<bilet>".
   ///
   /// Kural (push / pull): soketten yalnızca OLAY gider ("şu konuşmada yeni mesaj var"); veri gitmez. İstemci
-  /// olayı alınca veriyi REST ucundan çeker. Bu yüzden bağlantı koparsa veri kaybolmaz ve yetki denetimi
-  /// yalnızca REST tarafındadır.
+  /// olayı alınca veriyi REST ucundan çeker. Bağlantı koparsa veri kaybolmaz; yetki denetimi REST'tedir.
   ///
-  /// Kimlik, iki yoldan biriyle:
-  ///  1. Masaüstü: el sıkışmada "X-HV-Token: <access token>" başlığı. Authorization başlığı kullanılmaz:
-  ///     kütüphanenin altındaki Indy HTTP sunucusu Basic dışındaki şemaları (Bearer) isteği bizim koda
-  ///     iletmeden reddeder. Token TApiJwt.TryReadToken ile doğrulanır.
-  ///  2. Tarayıcı / mobil: başlık eklenemediği için "?ticket=<bilet>" (POST realtime/ticket ile alınan tek
-  ///     kullanımlık bilet, TRealtimeTicketStore). İstek Origin başlığı taşıyorsa (tarayıcı) kaynak
-  ///     "corsOrigins" listesinde olmalıdır; başka sitelerin sayfaları bilet çalsa da bağlanamaz.
-  /// Geçersizse bağlantı reddedilir. Token, bilet ve olay içeriği loglanmaz.
-  ///
-  /// TLS: "realtimeCertificateFile" ve "realtimeKeyFile" (PEM) verilirse bağlantı wss olur; yalnızca TLS 1.2
-  /// kabul edilir. Indy OpenSSL DLL'lerini (libeay32.dll, ssleay32.dll) exe klasöründe bekler.
-  ///
-  /// Thread'ler: kütüphanenin olayları bağlantının kendi thread'inde çalışır (AutoSyncEvents kapalı: serviste
-  /// ana thread mesaj döngüsü yoktur); NotifyUsers REST istek thread'lerinden çağrılır. Bağlantı listesine her
-  /// erişim FLock ile korunur. Kütüphane bağlantıyı OnDisconnect'ten SONRA serbest bıraktığı için, listeden
-  /// çıkarma kilit altında yapıldığında gönderim sırasında bağlantı yok olmaz.
+  /// Thread'ler: her bağlantı, kapanana kadar bir http.sys işçi thread'inde Serve içinde okunur. Bu yüzden
+  /// bağlantı sayısı realtimeMaxConnections ile sınırlıdır (sunucu Windows iş parçacığı havuzunu kullanır; REST'e
+  /// yer kalmalı).
+  /// NotifyUsers REST thread'lerinden çağrılır; bağlantı listesine her erişim FLock ile korunur.
   TRealtimeHub = class
   strict private
     class var FInstance: TRealtimeHub;
-    FCertificateFile: string;
-    FConnections: TList<TTMSFNCWebSocketServerConnection>;
-    FKeyFile: string;
+    class var FInstanceLock: TCriticalSection;
+    FActive: Integer;
+    FConnections: TList<TRealtimeConnection>;
+    FIdle: TEvent;
     FLock: TCriticalSection;
-    FOrigins: TArray<string>;
-    FPort: Integer;
-    FRootCertificateFile: string;
-    FServer: TTMSFNCWebSocketServer;
+    FMaxConnections: Integer;
+    FStopping: Boolean;
     FTickets: TRealtimeTicketStore;
-    function ReadTicket(AConnection: TTMSFNCWebSocketConnection): string;
-    function ReadToken(AConnection: TTMSFNCWebSocketConnection): string;
-    procedure ServerCreateIOHandler(Sender: TObject; var AIOHandler: TIdServerIOHandler);
+    function Enter: Boolean;
+    procedure Leave;
+    function Register(AConnection: TRealtimeConnection): Boolean;
+    procedure Unregister(AConnection: TRealtimeConnection);
+    procedure ReceiveLoop(AConnection: TRealtimeConnection);
+    procedure RenewToken(AConnection: TRealtimeConnection; const AMessage: string);
     procedure SendTo(const AUsers: TArray<Integer>; const AJson: string);
-    procedure ServerAllow(Sender: TObject; AConnection: TTMSFNCWebSocketServerConnection; var AAllow: Boolean);
-    procedure ServerDisconnect(Sender: TObject; AConnection: TTMSFNCWebSocketConnection);
-    procedure ServerHandshakeSent(Sender: TObject; AConnection: TTMSFNCWebSocketServerConnection);
-    procedure ServerMessage(Sender: TObject; AConnection: TTMSFNCWebSocketConnection; const AMessage: string);
+    class function AcquireInstance: TRealtimeHub; static;
   public
+    class constructor Create;
+    class destructor Destroy;
     constructor Create(ASettings: TApiSettings);
     destructor Destroy; override;
-    /// Sunucuyu başlatır (RealtimePort <= 0 ise başlatmaz). Port dinlenemezse exception fırlatır.
+    /// realtimeEnabled ise merkezi kurar. Bağlantıları REST sunucusu kabul eder; burada port açılmaz.
     class procedure Start(ASettings: TApiSettings); static;
+    /// Açık bağlantıları keser ve okuma döngülerinin bitmesini bekler. REST sunucusu durdurulmadan ÖNCE
+    /// çağrılır: aksi halde http.sys sunucusu açık bağlantıları bekleyerek kapanmaz.
     class procedure Stop; static;
     class function IsRunning: Boolean; static;
-    /// True ise bağlantılar wss (TLS) ile kabul edilir.
-    class function IsSecure: Boolean; static;
-    /// Tarayıcı / mobil istemci için tek kullanımlık bilet üretir (POST realtime/ticket). Sunucu çalışmıyorsa
+    /// Tarayıcı / mobil istemci için tek kullanımlık bilet üretir (POST realtime/ticket). Merkez çalışmıyorsa
     /// ya da bekleyen bilet sınırı aşılmışsa ERealtimeTicket fırlatır.
     class function IssueTicket(AUsersID: Integer; ATokenExpiresAt: Int64): string; static;
+    /// Bileti kullanır (tek seferlik). Geçersiz, süresi dolmuş ya da kullanılmışsa False.
+    class function RedeemTicket(const ATicket: string; out AUsersID: Integer; out ATokenExpiresAt: Int64): Boolean; static;
     class function TicketLifetimeSeconds: Integer; static;
-    class function Port: Integer; static;
-    /// İstemcinin bağlanacağı yol, '/' ile başlar (ör. /hv/realtime).
-    class function PathName: string; static;
-    /// AJson olayını, AUsers içindeki kullanıcıların açık bağlantılarına gönderir. Sunucu çalışmıyorsa bir şey
+    /// Yer var mı (bağlantı sınırı). Upgrade'den önce sorulur; dolu ise istek 503 alır.
+    class function HasRoom: Boolean; static;
+    /// Yükseltilmiş bağlantıyı kaydeder ve kapanana kadar çağıran thread'de okur. Merkez çalışmıyorsa ya da
+    /// sınır dolmuşsa bağlantıyı keser ve False döner.
+    class function Serve(const ASocket: IWebSocket; AUsersID: Integer; ATokenExpiresAt: Int64): Boolean; static;
+    /// AJson olayını, AUsers içindeki kullanıcıların açık bağlantılarına gönderir. Merkez çalışmıyorsa bir şey
     /// yapmaz; bir bağlantıya gönderilemezse diğerlerine devam eder. Exception fırlatmaz.
     class procedure NotifyUsers(const AUsers: TArray<Integer>; const AJson: string); static;
   end;
@@ -104,18 +106,15 @@ type
 implementation
 
 uses
+  System.Classes,
   System.JSON,
   FireDAC.Stan.Param,
-  IdSSLOpenSSL,
-  uApiCors,
   uApiJwt,
   uApiLog,
   uApiRuntime,
   uApiStoredProc;
 
 const
-  C_HEADER_TOKEN         = 'X-HV-Token';
-  C_PATH_NAME            = 'hv/realtime';
   C_SCHEMA               = 'workspace';
   C_PROC_AUDIENCE        = 'GetChannelAudience';
   C_PARAM_CHANNEL_ID     = 'ChannelID';
@@ -128,69 +127,123 @@ const
   C_TYPE_MESSAGE         = 'message';
   C_TYPE_CHANNEL         = 'channel';
   C_MAX_CLIENT_MESSAGE   = 8192;   // istemciden beklenen tek mesaj: token yenileme
+  C_FRAME_BUFFER         = 4096;
   C_TICKET_LIFETIME      = 30;     // saniye; istemci bileti alır almaz bağlanır
+  C_STOP_WAIT_MS         = 10000;  // Stop: okuma döngülerinin bitmesi için en çok bu kadar beklenir
+  C_CLOSE_TOO_BIG        = 1009;   // RFC 6455: Message Too Big
+
+{ TRealtimeConnection }
+
+constructor TRealtimeConnection.Create(const ASocket: IWebSocket; AUsersID: Integer; AExpiresAt: Int64);
+begin
+  inherited Create;
+  FSocket   := ASocket;
+  UsersID   := AUsersID;
+  ExpiresAt := AExpiresAt;
+  FSendLock := TCriticalSection.Create;
+end;
+
+destructor TRealtimeConnection.Destroy;
+begin
+  FSocket := nil;
+  FSendLock.Free;
+  inherited Destroy;
+end;
+
+procedure TRealtimeConnection.Send(const AText: string);
+begin
+  FSendLock.Enter;
+  try
+    if FSocket.State = TWebSocketState.Open then
+      FSocket.Send(AText);
+  finally
+    FSendLock.Leave;
+  end;
+end;
+
+procedure TRealtimeConnection.Abort;
+begin
+  try
+    FSocket.Abort;
+  except
+    on E: Exception do
+      TApiLog.Debug('Realtime: abort failed: ' + E.ClassName + ': ' + E.Message);
+  end;
+end;
 
 { TRealtimeHub }
+
+class constructor TRealtimeHub.Create;
+begin
+  FInstanceLock := TCriticalSection.Create;
+end;
+
+class destructor TRealtimeHub.Destroy;
+begin
+  Stop;
+  FInstanceLock.Free;
+end;
 
 constructor TRealtimeHub.Create(ASettings: TApiSettings);
 begin
   inherited Create;
-  FPort                := ASettings.RealtimePort;
-  FOrigins             := TApiCorsMiddleware.SplitOrigins(ASettings.CorsOrigins);
-  FCertificateFile     := Trim(ASettings.RealtimeCertificateFile);
-  FKeyFile             := Trim(ASettings.RealtimeKeyFile);
-  FRootCertificateFile := Trim(ASettings.RealtimeRootCertificateFile);
-  FLock        := TCriticalSection.Create;
-  FConnections := TList<TTMSFNCWebSocketServerConnection>.Create;
-  FTickets     := TRealtimeTicketStore.Create(C_TICKET_LIFETIME);
-  FServer      := TTMSFNCWebSocketServer.Create(nil);
-  FServer.AutoSyncEvents          := False;
-  FServer.Port                    := FPort;
-  if FCertificateFile <> '' then
-  begin
-    // Kütüphanenin varsayılan SSL ayarı SSLv2/SSLv3/TLS 1.0'a da izin verir; işleyici burada kurulur.
-    FServer.OnCreateIOHandler   := ServerCreateIOHandler;
-    FServer.CertificateFile     := FCertificateFile;
-    FServer.CertificateKeyFile  := FKeyFile;
-    FServer.RootCertificateFile := FRootCertificateFile;
-    FServer.UseSSL              := True;
-  end;
-  FServer.PathName                := C_PATH_NAME;
-  FServer.OnAllow                 := ServerAllow;
-  FServer.OnHandshakeResponseSent := ServerHandshakeSent;
-  FServer.OnDisconnect            := ServerDisconnect;
-  FServer.OnMessageReceived       := ServerMessage;
-  FServer.Active                  := True;
+  FMaxConnections := ASettings.RealtimeMaxConnections;
+  FLock           := TCriticalSection.Create;
+  FIdle           := TEvent.Create(nil, True, True, '');
+  FConnections    := TList<TRealtimeConnection>.Create;
+  FTickets        := TRealtimeTicketStore.Create(C_TICKET_LIFETIME);
 end;
 
+// Önce yeni girişler kapanır, sonra açık bağlantılar kesilir; okuma döngüleri (Serve) bitince nesne serbest
+// kalır. Süre aşılırsa bağlantı listesi sızdırılmaz ama thread'ler bir sonraki okumada hata alıp çıkar.
 destructor TRealtimeHub.Destroy;
+var
+  LConnection: TRealtimeConnection;
 begin
-  if FServer <> nil then
-  begin
-    try
-      FServer.Active := False;
-    except
-      on E: Exception do
-        TApiLog.Error('Realtime: error while stopping: ' + E.ClassName + ': ' + E.Message);
-    end;
+  FLock.Enter;
+  try
+    FStopping := True;
+    for LConnection in FConnections do
+      LConnection.Abort;
+  finally
+    FLock.Leave;
   end;
-  FServer.Free;
+  if FIdle.WaitFor(C_STOP_WAIT_MS) <> wrSignaled then
+    TApiLog.Warn('Realtime: some connections did not close in time');
   FTickets.Free;
   FConnections.Free;
+  FIdle.Free;
   FLock.Free;
-  inherited;
+  inherited Destroy;
 end;
 
 class procedure TRealtimeHub.Start(ASettings: TApiSettings);
 begin
-  if (FInstance <> nil) or (ASettings = nil) or (ASettings.RealtimePort <= 0) then
+  if (ASettings = nil) or not ASettings.RealtimeEnabled then
     Exit;
-  FInstance := TRealtimeHub.Create(ASettings);
+  FInstanceLock.Enter;
+  try
+    if FInstance = nil then
+      FInstance := TRealtimeHub.Create(ASettings);
+  finally
+    FInstanceLock.Leave;
+  end;
 end;
 
 class procedure TRealtimeHub.Stop;
+var
+  LHub: TRealtimeHub;
 begin
-  FreeAndNil(FInstance);
+  if FInstanceLock = nil then
+    Exit;
+  FInstanceLock.Enter;
+  try
+    LHub      := FInstance;
+    FInstance := nil;
+  finally
+    FInstanceLock.Leave;
+  end;
+  LHub.Free;
 end;
 
 class function TRealtimeHub.IsRunning: Boolean;
@@ -198,16 +251,76 @@ begin
   Result := FInstance <> nil;
 end;
 
-class function TRealtimeHub.IsSecure: Boolean;
+// Çalışan merkezi alır ve etkin kullanım sayacını artırır (Stop, sayaç sıfırlanana kadar bekler). Merkez
+// yoksa ya da kapanıyorsa nil. Dönen nesne işi bitince Leave ile bırakılır.
+class function TRealtimeHub.AcquireInstance: TRealtimeHub;
 begin
-  Result := (FInstance <> nil) and (FInstance.FCertificateFile <> '');
+  FInstanceLock.Enter;
+  try
+    Result := FInstance;
+    if (Result <> nil) and not Result.Enter then
+      Result := nil;
+  finally
+    FInstanceLock.Leave;
+  end;
+end;
+
+function TRealtimeHub.Enter: Boolean;
+begin
+  FLock.Enter;
+  try
+    Result := not FStopping;
+    if Result then
+    begin
+      Inc(FActive);
+      FIdle.ResetEvent;
+    end;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TRealtimeHub.Leave;
+begin
+  FLock.Enter;
+  try
+    Dec(FActive);
+    if FActive = 0 then
+      FIdle.SetEvent;
+  finally
+    FLock.Leave;
+  end;
 end;
 
 class function TRealtimeHub.IssueTicket(AUsersID: Integer; ATokenExpiresAt: Int64): string;
+var
+  LHub: TRealtimeHub;
 begin
-  if FInstance = nil then
+  LHub := AcquireInstance;
+  if LHub = nil then
     raise ERealtimeTicket.Create('Realtime server is not running');
-  Result := FInstance.FTickets.Issue(AUsersID, ATokenExpiresAt, TApiJwt.UnixNow);
+  try
+    Result := LHub.FTickets.Issue(AUsersID, ATokenExpiresAt, TApiJwt.UnixNow);
+  finally
+    LHub.Leave;
+  end;
+end;
+
+class function TRealtimeHub.RedeemTicket(const ATicket: string; out AUsersID: Integer;
+  out ATokenExpiresAt: Int64): Boolean;
+var
+  LHub: TRealtimeHub;
+begin
+  AUsersID        := 0;
+  ATokenExpiresAt := 0;
+  LHub := AcquireInstance;
+  if LHub = nil then
+    Exit(False);
+  try
+    Result := LHub.FTickets.Redeem(ATicket, TApiJwt.UnixNow, AUsersID, ATokenExpiresAt);
+  finally
+    LHub.Leave;
+  end;
 end;
 
 class function TRealtimeHub.TicketLifetimeSeconds: Integer;
@@ -215,157 +328,147 @@ begin
   Result := C_TICKET_LIFETIME;
 end;
 
-class function TRealtimeHub.Port: Integer;
-begin
-  if FInstance <> nil then
-    Result := FInstance.FPort
-  else
-    Result := 0;
-end;
-
-class function TRealtimeHub.PathName: string;
-begin
-  Result := '/' + C_PATH_NAME;
-end;
-
-// TLS işleyicisi: yalnızca TLS 1.2, istemci sertifikası istenmez. Sahibi FServer'dır.
-procedure TRealtimeHub.ServerCreateIOHandler(Sender: TObject; var AIOHandler: TIdServerIOHandler);
+class function TRealtimeHub.HasRoom: Boolean;
 var
-  LHandler: TIdServerIOHandlerSSLOpenSSL;
+  LHub: TRealtimeHub;
 begin
-  LHandler := TIdServerIOHandlerSSLOpenSSL.Create(FServer);
-  LHandler.SSLOptions.CertFile     := FCertificateFile;
-  LHandler.SSLOptions.KeyFile      := FKeyFile;
-  LHandler.SSLOptions.RootCertFile := FRootCertificateFile;
-  LHandler.SSLOptions.Mode         := sslmServer;
-  LHandler.SSLOptions.VerifyMode   := [];
-  LHandler.SSLOptions.VerifyDepth  := 0;
-  LHandler.SSLOptions.SSLVersions  := [sslvTLSv1_2];
-  AIOHandler := LHandler;
-end;
-
-class procedure TRealtimeHub.NotifyUsers(const AUsers: TArray<Integer>; const AJson: string);
-begin
-  if (FInstance = nil) or (Length(AUsers) = 0) then
-    Exit;
+  LHub := AcquireInstance;
+  if LHub = nil then
+    Exit(False);
   try
-    FInstance.SendTo(AUsers, AJson);
-  except
-    on E: Exception do
-      TApiLog.Warn('Realtime: event could not be sent: ' + E.ClassName + ': ' + E.Message);
-  end;
-end;
-
-// El sıkışma isteğindeki "X-HV-Token: <token>" değerini döndürür (yoksa boş). Kütüphane başlık listesini
-// NameValueSeparator = ':' ile tutar (TTMSFNCWebSocketRequest.Create), bu yüzden Values ile okunur.
-function TRealtimeHub.ReadToken(AConnection: TTMSFNCWebSocketConnection): string;
-begin
-  Result := '';
-  if (AConnection.HandshakeRequest = nil) or (AConnection.HandshakeRequest.RawHeaders = nil) then
-    Exit;
-  Result := Trim(AConnection.HandshakeRequest.RawHeaders.Values[C_HEADER_TOKEN]);
-end;
-
-// El sıkışma adresindeki "?ticket=<bilet>" değerini döndürür (yoksa boş).
-function TRealtimeHub.ReadTicket(AConnection: TTMSFNCWebSocketConnection): string;
-begin
-  Result := '';
-  if AConnection.HandshakeRequest = nil then
-    Exit;
-  Result := TRealtimeTicketStore.TicketFromQuery(AConnection.HandshakeRequest.QueryParams);
-end;
-
-// El sıkışma: başlıktaki token ya da adresteki bilet geçerli değilse bağlantı reddedilir (kütüphane 400
-// döndürür). Başlık varsa bilete bakılmaz.
-procedure TRealtimeHub.ServerAllow(Sender: TObject; AConnection: TTMSFNCWebSocketServerConnection;
-  var AAllow: Boolean);
-var
-  LExpiresAt: Int64;
-  LOrigin: string;
-  LSession: TRealtimeSession;
-  LToken: string;
-  LUsersID: Integer;
-begin
-  if not AAllow then
-  begin
-    // Kütüphanenin kendi denetimi (başlıklar, sürüm, yol) geçmedi; nedeni görülsün diye istenen yol loglanır.
-    if AConnection.HandshakeRequest <> nil then
-      TApiLog.Warn('Realtime: handshake refused by the library. Peer=' + AConnection.PeerIP + ' Resource=' +
-        AConnection.HandshakeRequest.Resource)
-    else
-      TApiLog.Warn('Realtime: handshake refused by the library. Peer=' + AConnection.PeerIP);
-    Exit;
-  end;
-  LToken := ReadToken(AConnection);
-  if LToken <> '' then
-    AAllow := TApiJwt.TryReadToken(LToken, TApiRuntime.JwtSecret, LUsersID, LExpiresAt)
-  else
-  begin
-    LOrigin := '';
-    if AConnection.HandshakeRequest <> nil then
-      LOrigin := AConnection.HandshakeRequest.Origin;
-    if (LOrigin <> '') and not TApiCorsMiddleware.OriginAllowed(LOrigin, FOrigins) then
-    begin
-      TApiLog.Warn('Realtime: connection rejected (origin not allowed). Peer=' + AConnection.PeerIP +
-        ' Origin=' + Copy(LOrigin, 1, 200));
-      AAllow := False;
-      Exit;
+    LHub.FLock.Enter;
+    try
+      Result := LHub.FConnections.Count < LHub.FMaxConnections;
+    finally
+      LHub.FLock.Leave;
     end;
-    AAllow := FTickets.Redeem(ReadTicket(AConnection), TApiJwt.UnixNow, LUsersID, LExpiresAt);
+  finally
+    LHub.Leave;
   end;
-  if AAllow then
-  begin
-    LSession           := TRealtimeSession.Create;
-    LSession.UsersID   := LUsersID;
-    LSession.ExpiresAt := LExpiresAt;
-    AConnection.UserData     := LSession;
-    AConnection.OwnsUserData := True;
-  end
-  else
-    TApiLog.Warn('Realtime: connection rejected (invalid token or ticket). Peer=' + AConnection.PeerIP);
 end;
 
-// El sıkışma tamamlandı: bağlantı olay almaya hazır.
-procedure TRealtimeHub.ServerHandshakeSent(Sender: TObject; AConnection: TTMSFNCWebSocketServerConnection);
+function TRealtimeHub.Register(AConnection: TRealtimeConnection): Boolean;
 begin
-  if not (AConnection.UserData is TRealtimeSession) then
-    Exit;
   FLock.Enter;
   try
-    if not FConnections.Contains(AConnection) then
+    Result := not FStopping and (FConnections.Count < FMaxConnections);
+    if Result then
       FConnections.Add(AConnection);
   finally
     FLock.Leave;
   end;
-  TApiLog.Info(Format('Realtime: connected. UsersID=%d', [TRealtimeSession(AConnection.UserData).UsersID]));
 end;
 
-// Kütüphane bağlantıyı bu olaydan sonra serbest bırakır; listeden çıkarma kilit altındadır.
-procedure TRealtimeHub.ServerDisconnect(Sender: TObject; AConnection: TTMSFNCWebSocketConnection);
+procedure TRealtimeHub.Unregister(AConnection: TRealtimeConnection);
 begin
   FLock.Enter;
   try
-    if AConnection is TTMSFNCWebSocketServerConnection then
-      FConnections.Remove(TTMSFNCWebSocketServerConnection(AConnection));
+    FConnections.Remove(AConnection);
   finally
     FLock.Leave;
+  end;
+end;
+
+class function TRealtimeHub.Serve(const ASocket: IWebSocket; AUsersID: Integer; ATokenExpiresAt: Int64): Boolean;
+var
+  LConnection: TRealtimeConnection;
+  LHub: TRealtimeHub;
+begin
+  Result := False;
+  LHub   := AcquireInstance;
+  if LHub = nil then
+  begin
+    ASocket.Abort;
+    Exit;
+  end;
+  try
+    LConnection := TRealtimeConnection.Create(ASocket, AUsersID, ATokenExpiresAt);
+    try
+      if not LHub.Register(LConnection) then
+      begin
+        TApiLog.Warn(Format('Realtime: connection limit reached; UsersID=%d refused', [AUsersID]));
+        LConnection.Abort;
+        Exit;
+      end;
+      Result := True;
+      TApiLog.Info(Format('Realtime: connected. UsersID=%d', [AUsersID]));
+      try
+        LHub.ReceiveLoop(LConnection);
+      finally
+        LHub.Unregister(LConnection);
+        TApiLog.Info(Format('Realtime: disconnected. UsersID=%d', [AUsersID]));
+      end;
+    finally
+      LConnection.Free;
+    end;
+  finally
+    LHub.Leave;
+  end;
+end;
+
+// Bağlantı kapanana kadar istemci mesajlarını okur. Mesajlar çerçeve çerçeve okunur ve C_MAX_CLIENT_MESSAGE
+// ile sınırlanır (büyük mesaj belleği doldurmasın); aşan bağlantı 1009 ile kapatılır. Okuma hatası (kopma,
+// Abort) döngüyü bitirir.
+procedure TRealtimeHub.ReceiveLoop(AConnection: TRealtimeConnection);
+var
+  LBuffer: TBytes;
+  LMessage: TBytesStream;
+  LResult: TWebSocketReceiveResult;
+  LSocket: IWebSocket;
+begin
+  LSocket := AConnection.Socket;
+  SetLength(LBuffer, C_FRAME_BUFFER);
+  LMessage := TBytesStream.Create;
+  try
+    try
+      while LSocket.State = TWebSocketState.Open do
+      begin
+        LResult := LSocket.ReceiveFrame(LBuffer[0], Length(LBuffer));
+        case LResult.MessageType of
+          TWebSocketMessageType.Close:
+            begin
+              if LSocket.State = TWebSocketState.CloseReceived then
+                LSocket.SendClose(WebSocketStatusCodes.NormalClosure);
+              Break;
+            end;
+          TWebSocketMessageType.Text, TWebSocketMessageType.Binary:
+            begin
+              if LMessage.Size + LResult.Count > C_MAX_CLIENT_MESSAGE then
+              begin
+                LSocket.Close(C_CLOSE_TOO_BIG);
+                Break;
+              end;
+              if LResult.Count > 0 then
+                LMessage.WriteBuffer(LBuffer[0], LResult.Count);
+              if LResult.EndOfMessage then
+              begin
+                if LResult.MessageType = TWebSocketMessageType.Text then
+                  RenewToken(AConnection, TEncoding.UTF8.GetString(LMessage.Bytes, 0, LMessage.Size));
+                LMessage.Clear;
+              end;
+            end;
+        end;
+      end;
+    except
+      on E: Exception do
+        // Ağ kopması ve Abort burada biter; olağan durumdur.
+        TApiLog.Debug(Format('Realtime: receive ended. UsersID=%d %s: %s',
+          [AConnection.UsersID, E.ClassName, E.Message]));
+    end;
+  finally
+    LMessage.Free;
   end;
 end;
 
 // İstemciden beklenen tek mesaj token yenilemedir: {"type":"auth","token":"..."}. Token aynı kullanıcıya
 // aitse bağlantının süresi uzar; değilse mesaj yok sayılır. Diğer mesajlar yok sayılır.
-procedure TRealtimeHub.ServerMessage(Sender: TObject; AConnection: TTMSFNCWebSocketConnection;
-  const AMessage: string);
+procedure TRealtimeHub.RenewToken(AConnection: TRealtimeConnection; const AMessage: string);
 var
   LExpiresAt: Int64;
   LJson: TJSONValue;
-  LSession: TRealtimeSession;
   LToken: string;
   LUsersID: Integer;
 begin
-  if (Length(AMessage) > C_MAX_CLIENT_MESSAGE) or not (AConnection is TTMSFNCWebSocketServerConnection) or
-    not (TTMSFNCWebSocketServerConnection(AConnection).UserData is TRealtimeSession) then
-    Exit;
   LToken := '';
   LJson  := TJSONObject.ParseJSONValue(AMessage);
   try
@@ -374,34 +477,50 @@ begin
   finally
     LJson.Free;
   end;
-  if (LToken <> '') and TApiJwt.TryReadToken(LToken, TApiRuntime.JwtSecret, LUsersID, LExpiresAt) then
+  if (LToken <> '') and TApiJwt.TryReadToken(LToken, TApiRuntime.JwtSecret, LUsersID, LExpiresAt) and
+    (LUsersID = AConnection.UsersID) then
   begin
-    LSession := TRealtimeSession(TTMSFNCWebSocketServerConnection(AConnection).UserData);
     FLock.Enter;
     try
-      if LSession.UsersID = LUsersID then
-      begin
-        LSession.ExpiresAt := LExpiresAt;
-        TApiLog.Debug(Format('Realtime: token renewed. UsersID=%d', [LUsersID]));
-      end;
+      AConnection.ExpiresAt := LExpiresAt;
     finally
       FLock.Leave;
     end;
+    TApiLog.Debug(Format('Realtime: token renewed. UsersID=%d', [LUsersID]));
   end;
 end;
 
-// Olayı alıcıların açık bağlantılarına yazar. Süresi dolmuş bağlantıya olay gitmez; bağlantı kapatılır
-// (istemci yeni token ile yeniden bağlanır). Bir bağlantıdaki hata diğerlerini etkilemez.
+class procedure TRealtimeHub.NotifyUsers(const AUsers: TArray<Integer>; const AJson: string);
+var
+  LHub: TRealtimeHub;
+begin
+  if Length(AUsers) = 0 then
+    Exit;
+  LHub := AcquireInstance;
+  if LHub = nil then
+    Exit;
+  try
+    try
+      LHub.SendTo(AUsers, AJson);
+    except
+      on E: Exception do
+        TApiLog.Warn('Realtime: event could not be sent: ' + E.ClassName + ': ' + E.Message);
+    end;
+  finally
+    LHub.Leave;
+  end;
+end;
+
+// Olayı alıcıların açık bağlantılarına yazar. Süresi dolmuş bağlantıya olay gitmez, bağlantı kesilir (istemci
+// yeni token ile yeniden bağlanır). Bir bağlantıdaki hata diğerlerini etkilemez.
 procedure TRealtimeHub.SendTo(const AUsers: TArray<Integer>; const AJson: string);
 var
-  LConnection: TTMSFNCWebSocketServerConnection;
+  LConnection: TRealtimeConnection;
   LCount: Integer;
   LExpired: Integer;
   LFailed: Integer;
-  LIndex: Integer;
   LNow: Int64;
   LSent: Integer;
-  LSession: TRealtimeSession;
   LTargets: TDictionary<Integer, Boolean>;
   LUser: Integer;
 begin
@@ -413,33 +532,32 @@ begin
   try
     for LUser in AUsers do
       LTargets.AddOrSetValue(LUser, True);
+    // Kilit gönderim boyunca tutulur: Unregister da bu kilidi aldığı için bağlantı gönderim sırasında
+    // serbest kalamaz. Gönderim kısa bir olay metnidir.
     FLock.Enter;
     try
       LCount := FConnections.Count;
-      for LIndex := 0 to FConnections.Count - 1 do
+      for LConnection in FConnections do
       begin
-        LConnection := FConnections[LIndex];
-        LSession    := TRealtimeSession(LConnection.UserData);
-        if LTargets.ContainsKey(LSession.UsersID) then
-        begin
-          try
-            if LSession.ExpiresAt > LNow then
-            begin
-              LConnection.Send(AJson);
-              Inc(LSent);
-            end
-            else
-            begin
-              Inc(LExpired);
-              LConnection.SendClose('');
-            end;
-          except
-            on E: Exception do
-            begin
-              Inc(LFailed);
-              TApiLog.Warn(Format('Realtime: send failed. UsersID=%d %s: %s',
-                [LSession.UsersID, E.ClassName, E.Message]));
-            end;
+        if not LTargets.ContainsKey(LConnection.UsersID) then
+          Continue;
+        try
+          if LConnection.ExpiresAt > LNow then
+          begin
+            LConnection.Send(AJson);
+            Inc(LSent);
+          end
+          else
+          begin
+            Inc(LExpired);
+            LConnection.Abort;
+          end;
+        except
+          on E: Exception do
+          begin
+            Inc(LFailed);
+            TApiLog.Warn(Format('Realtime: send failed. UsersID=%d %s: %s',
+              [LConnection.UsersID, E.ClassName, E.Message]));
           end;
         end;
       end;
@@ -449,7 +567,7 @@ begin
   finally
     LTargets.Free;
   end;
-  // Teşhis (logLevel = DEBUG): kaç bağlantıya gönderildi; süresi dolduğu için kapatılan ya da hata veren var mı.
+  // Teşhis (logLevel = DEBUG): kaç bağlantıya gönderildi; süresi dolduğu için kesilen ya da hata veren var mı.
   TApiLog.Debug(Format('Realtime: event sent. Users=%d Connections=%d Sent=%d Expired=%d Failed=%d',
     [Length(AUsers), LCount, LSent, LExpired, LFailed]));
 end;

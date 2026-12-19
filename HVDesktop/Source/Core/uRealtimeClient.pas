@@ -42,19 +42,21 @@ type
   /// olayı alınca veriyi REST ucundan (entities/list) çeker. Bağlantı koparsa veri kaybolmaz: yeniden
   /// bağlanınca rekConnected olayı gider ve ekranlar listelerini tazeler.
   ///
-  /// Kimlik: el sıkışmada "X-HV-Token: <access token>" gönderilir (OnSendHandshake; Authorization: Bearer
-  /// kullanılmaz, sunucudaki Indy onu reddeder). Access token
-  /// 15 dakikalıktır: istemci yenilenen token'ı açık bağlantıdan {"type":"auth","token":".."} ile bildirir;
+  /// Adres: REST ile aynı sunucu ve port (http.sys), yol <BaseUrl>realtime/ws; REST https ise wss. Ayrı port,
+  /// sertifika ya da güvenlik duvarı kuralı gerekmez.
+  ///
+  /// Kimlik: el sıkışmada "Authorization: Bearer <access token>" gönderilir (OnSendHandshake); sunucuda
+  /// REST ile aynı JWT doğrulamasından geçer. Access token 15 dakikalıktır: istemci yenilenen token'ı açık bağlantıdan {"type":"auth","token":".."} ile bildirir;
   /// kullanıcı uzun süre istek yapmazsa token süresi dolmadan kendisi yeniler (EnsureFreshToken).
   ///
   /// Yeniden bağlanma: bağlantı kurulamazsa ya da koparsa 2, 5, 10, 30, 60 saniye arayla yeniden denenir.
-  /// Sunucuda anlık bildirim kapalıysa (realtimePort = 0) ya da port kapalıysa program bundan etkilenmez;
-  /// yalnızca ekranlar kendiliğinden yenilenmez.
+  /// Sunucuda anlık bildirim kapalıysa (realtimeEnabled = false, 503) ya da bağlantı sınırı doluysa program
+  /// bundan etkilenmez; yalnızca ekranlar kendiliğinden yenilenmez.
   ///
   /// Thread'ler: Connect bloklayan bir çağrıdır, arka plan görevinde yapılır. Kütüphanenin mesaj ve kopma
   /// olayları ana thread'e kuyruklanır (AutoSyncEvents); abonelere olaylar her zaman ana thread'de gelir.
   /// Kullanım:
-  ///   TRealtimeClient.Start(TAppContext.Client, TAppContext.Settings);   // girişten sonra
+  ///   TRealtimeClient.Start(FClient, FClient.BaseUrl);                    // girişten sonra
   ///   FHandle := TRealtimeClient.Subscribe(procedure(const AEvent: TRealtimeEvent) begin ... end);
   ///   TRealtimeClient.Unsubscribe(FHandle);                               // ekran kapanırken
   ///   TRealtimeClient.Stop;                                               // oturum kapanırken
@@ -98,9 +100,9 @@ type
   public
     class constructor Create;
     class destructor Destroy;
-    /// Bağlantıyı başlatır. Adres REST adresinden (ABaseUrl) türer: aynı sunucu, APort portu, APath yolu;
-    /// REST https ise wss kullanılır. APort <= 0 ise anlık bildirim kullanılmaz. Önceki bağlantı kapatılır.
-    class procedure Start(AApi: THVApiClient; const ABaseUrl: string; APort: Integer; const APath: string); static;
+    /// Bağlantıyı başlatır. Adres REST adresinden (ABaseUrl) türer: aynı sunucu ve port, yol
+    /// <ABaseUrl yolu>realtime/ws; REST https ise wss kullanılır. Önceki bağlantı kapatılır.
+    class procedure Start(AApi: THVApiClient; const ABaseUrl: string); static;
     /// Bağlantıyı kapatır (oturum kapanırken, program kapanırken). Abonelikler kalır.
     class procedure Stop; static;
     class function Connected: Boolean; static;
@@ -128,7 +130,10 @@ const
   // Token süresinin bitmesine bu kadar kala bağlantı kendisi yeniler (kullanıcı istek yapmıyorsa).
   C_RENEW_MARGIN_SEC    = 120;
   C_SCHEME_HTTPS        = 'https';
-  C_HEADER_TOKEN        = 'X-HV-Token: ';
+  C_PORT_HTTP           = 80;
+  C_PORT_HTTPS          = 443;
+  C_REALTIME_ROUTE      = 'realtime/ws';
+  C_HEADER_TOKEN        = 'Authorization: Bearer ';
   C_FIELD_TYPE          = 'type';
   C_FIELD_TOKEN         = 'token';
   C_FIELD_CHANNEL_ID    = 'channelId';
@@ -170,14 +175,16 @@ begin
   FTimer.Enabled  := True;
 end;
 
-class procedure TRealtimeClient.Start(AApi: THVApiClient; const ABaseUrl: string; APort: Integer;
-  const APath: string);
+class procedure TRealtimeClient.Start(AApi: THVApiClient; const ABaseUrl: string);
 var
+  LPath: string;
+  LPort: Integer;
+  LSecure: Boolean;
   LUri: TURI;
   LValid: Boolean;
 begin
   Stop;
-  if (AApi = nil) or (APort <= 0) or (Trim(ABaseUrl) = '') then
+  if (AApi = nil) or (Trim(ABaseUrl) = '') then
     Exit;
   LValid := True;
   try
@@ -191,8 +198,14 @@ begin
   end;
   if LValid then
   begin
-    FInstance := TRealtimeClient.CreateConnection(AApi, LUri.Host, APort, APath,
-      SameText(LUri.Scheme, C_SCHEME_HTTPS));
+    LSecure := SameText(LUri.Scheme, C_SCHEME_HTTPS);
+    LPort   := LUri.Port;
+    if LPort <= 0 then
+      LPort := IfThen(LSecure, C_PORT_HTTPS, C_PORT_HTTP);
+    LPath := LUri.Path;
+    if not LPath.EndsWith('/') then
+      LPath := LPath + '/';
+    FInstance := TRealtimeClient.CreateConnection(AApi, LUri.Host, LPort, LPath + C_REALTIME_ROUTE, LSecure);
     FInstance.TryConnect;
   end;
 end;
@@ -369,7 +382,7 @@ begin
     FConnected  := True;
     FSentToken  := FHandshakeToken;
     FRetryIndex := 0;
-    TClientLog.Info(Format('Realtime: connected to %s:%d', [FHost, FPort]));
+    TClientLog.Info(Format('Realtime: connected to %s:%d/%s', [FHost, FPort, FPath.TrimLeft(['/'])]));
     LEvent      := Default(TRealtimeEvent);
     LEvent.Kind := rekConnected;
     Notify(LEvent);

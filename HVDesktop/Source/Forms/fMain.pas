@@ -1264,8 +1264,10 @@ begin
       end);
   end;
   UpdateBadges;
-  TRealtimeClient.Start(FClient, FClient.BaseUrl, TAppContext.Settings.RealtimePort,
-    TAppContext.Settings.RealtimePath);
+  if TAppContext.Settings.RealtimeEnabled then
+    TRealtimeClient.Start(FClient, FClient.BaseUrl)
+  else
+    TRealtimeClient.Stop;
   RequestUnread;
 end;
 

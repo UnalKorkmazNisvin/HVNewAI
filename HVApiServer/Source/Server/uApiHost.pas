@@ -25,7 +25,9 @@ implementation
 uses
   System.StrUtils,
   Sparkle.HttpServer.Module,
+  Sparkle.HttpServer.Context,
   Sparkle.Middleware.Compress,
+  Sparkle.Middleware.WebSocket,
   Sparkle.Middleware.Jwt,
   XData.Server.Module,
   XData.Module.Events,
@@ -43,6 +45,33 @@ uses
   uAiAssistant,
   uNotificationDispatcher,
   uRealtimeHub;
+
+type
+  /// Sıkıştırma middleware'i; WebSocket el sıkışmasını sıkıştırmadan geçirir (yükseltilen bağlantının yanıt
+  /// yazıcısı değiştirilmesin, İ3).
+  TApiCompressMiddleware = class(THttpServerMiddleware, IHttpServerMiddleware)
+  strict private
+    FInner: IHttpServerMiddleware;
+  protected
+    procedure ProcessRequest(Context: THttpServerContext; Next: THttpServerProc); override;
+  public
+    constructor Create;
+  end;
+
+constructor TApiCompressMiddleware.Create;
+begin
+  inherited Create;
+  FInner := TCompressMiddleware.Create;
+end;
+
+// Sparkle middleware arayüzü yalnızca GetMiddlewareFunc verir: iç middleware Next'i saran işleve çevrilip çağrılır.
+procedure TApiCompressMiddleware.ProcessRequest(Context: THttpServerContext; Next: THttpServerProc);
+begin
+  if SameText(Context.Request.Headers.Get('Upgrade'), 'websocket') then
+    Next(Context)
+  else
+    FInner.GetMiddlewareFunc()(Next)(Context);
+end;
 
 destructor TApiHost.Destroy;
 begin
@@ -88,7 +117,7 @@ begin
         TApiLog.Info('CORS origins: ' + String.Join(', ', LOrigins));
       LModule.AddMiddleware(TApiCorsMiddleware.Create(LOrigins));
     end;
-    LModule.AddMiddleware(TCompressMiddleware.Create);
+    LModule.AddMiddleware(TApiCompressMiddleware.Create);
     // İmzası ya da süresi geçersiz token'ı reddeder; token taşımayan istek anonim sayılır
     // ve [Authorize] işaretli uçlara erişemez.
     LModule.AddMiddleware(TJwtMiddleware.Create(TApiRuntime.JwtSecret));
@@ -98,6 +127,10 @@ begin
         LSettings.AuthRateLimitPerMinute))
     else
       TApiLog.Warn('Rate limiting is disabled (rateLimitPerMinute and authRateLimitPerMinute are 0)');
+    // Anlık bildirimler (İ3): WebSocket el sıkışması aynı http.sys adresine gelir (GET realtime/ws). Middleware
+    // yalnızca yükseltmeyi hazırlar; kimlik ve kaynak denetimi RealtimeServiceImp'tedir (AllowedOrigins boş).
+    if LSettings.RealtimeEnabled then
+      LModule.AddMiddleware(TWebSocketMiddleware.Create);
     if LSettings.SwaggerEnabled then
     begin
       RegisterOpenAPIService;
@@ -144,26 +177,13 @@ begin
   // (http.sys sertifika bağlaması: netsh http add sslcert ipport=0.0.0.0:<port> certhash=... appid={...}).
   if not LSettings.BaseUrl.StartsWith('https://', True) then
     TApiLog.Warn('Base URL is not HTTPS; tokens and passwords travel unencrypted. Use https in production.');
-  // Anlık bildirimler (WebSocket) ayrı portta dinlenir. Başlatılamazsa REST servisi çalışmaya devam eder;
-  // istemciler olay alamaz ama veriyi yine REST'ten okur.
-  try
-    TRealtimeHub.Start(LSettings);
-    if TRealtimeHub.IsRunning and TRealtimeHub.IsSecure then
-      TApiLog.Info(Format('Realtime (WebSocket, TLS) started on port %d', [LSettings.RealtimePort]))
-    else if TRealtimeHub.IsRunning then
-    begin
-      TApiLog.Info(Format('Realtime (WebSocket) started on port %d', [LSettings.RealtimePort]));
-      // Masaüstü istemci REST https ise wss ile bağlanır; sertifika yoksa bağlantı kurulamaz.
-      if LSettings.BaseUrl.StartsWith('https://', True) then
-        TApiLog.Warn('Base URL is HTTPS but realtime has no certificate (realtimeCertificateFile); ' +
-          'clients will fail to connect with wss');
-    end
-    else
-      TApiLog.Info('Realtime (WebSocket) is disabled (realtimePort = 0)');
-  except
-    on E: Exception do
-      TApiLog.Error('Realtime (WebSocket) could not be started: ' + E.ClassName + ': ' + E.Message);
-  end;
+  // Anlık bildirimler (WebSocket) REST ile aynı adreste (<BaseUrl>realtime/ws). TLS REST'in sertifikasından gelir.
+  TRealtimeHub.Start(LSettings);
+  if TRealtimeHub.IsRunning then
+    TApiLog.Info(Format('Realtime (WebSocket) enabled at %srealtime/ws (max %d connections)',
+      [LSettings.BaseUrl, LSettings.RealtimeMaxConnections]))
+  else
+    TApiLog.Info('Realtime (WebSocket) is disabled (realtimeEnabled = false)');
   // Bildirimler: hatırlatmaları yazar ve yeni bildirimleri kullanıcılara duyurur (anlık bildirim kapalıysa da
   // çalışır; bildirimler listede görünür).
   TNotificationDispatcher.Launch;

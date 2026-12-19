@@ -49,6 +49,8 @@ const
   C_HEALTH_SUFFIX     = '/health';
   C_CLAIM_SUBJECT     = 'sub';
   C_HTTP_SERVER_ERROR = 500;
+  C_HEADER_UPGRADE    = 'Upgrade';
+  C_UPGRADE_WEBSOCKET = 'websocket';
 
 constructor TApiRequestLogMiddleware.Create(ALogAll: Boolean; ASlowMs: Integer);
 begin
@@ -126,7 +128,10 @@ begin
     LPath := Context.Request.Uri.Path;
     LLine := Format('Request %s %s %d %d ms user=%s ip=%s',
       [Context.Request.Method, LPath, LStatus, LElapsed, RequestUser(Context), Context.Request.RemoteIp]);
-    if (FSlowMs > 0) and (LElapsed >= FSlowMs) then
+    // WebSocket bağlantısı (realtime/ws) kapanana kadar sürer: süresi yavaş istek sayılmaz.
+    if SameText(Context.Request.Headers.Get(C_HEADER_UPGRADE), C_UPGRADE_WEBSOCKET) then
+      TApiLog.Info('WebSocket closed: ' + LLine)
+    else if (FSlowMs > 0) and (LElapsed >= FSlowMs) then
       TApiLog.Warn('Slow request: ' + LLine)
     else if FLogAll then
     begin
