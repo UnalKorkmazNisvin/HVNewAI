@@ -31,6 +31,8 @@ uses
   fMessage in 'Source\Forms\fMessage.pas' {frmMessage},
   fIconPicker in 'Source\Forms\fIconPicker.pas' {frmIconPicker},
   uEntityLookups in 'Source\Core\uEntityLookups.pas',
+  uListExport in 'Source\Core\uListExport.pas',
+  uListLayouts in 'Source\Core\uListLayouts.pas',
   uSystemCatalog in 'Source\Core\uSystemCatalog.pas',
   uFormPages in 'Source\Core\uFormPages.pas',
   uScreenDefs in 'Source\Core\uScreenDefs.pas',

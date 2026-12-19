@@ -94,6 +94,15 @@ object frmEntityList: TfrmEntityList
       TabOrder = 2
       OnClick = btnRefreshClick
     end
+    object btnExport: TButton
+      Left = 514
+      Top = 27
+      Width = 80
+      Height = 27
+      Caption = 'Export'
+      TabOrder = 3
+      OnClick = btnExportClick
+    end
     object btnNew: TButton
       Tag = 10179
       Left = 600
@@ -102,7 +111,7 @@ object frmEntityList: TfrmEntityList
       Height = 27
       Anchors = [akTop, akRight]
       Caption = 'New'
-      TabOrder = 3
+      TabOrder = 4
       OnClick = btnNewClick
     end
     object btnDetails: TButton
@@ -113,7 +122,7 @@ object frmEntityList: TfrmEntityList
       Height = 27
       Anchors = [akTop, akRight]
       Caption = 'Details'
-      TabOrder = 4
+      TabOrder = 5
       OnClick = btnDetailsClick
     end
     object btnClose: TButton
@@ -125,7 +134,7 @@ object frmEntityList: TfrmEntityList
       Anchors = [akTop, akRight]
       Cancel = True
       Caption = 'Close'
-      TabOrder = 5
+      TabOrder = 6
       OnClick = btnCloseClick
     end
   end

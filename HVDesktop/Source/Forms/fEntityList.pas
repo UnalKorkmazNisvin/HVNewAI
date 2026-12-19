@@ -15,6 +15,7 @@ uses
   Vcl.ExtCtrls,
   Vcl.Grids,
   Vcl.Mask,
+  Vcl.Menus,
   RzEdit,
   RzSpnEdt,
   fEntityEdit,
@@ -32,6 +33,8 @@ type
   /// Tüm listelerde geçerli iki gösterim kuralı (bkz. grdListDrawCell):
   ///   - Sunucudan IconID kolonu geliyorsa ve değeri > 0 ise ikon, ad sütununun başına çizilir.
   ///   - Sütunlar arasında Status varsa sayı yerine caption 10314 (aktif) / 10313 (pasif) ikonu ve metni gelir.
+  /// Grid'e sağ tıklamak sütun menüsünü açar: işareti kaldırılan sütun gizlenir ve seçim kullanıcı bazında
+  /// saklanır (TListLayouts). Export düğmesi süzgeçten geçen satırları görünen sütunlarla Excel'e yazar.
   TfrmEntityList = class(TForm)
     pnlHeader: TPanel;
     lblTitle: TLabel;
@@ -40,6 +43,7 @@ type
     spnType: TRzSpinEdit;
     edtSearch: TEdit;
     btnRefresh: TButton;
+    btnExport: TButton;
     btnNew: TButton;
     btnDetails: TButton;
     btnClose: TButton;
@@ -50,6 +54,7 @@ type
     lstSide: TListBox;
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure btnRefreshClick(Sender: TObject);
+    procedure btnExportClick(Sender: TObject);
     procedure btnNewClick(Sender: TObject);
     procedure btnDetailsClick(Sender: TObject);
     procedure btnCloseClick(Sender: TObject);
@@ -85,6 +90,19 @@ type
     /// Tanımda liste süzgeci varsa (TEntityDef.ListFilter) seçim kutusu ve seçeneklerin değerleri (ilki 0 = All).
     FFilterBox: TComboBox;
     FFilterValues: TArray<Integer>;
+    /// Sütun menüsü (grid'e sağ tık): önce her sütun için bir öğe (sütun sırasıyla), ardından "tümünü göster".
+    FColumnsMenu: TPopupMenu;
+    /// Sütunların gizli olup olmadığı ve gizlenmeden önceki genişlikleri (FDef.Columns sırasıyla).
+    FHidden: TArray<Boolean>;
+    FShownWidths: TArray<Integer>;
+    procedure ApplyColumnVisibility;
+    procedure ColumnMenuClick(Sender: TObject);
+    function ExportText(ASource: Integer; ACol: Integer): string;
+    function LayoutKey: string;
+    procedure SaveLayout;
+    procedure SetupColumnsMenu;
+    procedure ShowAllColumnsClick(Sender: TObject);
+    function VisibleColumnCount: Integer;
     procedure ApplyFilter;
     procedure FilterBoxChange(Sender: TObject);
     procedure FilterItemsLoaded(const AError: string);
@@ -131,11 +149,14 @@ uses
   uIconLibrary,
   uApiClient,
   uAppContext,
+  uClientLog,
   uAppTheme,
   uDesignTokens,
   uNavPane,
   uJsonHelper,
   uLabelSets,
+  uListExport,
+  uListLayouts,
   uLocalizer,
   uUserGrants;
 
@@ -172,6 +193,8 @@ const
   C_STATUS_MIN_WIDTH = 110;
   C_COLOR_ACTIVE     = C_TOKEN_COLOR_STATUS_SUCCESS;   // yeşil (Design\tokens.json)
   C_COLOR_PASSIVE    = C_TOKEN_COLOR_STATUS_NEUTRAL;   // gri
+  // Gizli sütunun genişliği: VCL grid'i negatif genişlikteki sütunu (çizgisiyle birlikte) çizmez.
+  C_HIDDEN_WIDTH     = -1;
 
 class procedure TfrmEntityList.Open(const ADef: TEntityDef; AEditClass: TfrmEntityEditClass);
 var
@@ -246,6 +269,7 @@ begin
       grdList.ColWidths[LIndex] := Max(grdList.ColWidths[LIndex], MulDiv(C_STATUS_MIN_WIDTH, CurrentPPI, C_BASE_PPI));
     end;
   end;
+  SetupColumnsMenu;
   // İkon paketi yüklenemezse satırlar ikonsuz görünür.
   try
     TIconLibrary.Load;
@@ -415,6 +439,7 @@ procedure TfrmEntityList.SetBusy(ABusy: Boolean);
 begin
   FBusy              := ABusy;
   btnRefresh.Enabled := not ABusy;
+  btnExport.Enabled  := not ABusy;
   if FFilterBox <> nil then
     FFilterBox.Enabled := not ABusy;
   btnDetails.Enabled := not ABusy;
@@ -943,6 +968,173 @@ end;
 procedure TfrmEntityList.btnRefreshClick(Sender: TObject);
 begin
   Reload;
+end;
+
+// Kullanıcının bu listedeki sütun düzeninin anahtarı: aynı tablonun farklı alt tanımları (tür) ayrı saklanır.
+function TfrmEntityList.LayoutKey: string;
+begin
+  Result := Format('%d.%s.%d', [FDef.FormID, FDef.Name, FDef.TypeValue]);
+end;
+
+// Sütun menüsünü kurar ve kullanıcının kayıtlı düzenini uygular (Setup, başlıklar ve genişlikler hazırken çağırır).
+procedure TfrmEntityList.SetupColumnsMenu;
+var
+  LField: string;
+  LHidden: TArray<string>;
+  LIndex: Integer;
+  LItem: TMenuItem;
+begin
+  SetLength(FHidden, Length(FDef.Columns));
+  SetLength(FShownWidths, Length(FDef.Columns));
+  LHidden      := TListLayouts.HiddenFields(TAppContext.Client.Session.LoginName, LayoutKey);
+  FColumnsMenu := TPopupMenu.Create(Self);
+  for LIndex := 0 to High(FDef.Columns) do
+  begin
+    FShownWidths[LIndex] := grdList.ColWidths[LIndex];
+    FHidden[LIndex]      := False;
+    for LField in LHidden do
+      FHidden[LIndex] := FHidden[LIndex] or SameText(LField, FDef.Columns[LIndex].FieldName);
+    LItem         := TMenuItem.Create(FColumnsMenu);
+    LItem.Caption := StringReplace(grdList.Cells[LIndex, 0], '&', '&&', [rfReplaceAll]);
+    LItem.Tag     := LIndex;
+    LItem.OnClick := ColumnMenuClick;
+    FColumnsMenu.Items.Add(LItem);
+  end;
+  FColumnsMenu.Items.NewBottomLine;
+  LItem         := TMenuItem.Create(FColumnsMenu);
+  LItem.Caption := TLocalizer.Text('EntityList.ShowAllColumns', 'Show all columns');
+  LItem.OnClick := ShowAllColumnsClick;
+  FColumnsMenu.Items.Add(LItem);
+  // Kayıtlı düzen tüm sütunları gizliyorsa (ör. tanımdaki sütunlar değişti) hepsi gösterilir.
+  if VisibleColumnCount = 0 then
+  begin
+    for LIndex := 0 to High(FHidden) do
+      FHidden[LIndex] := False;
+  end;
+  grdList.PopupMenu := FColumnsMenu;
+  ApplyColumnVisibility;
+end;
+
+function TfrmEntityList.VisibleColumnCount: Integer;
+var
+  LHidden: Boolean;
+begin
+  Result := 0;
+  for LHidden in FHidden do
+  begin
+    if not LHidden then
+      Inc(Result);
+  end;
+end;
+
+// Gizli sütunlar daraltılır; yeniden gösterilen sütun gizlenmeden önceki genişliğine döner.
+procedure TfrmEntityList.ApplyColumnVisibility;
+var
+  LIndex: Integer;
+begin
+  for LIndex := 0 to High(FHidden) do
+  begin
+    if FHidden[LIndex] then
+      grdList.ColWidths[LIndex] := C_HIDDEN_WIDTH
+    else if grdList.ColWidths[LIndex] <= 0 then
+      grdList.ColWidths[LIndex] := FShownWidths[LIndex];
+    FColumnsMenu.Items[LIndex].Checked := not FHidden[LIndex];
+  end;
+end;
+
+procedure TfrmEntityList.SaveLayout;
+var
+  LFields: TArray<string>;
+  LIndex: Integer;
+begin
+  LFields := nil;
+  for LIndex := 0 to High(FHidden) do
+  begin
+    if FHidden[LIndex] then
+      LFields := LFields + [FDef.Columns[LIndex].FieldName];
+  end;
+  TListLayouts.SetHiddenFields(TAppContext.Client.Session.LoginName, LayoutKey, LFields);
+end;
+
+// Sütun öğesi: sütunu gizler ya da gösterir. Son görünen sütun gizlenmez.
+procedure TfrmEntityList.ColumnMenuClick(Sender: TObject);
+var
+  LIndex: Integer;
+begin
+  LIndex := TMenuItem(Sender).Tag;
+  if (LIndex < 0) or (LIndex > High(FHidden)) or (not FHidden[LIndex] and (VisibleColumnCount <= 1)) then
+    Exit;
+  if not FHidden[LIndex] then
+    FShownWidths[LIndex] := grdList.ColWidths[LIndex];
+  FHidden[LIndex] := not FHidden[LIndex];
+  ApplyColumnVisibility;
+  SaveLayout;
+end;
+
+procedure TfrmEntityList.ShowAllColumnsClick(Sender: TObject);
+var
+  LIndex: Integer;
+begin
+  for LIndex := 0 to High(FHidden) do
+    FHidden[LIndex] := False;
+  ApplyColumnVisibility;
+  SaveLayout;
+end;
+
+// Aktarılan hücre metni: durum sütunu ekrandaki gibi Active / Passive, diğerleri yüklenen metin (ad sütunu
+// İngilizce ad).
+function TfrmEntityList.ExportText(ASource: Integer; ACol: Integer): string;
+begin
+  if ACol <> FStatusCol then
+    Result := FRows[ASource][ACol]
+  else if FRowStatus[ASource] = C_STATUS_ACTIVE then
+    Result := TLocalizer.Caption(C_CAPTION_ACTIVE, 'Active')
+  else
+    Result := TLocalizer.Caption(C_CAPTION_PASSIVE, 'Passive');
+end;
+
+// Süzgeçten geçen satırları (ekrandaki sırayla) görünen sütunlarla Excel'e yazar.
+procedure TfrmEntityList.btnExportClick(Sender: TObject);
+var
+  LCol: Integer;
+  LCols: TArray<Integer>;
+  LFileName: string;
+  LIndex: Integer;
+  LRow: Integer;
+  LRows: TArray<TArray<string>>;
+  LTitles: TArray<string>;
+begin
+  if FBusy or (Length(FRowIndex) = 0) then
+    Exit;
+  LFileName := TListExport.AskFileName(FDef.Title);
+  if LFileName = '' then
+    Exit;
+  LCols := nil;
+  for LCol := 0 to High(FHidden) do
+  begin
+    if not FHidden[LCol] then
+      LCols := LCols + [LCol];
+  end;
+  SetLength(LTitles, Length(LCols));
+  for LIndex := 0 to High(LCols) do
+    LTitles[LIndex] := grdList.Cells[LCols[LIndex], 0];
+  SetLength(LRows, Length(FRowIndex));
+  for LRow := 0 to High(FRowIndex) do
+  begin
+    SetLength(LRows[LRow], Length(LCols));
+    for LIndex := 0 to High(LCols) do
+      LRows[LRow][LIndex] := ExportText(FRowIndex[LRow], LCols[LIndex]);
+  end;
+  try
+    TListExport.ToXlsx(LFileName, LTitles, LRows);
+    lblInfo.Caption := Format(TLocalizer.Text('EntityList.Exported', '%d record(s) exported'), [Length(LRows)]);
+  except
+    on E: Exception do
+    begin
+      TClientLog.Error('List export failed (' + FDef.Name + '): ' + E.Message);
+      lblInfo.Caption := E.Message;
+    end;
+  end;
 end;
 
 procedure TfrmEntityList.btnNewClick(Sender: TObject);

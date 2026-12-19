@@ -225,6 +225,8 @@
             <Form>frmIconPicker</Form>
         </DCCReference>
         <DCCReference Include="Source\Core\uEntityLookups.pas"/>
+        <DCCReference Include="Source\Core\uListExport.pas"/>
+        <DCCReference Include="Source\Core\uListLayouts.pas"/>
         <DCCReference Include="Source\Core\uSystemCatalog.pas"/>
         <DCCReference Include="Source\Core\uFormPages.pas"/>
         <DCCReference Include="Source\Core\uScreenDefs.pas"/>

@@ -192,6 +192,7 @@
         <DCCReference Include="..\HVDesktop\Source\Core\uLocalizer.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uApiClient.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uDesignTokens.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uListLayouts.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uJsonHelper.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uLabelSets.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uUserGrants.pas"/>
@@ -219,6 +220,7 @@
         <DCCReference Include="Source\Desktop\TestLabelSets.pas"/>
         <DCCReference Include="Source\Desktop\TestJsonHelper.pas"/>
         <DCCReference Include="Source\Desktop\TestDesignTokens.pas"/>
+        <DCCReference Include="Source\Desktop\TestListLayouts.pas"/>
         <DCCReference Include="Source\Contracts\TestFormPagesContract.pas"/>
         <DCCReference Include="Source\Contracts\TestEntityDbContract.pas"/>
         <DCCReference Include="Source\Contracts\uTestScreenDefs.pas"/>
