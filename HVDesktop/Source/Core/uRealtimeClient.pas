@@ -69,6 +69,7 @@ type
     FConnected: Boolean;
     FConnecting: Boolean;
     FHost: string;
+    FLastPing: TDateTime;
     /// Bağlantı görevinin kullandığı token; görev thread'inde yazılır, aynı thread'de (el sıkışma) okunur.
     FHandshakeToken: string;
     FNextAttempt: TDateTime;
@@ -88,6 +89,7 @@ type
     procedure DropSocket;
     function NewSocket: TTMSFNCWebSocketClient;
     procedure ScheduleRetry;
+    procedure SendPing;
     procedure SendToken;
     procedure Shutdown;
     procedure SocketDisconnect(Sender: TObject; AConnection: TTMSFNCWebSocketConnection);
@@ -129,6 +131,9 @@ const
   C_RETRY_SECONDS: array[0..4] of Integer = (2, 5, 10, 30, 60);
   // Token süresinin bitmesine bu kadar kala bağlantı kendisi yeniler (kullanıcı istek yapmıyorsa).
   C_RENEW_MARGIN_SEC    = 120;
+  // Boşta bağlantı http.sys zaman aşımına (EntityBody / IdleConnection, varsayılan 120 sn) düşmesin ve kopuk
+  // bağlantı fark edilsin diye bu aralıkla ping gönderilir; sunucu (Sparkle) pong ile yanıtlar.
+  C_PING_SECONDS        = 30;
   C_SCHEME_HTTPS        = 'https';
   C_PORT_HTTP           = 80;
   C_PORT_HTTPS          = 443;
@@ -380,6 +385,7 @@ begin
   else
   begin
     FConnected  := True;
+    FLastPing   := Now;
     FSentToken  := FHandshakeToken;
     FRetryIndex := 0;
     TClientLog.Info(Format('Realtime: connected to %s:%d/%s', [FHost, FPort, FPath.TrimLeft(['/'])]));
@@ -486,6 +492,23 @@ begin
   end;
 end;
 
+procedure TRealtimeClient.SendPing;
+begin
+  if not FConnected or (FSocket = nil) or (Now < IncSecond(FLastPing, C_PING_SECONDS)) then
+    Exit;
+  FLastPing := Now;
+  try
+    FSocket.Ping('hv');
+  except
+    on E: Exception do
+    begin
+      TClientLog.Info('Realtime: ping failed: ' + E.ClassName);
+      DropSocket;
+      ScheduleRetry;
+    end;
+  end;
+end;
+
 // Kullanıcı uzun süre istek yapmazsa token bağlantı açıkken dolmasın diye arka planda yenilenir.
 procedure TRealtimeClient.TryRenewToken;
 var
@@ -536,6 +559,7 @@ begin
   if FConnected then
   begin
     SendToken;
+    SendPing;
     TryRenewToken;
   end
   else if not FConnecting and (Now >= FNextAttempt) then

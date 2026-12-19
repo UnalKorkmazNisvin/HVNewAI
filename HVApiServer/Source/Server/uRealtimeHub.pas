@@ -452,7 +452,7 @@ begin
     except
       on E: Exception do
         // Ağ kopması ve Abort burada biter; olağan durumdur.
-        TApiLog.Debug(Format('Realtime: receive ended. UsersID=%d %s: %s',
+        TApiLog.Info(Format('Realtime: receive ended. UsersID=%d %s: %s',
           [AConnection.UsersID, E.ClassName, E.Message]));
     end;
   finally
