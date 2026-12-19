@@ -69,7 +69,10 @@ var
   LPos: Integer;
 begin
   LBase  := TApiRuntime.Settings.BaseUrl;
-  Result := IfThen(LBase.StartsWith('https://', True), 443, 80);
+  if LBase.StartsWith('https://', True) then
+    Result := 443
+  else
+    Result := 80;
   LPos   := Pos('://', LBase);
   if LPos > 0 then
     LBase := Copy(LBase, LPos + 3, MaxInt);
