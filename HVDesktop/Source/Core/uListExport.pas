@@ -28,7 +28,9 @@ uses
   System.SysUtils,
   Vcl.Dialogs,
   VCL.FlexCel.Core,
-  FlexCel.XlsAdapter;
+  FlexCel.XlsAdapter,
+  // AutofitCol metni ölçmek için çizim motoruna ihtiyaç duyar; bu birim motoru başlatır.
+  FlexCel.Render;
 
 const
   C_EXTENSION      = 'xlsx';
