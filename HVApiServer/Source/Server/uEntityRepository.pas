@@ -7,6 +7,7 @@ uses
   System.Classes,
   System.JSON,
   Data.DB,
+  FireDAC.Stan.Param,
   FireDAC.Comp.Client;
 
 type
@@ -55,9 +56,14 @@ type
   TEntityRepository = class
   strict private
     FConnection: TFDConnection;
-    procedure BindParams(AProc: TFDStoredProc; const AInfo: TEntityInfo; AData: TJSONObject;
-      const AValues: TEntityServerValues);
   public
+    /// Yordam parametrelerini doldurur: sunucu değerleri (UserId, UserTerminal, Request, PasswordHash, HashScheme,
+    /// UseKey ise anahtar) AValues'tan; kayıt izi / durum kolonları ve FileData NULL; diğerleri AData'daki aynı adlı
+    /// alandan (ad büyük/küçük harfe bakılmadan). Dönüş ve çıkış parametrelerine dokunulmaz.
+    class procedure BindParams(AParams: TFDParams; const AInfo: TEntityInfo; AData: TJSONObject;
+      const AValues: TEntityServerValues); static;
+    /// Geçerli satırı {"Kolon": değer, ...} nesnesine çevirir; ASkip verilmişse o kolon yazılmaz.
+    class function RowToJson(ADataSet: TDataSet; ASkip: TField = nil): TJSONObject; static;
     /// Yalnızca listedeki tablolar çağrılabilir; ad büyük/küçük harfe bakılmadan aranır.
     class function TryFind(const AName: string; out AInfo: TEntityInfo): Boolean; static;
     /// Tüm şemalardaki tablolar ([system], [common], [workspace], [operation], [excursion] sırasıyla).
@@ -99,7 +105,6 @@ implementation
 uses
   System.Generics.Collections,
   System.StrUtils,
-  FireDAC.Stan.Param,
   uApiStoredProc,
   uCommonEntities,
   uOperationEntities,
@@ -329,16 +334,16 @@ begin
   end;
 end;
 
-procedure TEntityRepository.BindParams(AProc: TFDStoredProc; const AInfo: TEntityInfo; AData: TJSONObject;
+class procedure TEntityRepository.BindParams(AParams: TFDParams; const AInfo: TEntityInfo; AData: TJSONObject;
   const AValues: TEntityServerValues);
 var
   LIndex: Integer;
   LName: string;
   LParam: TFDParam;
 begin
-  for LIndex := 0 to AProc.Params.Count - 1 do
+  for LIndex := 0 to AParams.Count - 1 do
   begin
-    LParam := AProc.Params[LIndex];
+    LParam := AParams[LIndex];
     // Dönüş değeri (@RETURN_VALUE) ve çıkış parametreleri doldurulmaz.
     if LParam.ParamType in [ptUnknown, ptInput, ptInputOutput] then
     begin
@@ -373,7 +378,7 @@ end;
 // Geçerli satırı {"Kolon": değer, ...} nesnesine çevirir. Tarihler yyyy-mm-dd, tarih-saatler
 // yyyy-mm-ddThh:nn:ss biçiminde metin olarak gider; UTC kayıt anları (CreatedAt ...) sonuna Z eklenir.
 // ASkip verilmişse o kolon yazılmaz (sayfalı listelerdeki TotalCount).
-function RowToJson(ADataSet: TDataSet; ASkip: TField = nil): TJSONObject;
+class function TEntityRepository.RowToJson(ADataSet: TDataSet; ASkip: TField): TJSONObject;
 var
   LField: TField;
   LIndex: Integer;
@@ -469,7 +474,7 @@ var
 begin
   LProc := TApiStoredProc.New(FConnection, AInfo.Schema, AInfo.ListProc);
   try
-    BindParams(LProc, AInfo, AData, AValues);
+    BindParams(LProc.Params, AInfo, AData, AValues);
     LProc.Open;
     Result := DataSetToListJson(LProc);
   finally
@@ -484,7 +489,7 @@ var
 begin
   LProc := TApiStoredProc.New(FConnection, AInfo.Schema, AInfo.ItemProc);
   try
-    BindParams(LProc, AInfo, AData, AValues);
+    BindParams(LProc.Params, AInfo, AData, AValues);
     LProc.Open;
     Result := not LProc.Eof;
     if Result then
@@ -519,7 +524,7 @@ var
 begin
   LProc := TApiStoredProc.New(FConnection, AInfo.Schema, AInfo.CrudProc);
   try
-    BindParams(LProc, AInfo, AData, AValues);
+    BindParams(LProc.Params, AInfo, AData, AValues);
     LProc.Open;
     if LProc.Eof then
       raise EEntitySaveFailed.CreateFmt('%s returned no result', [AInfo.CrudProc]);

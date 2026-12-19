@@ -67,6 +67,7 @@ uses
   TestApiRateLimit in 'Source\Api\TestApiRateLimit.pas',
   TestRealtimeTickets in 'Source\Api\TestRealtimeTickets.pas',
   TestEntityListJson in 'Source\Api\TestEntityListJson.pas',
+  TestEntityBinding in 'Source\Api\TestEntityBinding.pas',
   TestUserGrants in 'Source\Desktop\TestUserGrants.pas',
   TestLabelSets in 'Source\Desktop\TestLabelSets.pas',
   TestJsonHelper in 'Source\Desktop\TestJsonHelper.pas',
