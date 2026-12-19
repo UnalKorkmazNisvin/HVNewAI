@@ -63,9 +63,12 @@ begin
   AText := Trim(AText);
 end;
 
+// İstek kimliği varsa (uApiRequestLog) referans odur: istemcinin gördüğü numara logdaki [rid:...] ile aynıdır.
 function NewReference: string;
 begin
-  Result := Copy(StringReplace(TGUID.NewGuid.ToString, '-', '', [rfReplaceAll]), 2, C_REFERENCE_LENGTH);
+  Result := TApiLog.RequestID;
+  if Result = '' then
+    Result := Copy(StringReplace(TGUID.NewGuid.ToString, '-', '', [rfReplaceAll]), 2, C_REFERENCE_LENGTH);
 end;
 
 class procedure TApiErrorMapper.Handle(AArgs: TModuleExceptionArgs);

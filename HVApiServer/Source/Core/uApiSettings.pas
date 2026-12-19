@@ -53,6 +53,9 @@ type
     FAiRequestsPerMinute: Integer;
     FAiKnowledgeFolder: string;
     FAiServerFallback: Boolean;
+    FRequestLog: Boolean;
+    FSlowRequestMs: Integer;
+    FLogRetentionDays: Integer;
     procedure ReadFrom(AJson: TJSONObject);
     function ToJson: TJSONObject;
   public
@@ -67,6 +70,7 @@ type
     procedure ValidateAi;
     /// Anlık bildirim TLS ayarlarını denetler: sertifika ve anahtar birlikte verilmeli, dosyalar bulunmalı.
     procedure ValidateRealtime;
+    procedure ValidateLogging;
     procedure GenerateJwtSecret;
     function JwtSecretBytes: TBytes;
     function PepperBytes: TBytes;
@@ -137,6 +141,14 @@ type
     /// True: model isteği reddederse Anthropic sunucusu önerilen yedek modelle yineler (fallbacks: "default").
     /// settings.json: "aiServerFallback".
     property AiServerFallback: Boolean read FAiServerFallback write FAiServerFallback;
+    /// True: her istek için bir log satırı (yöntem, yol, durum, süre, kullanıcı, IP, istek kimliği; uApiRequestLog).
+    /// settings.json: "requestLog".
+    property RequestLog: Boolean read FRequestLog write FRequestLog;
+    /// Bu süreyi (ms) aşan istek WARN olarak yazılır ("Slow request"); 0 = eşik yok. settings.json: "slowRequestMs".
+    property SlowRequestMs: Integer read FSlowRequestMs write FSlowRequestMs;
+    /// Log dosyalarının saklama süresi (gün); daha eskiler günde bir silinir, 0 = silinmez.
+    /// settings.json: "logRetentionDays".
+    property LogRetentionDays: Integer read FLogRetentionDays write FLogRetentionDays;
   end;
 
 implementation
@@ -163,6 +175,9 @@ const
   C_AI_TOOL_ROUNDS_MAX        = 12;
   C_AI_REQUESTS_PER_MINUTE    = 10;
   C_AI_REQUESTS_PER_MINUTE_MAX = 120;
+  C_SLOW_REQUEST_MS           = 1000;
+  C_LOG_RETENTION_DAYS        = 30;
+  C_LOG_RETENTION_DAYS_MAX    = 3650;
   C_HTTPS_PREFIX              = 'https://';
   C_CLIENT_WEB    = 2;
   C_CLIENT_MOBILE = 3;
@@ -192,6 +207,9 @@ begin
   FAiMaxToolRounds         := C_AI_MAX_TOOL_ROUNDS;
   FAiRequestsPerMinute     := C_AI_REQUESTS_PER_MINUTE;
   FAiServerFallback        := True;
+  FRequestLog              := True;
+  FSlowRequestMs           := C_SLOW_REQUEST_MS;
+  FLogRetentionDays        := C_LOG_RETENTION_DAYS;
 end;
 
 procedure TApiSettings.ReadFrom(AJson: TJSONObject);
@@ -236,6 +254,9 @@ begin
   FAiRequestsPerMinute     := AJson.GetValue<Integer>('aiRequestsPerMinute', FAiRequestsPerMinute);
   FAiKnowledgeFolder       := AJson.GetValue<string>('aiKnowledgeFolder', FAiKnowledgeFolder);
   FAiServerFallback        := AJson.GetValue<Boolean>('aiServerFallback', FAiServerFallback);
+  FRequestLog              := AJson.GetValue<Boolean>('requestLog', FRequestLog);
+  FSlowRequestMs           := AJson.GetValue<Integer>('slowRequestMs', FSlowRequestMs);
+  FLogRetentionDays        := AJson.GetValue<Integer>('logRetentionDays', FLogRetentionDays);
 end;
 
 function TApiSettings.ToJson: TJSONObject;
@@ -280,6 +301,9 @@ begin
   Result.AddPair('aiRequestsPerMinute', TJSONNumber.Create(FAiRequestsPerMinute));
   Result.AddPair('aiKnowledgeFolder', FAiKnowledgeFolder);
   Result.AddPair('aiServerFallback', TJSONBool.Create(FAiServerFallback));
+  Result.AddPair('requestLog', TJSONBool.Create(FRequestLog));
+  Result.AddPair('slowRequestMs', TJSONNumber.Create(FSlowRequestMs));
+  Result.AddPair('logRetentionDays', TJSONNumber.Create(FLogRetentionDays));
 end;
 
 class function TApiSettings.Load(const AFileName: string): TApiSettings;
@@ -337,6 +361,15 @@ begin
   ValidateTranslation;
   ValidateAi;
   ValidateRealtime;
+  ValidateLogging;
+end;
+
+procedure TApiSettings.ValidateLogging;
+begin
+  if FSlowRequestMs < 0 then
+    raise EApiSettings.Create('slowRequestMs cannot be negative');
+  if (FLogRetentionDays < 0) or (FLogRetentionDays > C_LOG_RETENTION_DAYS_MAX) then
+    raise EApiSettings.CreateFmt('logRetentionDays must be between 0 and %d', [C_LOG_RETENTION_DAYS_MAX]);
 end;
 
 procedure TApiSettings.ValidateRealtime;

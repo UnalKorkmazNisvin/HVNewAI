@@ -72,6 +72,38 @@ object frmManagerSettings: TfrmManagerSettings
           'WARN'
           'ERROR')
       end
+      object chkRequestLog: TCheckBox
+        Left = 16
+        Top = 192
+        Width = 428
+        Height = 17
+        Caption = 'Log every request (slow requests are always logged)'
+        TabOrder = 4
+      end
+      object edtSlowRequestMs: TLabeledEdit
+        Left = 16
+        Top = 240
+        Width = 160
+        Height = 23
+        EditLabel.Width = 160
+        EditLabel.Height = 15
+        EditLabel.Caption = 'Slow request threshold (ms)'
+        NumbersOnly = True
+        TabOrder = 5
+        Text = ''
+      end
+      object edtLogRetentionDays: TLabeledEdit
+        Left = 200
+        Top = 240
+        Width = 160
+        Height = 23
+        EditLabel.Width = 160
+        EditLabel.Height = 15
+        EditLabel.Caption = 'Keep log files (days, 0 = forever)'
+        NumbersOnly = True
+        TabOrder = 6
+        Text = ''
+      end
     end
     object tsDatabase: TTabSheet
       Caption = 'Database'

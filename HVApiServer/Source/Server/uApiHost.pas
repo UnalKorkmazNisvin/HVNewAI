@@ -35,6 +35,7 @@ uses
   uApiCors,
   uApiDatabase,
   uApiErrorMapper,
+  uApiRequestLog,
   uApiLog,
   uApiRuntime,
   uApiSettings,
@@ -71,6 +72,8 @@ begin
       begin
         TApiErrorMapper.Handle(Args);
       end);
+    // İlk middleware: istek kimliği ve istek logu (süre diğer middleware'leri ve servisi kapsar).
+    LModule.AddMiddleware(TApiRequestLogMiddleware.Create(LSettings.RequestLog, LSettings.SlowRequestMs));
     // CORS yalnızca beyaz listedeki kaynaklara açılır (corsOrigins). Liste boşsa tarayıcıdan gelen başka
     // kaynaklı istekler engellenir; masaüstü ve mobil istemciler (Origin göndermez) etkilenmez.
     if LSettings.CorsEnabled then
@@ -113,7 +116,7 @@ begin
     LSettings.Free;
     raise;
   end;
-  TApiLog.SetMinLevel(LSettings.LogLevel);
+  TApiLog.Configure(LSettings.LogLevel, LSettings.LogRetentionDays);
   TApiLog.Info('Starting. Settings file: ' + ApiSettingsFileName);
   // Bu noktadan sonra LSettings'in sahibi TApiRuntime'dır.
   TApiRuntime.Initialize(LSettings);

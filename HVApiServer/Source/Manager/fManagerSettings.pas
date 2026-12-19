@@ -24,6 +24,9 @@ type
     chkSwagger: TCheckBox;
     lblLogLevel: TLabel;
     cbxLogLevel: TComboBox;
+    chkRequestLog: TCheckBox;
+    edtSlowRequestMs: TLabeledEdit;
+    edtLogRetentionDays: TLabeledEdit;
     edtDbServer: TLabeledEdit;
     edtDbName: TLabeledEdit;
     chkDbOsAuth: TCheckBox;
@@ -138,6 +141,9 @@ begin
   chkCors.Checked            := FSettings.CorsEnabled;
   chkSwagger.Checked         := FSettings.SwaggerEnabled;
   cbxLogLevel.ItemIndex      := cbxLogLevel.Items.IndexOf(UpperCase(FSettings.LogLevel));
+  chkRequestLog.Checked      := FSettings.RequestLog;
+  edtSlowRequestMs.Text      := IntToStr(FSettings.SlowRequestMs);
+  edtLogRetentionDays.Text   := IntToStr(FSettings.LogRetentionDays);
   edtDbServer.Text           := FSettings.DbServer;
   edtDbName.Text             := FSettings.DbName;
   chkDbOsAuth.Checked        := FSettings.DbOsAuth;
@@ -185,6 +191,9 @@ begin
   FSettings.CorsEnabled        := chkCors.Checked;
   FSettings.SwaggerEnabled     := chkSwagger.Checked;
   FSettings.LogLevel           := cbxLogLevel.Text;
+  FSettings.RequestLog         := chkRequestLog.Checked;
+  FSettings.SlowRequestMs      := ReadInt(edtSlowRequestMs, 0, 600000);
+  FSettings.LogRetentionDays   := ReadInt(edtLogRetentionDays, 0, 3650);
   FSettings.DbServer           := Trim(edtDbServer.Text);
   FSettings.DbName             := Trim(edtDbName.Text);
   FSettings.DbOsAuth           := chkDbOsAuth.Checked;
