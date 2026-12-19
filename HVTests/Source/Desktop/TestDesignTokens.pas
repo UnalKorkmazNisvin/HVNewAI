@@ -101,7 +101,7 @@ begin
         LToken.Name + ' is in uDesignTokens but not in tokens.json; run Design\gen_design_tokens.py');
       Assert.AreEqual(LValue, LToken.Value, LToken.Name + ': run Design\gen_design_tokens.py');
     end;
-    Assert.AreEqual(LExpected.Count, Length(C_TOKEN_TABLE),
+    Assert.AreEqual<Integer>(Integer(LExpected.Count), Length(C_TOKEN_TABLE),
       'tokens.json and uDesignTokens differ in token count; run Design\gen_design_tokens.py');
   finally
     LExpected.Free;
