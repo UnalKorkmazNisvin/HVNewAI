@@ -3,6 +3,7 @@
 interface
 
 uses
+  System.SysUtils,
   System.Generics.Collections,
   DUnitX.TestFramework;
 
@@ -37,7 +38,6 @@ type
 implementation
 
 uses
-  System.SysUtils,
   System.IOUtils,
   System.JSON,
   System.RegularExpressions,
