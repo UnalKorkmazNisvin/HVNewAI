@@ -99,8 +99,14 @@ type
     /// Konuşmaya yeni mesaj yazıldı: {"type":"message","channelId":..,"messageId":..,"senderId":..}
     class procedure MessagePosted(AConnection: TFDConnection; AChannelID: Integer; AMessageID: Int64;
       ASenderID: Integer); static;
-    /// Konuşma açıldı ya da değişti (ad, üyeler): {"type":"channel","channelId":..}
-    class procedure ChannelChanged(AConnection: TFDConnection; AChannelID: Integer); static;
+    /// Konuşma açıldı, değişti (ad, üyeler) ya da silindi: {"type":"channel","channelId":..}. Alıcılar
+    /// konuşmanın şimdiki dinleyicileri ile ABefore'un birleşimidir: çıkarılan üye ve silinen konuşmanın
+    /// üyeleri (silmeden sonra dinleyici listesi boştur) de olayı alır.
+    class procedure ChannelChanged(AConnection: TFDConnection; AChannelID: Integer;
+      const ABefore: TArray<Integer> = nil); static;
+    /// Değişiklikten önceki dinleyiciler (UPDATE / DELETE öncesi çağrılır). Merkez çalışmıyorsa ya da okuma
+    /// hata verirse boş döner; exception fırlatmaz.
+    class function AudienceBefore(AConnection: TFDConnection; AChannelID: Integer): TArray<Integer>; static;
   end;
 
 implementation
@@ -624,20 +630,42 @@ begin
   end;
 end;
 
-class procedure TRealtimeEvents.ChannelChanged(AConnection: TFDConnection; AChannelID: Integer);
+class function TRealtimeEvents.AudienceBefore(AConnection: TFDConnection; AChannelID: Integer): TArray<Integer>;
+begin
+  Result := nil;
+  if not TRealtimeHub.IsRunning or (AChannelID <= 0) then
+    Exit;
+  try
+    Result := ChannelAudience(AConnection, AChannelID);
+  except
+    on E: Exception do
+      TApiLog.Warn('Realtime: channel audience could not be read: ' + E.ClassName + ': ' + E.Message);
+  end;
+end;
+
+class procedure TRealtimeEvents.ChannelChanged(AConnection: TFDConnection; AChannelID: Integer;
+  const ABefore: TArray<Integer>);
 var
   LJson: TJSONObject;
+  LUser: Integer;
+  LUsers: TList<Integer>;
 begin
   if not TRealtimeHub.IsRunning or (AChannelID <= 0) then
     Exit;
   try
-    LJson := TJSONObject.Create;
+    LUsers := TList<Integer>.Create;
+    LJson  := TJSONObject.Create;
     try
+      LUsers.AddRange(ChannelAudience(AConnection, AChannelID));
+      for LUser in ABefore do
+        if not LUsers.Contains(LUser) then
+          LUsers.Add(LUser);
       LJson.AddPair(C_FIELD_TYPE, C_TYPE_CHANNEL);
       LJson.AddPair(C_FIELD_CHANNEL_ID, TJSONNumber.Create(AChannelID));
-      TRealtimeHub.NotifyUsers(ChannelAudience(AConnection, AChannelID), LJson.ToJSON);
+      TRealtimeHub.NotifyUsers(LUsers.ToArray, LJson.ToJSON);
     finally
       LJson.Free;
+      LUsers.Free;
     end;
   except
     on E: Exception do

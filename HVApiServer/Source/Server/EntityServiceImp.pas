@@ -206,6 +206,7 @@ end;
 
 function TEntityService.Save(ARequest: TEntityRequest): Integer;
 var
+  LAudience: TArray<Integer>;
   LConnection: TFDConnection;
   LData: TJSONObject;
   LInfo: TEntityInfo;
@@ -226,6 +227,10 @@ begin
     try
       LRepository := TEntityRepository.Create(LConnection);
       try
+        // Güncellemede üyelikten çıkarılanlar da olayı alsın diye önceki dinleyiciler saklanır.
+        LAudience := nil;
+        if (ARequest.Id > 0) and SameText(LInfo.Name, C_ENTITY_CHANNELS) then
+          LAudience := TRealtimeEvents.AudienceBefore(LConnection, ARequest.Id);
         try
           Result := LRepository.Save(LInfo, LData, LValues);
         except
@@ -238,7 +243,7 @@ begin
           TRealtimeEvents.MessagePosted(LConnection, LData.GetValue<Integer>(C_FIELD_CHANNEL_ID, 0), Result,
             LValues.UsersID)
         else if SameText(LInfo.Name, C_ENTITY_CHANNELS) then
-          TRealtimeEvents.ChannelChanged(LConnection, Result)
+          TRealtimeEvents.ChannelChanged(LConnection, Result, LAudience)
         else if SameText(LInfo.Name, C_ENTITY_TASKS) or SameText(LInfo.Name, C_ENTITY_EVENTS) then
           TNotificationDispatcher.Wake;
       finally
@@ -256,6 +261,7 @@ end;
 
 procedure TEntityService.Delete(ARequest: TEntityRequest);
 var
+  LAudience: TArray<Integer>;
   LConnection: TFDConnection;
   LInfo: TEntityInfo;
   LRepository: TEntityRepository;
@@ -271,8 +277,14 @@ begin
   try
     LRepository := TEntityRepository.Create(LConnection);
     try
+      // Silinen konuşmanın dinleyici listesi silmeden sonra boştur (Active = 9): önceden okunur.
+      LAudience := nil;
+      if SameText(LInfo.Name, C_ENTITY_CHANNELS) then
+        LAudience := TRealtimeEvents.AudienceBefore(LConnection, ARequest.Id);
       // Silmede alan değerleri gerekmez; anahtar dışındaki parametreler NULL gider.
       LRepository.Save(LInfo, nil, LValues);
+      if SameText(LInfo.Name, C_ENTITY_CHANNELS) then
+        TRealtimeEvents.ChannelChanged(LConnection, ARequest.Id, LAudience);
     finally
       LRepository.Free;
     end;
