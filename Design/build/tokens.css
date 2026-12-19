@@ -1,0 +1,102 @@
+/* ÜRETİLEN DOSYA: elle düzenlemeyin. Kaynak Design/tokens.json (python Design/gen_design_tokens.py). */
+:root {
+  --hv-color-surface-pane: #F3F3F3;
+  --hv-color-surface-hover: #EAEAEA;
+  --hv-color-surface-selected: #E4E4E4;
+  --hv-color-surface-content: #FBFBFB;
+  --hv-color-surface-card: #FFFFFF;
+  --hv-color-surface-muted: #F5F5F5;
+  --hv-color-border-default: #E5E5E5;
+  --hv-color-text-primary: #1A1A1A;
+  --hv-color-text-secondary: #5C5C5C;
+  --hv-color-text-disabled: #A0A0A0;
+  --hv-color-text-on-accent: #FFFFFF;
+  --hv-color-accent-default: #0067C0;
+  --hv-color-accent-subtle: #DDE9F7;
+  --hv-color-accent-bubble: #DCEBFB;
+  --hv-color-status-success: #0F7B0F;
+  --hv-color-status-success-background: #DFF6DD;
+  --hv-color-status-critical: #C42B1C;
+  --hv-color-status-critical-background: #FDE7E9;
+  --hv-color-status-caution: #9D5D00;
+  --hv-color-status-caution-background: #FFF4CE;
+  --hv-color-status-neutral: #8A8A8A;
+  --hv-color-status-available: #32CD32;
+  --hv-color-status-stopped: #DC3C3C;
+  --hv-font-family-desktop: "Segoe UI Variable Text", "Segoe UI";
+  --hv-font-family-web: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --hv-font-family-icon: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  --hv-font-size-caption: 12px;
+  --hv-font-size-body: 14px;
+  --hv-font-size-subtitle: 20px;
+  --hv-font-size-title: 28px;
+  --hv-font-weight-regular: 400;
+  --hv-font-weight-semibold: 600;
+  --hv-space-xxs: 2px;
+  --hv-space-xs: 4px;
+  --hv-space-s: 8px;
+  --hv-space-m: 12px;
+  --hv-space-l: 16px;
+  --hv-space-xl: 24px;
+  --hv-space-xxl: 32px;
+  --hv-radius-control: 4px;
+  --hv-radius-overlay: 8px;
+  --hv-density-compact-row-height: 32px;
+  --hv-density-compact-control-height: 28px;
+  --hv-density-comfortable-row-height: 42px;
+  --hv-density-comfortable-control-height: 32px;
+}
+
+[data-theme="dark"] {
+  --hv-color-surface-pane: #202020;
+  --hv-color-surface-hover: #2D2D2D;
+  --hv-color-surface-selected: #353535;
+  --hv-color-surface-content: #272727;
+  --hv-color-surface-card: #2B2B2B;
+  --hv-color-surface-muted: #1F1F1F;
+  --hv-color-border-default: #3A3A3A;
+  --hv-color-text-primary: #FFFFFF;
+  --hv-color-text-secondary: #C5C5C5;
+  --hv-color-text-disabled: #5D5D5D;
+  --hv-color-text-on-accent: #000000;
+  --hv-color-accent-default: #4CC2FF;
+  --hv-color-accent-subtle: #1E3A5F;
+  --hv-color-accent-bubble: #0F3A5C;
+  --hv-color-status-success: #6CCB5F;
+  --hv-color-status-success-background: #393D1B;
+  --hv-color-status-critical: #FF99A4;
+  --hv-color-status-critical-background: #442726;
+  --hv-color-status-caution: #FCE100;
+  --hv-color-status-caution-background: #433519;
+  --hv-color-status-neutral: #9D9D9D;
+  --hv-color-status-available: #6CCB5F;
+  --hv-color-status-stopped: #FF99A4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --hv-color-surface-pane: #202020;
+    --hv-color-surface-hover: #2D2D2D;
+    --hv-color-surface-selected: #353535;
+    --hv-color-surface-content: #272727;
+    --hv-color-surface-card: #2B2B2B;
+    --hv-color-surface-muted: #1F1F1F;
+    --hv-color-border-default: #3A3A3A;
+    --hv-color-text-primary: #FFFFFF;
+    --hv-color-text-secondary: #C5C5C5;
+    --hv-color-text-disabled: #5D5D5D;
+    --hv-color-text-on-accent: #000000;
+    --hv-color-accent-default: #4CC2FF;
+    --hv-color-accent-subtle: #1E3A5F;
+    --hv-color-accent-bubble: #0F3A5C;
+    --hv-color-status-success: #6CCB5F;
+    --hv-color-status-success-background: #393D1B;
+    --hv-color-status-critical: #FF99A4;
+    --hv-color-status-critical-background: #442726;
+    --hv-color-status-caution: #FCE100;
+    --hv-color-status-caution-background: #433519;
+    --hv-color-status-neutral: #9D9D9D;
+    --hv-color-status-available: #6CCB5F;
+    --hv-color-status-stopped: #FF99A4;
+  }
+}

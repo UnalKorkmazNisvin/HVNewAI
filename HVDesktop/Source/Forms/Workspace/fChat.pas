@@ -152,6 +152,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDesignTokens,
   uIconLibrary,
   uJsonHelper,
   uLocalizer,
@@ -189,8 +190,8 @@ const
   C_BUBBLE_WIDTH_PERCENT = 70;
   C_SMALL_FONT      = 11;
 
-  C_COLOR_BUBBLE_MINE = TColor($00FBEBDC);  // #DCEBFB
-  C_COLOR_BADGE_TEXT  = TColor($00FFFFFF);
+  C_COLOR_BUBBLE_MINE = C_TOKEN_COLOR_ACCENT_BUBBLE;   // Design\tokens.json
+  C_COLOR_BADGE_TEXT  = C_TOKEN_COLOR_TEXT_ON_ACCENT;
 
   C_FORMAT_TIME      = 'hh:nn';
   C_FORMAT_DATE      = 'dd.mm.yyyy';

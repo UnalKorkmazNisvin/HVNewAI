@@ -8,6 +8,7 @@ uses
   uClientSettings in 'Source\Core\uClientSettings.pas',
   uApiClient in 'Source\Core\uApiClient.pas',
   uAppContext in 'Source\Core\uAppContext.pas',
+  uDesignTokens in 'Source\Core\uDesignTokens.pas',
   uAppTheme in 'Source\Core\uAppTheme.pas',
   uLocalizer in 'Source\Core\uLocalizer.pas',
   uEditGrid in 'Source\Core\uEditGrid.pas',

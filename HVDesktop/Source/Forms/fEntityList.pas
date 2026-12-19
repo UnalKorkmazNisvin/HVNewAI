@@ -132,6 +132,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDesignTokens,
   uNavPane,
   uJsonHelper,
   uLabelSets,
@@ -169,8 +170,8 @@ const
   C_ICON_GAP         = 6;
   C_STATUS_DOT       = 10;   // caption'ın ikonu yoksa çizilen nokta
   C_STATUS_MIN_WIDTH = 110;
-  C_COLOR_ACTIVE     = TColor($000F7B0F);  // yeşil
-  C_COLOR_PASSIVE    = TColor($008A8A8A);  // gri
+  C_COLOR_ACTIVE     = C_TOKEN_COLOR_STATUS_SUCCESS;   // yeşil (Design\tokens.json)
+  C_COLOR_PASSIVE    = C_TOKEN_COLOR_STATUS_NEUTRAL;   // gri
 
 class procedure TfrmEntityList.Open(const ADef: TEntityDef; AEditClass: TfrmEntityEditClass);
 var

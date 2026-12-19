@@ -14,20 +14,22 @@ uses
   Vcl.Graphics,
   Vcl.Forms,
   Vcl.StdCtrls,
-  Vcl.ExtCtrls;
+  Vcl.ExtCtrls,
+  uDesignTokens;
 
 const
-  // WinUI 3 açık tema renkleri (TColor = $00BBGGRR)
-  C_NAV_COLOR_PANE     = TColor($00F3F3F3);  // yan menü zemini
-  C_NAV_COLOR_HOT      = TColor($00EAEAEA);  // fare üzerindeyken
-  C_NAV_COLOR_SELECTED = TColor($00E4E4E4);  // seçili öğe
-  C_NAV_COLOR_ACCENT   = TColor($00C06700);  // #0067C0 seçim çubuğu
-  C_NAV_COLOR_CONTENT  = TColor($00FBFBFB);  // içerik alanı zemini
-  C_NAV_COLOR_CARD     = TColor($00FFFFFF);
-  C_NAV_COLOR_BORDER   = TColor($00E5E5E5);
-  C_NAV_COLOR_TEXT     = TColor($001A1A1A);
-  C_NAV_COLOR_SUBTLE   = TColor($005C5C5C);
-  C_NAV_COLOR_DISABLED = TColor($00A0A0A0);  // tıklanamayan öğe (yetki yok)
+  // Renkler tasarım belirteçlerinden gelir (Design\tokens.json -> uDesignTokens; İ6). Değer değiştirmek için
+  // JSON düzenlenip gen_design_tokens.py çalıştırılır; buradaki adlar mevcut formlar için kalır.
+  C_NAV_COLOR_PANE     = C_TOKEN_COLOR_SURFACE_PANE;      // yan menü zemini
+  C_NAV_COLOR_HOT      = C_TOKEN_COLOR_SURFACE_HOVER;     // fare üzerindeyken
+  C_NAV_COLOR_SELECTED = C_TOKEN_COLOR_SURFACE_SELECTED;  // seçili öğe
+  C_NAV_COLOR_ACCENT   = C_TOKEN_COLOR_ACCENT_DEFAULT;    // seçim çubuğu
+  C_NAV_COLOR_CONTENT  = C_TOKEN_COLOR_SURFACE_CONTENT;   // içerik alanı zemini
+  C_NAV_COLOR_CARD     = C_TOKEN_COLOR_SURFACE_CARD;
+  C_NAV_COLOR_BORDER   = C_TOKEN_COLOR_BORDER_DEFAULT;
+  C_NAV_COLOR_TEXT     = C_TOKEN_COLOR_TEXT_PRIMARY;
+  C_NAV_COLOR_SUBTLE   = C_TOKEN_COLOR_TEXT_SECONDARY;
+  C_NAV_COLOR_DISABLED = C_TOKEN_COLOR_TEXT_DISABLED;     // tıklanamayan öğe (yetki yok)
 
   // Segoe Fluent Icons / Segoe MDL2 Assets simgeleri
   C_GLYPH_HOME        = #$E80F;

@@ -192,6 +192,7 @@
         <DCCReference Include="Source\Core\uClientSettings.pas"/>
         <DCCReference Include="Source\Core\uApiClient.pas"/>
         <DCCReference Include="Source\Core\uAppContext.pas"/>
+        <DCCReference Include="Source\Core\uDesignTokens.pas"/>
         <DCCReference Include="Source\Core\uAppTheme.pas"/>
         <DCCReference Include="Source\Core\uLocalizer.pas"/>
         <DCCReference Include="Source\Core\uEditGrid.pas"/>

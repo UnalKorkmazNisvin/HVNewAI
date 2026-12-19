@@ -4,14 +4,15 @@ interface
 
 uses
   Vcl.Forms,
-  Vcl.Graphics;
+  Vcl.Graphics,
+  uDesignTokens;
 
 const
-  // WinUI 3 açık tema renkleri (TColor = $00BBGGRR)
-  C_COLOR_CRITICAL_BACKGROUND = TColor($00E9E7FD);  // #FDE7E9
-  C_COLOR_SUCCESS_BACKGROUND  = TColor($00DDF6DF);  // #DFF6DD
-  C_COLOR_TEXT_PRIMARY        = TColor($001A1A1A);  // #1A1A1A
-  C_COLOR_TEXT_SECONDARY      = TColor($005C5C5C);  // #5C5C5C
+  // Tasarım belirteçlerinden (Design\tokens.json -> uDesignTokens; İ6).
+  C_COLOR_CRITICAL_BACKGROUND = C_TOKEN_COLOR_STATUS_CRITICAL_BACKGROUND;
+  C_COLOR_SUCCESS_BACKGROUND  = C_TOKEN_COLOR_STATUS_SUCCESS_BACKGROUND;
+  C_COLOR_TEXT_PRIMARY        = C_TOKEN_COLOR_TEXT_PRIMARY;
+  C_COLOR_TEXT_SECONDARY      = C_TOKEN_COLOR_TEXT_SECONDARY;
 
 type
   /// WinUI 3 görünümü: Windows 11 VCL stili ve Segoe UI Variable yazı tipi.
@@ -26,11 +27,11 @@ type
 implementation
 
 uses
+  System.SysUtils,
   Vcl.Themes;
 
 const
   C_STYLE_NAME    = 'Windows11 Modern Light';
-  C_FONT_VARIABLE = 'Segoe UI Variable Text';
   C_FONT_FALLBACK = 'Segoe UI';
 
 class procedure TAppTheme.Apply;
@@ -38,13 +39,16 @@ begin
   TStyleManager.TrySetStyle(C_STYLE_NAME, False);
 end;
 
+// Belirteçteki listeden (font.family.desktop) makinede bulunan ilk yazı tipi. Segoe UI Variable Windows 11 ile
+// gelir; Windows 10'da Segoe UI kullanılır.
 class function TAppTheme.BodyFontName: string;
+var
+  LName: string;
 begin
-  // Segoe UI Variable Windows 11 ile gelir; Windows 10'da Segoe UI kullanılır.
-  if Screen.Fonts.IndexOf(C_FONT_VARIABLE) >= 0 then
-    Result := C_FONT_VARIABLE
-  else
-    Result := C_FONT_FALLBACK;
+  for LName in C_TOKEN_FONT_FAMILY_DESKTOP.Split([',']) do
+    if Screen.Fonts.IndexOf(Trim(LName)) >= 0 then
+      Exit(Trim(LName));
+  Result := C_FONT_FALLBACK;
 end;
 
 class procedure TAppTheme.ApplyTo(AForm: TForm);

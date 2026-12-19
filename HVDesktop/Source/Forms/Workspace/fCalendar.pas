@@ -130,6 +130,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDesignTokens,
   uFormPages,
   uJsonHelper,
   uLocalizer,
@@ -158,9 +159,9 @@ const
   C_SMALL_FONT    = 11;
 
   C_COLOR_GRID      = C_NAV_COLOR_BORDER;
-  C_COLOR_OTHER_DAY = TColor($00F5F5F5);   // ayın dışındaki günler
-  C_COLOR_CHIP      = TColor($00F7E9DD);   // #DDE9F7
-  C_COLOR_TODAY_TXT = TColor($00FFFFFF);
+  C_COLOR_OTHER_DAY = C_TOKEN_COLOR_SURFACE_MUTED;   // ayın dışındaki günler (Design\tokens.json)
+  C_COLOR_CHIP      = C_TOKEN_COLOR_ACCENT_SUBTLE;
+  C_COLOR_TODAY_TXT = C_TOKEN_COLOR_TEXT_ON_ACCENT;
 
   C_FORMAT_TIME   = 'hh:nn';
   C_FORMAT_DATE   = 'dd.mm.yyyy';

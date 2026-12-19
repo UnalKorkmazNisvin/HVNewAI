@@ -110,6 +110,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDesignTokens,
   uJsonHelper,
   uLocalizer,
   uNavPane,
@@ -159,8 +160,8 @@ const
   C_WIDTH_ID           = 55;
   C_WIDTH_DAY          = 66;
   // Gün hücresinin renkleri: turun çalıştığı gün (yeşil), satışı durdurulmuş gün (kırmızı).
-  C_COLOR_OPEN         = $0032CD32;
-  C_COLOR_STOPPED      = $003C3CDC;
+  C_COLOR_OPEN         = C_TOKEN_COLOR_STATUS_AVAILABLE;   // Design\tokens.json
+  C_COLOR_STOPPED      = C_TOKEN_COLOR_STATUS_STOPPED;
   C_KEY_TOGGLE         = ' ';
 
 // 'yyyy-mm-dd' metni tarihe çevrilir; değilse False.
