@@ -171,17 +171,20 @@ end;
 procedure TApiPasswordTests.Verify_TamperedHash;
 var
   LHasher: TApiPasswordHasher;
+  LPos: Integer;
   LStored: string;
-  LLast: Char;
 begin
   LHasher := NewHasher;
   try
     LStored := LHasher.Hash(C_PASSWORD);
-    LLast   := LStored[Length(LStored)];
-    if LLast = 'A' then
-      LStored[Length(LStored)] := 'B'
+    // Hash kısmının İLK karakteri değiştirilir. Son karakter olmaz: 32 baytlık anahtar 43 Base64Url
+    // karakteridir ve sonuncusunun alt 2 biti kullanılmaz; A/B/C/D değişimi aynı baytlara çözülür (rastgele
+    // tuza göre ~%6 olasılıkla test yanlışlıkla düşüyordu).
+    LPos := LStored.LastDelimiter('$') + 2;  // 0 tabanlı LastDelimiter, 1 tabanlı string indeksi
+    if LStored[LPos] = 'A' then
+      LStored[LPos] := 'B'
     else
-      LStored[Length(LStored)] := 'A';
+      LStored[LPos] := 'A';
     Assert.IsFalse(LHasher.Verify(C_PASSWORD, LStored));
   finally
     LHasher.Free;
