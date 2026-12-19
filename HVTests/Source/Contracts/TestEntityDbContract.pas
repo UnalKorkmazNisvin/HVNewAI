@@ -43,6 +43,9 @@ type
     procedure RequireGrant_UndefinedForm_Is403;
     [Test]
     procedure RequireGrant_InvalidLevel_Is400;
+    /// İ1: önbellekten gelen parametre listesi sunucudan okunanla aynı olmalı ve yordam onunla çalışmalı.
+    [Test]
+    procedure StoredProcCache_SecondCallMatchesFirst;
   end;
 
 implementation
@@ -405,5 +408,41 @@ end;
 
 initialization
   TDUnitX.RegisterTestFixture(TEntityDbContractTests);
+
+procedure TEntityDbContractTests.StoredProcCache_SecondCallMatchesFirst;
+var
+  LCached: TFDStoredProc;
+  LFresh: TFDStoredProc;
+  LIndex: Integer;
+  LMessage: string;
+begin
+  if SkipIfNoDatabase then
+    Exit;
+  TApiStoredProc.ClearCache;
+  LFresh := TApiStoredProc.New(FConnection, 'system', 'RaiseError');
+  try
+    Assert.AreEqual(1, TApiStoredProc.CachedCount);
+    LCached := TApiStoredProc.New(FConnection, 'system', 'RaiseError');
+    try
+      Assert.AreEqual(LFresh.Params.Count, LCached.Params.Count);
+      for LIndex := 0 to LFresh.Params.Count - 1 do
+      begin
+        Assert.AreEqual(LFresh.Params[LIndex].Name, LCached.Params[LIndex].Name);
+        Assert.AreEqual(Ord(LFresh.Params[LIndex].DataType), Ord(LCached.Params[LIndex].DataType),
+          LFresh.Params[LIndex].Name);
+        Assert.AreEqual(Ord(LFresh.Params[LIndex].ParamType), Ord(LCached.Params[LIndex].ParamType),
+          LFresh.Params[LIndex].Name);
+        Assert.AreEqual(LFresh.Params[LIndex].Size, LCached.Params[LIndex].Size, LFresh.Params[LIndex].Name);
+      end;
+    finally
+      LCached.Free;
+    end;
+  finally
+    LFresh.Free;
+  end;
+  // Önbellekten hazırlanan yordam gerçekten çalışır (ExpectDbError önbellekteki tanımı kullanır).
+  Assert.AreEqual<Integer>(50404, ExpectDbError('system', 'RaiseError', ['HttpStatus', 'CaptionID', 'Message'],
+    [404, C_TEST_CAPTION, C_TEST_TEXT], LMessage));
+end;
 
 end.
