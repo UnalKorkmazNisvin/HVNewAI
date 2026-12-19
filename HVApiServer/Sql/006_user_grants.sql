@@ -53,27 +53,7 @@ GO
 PRINT N'[system].[UserGroupOf]: see 079';
 GO
 
-CREATE OR ALTER FUNCTION [system].[UserGrantRows]
-(
-    @UsersID int
-)
-RETURNS TABLE
-AS
-RETURN
-    SELECT G.[Form], G.[SysType], G.[Product], G.[Module], G.[Grants], G.[Delete], G.[Reports]
-    FROM  (SELECT UG.[Form], UG.[SysType], UG.[Product], UG.[Module], UG.[Grants], UG.[Delete], UG.[Reports],
-                  ROW_NUMBER() OVER (PARTITION BY UG.[Form]
-                                     ORDER BY UG.[Type] DESC, UG.[GrantsID] DESC) AS RowNo
-           FROM   [system].[Users] AS U
-           INNER JOIN [system].[UsersGrants] AS UG
-                   ON (UG.[Type] = 1031 AND UG.[User] = U.[UsersID])
-                   OR (UG.[Type] = 1021 AND UG.[User] = U.[ProfileID] AND U.[ProfileID] > 0)
-           WHERE  U.[UsersID] = @UsersID
-           AND    U.[Status]  = 1
-           AND    U.[Active]  = 1
-           AND    UG.[Status] = 1
-           AND    UG.[Active] = 1) AS G
-    WHERE  G.RowNo = 1;
+PRINT N'[system].[UserGrantRows]: see 080';
 GO
 
 /* Form ve rapor başlıkları. [Name] ve [Hint] kolonları caption'larla aynı JSON biçimindedir:
@@ -154,11 +134,7 @@ BEGIN
 END
 GO
 
-/* Öneri (çalıştırılmadı): tabloda yalnızca PK varsa her giriş tabloyu baştan sona tarar.
-CREATE NONCLUSTERED INDEX IX_system_UsersGrants_Type_User
-    ON [system].[UsersGrants] ([Type], [User])
-    INCLUDE ([Form], [SysType], [Product], [Module], [Grants], [Delete], [Reports], [Status], [Active]);
-*/
+-- [system].[UsersGrants] (Type, User) index'i: 080.
 
 /* Servis hesabına verilecek yetki (hesap adını kendi ortamınıza göre değiştirin):
 GRANT EXECUTE ON OBJECT::[system].[GetFormList]   TO [hv_api];
