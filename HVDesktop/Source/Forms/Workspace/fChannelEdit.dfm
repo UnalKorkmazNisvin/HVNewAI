@@ -117,4 +117,15 @@ object frmChannelEdit: TfrmChannelEdit
     ModalResult = 2
     TabOrder = 5
   end
+  object btnDelete: TButton
+    Tag = 10187
+    Left = 16
+    Top = 474
+    Width = 108
+    Height = 30
+    Caption = 'Delete'
+    TabOrder = 6
+    Visible = False
+    OnClick = btnDeleteClick
+  end
 end

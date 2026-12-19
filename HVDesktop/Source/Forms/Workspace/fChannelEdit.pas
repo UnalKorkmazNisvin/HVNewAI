@@ -27,7 +27,8 @@ type
   ///   - Chat (View 1), yeni: listeden bir kullanıcı seçilir; OK birebir yazışmayı açar. İki kişi arasında
   ///     yazışma varsa sunucu onun numarasını döndürür.
   ///   - Channels / Announcements (View 2 / 3), yeni ya da var olan: ad, konu ve üyeler (işaretli liste).
-  ///     Var olan kanalı yalnızca yöneticisi değiştirir; diğer üyeler pencereyi salt okunur görür.
+  ///     Var olan kanalı yalnızca yöneticisi değiştirir; diğer üyeler pencereyi salt okunur görür. Yönetici,
+  ///     ekranın Delete yetkisi de varsa kanalı siler (sunucu Active = 9 yapar, üyelere anlık olay gider).
   /// Kullanıcılar ve kanal sunucudan arka planda okunur; Save kaydı arka planda yazar.
   TfrmChannelEdit = class(TForm)
     lblName: TLabel;
@@ -40,9 +41,11 @@ type
     lblInfo: TLabel;
     btnSave: TButton;
     btnCancel: TButton;
+    btnDelete: TButton;
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure FormDestroy(Sender: TObject);
     procedure btnSaveClick(Sender: TObject);
+    procedure btnDeleteClick(Sender: TObject);
     procedure edtSearchChange(Sender: TObject);
     procedure grdUsersDblClick(Sender: TObject);
     procedure grdUsersDrawCell(Sender: TObject; ACol, ARow: LongInt; ARect: TRect; AState: TGridDrawState);
@@ -50,6 +53,7 @@ type
     procedure grdUsersMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X: Integer; Y: Integer);
   strict private
     FBusy: Boolean;
+    FCanDelete: Boolean;
     FChannelID: Integer;
     FEditable: Boolean;
     /// Var olan kanalın değiştirilmeyen alanları; kaydederken aynen geri gönderilir.
@@ -74,7 +78,7 @@ type
     procedure ToggleRow(ARow: Integer);
   public
     /// AView: 1 Chat, 2 Channels, 3 Announcements. AChannelID = 0 yeni konuşma. AFormID ekranın formu
-    /// (yetki). Kaydedilen / açılan konuşmanın numarasını döndürür; vazgeçilirse 0.
+    /// (yetki). Kaydedilen / açılan / silinen konuşmanın numarasını döndürür; vazgeçilirse 0.
     class function Execute(AView: Integer; AChannelID: Integer; AFormID: Integer): Integer; static;
   end;
 
@@ -88,6 +92,7 @@ uses
   System.Threading,
   uApiClient,
   uAppContext,
+  fMessage,
   uAppTheme,
   uIconLibrary,
   uJsonHelper,
@@ -110,6 +115,8 @@ const
   C_CELL_PAD         = 8;
   C_CHECK_SIZE       = 16;
   C_STATUS_ACTIVE    = 1;
+  C_MESSAGE_CONFIRM_DELETE = 20882;  // silme onayı (fBaseEdit ile aynı)
+  C_CONFIRM_FOCUS_NO = 2;
 
 class function TfrmChannelEdit.Execute(AView: Integer; AChannelID: Integer; AFormID: Integer): Integer;
 var
@@ -136,6 +143,8 @@ begin
   FLocked    := TDictionary<Integer, Boolean>.Create;
   // Yeni konuşma Create yetkisiyle açılır; var olan kanalı yalnızca yönetici değiştirir (yüklenince belli olur).
   FEditable := (FChannelID = 0) and TUserGrants.Can(AFormID, gaCreate);
+  // Silme: var olan kanal (Chat değil), ekranın Delete yetkisi; yöneticilik yüklenince eklenir.
+  FCanDelete := (FChannelID > 0) and (FView <> C_VIEW_CHAT) and TUserGrants.Can(AFormID, gaDelete);
   TAppTheme.ApplyTo(Self);
   TLocalizer.Apply(Self);
   lblInfo.Font.Color := C_NAV_COLOR_SUBTLE;
@@ -193,6 +202,8 @@ begin
   FBusy             := ABusy;
   btnSave.Visible   := FEditable;
   btnSave.Enabled   := not ABusy;
+  btnDelete.Visible := FCanDelete and FEditable;
+  btnDelete.Enabled := not ABusy;
   btnCancel.Enabled := not ABusy;
   edtName.ReadOnly  := not FEditable;
   edtTopic.ReadOnly := not FEditable;
@@ -468,6 +479,48 @@ begin
   finally
     LArray.Free;
   end;
+end;
+
+// Kanal silinir (onaydan sonra). Sunucu yönetici ve Delete yetkisini yeniden denetler.
+procedure TfrmChannelEdit.btnDeleteClick(Sender: TObject);
+var
+  LChannelID: Integer;
+  LClient: THVApiClient;
+  LSelf: TfrmChannelEdit;
+begin
+  if FBusy or not FEditable or not FCanDelete then
+    Exit;
+  if not TfrmMessage.Confirm(C_MESSAGE_CONFIRM_DELETE, C_CONFIRM_FOCUS_NO,
+    TLocalizer.Message(C_MESSAGE_CONFIRM_DELETE, 'Delete this record?')) then
+    Exit;
+  LClient    := TAppContext.Client;
+  LChannelID := FChannelID;
+  LSelf      := Self;
+  SetBusy(True);
+  TTask.Run(
+    procedure
+    var
+      LError: string;
+    begin
+      LError := '';
+      try
+        LClient.EntityDelete(C_ENTITY_CHANNELS, LChannelID);
+      except
+        on E: Exception do
+          LError := E.Message;
+      end;
+      TThread.Queue(nil,
+        procedure
+        begin
+          LSelf.SetBusy(False);
+          LSelf.lblInfo.Caption := LError;
+          if LError = '' then
+          begin
+            LSelf.FResultID   := LChannelID;
+            LSelf.ModalResult := mrOk;
+          end;
+        end);
+    end);
 end;
 
 // Chat: seçili kullanıcıyla yazışma açılır. Kanal: ad zorunlu; ad, konu ve üyeler yazılır.
