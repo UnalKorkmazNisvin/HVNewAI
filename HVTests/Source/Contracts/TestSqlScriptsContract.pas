@@ -12,7 +12,9 @@ type
   ///  - Her modülün büyüttüğü ortak nesneler (EntityFormID, dashboard sayıları) yalnızca R script'lerinde
   ///    (R0nn_*.sql) tanımlıdır ve her seferinde en sonda çalışır. Numaralı script'te yeniden tanımlanırsa eski
   ///    bir script tekrar çalıştığında sonraki modüllerin satırları kaybolur.
-  ///  - Aynı nesne iki numaralı script'te tanımlanmaz; bilinen eski tekrarlar C_KNOWN_DUPLICATES listesindedir.
+  ///  - Aynı nesne iki numaralı script'te tanımlanmaz (istisna yok, 19.12.2026). Tekrar tanım varken eski script
+  ///    yeniden çalışırsa (RunSql -Reapply) yordamın eski sürümü geri gelir; Rota Ayarları, Havaalanı Bölge Ayarları
+  ///    ve Bölge Kombinasyonları ekranları bu yüzden boş açılmıştı.
   [TestFixture]
   TSqlScriptsContractTests = class
   strict private
@@ -53,24 +55,6 @@ const
     '[system].[getentitytypecounts]',
     '[operation].[getentitytypecounts]',
     '[excursion].[getentitytypecounts]');
-
-  // 11.12.2026'da iki numaralı script'te tanımlı olan nesneler (sonraki script önceki tanımı genişletir).
-  // Listeye ekleme yapılmaz: yeni bir değişiklik eski script'teki tanımı günceller ya da nesneyi R script'ine taşır.
-  C_KNOWN_DUPLICATES: array[0..13] of string = (
-    '[operation].[crudregions]',
-    '[operation].[crudroutehotels]',
-    '[operation].[crudrouteregions]',
-    '[operation].[crudroutesubregions]',
-    '[operation].[crudsubregions]',
-    '[operation].[getregionslist]',
-    '[operation].[getroutehotelsitem]',
-    '[operation].[getroutehotelslist]',
-    '[operation].[getrouteregionsitem]',
-    '[operation].[getrouteregionslist]',
-    '[operation].[getroutesubregionsitem]',
-    '[operation].[getroutesubregionslist]',
-    '[operation].[getsubregionslist]',
-    '[workspace].[getunreadsummary]');
 
 function InList(const AValue: string; const AList: array of string): Boolean;
 var
@@ -218,7 +202,7 @@ begin
         begin
           if not LFirst.ContainsKey(LObject) then
             LFirst.Add(LObject, TPath.GetFileName(LFile))
-          else if (LFirst[LObject] <> TPath.GetFileName(LFile)) and not InList(LObject, C_KNOWN_DUPLICATES) then
+          else if LFirst[LObject] <> TPath.GetFileName(LFile) then
             LErrors.AppendFormat('%s: %s and %s; ', [LObject, LFirst[LObject], TPath.GetFileName(LFile)]);
         end;
       end;

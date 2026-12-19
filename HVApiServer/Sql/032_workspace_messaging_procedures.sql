@@ -644,32 +644,7 @@ BEGIN
 END
 GO
 
-/* Kullanıcının okunmamış mesaj sayıları, ekran başına bir satır (View: 1 Chat, 2 Channels, 3 Announcements).
-   Yetki istemez: sayı yalnızca kullanıcının kendi konuşmalarından hesaplanır. Duyurularda yalnızca
-   kullanıcının daha önce açtığı (üyelik satırı olan) duyuru konuşmaları sayılır. */
-CREATE OR ALTER PROCEDURE [workspace].[GetUnreadSummary]
-(
-    @UserId int
-)
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    SELECT C.[Category] AS [View], COUNT(*) AS [UnreadCount]
-    FROM   [workspace].[Members] AS ME
-           INNER JOIN [workspace].[Channels] AS C
-                   ON  C.[ChannelID] = ME.[ItemID]
-                   AND C.[Active] = 1
-           INNER JOIN [workspace].[Messages] AS M
-                   ON  M.[ChannelID] = C.[ChannelID]
-                   AND M.[Active] = 1
-                   AND M.[MessageID] > ME.[LastReadID]
-                   AND M.[SenderID] <> @UserId
-    WHERE  ME.[ItemType] = 2
-    AND    ME.[UsersID] = @UserId
-    AND    ME.[Active] = 1
-    GROUP BY C.[Category];
-END
+PRINT N'[workspace].[GetUnreadSummary]: see 034';
 GO
 
 /* Yetki satırları (ekran -> form). Script yalnızca eksik satırları ekler; var olan satırdaki numaraya
