@@ -35,6 +35,9 @@ type
   ///   - Sütunlar arasında Status varsa sayı yerine caption 10314 (aktif) / 10313 (pasif) ikonu ve metni gelir.
   /// Grid'e sağ tıklamak sütun menüsünü açar: işareti kaldırılan sütun gizlenir ve seçim kullanıcı bazında
   /// saklanır (TListLayouts). Export düğmesi süzgeçten geçen satırları görünen sütunlarla Excel'e yazar.
+  /// Çoklu seçim: Shift + tık / Shift + ok tuşları ardışık satırları seçer, menüdeki "Select all" görünen tüm
+  /// satırları. Listede Status sütunu varsa ve kullanıcının Update yetkisi varsa menüden seçilenler toplu olarak
+  /// aktif / pasif yapılır (POST entities/status, Sql\082).
   TfrmEntityList = class(TForm)
     pnlHeader: TPanel;
     lblTitle: TLabel;
@@ -102,6 +105,10 @@ type
     procedure SaveLayout;
     procedure SetupColumnsMenu;
     procedure ShowAllColumnsClick(Sender: TObject);
+    procedure SelectAllClick(Sender: TObject);
+    function SelectedIds: TArray<Integer>;
+    procedure SetStatusClick(Sender: TObject);
+    procedure StatusChanged(const AJson: string; const AError: string);
     function VisibleColumnCount: Integer;
     procedure ApplyFilter;
     procedure FilterBoxChange(Sender: TObject);
@@ -193,6 +200,10 @@ const
   C_STATUS_MIN_WIDTH = 110;
   C_COLOR_ACTIVE     = C_TOKEN_COLOR_STATUS_SUCCESS;   // yeşil (Design\tokens.json)
   C_COLOR_PASSIVE    = C_TOKEN_COLOR_STATUS_NEUTRAL;   // gri
+  // Toplu durum menüsünün değerleri (öğenin Tag'i) ve bir istekteki en çok kayıt (sunucuyla aynı, Sql\082).
+  C_STATUS_PASSIVE    = 0;
+  C_BULK_MAX          = 500;
+  C_FIELD_UPDATED     = 'updated';
   // Gizli sütunun genişliği: VCL grid'i negatif genişlikteki sütunu (çizgisiyle birlikte) çizmez.
   C_HIDDEN_WIDTH     = -1;
 
@@ -1005,6 +1016,25 @@ begin
   LItem.Caption := TLocalizer.Text('EntityList.ShowAllColumns', 'Show all columns');
   LItem.OnClick := ShowAllColumnsClick;
   FColumnsMenu.Items.Add(LItem);
+  FColumnsMenu.Items.NewBottomLine;
+  LItem         := TMenuItem.Create(FColumnsMenu);
+  LItem.Caption := TLocalizer.Text('EntityList.SelectAll', 'Select all');
+  LItem.OnClick := SelectAllClick;
+  FColumnsMenu.Items.Add(LItem);
+  // Toplu durum yalnızca Status sütunu olan listede ve Update yetkisiyle.
+  if (FStatusCol <> C_NO_COLUMN) and TUserGrants.Can(FDef.FormID, gaUpdate) then
+  begin
+    LItem         := TMenuItem.Create(FColumnsMenu);
+    LItem.Caption := TLocalizer.Text('EntityList.SetActive', 'Set selected active');
+    LItem.Tag     := C_STATUS_ACTIVE;
+    LItem.OnClick := SetStatusClick;
+    FColumnsMenu.Items.Add(LItem);
+    LItem         := TMenuItem.Create(FColumnsMenu);
+    LItem.Caption := TLocalizer.Text('EntityList.SetPassive', 'Set selected passive');
+    LItem.Tag     := C_STATUS_PASSIVE;
+    LItem.OnClick := SetStatusClick;
+    FColumnsMenu.Items.Add(LItem);
+  end;
   // Kayıtlı düzen tüm sütunları gizliyorsa (ör. tanımdaki sütunlar değişti) hepsi gösterilir.
   if VisibleColumnCount = 0 then
   begin
@@ -1079,6 +1109,103 @@ begin
     FHidden[LIndex] := False;
   ApplyColumnVisibility;
   SaveLayout;
+end;
+
+procedure TfrmEntityList.SelectAllClick(Sender: TObject);
+var
+  LRange: TGridRect;
+begin
+  if Length(FIds) = 0 then
+    Exit;
+  LRange.Left   := 0;
+  LRange.Right  := grdList.ColCount - 1;
+  LRange.Top    := C_FIXED_ROWS;
+  LRange.Bottom := C_FIXED_ROWS + High(FIds);
+  grdList.Selection := LRange;
+end;
+
+// Seçili satırların kayıt numaraları (grid seçimi ardışık satırlardır).
+function TfrmEntityList.SelectedIds: TArray<Integer>;
+var
+  LRow: Integer;
+begin
+  Result := nil;
+  for LRow := grdList.Selection.Top to grdList.Selection.Bottom do
+  begin
+    if (LRow - C_FIXED_ROWS >= 0) and (LRow - C_FIXED_ROWS <= High(FIds)) then
+      Result := Result + [FIds[LRow - C_FIXED_ROWS]];
+  end;
+end;
+
+// Toplu durum: seçilen kayıtlar menü öğesinin Tag'indeki duruma (1 aktif, 0 pasif) getirilir.
+procedure TfrmEntityList.SetStatusClick(Sender: TObject);
+var
+  LClient: THVApiClient;
+  LEntity: string;
+  LIds: TArray<Integer>;
+  LStatus: Integer;
+begin
+  LIds := SelectedIds;
+  if FBusy or (Length(LIds) = 0) or (Length(LIds) > C_BULK_MAX) then
+  begin
+    if Length(LIds) > C_BULK_MAX then
+      lblInfo.Caption := Format(TLocalizer.Text('EntityList.BulkMax', 'At most %d records can be changed at once'),
+        [C_BULK_MAX]);
+    Exit;
+  end;
+  LClient := TAppContext.Client;
+  LEntity := FDef.Name;
+  LStatus := TMenuItem(Sender).Tag;
+  SetBusy(True);
+  TTask.Run(
+    procedure
+    var
+      LError: string;
+      LJson: string;
+    begin
+      LError := '';
+      LJson  := '';
+      try
+        LJson := LClient.EntitySetStatus(LEntity, LIds, LStatus);
+      except
+        on E: Exception do
+          LError := E.Message;
+      end;
+      TThread.Queue(nil,
+        procedure
+        begin
+          StatusChanged(LJson, LError);
+        end);
+    end);
+end;
+
+// Toplu durum bitti: liste yeniden okunur ve sonuç bilgi satırında gösterilir (hata varsa hata metni).
+procedure TfrmEntityList.StatusChanged(const AJson: string; const AError: string);
+var
+  LJson: TJSONValue;
+  LUpdated: Integer;
+begin
+  SetBusy(False);
+  if AError <> '' then
+  begin
+    TClientLog.Error('Bulk status failed (' + FDef.Name + '): ' + AError);
+    lblInfo.Caption := AError;
+  end
+  else
+  begin
+    LUpdated := 0;
+    LJson    := TJSONObject.ParseJSONValue(AJson);
+    try
+      if LJson is TJSONObject then
+        LUpdated := TJsonHelper.Int(TJSONObject(LJson), C_FIELD_UPDATED);
+    finally
+      LJson.Free;
+    end;
+    TClientLog.Info(Format('Bulk status (%s): %d record(s) updated', [FDef.Name, LUpdated]));
+    // Satırlar yeni durumlarıyla yeniden okunur; bu tablodan beslenen seçim listeleri eskidi.
+    TEntityLookups.Invalidate(FDef.Name);
+    Reload;
+  end;
 end;
 
 // Aktarılan hücre metni: durum sütunu ekrandaki gibi Active / Passive, diğerleri yüklenen metin (ad sütunu

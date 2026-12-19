@@ -35,6 +35,9 @@ type
   ///   POST entities/item    -> {"item":{...}}            kayıt yoksa 404
   ///   POST entities/save    -> {"value": <kayıt no>}     Id = 0 ise ekler, değilse günceller
   ///   POST entities/delete  -> kaydı silinmiş işaretler
+  ///   POST entities/status  -> {"updated":n,"skipped":m}  çoklu seçimde toplu durum (Sql\082). Data:
+  ///                            {"Ids":[12,15],"Status":0}; en çok 500 kayıt, Status 0 ya da 1. Desteklenmeyen
+  ///                            tablo 400; kayıtlardan birinin formunda Update yetkisi yoksa hiçbiri değişmez (403).
   ///   POST entities/history -> {"items":[...],"total":n}  kaydın değişiklik geçmişi (Sql\078), en yenisi başta.
   ///                            Kayıt item ucuyla okunamıyorsa (yetki ya da silinmiş) 404. Satırlar: VersionNo,
   ///                            ChangedAt (UTC, "Z"), Action (Created | Updated | Deleted), ChangedBy,
@@ -58,6 +61,9 @@ type
     [Authorize]
     [HttpPost, Route('delete')]
     procedure Delete([FromBody] ARequest: TEntityRequest);
+    [Authorize]
+    [HttpPost, Route('status')]
+    function SetStatus([FromBody] ARequest: TEntityRequest): TStream;
     [Authorize]
     [HttpPost, Route('history')]
     function GetHistory([FromBody] ARequest: TEntityRequest): TStream;

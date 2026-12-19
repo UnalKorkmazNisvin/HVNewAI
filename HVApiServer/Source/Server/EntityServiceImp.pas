@@ -27,6 +27,7 @@ type
     function GetItem(ARequest: TEntityRequest): TStream;
     function Save(ARequest: TEntityRequest): Integer;
     procedure Delete(ARequest: TEntityRequest);
+    function SetStatus(ARequest: TEntityRequest): TStream;
     function GetHistory(ARequest: TEntityRequest): TStream;
   end;
 
@@ -59,6 +60,8 @@ const
   C_ENTITY_EVENTS   = 'events';
   C_FIELD_CHANNEL_ID = 'ChannelID';
   C_FIELD_PASSWORD = 'Password';
+  C_FIELD_IDS      = 'Ids';
+  C_FIELD_STATUS   = 'Status';
   C_CONTENT_TYPE   = 'application/json; charset=utf-8';
 
 function TEntityService.Resolve(ARequest: TEntityRequest): TEntityInfo;
@@ -292,6 +295,53 @@ begin
     LConnection.Free;
   end;
   TApiLog.Info(Format('Entity deleted. Entity=%s Id=%d UsersID=%d', [LInfo.Name, ARequest.Id, LValues.UsersID]));
+end;
+
+// Toplu durum: seçilen kayıtlar [system].[SetRecordStatus] ile tek UPDATE'te değişir (yetki ve tablo listesi
+// yordamda). Ids dizi değilse ya da Status yoksa 400.
+function TEntityService.SetStatus(ARequest: TEntityRequest): TStream;
+var
+  LConnection: TFDConnection;
+  LData: TJSONObject;
+  LIds: TJSONValue;
+  LInfo: TEntityInfo;
+  LRepository: TEntityRepository;
+  LStatus: Integer;
+  LText: string;
+  LValues: TEntityServerValues;
+begin
+  LInfo := Resolve(ARequest);
+  if LInfo.CrudProc = '' then
+    raise EXDataHttpException.Create(C_HTTP_NOT_FOUND, 'This entity is read-only');
+  LData := ParseData(ARequest.Data);
+  try
+    LIds := LData.GetValue(C_FIELD_IDS);
+    if not (LIds is TJSONArray) or (LData.GetValue(C_FIELD_STATUS) = nil) then
+      raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST, 'Data must contain "Ids" (array) and "Status"');
+    LStatus     := LData.GetValue<Integer>(C_FIELD_STATUS);
+    LValues     := ServerValues(C_REQUEST_UPDATE, False, 0);
+    LConnection := TApiDatabase.NewConnection;
+    try
+      LRepository := TEntityRepository.Create(LConnection);
+      try
+        try
+          LText := LRepository.SetStatusJson(LInfo, LIds.ToJSON, LStatus, LValues);
+        except
+          on E: EEntityData do
+            raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST, E.Message);
+        end;
+      finally
+        LRepository.Free;
+      end;
+    finally
+      LConnection.Free;
+    end;
+    TApiLog.Info(Format('Entity status changed. Entity=%s Status=%d Count=%d UsersID=%d Result=%s',
+      [LInfo.Name, LStatus, TJSONArray(LIds).Count, LValues.UsersID, LText]));
+  finally
+    LData.Free;
+  end;
+  Result := ToStream(LText);
 end;
 
 // Yetki item ucununkiyle aynıdır: kayıt Get…Item yordamıyla okunabiliyorsa geçmişi verilir. Data item

@@ -102,6 +102,9 @@ type
     /// AId = 0 ise yeni kayıt ekler; kaydın numarasını döndürür. ADataJson kaydın alanlarıdır.
     function EntitySave(const AEntity: string; AId: Integer; const ADataJson: string): Integer;
     procedure EntityDelete(const AEntity: string; AId: Integer);
+    /// Seçilen kayıtların durumunu tek istekte değiştirir (POST entities/status; en çok 500 kayıt, AStatus 0 / 1).
+    /// Ham JSON {"updated":n,"skipped":m} döner; yetkisi olmayan kayıt varsa hiçbiri değişmez (EApiError 403).
+    function EntitySetStatus(const AEntity: string; const AIds: TArray<Integer>; AStatus: Integer): string;
     /// Otel dosyası yükler (POST hotelfiles/upload; gövde dosyanın kendisi, Base64 yok). FileID döner.
     function UploadHotelFile(AHotelID: Integer; const AFileName: string; const AFileDetail: string;
       AFileOrder: Integer; const AData: TBytes): Integer;
@@ -703,6 +706,25 @@ end;
 procedure THVApiClient.EntityDelete(const AEntity: string; AId: Integer);
 begin
   SendAuthorized(C_METHOD_POST, 'entities/delete', EntityBody(AEntity, AId, ''));
+end;
+
+function THVApiClient.EntitySetStatus(const AEntity: string; const AIds: TArray<Integer>; AStatus: Integer): string;
+var
+  LData: TJSONObject;
+  LId: Integer;
+  LIds: TJSONArray;
+begin
+  LData := TJSONObject.Create;
+  try
+    LIds := TJSONArray.Create;
+    LData.AddPair('Ids', LIds);
+    for LId in AIds do
+      LIds.Add(LId);
+    LData.AddPair('Status', TJSONNumber.Create(AStatus));
+    Result := SendAuthorized(C_METHOD_POST, 'entities/status', EntityBody(AEntity, 0, LData.ToJSON));
+  finally
+    LData.Free;
+  end;
 end;
 
 function THVApiClient.UploadHotelFile(AHotelID: Integer; const AFileName: string; const AFileDetail: string;

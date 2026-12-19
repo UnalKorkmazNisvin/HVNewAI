@@ -88,6 +88,10 @@ type
     function HistoryJson(const AInfo: TEntityInfo; ARecordID: Integer): string;
     /// Crud yordamını çağırır (AValues.Request) ve işlenen kaydın numarasını döndürür.
     function Save(const AInfo: TEntityInfo; AData: TJSONObject; const AValues: TEntityServerValues): Integer;
+    /// Seçilen kayıtların Status değerini tek seferde değiştirir ([system].[SetRecordStatus], Sql\082).
+    /// AIdsJson: JSON dizi. Yetki ve desteklenen tablolar yordamdadır. Dönen: {"updated":n,"skipped":m}.
+    function SetStatusJson(const AInfo: TEntityInfo; const AIdsJson: string; AStatus: Integer;
+      const AValues: TEntityServerValues): string;
   end;
 
 implementation
@@ -195,6 +199,17 @@ const
   C_HISTORY_PARAM_SCHEMA = 'Schema';
   C_HISTORY_PARAM_KEY    = 'KeyColumn';
   C_HISTORY_PARAM_ID     = 'RecordID';
+  // Toplu durum (Sql\082). Yordam tabloyu Crud yordamının adıyla tanır: 'CrudCommons' -> 'Commons'.
+  C_STATUS_SCHEMA         = 'system';
+  C_STATUS_PROC           = 'SetRecordStatus';
+  C_STATUS_PARAM_ENTITY   = 'Entity';
+  C_STATUS_PARAM_IDS      = 'IdsJson';
+  C_STATUS_PARAM_STATUS   = 'Status';
+  C_STATUS_PARAM_USER     = 'UserId';
+  C_STATUS_PARAM_TERMINAL = 'UserTerminal';
+  C_CRUD_PREFIX           = 'Crud';
+  C_FIELD_UPDATED_COUNT   = 'UpdatedCount';
+  C_FIELD_SKIPPED_COUNT   = 'SkippedCount';
   C_PAGING_PARAMS: array[0..3] of string = ('Search', 'SortBy', 'Page', 'PageSize');
   C_ROLE_KEY    = 'key';
   C_ROLE_PAGING = 'paging';
@@ -515,6 +530,40 @@ begin
   end;
   if LResult <> C_RESULT_OK then
     raise EEntitySaveFailed.CreateFmt('%s failed (result %d)', [AInfo.CrudProc, LResult]);
+end;
+
+function TEntityRepository.SetStatusJson(const AInfo: TEntityInfo; const AIdsJson: string; AStatus: Integer;
+  const AValues: TEntityServerValues): string;
+var
+  LJson: TJSONObject;
+  LProc: TFDStoredProc;
+begin
+  if not AInfo.CrudProc.StartsWith(C_CRUD_PREFIX) then
+    raise EEntityData.Create('Bulk status change is not supported for this list');
+  LJson := TJSONObject.Create;
+  try
+    LProc := TApiStoredProc.New(FConnection, C_STATUS_SCHEMA, C_STATUS_PROC);
+    try
+      TApiStoredProc.Param(LProc, C_STATUS_PARAM_ENTITY).Value   := AInfo.CrudProc.Substring(Length(C_CRUD_PREFIX));
+      TApiStoredProc.Param(LProc, C_STATUS_PARAM_IDS).Value      := AIdsJson;
+      TApiStoredProc.Param(LProc, C_STATUS_PARAM_STATUS).Value   := AStatus;
+      TApiStoredProc.Param(LProc, C_STATUS_PARAM_USER).Value     := AValues.UsersID;
+      TApiStoredProc.Param(LProc, C_STATUS_PARAM_TERMINAL).Value := Copy(AValues.Terminal, 1, C_MAX_USER_TERMINAL);
+      LProc.Open;
+      if LProc.Eof then
+        raise EEntitySaveFailed.CreateFmt('%s returned no result', [C_STATUS_PROC]);
+      if LProc.FieldByName(C_FIELD_RESULT).AsInteger <> C_RESULT_OK then
+        raise EEntitySaveFailed.CreateFmt('%s failed (result %d)', [C_STATUS_PROC,
+          LProc.FieldByName(C_FIELD_RESULT).AsInteger]);
+      LJson.AddPair('updated', TJSONNumber.Create(LProc.FieldByName(C_FIELD_UPDATED_COUNT).AsInteger));
+      LJson.AddPair('skipped', TJSONNumber.Create(LProc.FieldByName(C_FIELD_SKIPPED_COUNT).AsInteger));
+    finally
+      LProc.Free;
+    end;
+    Result := LJson.ToJSON;
+  finally
+    LJson.Free;
+  end;
 end;
 
 // Sunucunun verdiği parametre mi (istemciye listelenmez)?

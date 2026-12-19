@@ -177,7 +177,7 @@ object frmEntityList: TfrmEntityList
     DefaultRowHeight = 26
     FixedCols = 0
     RowCount = 2
-    Options = [goFixedVertLine, goFixedHorzLine, goHorzLine, goColSizing, goRowSelect]
+    Options = [goFixedVertLine, goFixedHorzLine, goHorzLine, goRangeSelect, goColSizing, goRowSelect]
     TabOrder = 2
     OnDblClick = grdListDblClick
     OnDrawCell = grdListDrawCell
