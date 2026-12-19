@@ -72,6 +72,7 @@ uses
   TestDesignTokens in 'Source\Desktop\TestDesignTokens.pas',
   TestListLayouts in 'Source\Desktop\TestListLayouts.pas',
   TestShortcuts in 'Source\Desktop\TestShortcuts.pas',
+  TestLanguageDictionary in 'Source\Desktop\TestLanguageDictionary.pas',
   TestFormPagesContract in 'Source\Contracts\TestFormPagesContract.pas',
   TestEntityDbContract in 'Source\Contracts\TestEntityDbContract.pas',
   uTestScreenDefs in 'Source\Contracts\uTestScreenDefs.pas',

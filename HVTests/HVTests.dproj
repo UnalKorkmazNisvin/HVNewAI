@@ -223,6 +223,7 @@
         <DCCReference Include="Source\Desktop\TestDesignTokens.pas"/>
         <DCCReference Include="Source\Desktop\TestListLayouts.pas"/>
         <DCCReference Include="Source\Desktop\TestShortcuts.pas"/>
+        <DCCReference Include="Source\Desktop\TestLanguageDictionary.pas"/>
         <DCCReference Include="Source\Contracts\TestFormPagesContract.pas"/>
         <DCCReference Include="Source\Contracts\TestEntityDbContract.pas"/>
         <DCCReference Include="Source\Contracts\uTestScreenDefs.pas"/>
