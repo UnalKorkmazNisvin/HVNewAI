@@ -18,6 +18,16 @@ uses
 type
   TEditMode = (emEdit, emNew);
 
+  /// Boyutlanan formda bir alanın tasarımdaki yatay yeri (İ9). Margin: kapsayıcısının sol kenar boşluğu.
+  TEditLayoutItem = record
+    Control: TControl;
+    Margin: Integer;
+    Left: Integer;
+    Width: Integer;
+    /// Resim ve çizim alanları (ikon önizlemesi) genişlemez, yalnızca yeri değişir.
+    FixedWidth: Boolean;
+  end;
+
   /// Kayıt giriş/düzenleme formlarının ortak atası. Standart işlemler burada yapılır:
   ///   - tema, dil ve düğme ikonları (TAppTheme, TLocalizer; düğmelerin Tag değeri CaptionID'dir),
   ///   - başlık, bilgi/hata satırı, bekleme göstergesi,
@@ -94,6 +104,14 @@ type
     FPages: TWinControl;
     FLanguageTab: TWinControl;
     FLanguageForm: TForm;
+    /// Yatay yerleşim (İ9): alanların tasarımdaki yerleri, tasarımdaki form genişliği ve kenar boşluğu.
+    FLayout: TArray<TEditLayoutItem>;
+    FDesignWidth: Integer;
+    FDesignMargin: Integer;
+    procedure ApplyLayout;
+    procedure MakeResizable;
+    procedure PlaceRightButtons;
+    procedure RecordLayout(AParent: TWinControl);
     procedure ArrangeDetailsButton;
     procedure CommitLanguageTab;
     procedure EnterLanguageTab;
@@ -126,9 +144,9 @@ type
     procedure SetBusy(ABusy: Boolean);
     procedure UpdateButtons;
     procedure WidenButtons;
-    procedure WidenChildren(AParent: TWinControl);
     procedure WidenContent;
   protected
+    procedure Resize; override;
     procedure FetchData; virtual;
     procedure LoadData; virtual;
     function ValidateData(out AMessage: string): Boolean; virtual;
@@ -191,6 +209,7 @@ implementation
 uses
   System.Generics.Collections,
   System.Generics.Defaults,
+  System.Math,
   System.Threading,
   System.TypInfo,
   System.UITypes,
@@ -242,7 +261,8 @@ const
   C_TEXT_NO_ICON      = 'No icon';
   C_ICON_HINT_FORMAT  = '%d - %s';
   C_PREVIEW_BASE_PPI  = 96;
-  // Giriş alanları tasarımdaki genişliğin bu yüzdesine getirilir (uzun adlar ve ipuçları sığsın).
+  // Form açılırken giriş alanları tasarımdaki genişliğin bu yüzdesine getirilir (uzun adlar ve ipuçları sığsın);
+  // ekranın çalışma alanına sığmıyorsa daha dar açılır. Sonra kullanıcı formu genişletip daraltabilir (İ9).
   C_CONTENT_WIDTH_PERCENT = 200;
   // Alt şeritteki düğmeler tasarımdaki genişlikten bu kadar geniştir (96 DPI); form genişlediği için yer var.
   C_BUTTON_EXTRA_WIDTH    = 24;
@@ -855,16 +875,17 @@ begin
   end;
 end;
 
-// Formu ve pnlContent içindeki alanları yatayda genişletir: her denetimin sol kenar boşluğundan uzaklığı
-// ve genişliği C_CONTENT_WIDTH_PERCENT oranında büyür; kenar boşluğu aynı kalır. Türetilen formların
-// tasarımı (DFM) değişmez; sütun düzeni korunur. Resim ve çizim alanlarının (ikon önizlemesi) yalnızca
-// yeri değişir, boyutu aynı kalır. Otomatik boyutlanan etiketler kendi genişliklerini korur.
-// Sekmeli formlarda (pnlContent içinde TPageControl) sayfa denetimi ve her sayfanın içindeki alanlar da aynı
-// kuralla genişler (WidenChildren).
+// Formu boyutlanır yapar ve alanları formun genişliğiyle orantılı yerleştirir (İ9). Her alanın sol kenar
+// boşluğundan uzaklığı ve genişliği aynı oranla büyür; kenar boşluğu, sütun düzeni ve yükseklikler aynı kalır.
+// Türetilen formların tasarımı (DFM) değişmez. Açılış genişliği tasarımın C_CONTENT_WIDTH_PERCENT'idir; ekranın
+// çalışma alanına sığmazsa sığdığı kadar (en az tasarımdaki genişlik). Sekmeli formlarda (pnlContent içinde
+// TPageControl) her sayfanın içindeki alanlar da aynı kuralla yerleşir (RecordLayout).
 procedure TfrmBaseEdit.WidenContent;
 var
+  LFrame: Integer;
   LIndex: Integer;
   LMargin: Integer;
+  LWanted: Integer;
 begin
   if pnlContent.ControlCount = 0 then
     Exit;
@@ -874,19 +895,27 @@ begin
     if pnlContent.Controls[LIndex].Left < LMargin then
       LMargin := pnlContent.Controls[LIndex].Left;
   end;
-  WidenChildren(pnlContent);
-  ClientWidth := 2 * LMargin + MulDiv(ClientWidth - 2 * LMargin, C_CONTENT_WIDTH_PERCENT, 100);
+  FLayout := nil;
+  RecordLayout(pnlContent);
+  FDesignMargin := LMargin;
+  FDesignWidth  := ClientWidth;
+  LWanted       := 2 * LMargin + MulDiv(ClientWidth - 2 * LMargin, C_CONTENT_WIDTH_PERCENT, 100);
+  MakeResizable;
+  LFrame      := Width - ClientWidth;
+  ClientWidth := Max(FDesignWidth, Min(LWanted, Monitor.WorkareaRect.Width - LFrame));
+  ApplyLayout;
 end;
 
-// AParent içindeki denetimleri genişletir: kenar boşluğu (en soldaki denetimin Left değeri) aynı kalır.
-// Sayfa denetiminin (TPageControl) her sayfası için kendini yeniden çağırır.
-procedure TfrmBaseEdit.WidenChildren(AParent: TWinControl);
+// AParent içindeki hizalanmamış (Align = alNone) alanların tasarımdaki yerini saklar; sayfa denetiminin
+// (TPageControl) her sayfası için kendini yeniden çağırır. Yatay yeri ApplyLayout verdiği için sağa çapa
+// kaldırılır; dikey çapalar (ör. aşağı uzayan not alanı) kalır.
+procedure TfrmBaseEdit.RecordLayout(AParent: TWinControl);
 var
   LControl: TControl;
   LIndex: Integer;
+  LItem: TEditLayoutItem;
   LMargin: Integer;
   LPage: Integer;
-  LWidth: Integer;
 begin
   if AParent.ControlCount = 0 then
     Exit;
@@ -899,17 +928,72 @@ begin
   for LIndex := 0 to AParent.ControlCount - 1 do
   begin
     LControl := AParent.Controls[LIndex];
-    LWidth   := LControl.Width;
-    if not (LControl is TImage) and not (LControl is TPaintBox) then
-      LWidth := MulDiv(LWidth, C_CONTENT_WIDTH_PERCENT, 100);
-    LControl.SetBounds(LMargin + MulDiv(LControl.Left - LMargin, C_CONTENT_WIDTH_PERCENT, 100), LControl.Top, LWidth,
-      LControl.Height);
+    if LControl.Align = alNone then
+    begin
+      LItem.Control    := LControl;
+      LItem.Margin     := LMargin;
+      LItem.Left       := LControl.Left;
+      LItem.Width      := LControl.Width;
+      LItem.FixedWidth := (LControl is TImage) or (LControl is TPaintBox);
+      LControl.Anchors := LControl.Anchors - [akRight] + [akLeft];
+      FLayout          := FLayout + [LItem];
+    end;
     if LControl is TPageControl then
     begin
       for LPage := 0 to TPageControl(LControl).PageCount - 1 do
-        WidenChildren(TPageControl(LControl).Pages[LPage]);
+        RecordLayout(TPageControl(LControl).Pages[LPage]);
     end;
   end;
+end;
+
+// Bağımsız açılan form boyutlanır (genişlik tasarımdakinden dar olamaz). İstemci alanı korunur.
+procedure TfrmBaseEdit.MakeResizable;
+var
+  LClientHeight: Integer;
+  LClientWidth: Integer;
+begin
+  if Parent <> nil then
+    Exit;
+  LClientWidth  := ClientWidth;
+  LClientHeight := ClientHeight;
+  BorderStyle   := bsSizeable;
+  BorderIcons   := [biSystemMenu, biMaximize];
+  ClientWidth   := LClientWidth;
+  ClientHeight  := LClientHeight;
+  Constraints.MinWidth := Width;
+end;
+
+// Alanları formun o anki genişliğine göre yerleştirir: oran = içerik genişliği / tasarımdaki içerik genişliği
+// (en az 1).
+procedure TfrmBaseEdit.ApplyLayout;
+var
+  LFactor: Double;
+  LItem: TEditLayoutItem;
+  LWidth: Integer;
+begin
+  // Form henüz kurulmadı (DFM okunurken ya da WidenContent'ten önce gelen boyut olayları).
+  if FDesignWidth = 0 then
+    Exit;
+  if FDesignWidth > 2 * FDesignMargin then
+  begin
+    LFactor := Max(1.0, (ClientWidth - 2 * FDesignMargin) / (FDesignWidth - 2 * FDesignMargin));
+    for LItem in FLayout do
+    begin
+      if LItem.FixedWidth then
+        LWidth := LItem.Width
+      else
+        LWidth := Round(LItem.Width * LFactor);
+      LItem.Control.SetBounds(LItem.Margin + Round((LItem.Left - LItem.Margin) * LFactor), LItem.Control.Top,
+        LWidth, LItem.Control.Height);
+    end;
+  end;
+  PlaceRightButtons;
+end;
+
+procedure TfrmBaseEdit.Resize;
+begin
+  inherited;
+  ApplyLayout;
 end;
 
 function TfrmBaseEdit.HasLanguageDetails: Boolean;
@@ -1075,13 +1159,23 @@ begin
   btnNew.Width := LWidth;
   btnSave.SetBounds(btnNew.Left + LWidth + LGap, btnSave.Top, LWidth, btnSave.Height);
   btnDelete.SetBounds(btnSave.Left + LWidth + LGap, btnDelete.Top, LWidth, btnDelete.Height);
-  // Sağdaki düğmeler formun yeni genişliğine göre yerleştirilir. Tasarımdaki sağa çapa (akRight) kaldırılır:
-  // form oluşturulurken alt şerit henüz yeniden hizalanmamış olabilir ve çapanın hesabı o andaki genişliğe
-  // göre yapılır; yer burada formun genişliğinden hesaplandığı için çapaya gerek yoktur (form boyutlanmaz).
+  btnClose.Width  := LWidth;
+  btnCancel.Width := LWidth;
+  PlaceRightButtons;
+end;
+
+// Cancel / Close düğmelerini formun genişliğine göre sağa dizer (genişlikleri değişmez). Tasarımdaki sağa çapa
+// (akRight) kaldırılır: form oluşturulurken alt şerit henüz yeniden hizalanmamış olabilir ve çapanın hesabı o
+// andaki genişliğe göre yapılır; yer her boyut değişiminde burada formun genişliğinden hesaplanır.
+procedure TfrmBaseEdit.PlaceRightButtons;
+var
+  LGap: Integer;
+begin
+  LGap              := btnSave.Left - btnNew.Left - btnNew.Width;
   btnClose.Anchors  := [akLeft, akTop];
   btnCancel.Anchors := [akLeft, akTop];
-  btnClose.SetBounds(ClientWidth - btnNew.Left - LWidth, btnClose.Top, LWidth, btnClose.Height);
-  btnCancel.SetBounds(btnClose.Left - LGap - LWidth, btnCancel.Top, LWidth, btnCancel.Height);
+  btnClose.Left     := ClientWidth - btnNew.Left - btnClose.Width;
+  btnCancel.Left    := btnClose.Left - LGap - btnCancel.Width;
 end;
 
 procedure TfrmBaseEdit.SetLanguageSource(const ANamesJson: string; const AHintsJson: string);
