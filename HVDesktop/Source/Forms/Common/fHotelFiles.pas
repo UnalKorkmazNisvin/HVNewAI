@@ -79,7 +79,6 @@ uses
   System.Math,
   System.IOUtils,
   System.DateUtils,
-  System.NetEncoding,
   System.Generics.Collections,
   Vcl.Graphics,
   uAppContext,
@@ -91,16 +90,14 @@ uses
   fMessage;
 
 const
-  C_ENTITY_NAME      = 'hotelfiles';   // sunucudaki ad (Sql\049)
+  C_ENTITY_NAME      = 'hotelfiles';   // sunucudaki ad (Sql\049, 081); dosyanın kendisi HotelFileService
   C_FIELD_LANGUAGE   = 'Language';
   C_FIELD_ITEMS      = 'items';
-  C_FIELD_ITEM       = 'item';
   C_FIELD_HOTEL_ID   = 'HotelID';
   C_FIELD_FILE_ID    = 'FileID';
   C_FIELD_FILE_PATH  = 'FilePath';
   C_FIELD_FILE_DETAIL = 'FileDetail';
   C_FIELD_FILE_SIZE  = 'FileSize';
-  C_FIELD_CONTENT    = 'FileContent';
   C_FIELD_CREATED_AT = 'CreatedAt';
   C_FIELD_USER       = 'CreatedByName';
   C_TIME_FORMAT      = 'dd.mm.yyyy hh:nn';
@@ -359,37 +356,20 @@ begin
   lblInfo.Caption := AText;
 end;
 
-// Seçili dosya sunucudan okunur (Base64) ve çözülür. Çağıran hataları yakalar.
+// Seçili dosya sunucudan olduğu gibi indirilir (GET hotelfiles/{FileID}/content; Base64 yok). Çağıran
+// hataları yakalar.
 function TfrmHotelFiles.DownloadCurrent(out AName: string): TBytes;
-var
-  LItem: TJSONValue;
-  LJson: string;
-  LRoot: TJSONValue;
 begin
-  Result := nil;
   AName  := FNames[FCurrent];
-  LJson  := TAppContext.Client.EntityItem(C_ENTITY_NAME, FIDs[FCurrent], TLocalizer.Language);
-  LRoot  := TJSONObject.ParseJSONValue(LJson);
-  try
-    // Tek kayıt yanıtı {"item": {...}} biçimindedir (TEntityRepository.FillItem).
-    LItem := nil;
-    if LRoot is TJSONObject then
-      LItem := TJsonHelper.Find(TJSONObject(LRoot), C_FIELD_ITEM);
-    if LItem is TJSONObject then
-      Result := TNetEncoding.Base64.DecodeStringToBytes(TJsonHelper.Str(TJSONObject(LItem), C_FIELD_CONTENT));
-  finally
-    LRoot.Free;
-  end;
+  Result := TAppContext.Client.DownloadHotelFile(FIDs[FCurrent]);
   if Length(Result) = 0 then
     raise Exception.Create(TLocalizer.Text('HotelFiles.Empty', 'The file could not be read.'));
 end;
 
-// Seçilen dosya Base64 olarak gönderilir; 10 MB'tan büyük dosya gönderilmez.
+// Seçilen dosya olduğu gibi yüklenir (POST hotelfiles/upload); 10 MB'tan büyük dosya gönderilmez.
 procedure TfrmHotelFiles.btnAddClick(Sender: TObject);
 var
-  LBase64: TBase64Encoding;
   LBytes: TBytes;
-  LData: TJSONObject;
   LDialog: TOpenDialog;
   LID: Integer;
 begin
@@ -402,33 +382,19 @@ begin
         ShowInfo(TLocalizer.Text('HotelFiles.TooLarge', 'The file is larger than 10 MB.'))
       else
       begin
-        LBytes  := TFile.ReadAllBytes(LDialog.FileName);
-        // Varsayılan Base64 76 karakterde satır böler; burada tek satır gerekir.
-        LBase64 := TBase64Encoding.Create(0);
+        LBytes := TFile.ReadAllBytes(LDialog.FileName);
+        Screen.Cursor := crHourGlass;
         try
-          LData := TJSONObject.Create;
           try
-            LData.AddPair(C_FIELD_HOTEL_ID, TJSONNumber.Create(FHotelID));
-            LData.AddPair(C_FIELD_FILE_PATH, ShortName(LDialog.FileName));
-            LData.AddPair(C_FIELD_CONTENT, LBase64.EncodeBytesToString(LBytes));
-            Screen.Cursor := crHourGlass;
-            try
-              try
-                LID := TAppContext.Client.EntitySave(C_ENTITY_NAME, 0, LData.ToJSON);
-                Reload(LID);
-                ShowInfo(TLocalizer.Caption(C_CAP_SAVED, 'Saved.'));
-              except
-                on E: Exception do
-                  ShowInfo(E.Message);
-              end;
-            finally
-              Screen.Cursor := crDefault;
-            end;
-          finally
-            LData.Free;
+            LID := TAppContext.Client.UploadHotelFile(FHotelID, ShortName(LDialog.FileName), '', 0, LBytes);
+            Reload(LID);
+            ShowInfo(TLocalizer.Caption(C_CAP_SAVED, 'Saved.'));
+          except
+            on E: Exception do
+              ShowInfo(E.Message);
           end;
         finally
-          LBase64.Free;
+          Screen.Cursor := crDefault;
         end;
       end;
     end;

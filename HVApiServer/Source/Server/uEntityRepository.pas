@@ -163,6 +163,9 @@ const
   C_SERVER_ONLY_PARAMS: array[0..9] of string = ('Active', 'Version', 'CreatedBy', 'CreatedTerminal',
     'CreatedAt', 'UpdatedBy', 'UpdatedTerminal', 'UpdatedAt', 'ValidFrom', 'ValidTo');
 
+  // İkili dosya parametresi (ör. CrudHotelFiles.@FileData): yalnızca kendi akış ucu verir (HotelFileService);
+  // genel entity ucunda JSON'dan doldurulmaz, NULL gider.
+  C_PARAM_FILE_DATA   = 'FileData';
   C_SCHEME_PASSWORD   = 2;   // PBKDF2(parola); bkz. uAuthRepository
   C_MAX_USER_TERMINAL = 60;
   C_PARAM_PREFIX      = '@';
@@ -344,7 +347,7 @@ begin
         LParam.Value := C_SCHEME_PASSWORD
       else if AValues.UseKey and SameText(LName, AInfo.KeyParam) then
         LParam.Value := AValues.KeyValue
-      else if MatchText(LName, C_SERVER_ONLY_PARAMS) then
+      else if MatchText(LName, C_SERVER_ONLY_PARAMS) or SameText(LName, C_PARAM_FILE_DATA) then
         LParam.Clear
       else
         SetParamFromJson(LParam, LName, FindMember(AData, LName));
@@ -519,7 +522,8 @@ function IsServerParam(const AName: string): Boolean;
 begin
   Result := SameText(AName, C_PARAM_USER_ID) or SameText(AName, C_PARAM_USER_TERMINAL) or
     SameText(AName, C_PARAM_REQUEST) or SameText(AName, C_PARAM_PASSWORD_HASH) or
-    SameText(AName, C_PARAM_HASH_SCHEME) or MatchText(AName, C_SERVER_ONLY_PARAMS);
+    SameText(AName, C_PARAM_HASH_SCHEME) or MatchText(AName, C_SERVER_ONLY_PARAMS) or
+    SameText(AName, C_PARAM_FILE_DATA);
 end;
 
 function TEntityRepository.MetadataJson(const AInfo: TEntityInfo; AUsersID: Integer): string;

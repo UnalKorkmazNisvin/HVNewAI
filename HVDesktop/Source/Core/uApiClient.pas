@@ -39,6 +39,8 @@ type
     Token: string;
     /// Yanıt zaman aşımı (ms); 0 = varsayılan (C_RESPONSE_TIMEOUT_MS).
     TimeoutMs: Integer;
+    /// İkili gövde (ör. dosya yükleme). Doluysa Body yerine application/octet-stream olarak gönderilir.
+    Data: TBytes;
   end;
 
   /// HVApiServer istemcisi. Parola yalnızca Login çağrısında, hash'lenmeden ve yalnızca
@@ -56,9 +58,11 @@ type
     FTerminalName: string;
     function BuildUrl(const APath: string): string;
     function Execute(const ARequest: TApiRequest): string;
+    function ExecuteBytes(const ARequest: TApiRequest): TBytes;
     function ExtractError(const AContent: string; AStatusCode: Integer): string;
     function SendAuthorized(const AMethod: string; const APath: string; const ABody: string = '';
       ATimeoutMs: Integer = 0): string;
+    function SendAuthorizedBytes(const ARequest: TApiRequest): TBytes;
     procedure ApplyLoginResponse(const AContent: string);
     procedure ClearSession;
     procedure SetBaseUrl(const AValue: string);
@@ -98,6 +102,11 @@ type
     /// AId = 0 ise yeni kayıt ekler; kaydın numarasını döndürür. ADataJson kaydın alanlarıdır.
     function EntitySave(const AEntity: string; AId: Integer; const ADataJson: string): Integer;
     procedure EntityDelete(const AEntity: string; AId: Integer);
+    /// Otel dosyası yükler (POST hotelfiles/upload; gövde dosyanın kendisi, Base64 yok). FileID döner.
+    function UploadHotelFile(AHotelID: Integer; const AFileName: string; const AFileDetail: string;
+      AFileOrder: Integer; const AData: TBytes): Integer;
+    /// Otel dosyasını indirir (GET hotelfiles/{FileID}/content).
+    function DownloadHotelFile(AFileID: Integer): TBytes;
     /// Kaydın değişiklik geçmişi (POST entities/history; ham JSON {"items":[...],"total":n}). Kayıt okunamıyorsa
     /// (yetki ya da silinmiş) EApiError 404.
     function EntityHistory(const AEntity: string; AId: Integer; const ALanguage: string): string;
@@ -142,6 +151,8 @@ const
   C_CONNECT_TIMEOUT_MS   = 8000;
   C_RESPONSE_TIMEOUT_MS  = 30000;
   C_AI_TIMEOUT_MS        = 300000;
+  // Dosya yükleme / indirme (10 MB'a kadar) yavaş bağlantıda 30 sn'yi aşabilir.
+  C_FILE_TIMEOUT_MS      = 120000;
   C_HTTP_UNAUTHORIZED    = 401;
   C_REFRESH_MARGIN_SEC   = 30;
   C_METHOD_GET           = 'GET';
@@ -296,8 +307,14 @@ begin
 end;
 
 function THVApiClient.Execute(const ARequest: TApiRequest): string;
+begin
+  Result := TEncoding.UTF8.GetString(ExecuteBytes(ARequest));
+end;
+
+// İstek gövdesi Body (JSON metni) ya da Data (ikili); yanıt ham baytlar. 2xx dışı yanıt EApiError olur.
+function THVApiClient.ExecuteBytes(const ARequest: TApiRequest): TBytes;
 var
-  LBody: TStringStream;
+  LBody: TStream;
   LHttp: THTTPClient;
   LResponse: IHTTPResponse;
   LWatch: TStopwatch;
@@ -312,11 +329,16 @@ begin
       LHttp.ResponseTimeout := C_RESPONSE_TIMEOUT_MS;
     LHttp.Accept            := 'application/json';
     LHttp.ContentType       := 'application/json';
+    if Length(ARequest.Data) > 0 then
+      LHttp.ContentType := 'application/octet-stream';
     if FTerminalName <> '' then
       LHttp.CustomHeaders[C_HEADER_CLIENT_TERMINAL] := FTerminalName;
     if ARequest.Token <> '' then
       LHttp.CustomHeaders['Authorization'] := 'Bearer ' + ARequest.Token;
-    LBody := TStringStream.Create(ARequest.Body, TEncoding.UTF8);
+    if Length(ARequest.Data) > 0 then
+      LBody := TBytesStream.Create(ARequest.Data)
+    else
+      LBody := TStringStream.Create(ARequest.Body, TEncoding.UTF8);
     try
       try
         if ARequest.Method = C_METHOD_GET then
@@ -336,11 +358,18 @@ begin
     finally
       LBody.Free;
     end;
-    Result := LResponse.ContentAsString(TEncoding.UTF8);
+    // Yanıt akışı LResponse'undur; serbest bırakılmaz.
+    SetLength(Result, LResponse.ContentStream.Size);
+    if Length(Result) > 0 then
+    begin
+      LResponse.ContentStream.Position := 0;
+      LResponse.ContentStream.ReadBuffer(Result[0], Length(Result));
+    end;
     TClientLog.Info(Format('%s %s -> %d (%d ms)',
       [ARequest.Method, ARequest.Path, LResponse.StatusCode, LWatch.ElapsedMilliseconds]));
     if (LResponse.StatusCode div 100) <> 2 then
-      raise EApiError.Create(LResponse.StatusCode, ExtractError(Result, LResponse.StatusCode));
+      raise EApiError.Create(LResponse.StatusCode,
+        ExtractError(TEncoding.UTF8.GetString(Result), LResponse.StatusCode));
   finally
     LHttp.Free;
   end;
@@ -458,21 +487,30 @@ function THVApiClient.SendAuthorized(const AMethod: string; const APath: string;
   ATimeoutMs: Integer): string;
 var
   LRequest: TApiRequest;
+begin
+  LRequest           := Default(TApiRequest);
+  LRequest.Method    := AMethod;
+  LRequest.Path      := APath;
+  LRequest.Body      := ABody;
+  LRequest.TimeoutMs := ATimeoutMs;
+  Result := TEncoding.UTF8.GetString(SendAuthorizedBytes(LRequest));
+end;
+
+// Token'ı ekler; 401 alınırsa token bir kez yenilenip istek tekrarlanır.
+function THVApiClient.SendAuthorizedBytes(const ARequest: TApiRequest): TBytes;
+var
+  LRequest: TApiRequest;
   LRetry: Boolean;
 begin
   if not FSession.IsAuthenticated then
     raise EApiError.Create(C_HTTP_UNAUTHORIZED, TLocalizer.Text('Api.NoSession', 'No session; please sign in again'));
   // Süresi dolmak üzere olan access token istek öncesinde yenilenir.
   EnsureFreshToken;
-  LRequest        := Default(TApiRequest);
-  LRequest.Method := AMethod;
-  LRequest.Path   := APath;
-  LRequest.Body   := ABody;
-  LRequest.Token  := FSession.AccessToken;
-  LRequest.TimeoutMs := ATimeoutMs;
-  LRetry          := False;
+  LRequest       := ARequest;
+  LRequest.Token := FSession.AccessToken;
+  LRetry         := False;
   try
-    Result := Execute(LRequest);
+    Result := ExecuteBytes(LRequest);
   except
     on E: EApiError do
     begin
@@ -492,7 +530,7 @@ begin
       TMonitor.Exit(FRefreshLock);
     end;
     LRequest.Token := FSession.AccessToken;
-    Result         := Execute(LRequest);
+    Result         := ExecuteBytes(LRequest);
   end;
 end;
 
@@ -665,6 +703,45 @@ end;
 procedure THVApiClient.EntityDelete(const AEntity: string; AId: Integer);
 begin
   SendAuthorized(C_METHOD_POST, 'entities/delete', EntityBody(AEntity, AId, ''));
+end;
+
+function THVApiClient.UploadHotelFile(AHotelID: Integer; const AFileName: string; const AFileDetail: string;
+  AFileOrder: Integer; const AData: TBytes): Integer;
+var
+  LJson: TJSONValue;
+  LRequest: TApiRequest;
+  LResponse: string;
+begin
+  LRequest           := Default(TApiRequest);
+  LRequest.Method    := C_METHOD_POST;
+  LRequest.Path      := Format('hotelfiles/upload?HotelID=%d&FileName=%s&FileDetail=%s&FileOrder=%d',
+    [AHotelID, TNetEncoding.URL.EncodeQuery(AFileName), TNetEncoding.URL.EncodeQuery(AFileDetail), AFileOrder]);
+  LRequest.Data      := AData;
+  LRequest.TimeoutMs := C_FILE_TIMEOUT_MS;
+  LResponse := TEncoding.UTF8.GetString(SendAuthorizedBytes(LRequest));
+  // XData basit değerleri {"value": ...} içinde döndürür.
+  LJson := TJSONObject.ParseJSONValue(LResponse);
+  try
+    if LJson is TJSONObject then
+      Result := ReadInt(TJSONObject(LJson), 'value')
+    else
+      Result := StrToIntDef(Trim(LResponse), 0);
+  finally
+    LJson.Free;
+  end;
+  if Result <= 0 then
+    raise EApiError.Create(0, TLocalizer.Text('Api.BadResponse', 'Unexpected response from the server'));
+end;
+
+function THVApiClient.DownloadHotelFile(AFileID: Integer): TBytes;
+var
+  LRequest: TApiRequest;
+begin
+  LRequest           := Default(TApiRequest);
+  LRequest.Method    := C_METHOD_GET;
+  LRequest.Path      := Format('hotelfiles/%d/content', [AFileID]);
+  LRequest.TimeoutMs := C_FILE_TIMEOUT_MS;
+  Result := SendAuthorizedBytes(LRequest);
 end;
 
 function THVApiClient.GetGrants: string;

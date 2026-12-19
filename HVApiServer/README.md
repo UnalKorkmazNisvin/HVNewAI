@@ -62,6 +62,8 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 | `GET v1/entities/{Name}/{Id}?Language=TR` | Token | `{"item":{...}}`, yoksa 404 |
 | `POST v1/entities/{Name}` / `PUT v1/entities/{Name}/{Id}` | Token | Gövde doğrudan JSON (alanlar; güncellemede `Version`) → `{"value": id}` |
 | `DELETE v1/entities/{Name}/{Id}` | Token | Silinmiş işaretler |
+| `POST hotelfiles/upload?HotelID=&FileName=&FileDetail=&FileOrder=` | Token | Otel dosyası yükleme (`081`): gövde dosyanın kendisi (`application/octet-stream`, en çok 10 MB, aşan 413) → `{"value": FileID}`. Base64 yok; açıklama, sıra, liste ve silme `hotelfiles` entity'sindedir |
+| `GET hotelfiles/{FileID}/content` | Token | Dosyanın kendisi; `Content-Disposition` dosya adı, `X-HV-Sha256` SHA-256 özeti (hex) |
 
 `ClientType`: 1 masaüstü, 2 web, 3 mobil. Access token `Authorization: Bearer <token>` başlığıyla gönderilir.
 

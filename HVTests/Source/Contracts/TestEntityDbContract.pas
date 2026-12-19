@@ -82,7 +82,9 @@ const
   C_APPROVED_FILE    = 'HVTests\Source\Contracts\EntityWriteParams.txt';
   C_COMMENT_PREFIX   = '#';
   // Değerini her zaman sunucunun verdiği parametreler (TEntityRepository.BindParams); onaylı listede yer almaz.
-  C_SERVER_PARAMS: array[0..4] of string = ('UserId', 'UserTerminal', 'Request', 'PasswordHash', 'HashScheme');
+  // FileData: ikili dosya, yalnızca akış ucundan gelir (uEntityRepository.C_PARAM_FILE_DATA).
+  C_SERVER_PARAMS: array[0..5] of string = ('UserId', 'UserTerminal', 'Request', 'PasswordHash', 'HashScheme',
+    'FileData');
   C_NO_USER          = -1;
   C_FORM_HOTELS      = 10183;
   C_GRANT_READ       = 10444;

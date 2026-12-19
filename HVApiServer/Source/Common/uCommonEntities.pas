@@ -56,8 +56,9 @@ const
     // OwnerKind + OwnerID süzgeciyle okunur; tek kayıt ucu yok. 'notes' workspace notlarıdır.
     (Name: 'recordnotes'; Schema: C_SCHEMA; ListProc: 'GetRecordNotesList'; ItemProc: '';
      CrudProc: 'CrudRecordNotes'; KeyParam: 'NotesID'),
-    // Otel dosyaları (Sql\049_common_hotelfiles.sql; otel formundaki Documents sekmesi). Dosya veritabanındadır,
-    // JSON'da Base64 metindir: liste dosyasızdır (FileSize), tek kayıt FileContent'i verir.
+    // Otel dosyaları (Sql\049, 081; otel formundaki Documents sekmesi). Entity uçları yalnızca meta veri taşır:
+    // dosyanın kendisi HotelFileService ile akış olarak yüklenir (POST hotelfiles/upload) ve indirilir
+    // (GET hotelfiles/{FileID}/content).
     (Name: 'hotelfiles'; Schema: C_SCHEMA; ListProc: 'GetHotelFilesList'; ItemProc: 'GetHotelFilesItem';
      CrudProc: 'CrudHotelFiles'; KeyParam: 'FileID'),
     // Otellerin operatörlerdeki kodları (Sql\043_common_mappshotel.sql). Liste otel x operatör matrisidir
