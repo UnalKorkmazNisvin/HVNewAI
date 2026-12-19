@@ -12,7 +12,9 @@ uses
   Vcl.Forms,
   Vcl.StdCtrls,
   Vcl.ExtCtrls,
-  Vcl.Grids;
+  Vcl.Grids,
+  uStatePanel,
+  uViewState;
 
 type
   /// Soldaki listede bir ana grup: [system].[Captions] tablosunda [Order] = 0 olan kayıt.
@@ -81,6 +83,9 @@ type
     /// Seçili grubun sunucudan gelen kayıtları ve arama süzgecinden geçenlerin sıraları.
     FRows: TArray<TCaptionRow>;
     FVisible: TArray<Integer>;
+    /// Kayıt ızgarasının üstündeki ortak durum paneli (İ11) ve son isteğin hata durumu.
+    FStatePanel: TStatePanel;
+    FLoadState: TViewState;
     procedure ApplyFilter;
     function CellText(const ARow: TCaptionRow; ACol: Integer): string;
     function ColumnTitle(ACol: Integer): string;
@@ -205,6 +210,7 @@ begin
   TShortcuts.Bind(Self, scNew, btnNew);
   TShortcuts.Bind(Self, scSearch, edtSearch);
   TShortcuts.Bind(Self, scRefresh, btnRefresh);
+  FStatePanel := TStatePanel.CreateOver(grdList, btnRefreshClick);
   // Başlık çağıran tarafından çözülmüş gelir (alt tanımın adı).
   Caption            := ATitle;
   lblTitle.Caption   := ATitle;
@@ -246,24 +252,32 @@ var
 begin
   LClient := TAppContext.Client;
   SetBusy(True);
+  if Length(FRows) = 0 then
+    FStatePanel.ShowState(vsLoading);
   TTask.Run(
     procedure
     var
       LError: string;
       LJson: string;
+      LState: TViewState;
     begin
       LError := '';
       LJson  := '';
+      LState := vsData;
       try
         LJson := LClient.EntityList(AEntity, AFilter);
       except
         on E: Exception do
+        begin
           LError := E.Message;
+          LState := TViewStates.OfException(E);
+        end;
       end;
       TThread.Queue(nil,
         procedure
         begin
           SetBusy(False);
+          FLoadState := LState;
           ADone(LJson, LError);
         end);
     end);
@@ -361,6 +375,7 @@ begin
     FRows := nil;
     ApplyFilter;
     lblInfo.Caption := AError;
+    FStatePanel.ShowError(FLoadState, AError);
   end
   else
     LoadDetails;
@@ -433,7 +448,10 @@ begin
   end;
   ApplyFilter;
   if AError <> '' then
+  begin
     lblInfo.Caption := AError;
+    FStatePanel.ShowError(FLoadState, AError);
+  end;
 end;
 
 // Arama metni CaptionID ve dört metin alanında aranır.
@@ -468,6 +486,7 @@ begin
   grdList.Invalidate;
   lblInfo.Caption := Format(TLocalizer.Text('CaptionList.Info', '%d of %d record(s)  |  language: %s'),
     [LCount, Length(FRows), TLocalizer.ListLanguage]);
+  FStatePanel.ShowRows(Length(FRows), LCount);
 end;
 
 function TfrmCaptionList.CellText(const ARow: TCaptionRow; ACol: Integer): string;

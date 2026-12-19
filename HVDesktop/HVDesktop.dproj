@@ -228,6 +228,8 @@
         <DCCReference Include="Source\Core\uListExport.pas"/>
         <DCCReference Include="Source\Core\uListLayouts.pas"/>
         <DCCReference Include="Source\Core\uShortcuts.pas"/>
+        <DCCReference Include="Source\Core\uViewState.pas"/>
+        <DCCReference Include="Source\Core\uStatePanel.pas"/>
         <DCCReference Include="Source\Forms\fCommandPalette.pas">
             <Form>frmCommandPalette</Form>
         </DCCReference>

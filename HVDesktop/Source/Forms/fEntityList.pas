@@ -20,7 +20,9 @@ uses
   RzSpnEdt,
   fEntityEdit,
   uEntityDefs,
-  uEntityLookups;
+  uEntityLookups,
+  uStatePanel,
+  uViewState;
 
 type
   /// Tanım tablolarının ortak liste ekranı. Hangi tabloyu, hangi sütunlarla göstereceği TEntityDef
@@ -98,6 +100,8 @@ type
     /// Sütunların gizli olup olmadığı ve gizlenmeden önceki genişlikleri (FDef.Columns sırasıyla).
     FHidden: TArray<Boolean>;
     FShownWidths: TArray<Integer>;
+    /// Izgaranın üstündeki ortak durum paneli (İ11): yükleniyor, kayıt yok, yetki yok, bağlantı yok.
+    FStatePanel: TStatePanel;
     procedure ApplyColumnVisibility;
     procedure ColumnMenuClick(Sender: TObject);
     function ExportText(ASource: Integer; ACol: Integer): string;
@@ -124,7 +128,7 @@ type
     function HasSide: Boolean;
     procedure LoadSide;
     procedure SideLoaded(const AJson: string; const AError: string);
-    procedure ListLoaded(const AJson: string; const AError: string);
+    procedure ListLoaded(const AJson: string; const AError: string; AState: TViewState);
     procedure OpenSelected;
     procedure ParseRows(const AJson: string);
     procedure SortRows;
@@ -264,6 +268,7 @@ begin
   TShortcuts.Bind(Self, scNew, btnNew);
   TShortcuts.Bind(Self, scSearch, edtSearch);
   TShortcuts.Bind(Self, scRefresh, btnRefresh);
+  FStatePanel := TStatePanel.CreateOver(grdList, btnRefreshClick);
   grdList.ColCount      := Length(FDef.Columns);
   grdList.RowCount      := C_FIXED_ROWS + 1;
   // Başlık genişlikleri grid'in yazı tipiyle ölçülür.
@@ -502,29 +507,37 @@ begin
   LEntity := FDef.Name;
   LFilter := FilterJson;
   SetBusy(True);
+  // Izgara boşken yükleniyor durumu gösterilir; dolu ızgara yenilenirken eski kayıtlar görünür kalır.
+  if Length(FRows) = 0 then
+    FStatePanel.ShowState(vsLoading);
   TTask.Run(
     procedure
     var
       LError: string;
       LJson: string;
+      LState: TViewState;
     begin
       LError := '';
       LJson  := '';
+      LState := vsData;
       try
         LJson := LClient.EntityList(LEntity, LFilter);
       except
         on E: Exception do
+        begin
           LError := E.Message;
+          LState := TViewStates.OfException(E);
+        end;
       end;
       TThread.Queue(nil,
         procedure
         begin
-          ListLoaded(LJson, LError);
+          ListLoaded(LJson, LError, LState);
         end);
     end);
 end;
 
-procedure TfrmEntityList.ListLoaded(const AJson: string; const AError: string);
+procedure TfrmEntityList.ListLoaded(const AJson: string; const AError: string; AState: TViewState);
 begin
   SetBusy(False);
   if AError <> '' then
@@ -533,6 +546,7 @@ begin
     FRowIds := nil;
     ApplyFilter;
     lblInfo.Caption := AError;
+    FStatePanel.ShowError(AState, AError);
   end
   else
   begin
@@ -868,6 +882,7 @@ begin
     grdList.Rows[C_FIXED_ROWS].Clear;
   grdList.Invalidate;
   lblInfo.Caption := Format(TLocalizer.Text('EntityList.Count', '%d of %d record(s)'), [LCount, Length(FRows)]);
+  FStatePanel.ShowRows(Length(FRows), LCount);
 end;
 
 procedure TfrmEntityList.DrawCellText(const ARect: TRect; const AText: string; ASelected: Boolean);

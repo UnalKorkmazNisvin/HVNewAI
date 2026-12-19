@@ -34,6 +34,8 @@ uses
   uListExport in 'Source\Core\uListExport.pas',
   uListLayouts in 'Source\Core\uListLayouts.pas',
   uShortcuts in 'Source\Core\uShortcuts.pas',
+  uViewState in 'Source\Core\uViewState.pas',
+  uStatePanel in 'Source\Core\uStatePanel.pas',
   fCommandPalette in 'Source\Forms\fCommandPalette.pas' {frmCommandPalette},
   uSystemCatalog in 'Source\Core\uSystemCatalog.pas',
   uFormPages in 'Source\Core\uFormPages.pas',
