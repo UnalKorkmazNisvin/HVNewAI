@@ -406,9 +406,6 @@ begin
   end;
 end;
 
-initialization
-  TDUnitX.RegisterTestFixture(TEntityDbContractTests);
-
 procedure TEntityDbContractTests.StoredProcCache_SecondCallMatchesFirst;
 var
   LCached: TFDStoredProc;
@@ -444,5 +441,8 @@ begin
   Assert.AreEqual<Integer>(50404, ExpectDbError('system', 'RaiseError', ['HttpStatus', 'CaptionID', 'Message'],
     [404, C_TEST_CAPTION, C_TEST_TEXT], LMessage));
 end;
+
+initialization
+  TDUnitX.RegisterTestFixture(TEntityDbContractTests);
 
 end.
