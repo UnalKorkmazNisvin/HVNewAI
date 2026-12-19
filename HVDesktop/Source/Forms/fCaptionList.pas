@@ -126,6 +126,7 @@ uses
   uLabelSets,
   uListExport,
   uLocalizer,
+  uShortcuts,
   uUserGrants,
   fCaptionEdit;
 
@@ -200,6 +201,10 @@ begin
   TAppTheme.ApplyTo(Self);
   TLocalizer.Apply(Self);
   TNavPane.GlyphButton(btnRefresh, C_GLYPH_REFRESH);
+  // Ortak kısayollar (İ8): Ctrl+N yeni, Ctrl+F arama, F5 yenile.
+  TShortcuts.Bind(Self, scNew, btnNew);
+  TShortcuts.Bind(Self, scSearch, edtSearch);
+  TShortcuts.Bind(Self, scRefresh, btnRefresh);
   // Başlık çağıran tarafından çözülmüş gelir (alt tanımın adı).
   Caption            := ATitle;
   lblTitle.Caption   := ATitle;

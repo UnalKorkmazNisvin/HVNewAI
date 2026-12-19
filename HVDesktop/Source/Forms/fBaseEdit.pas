@@ -203,6 +203,7 @@ uses
   uIconLibrary,
   uCaptionIds,
   uLocalizer,
+  uShortcuts,
   fIconPicker,
   fLanguageTexts,
   fMessage;
@@ -274,6 +275,9 @@ begin
   SetupIconLookup;
   HookChangeEvents;
   ArrangeTabOrder(pnlContent);
+  // Ortak kısayollar (İ8): Ctrl+N yeni, Ctrl+S kaydet. Esc, btnClose'un Cancel özelliğiyle kapatır.
+  TShortcuts.Bind(Self, scNew, btnNew);
+  TShortcuts.Bind(Self, scSave, btnSave);
 end;
 
 type

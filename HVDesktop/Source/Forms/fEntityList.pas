@@ -165,6 +165,7 @@ uses
   uListExport,
   uListLayouts,
   uLocalizer,
+  uShortcuts,
   uUserGrants;
 
 const
@@ -259,6 +260,10 @@ begin
   spnType.CheckRange    := True;
   spnType.AllowKeyEdit  := True;
   btnNew.Enabled        := TUserGrants.Can(FDef.FormID, gaCreate);
+  // Ortak kısayollar (İ8): Ctrl+N yeni, Ctrl+F arama, F5 yenile.
+  TShortcuts.Bind(Self, scNew, btnNew);
+  TShortcuts.Bind(Self, scSearch, edtSearch);
+  TShortcuts.Bind(Self, scRefresh, btnRefresh);
   grdList.ColCount      := Length(FDef.Columns);
   grdList.RowCount      := C_FIXED_ROWS + 1;
   // Başlık genişlikleri grid'in yazı tipiyle ölçülür.

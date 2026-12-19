@@ -33,6 +33,8 @@ uses
   uEntityLookups in 'Source\Core\uEntityLookups.pas',
   uListExport in 'Source\Core\uListExport.pas',
   uListLayouts in 'Source\Core\uListLayouts.pas',
+  uShortcuts in 'Source\Core\uShortcuts.pas',
+  fCommandPalette in 'Source\Forms\fCommandPalette.pas' {frmCommandPalette},
   uSystemCatalog in 'Source\Core\uSystemCatalog.pas',
   uFormPages in 'Source\Core\uFormPages.pas',
   uScreenDefs in 'Source\Core\uScreenDefs.pas',

@@ -259,6 +259,8 @@ type
     procedure SetBadge(ABadge: TNavHeaderBadge; AVisible: Boolean; ACount: Integer; const AHint: string);
     property SearchHint: string read GetSearchHint write SetSearchHint;
     property SearchText: string read GetSearchText;
+    /// Arama kutusu (Ctrl+F kısayolunun hedefi, uShortcuts).
+    property SearchEdit: TEdit read FEdit;
     property TitleBarMode: Boolean read FTitleBarMode write SetTitleBarMode;
     property OnMenuClick: TNotifyEvent read FOnMenuClick write FOnMenuClick;
     property OnSearch: TNotifyEvent read FOnSearch write FOnSearch;

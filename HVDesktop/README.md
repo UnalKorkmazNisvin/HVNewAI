@@ -28,6 +28,22 @@ WinUI 3 temel alındı: Windows 11 VCL stili, Segoe UI Variable yazı tipi (Wind
 - İstekler arka planda yapılır; arayüz donmaz.
 - Log: `%AppData%\HappyVerse\Desktop\Logs`. Parola ve token loglanmaz.
 
+## Klavye kısayolları
+
+Ortak set (İ8, `Source\Core\uShortcuts.pas`). Kısayol, odaktaki alanın bulunduğu ekranda çalışır; gömülü bir listede
+F5 o listeyi yeniler. Ekran o komutu bağlamamışsa ya da düğme kapalıysa bir şey olmaz.
+
+| Tuş | Komut | Nerede |
+|---|---|---|
+| Ctrl+N | Yeni kayıt | Liste ekranları, kayıt formları |
+| Ctrl+S | Kaydet | Kayıt formları |
+| Ctrl+F | Arama kutusuna git | Liste ekranları; liste dışında üst şeritteki arama |
+| F5 | Yenile | Liste ekranları |
+| Ctrl+K | Komut paleti: açılabilen formlar, yazdıkça süzülür, Enter açar | Ana form (açık modal pencere yokken) |
+| Esc | Kapat / vazgeç | Modal pencereler (Cancel düğmesi) |
+
+Yeni bir ekranda: `TShortcuts.Bind(Self, scNew, btnNew);` (scSave, scSearch, scRefresh aynı biçimde).
+
 ## Ana formdaki "Oturum" sayfası
 
 API'yi denemek içindir: `auth/me`, `auth/refresh`, `health`, `auth/logout-all` çağrıları ve yanıtları.

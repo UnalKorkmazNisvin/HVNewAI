@@ -105,6 +105,7 @@ type
     function CanUseNotifications: Boolean;
     procedure LoadUnread;
     procedure OpenFormInModule(AFormID: Integer);
+    procedure ShowCommandPalette;
     procedure OpenMessaging;
     procedure UpdateBadges;
     procedure RealtimeEvent(const AEvent: TRealtimeEvent);
@@ -183,6 +184,8 @@ uses
   uClientLog,
   uLanguageTexts,
   uNotificationSettings,
+  uShortcuts,
+  fCommandPalette,
   fSystemEdit,
   fCommonEdit,
   fGeographicEdit,
@@ -252,6 +255,21 @@ begin
   ShowSession;
   ShowPage(pnlHome, TLocalizer.Text('Main.PageHome', 'Home'));
   StartRealtime;
+  // Ortak kısayollar (İ8): Ctrl+F gömülü bir liste dışındayken üst şeritteki aramaya gider; Ctrl+K komut paleti.
+  TShortcuts.Install;
+  TShortcuts.Bind(Self, scSearch, FHeader.SearchEdit);
+  TShortcuts.OnPalette := ShowCommandPalette;
+end;
+
+// Ctrl+K: kullanıcının açabildiği formlar listelenir; seçilen form kendi modülünde açılır.
+procedure TfrmMain.ShowCommandPalette;
+var
+  LFormID: Integer;
+begin
+  if FBusy or ((FModule <> nil) and FModule.Busy) then
+    Exit;
+  if TfrmCommandPalette.Execute(LFormID) then
+    OpenFormInModule(LFormID);
 end;
 
 // Oturum açan kullanıcının diline geçer: caption seti sunucudan (ya da yerel kopyadan) yüklenir,
