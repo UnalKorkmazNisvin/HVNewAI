@@ -54,6 +54,7 @@ type
     pnlTools: TPanel;
     edtSearch: TEdit;
     btnRefresh: TButton;
+    btnExport: TButton;
     btnNew: TButton;
     btnDetails: TButton;
     pnlGroups: TPanel;
@@ -62,6 +63,7 @@ type
     grdList: TDrawGrid;
     procedure edtSearchChange(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
+    procedure btnExportClick(Sender: TObject);
     procedure btnNewClick(Sender: TObject);
     procedure btnDetailsClick(Sender: TObject);
     procedure grdListDblClick(Sender: TObject);
@@ -81,6 +83,7 @@ type
     FVisible: TArray<Integer>;
     procedure ApplyFilter;
     function CellText(const ARow: TCaptionRow; ACol: Integer): string;
+    function ColumnTitle(ACol: Integer): string;
     procedure Changed;
     procedure DetailsLoaded(const AJson: string; const AError: string);
     procedure DrawIcon(ACanvas: TCanvas; const ARect: TRect; AIconID: Integer; ACentered: Boolean);
@@ -114,12 +117,14 @@ uses
   Vcl.Themes,
   uApiClient,
   uAppContext,
+  uClientLog,
   uAppTheme,
   uNavPane,
   uCaptionSync,
   uIconLibrary,
   uJsonHelper,
   uLabelSets,
+  uListExport,
   uLocalizer,
   uUserGrants,
   fCaptionEdit;
@@ -222,6 +227,7 @@ procedure TfrmCaptionList.SetBusy(ABusy: Boolean);
 begin
   FBusy              := ABusy;
   btnRefresh.Enabled := not ABusy;
+  btnExport.Enabled  := not ABusy;
   btnDetails.Enabled := not ABusy;
   btnNew.Enabled     := not ABusy and TUserGrants.Can(Integer(Tag), gaCreate);
   if ABusy then
@@ -475,6 +481,18 @@ begin
   end;
 end;
 
+// Sütun başlığı (kullanıcının dilinde); ad ve ipucu sütunlarına dil kodu eklenir: "Name (EN)", "Name (TR)".
+function TfrmCaptionList.ColumnTitle(ACol: Integer): string;
+begin
+  Result := C_COL_TITLES[ACol];
+  if C_COL_CAPTIONS[ACol] > 0 then
+    Result := TLocalizer.Caption(C_COL_CAPTIONS[ACol], Result);
+  if (ACol = C_COL_NAME_EN) or (ACol = C_COL_HINT_EN) then
+    Result := Format(C_TITLE_LANGUAGE_FORMAT, [Result, C_LANGUAGE_EN])
+  else if (ACol = C_COL_NAME_USER) or (ACol = C_COL_HINT_USER) then
+    Result := Format(C_TITLE_LANGUAGE_FORMAT, [Result, TLocalizer.ListLanguage]);
+end;
+
 // IconID, ikon kütüphanesindeki sıra numarasıdır; 0 "ikon yok" demektir.
 // ACentered: ikon hücrenin ortasına (ikon sütunu) ya da soluna (adın başı) çizilir.
 procedure TfrmCaptionList.DrawIcon(ACanvas: TCanvas; const ARect: TRect; AIconID: Integer; ACentered: Boolean);
@@ -523,15 +541,7 @@ begin
   LText := '';
   LRow  := ARow - C_FIXED_ROWS;
   if ARow < C_FIXED_ROWS then
-  begin
-    LText := C_COL_TITLES[ACol];
-    if C_COL_CAPTIONS[ACol] > 0 then
-      LText := TLocalizer.Caption(C_COL_CAPTIONS[ACol], LText);
-    if (ACol = C_COL_NAME_EN) or (ACol = C_COL_HINT_EN) then
-      LText := Format(C_TITLE_LANGUAGE_FORMAT, [LText, C_LANGUAGE_EN])
-    else if (ACol = C_COL_NAME_USER) or (ACol = C_COL_HINT_USER) then
-      LText := Format(C_TITLE_LANGUAGE_FORMAT, [LText, TLocalizer.ListLanguage]);
-  end
+    LText := ColumnTitle(ACol)
   else if LRow <= High(FVisible) then
   begin
     if ACol = C_COL_ICON then
@@ -680,6 +690,42 @@ procedure TfrmCaptionList.btnRefreshClick(Sender: TObject);
 begin
   if not FBusy then
     LoadGroups;
+end;
+
+// Arama süzgecinden geçen kayıtları (ekrandaki sırayla) Excel'e yazar; çizilen ikon sütunu alınmaz (IconID var).
+procedure TfrmCaptionList.btnExportClick(Sender: TObject);
+var
+  LCol: Integer;
+  LFileName: string;
+  LRow: Integer;
+  LRows: TArray<TArray<string>>;
+  LTitles: TArray<string>;
+begin
+  if FBusy or (Length(FVisible) = 0) then
+    Exit;
+  LFileName := TListExport.AskFileName(Caption);
+  if LFileName = '' then
+    Exit;
+  SetLength(LTitles, C_COL_COUNT - 1);
+  for LCol := C_COL_ICON + 1 to C_COL_COUNT - 1 do
+    LTitles[LCol - 1] := ColumnTitle(LCol);
+  SetLength(LRows, Length(FVisible));
+  for LRow := 0 to High(FVisible) do
+  begin
+    SetLength(LRows[LRow], C_COL_COUNT - 1);
+    for LCol := C_COL_ICON + 1 to C_COL_COUNT - 1 do
+      LRows[LRow][LCol - 1] := CellText(FRows[FVisible[LRow]], LCol);
+  end;
+  try
+    TListExport.ToXlsx(LFileName, LTitles, LRows);
+    lblInfo.Caption := Format(TLocalizer.Text('EntityList.Exported', '%d record(s) exported'), [Length(LRows)]);
+  except
+    on E: Exception do
+    begin
+      TClientLog.Error('Caption list export failed: ' + E.Message);
+      lblInfo.Caption := E.Message;
+    end;
+  end;
 end;
 
 procedure TfrmCaptionList.edtSearchChange(Sender: TObject);

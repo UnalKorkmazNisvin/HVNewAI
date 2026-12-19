@@ -75,6 +75,15 @@ object frmCaptionList: TfrmCaptionList
       TabOrder = 1
       OnClick = btnRefreshClick
     end
+    object btnExport: TButton
+      Left = 458
+      Top = 13
+      Width = 80
+      Height = 27
+      Caption = 'Export'
+      TabOrder = 2
+      OnClick = btnExportClick
+    end
     object btnNew: TButton
       Tag = 10179
       Left = 794
@@ -83,7 +92,7 @@ object frmCaptionList: TfrmCaptionList
       Height = 27
       Anchors = [akTop, akRight]
       Caption = 'New'
-      TabOrder = 2
+      TabOrder = 3
       OnClick = btnNewClick
     end
     object btnDetails: TButton
@@ -94,7 +103,7 @@ object frmCaptionList: TfrmCaptionList
       Height = 27
       Anchors = [akTop, akRight]
       Caption = 'Details'
-      TabOrder = 3
+      TabOrder = 4
       OnClick = btnDetailsClick
     end
   end
