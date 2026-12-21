@@ -35,8 +35,30 @@ body {
 }
 
 /* Giriş */
-.auth-page { display: grid; place-items: center; min-height: 100%; padding: var(--hv-space-l); background: var(--hv-color-surface-pane); }
+.auth-page { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(360px, 1fr); min-height: 100%; background: var(--hv-color-brand-surface); }
 .auth-card { width: min(100%, 380px); display: flex; flex-direction: column; gap: var(--hv-space-l); }
+/* Marka alanı: logo geçişi (mavi -> turkuaz), yörüngeler ve sarı nokta banner'lardaki gibi. */
+.auth-hero { position: relative; display: grid; place-items: center; overflow: hidden; color: #FFFFFF; background: linear-gradient(135deg, var(--hv-color-brand-primary), var(--hv-color-brand-secondary)); }
+.auth-hero-content { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--hv-space-m); padding: var(--hv-space-xl); text-align: center; }
+.auth-hero-content .brand-mark { border-radius: 24px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); background: #FFFFFF; padding: 4px; }
+.auth-hero-name { font-size: 48px; font-weight: var(--hv-font-weight-semibold); letter-spacing: -0.5px; }
+.auth-hero-name .brand-verse { color: #FFFFFF; opacity: 0.85; }
+.auth-hero-tagline { margin: 0; font-size: var(--hv-font-size-subtitle); opacity: 0.9; }
+.auth-orbit { position: absolute; left: 50%; top: 50%; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 50%; transform: translate(-50%, -50%) rotate(-12deg); }
+.auth-orbit-1 { width: 115%; height: 62%; }
+.auth-orbit-2 { width: 80%; height: 40%; border-color: rgba(255, 255, 255, 0.18); }
+.auth-dot { position: absolute; border-radius: 50%; background: var(--hv-color-brand-highlight); }
+.auth-dot-1 { width: 18px; height: 18px; left: 10%; top: 62%; }
+.auth-dot-2 { width: 10px; height: 10px; right: 14%; top: 24%; background: #FFFFFF; }
+.auth-panel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--hv-space-l); padding: var(--hv-space-xl) var(--hv-space-l); }
+.auth-panel-brand { display: none; align-items: center; gap: var(--hv-space-s); }
+.auth-panel-name { font-size: 28px; font-weight: var(--hv-font-weight-semibold); }
+.auth-foot { margin: 0; }
+@media (max-width: 860px) {
+  .auth-page { grid-template-columns: 1fr; }
+  .auth-hero { display: none; }
+  .auth-panel-brand { display: flex; }
+}
 .auth-card .muted { margin: calc(-1 * var(--hv-space-s)) 0 0; }
 
 .field { display: flex; flex-direction: column; gap: var(--hv-space-xs); }
@@ -159,7 +181,7 @@ body {
 .nav-item { position: relative; display: flex; align-items: center; gap: var(--hv-space-m); width: 100%; height: 40px; padding: 0 var(--hv-space-m); font: inherit; color: var(--hv-color-text-primary); text-align: left; text-decoration: none; background: transparent; border: 0; border-radius: var(--hv-radius-control); cursor: pointer; }
 .nav-item:hover { background: var(--hv-color-surface-hover); }
 .nav-item.active { background: var(--hv-color-surface-selected); }
-.nav-item.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--hv-color-accent-default); }
+.nav-item.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--hv-color-brand-primary), var(--hv-color-brand-secondary)); }
 .nav-item-nested { padding-left: 40px; }
 .nav-item-disabled, .nav-item-disabled:hover { color: var(--hv-color-text-disabled); background: transparent; cursor: default; }
 .nav-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -168,6 +190,10 @@ body {
 .nav-chevron .glyph { width: 12px; min-width: 12px; height: 12px; }
 .nav-empty { padding: var(--hv-space-s) var(--hv-space-m); }
 .brand { font-weight: var(--hv-font-weight-semibold); }
+.brand-mark { display: block; flex-shrink: 0; }
+.brand-verse { color: var(--hv-color-brand-primary); }
+.nav-brand .brand-mark { margin: 0 var(--hv-space-xs) 0 2px; }
+.nav-pane-compact .nav-brand .brand-mark { display: none; }
 
 .nav-header { display: flex; align-items: center; gap: var(--hv-space-m); height: 48px; min-height: 48px; padding: 0 var(--hv-space-l); background: var(--hv-color-surface-content); border-bottom: 1px solid var(--hv-color-border-default); }
 .header-menu { display: none; }
@@ -241,7 +267,7 @@ body {
 .side-item { position: relative; display: block; width: 100%; height: var(--hv-density-compact-row-height); padding: 0 var(--hv-space-m); overflow: hidden; font: inherit; color: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; background: transparent; border: 0; border-radius: var(--hv-radius-control); cursor: pointer; }
 .side-item:hover { background: var(--hv-color-surface-hover); }
 .side-item.active { background: var(--hv-color-surface-selected); }
-.side-item.active::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--hv-color-accent-default); }
+.side-item.active::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--hv-color-brand-primary), var(--hv-color-brand-secondary)); }
 .side-item-header { font-weight: var(--hv-font-weight-semibold); }
 .side-item-nested { padding-left: var(--hv-space-xxl); }
 .side-note { padding: var(--hv-space-s) var(--hv-space-m); }
@@ -460,3 +486,8 @@ body {
 @media (max-width: 700px) { .contact-address { grid-template-columns: 1fr; } }
 .record-panel.wide { width: min(880px, 100%); }
 .contact-table th { text-align: left; }
+
+/* Marka: üst çubukta ince geçiş şeridi, karşılama banner'ı */
+.nav-header { background: linear-gradient(90deg, var(--hv-color-brand-primary), var(--hv-color-brand-secondary)) top / 100% 3px no-repeat, var(--hv-color-surface-content); }
+.home-hero { margin-bottom: var(--hv-space-l); overflow: hidden; border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-overlay); background: var(--hv-color-brand-surface); }
+.home-hero img { display: block; width: 100%; height: clamp(120px, 18vw, 200px); object-fit: cover; object-position: left center; }

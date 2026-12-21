@@ -3,6 +3,7 @@ import { Outlet, useLocation, useMatch, useNavigate, useOutletContext } from 're
 import { useAuth } from '../auth/AuthContext';
 import { useCatalog } from '../catalog/CatalogContext';
 import { NavPane, Glyph, type NavPaneItem } from './NavPane';
+import { BrandMark, BrandName } from './Brand';
 import {
   buildModuleNav,
   C_GLYPH_ALL_APPS,
@@ -130,7 +131,8 @@ export function AppLayout() {
             <button type="button" className="icon-btn" onClick={toggleMenu} aria-label="Toggle menu" title="Menu">
               <Glyph glyph={C_GLYPH_MENU} />
             </button>
-            <span className="nav-label brand">HappyVerse</span>
+            <BrandMark size={24} />
+            <BrandName className="nav-label brand" />
           </div>
         }
       />

@@ -32,12 +32,20 @@ const
   C_TOKEN_COLOR_TEXT_DISABLED_DARK              = TColor($005D5D5D);  // #5D5D5D
   C_TOKEN_COLOR_TEXT_ON_ACCENT                  = TColor($00FFFFFF);  // #FFFFFF
   C_TOKEN_COLOR_TEXT_ON_ACCENT_DARK             = TColor($00000000);  // #000000
-  C_TOKEN_COLOR_ACCENT_DEFAULT                  = TColor($00C06700);  // #0067C0
-  C_TOKEN_COLOR_ACCENT_DEFAULT_DARK             = TColor($00FFC24C);  // #4CC2FF
-  C_TOKEN_COLOR_ACCENT_SUBTLE                   = TColor($00F7E9DD);  // #DDE9F7
+  C_TOKEN_COLOR_ACCENT_DEFAULT                  = TColor($00E36816);  // #1668E3
+  C_TOKEN_COLOR_ACCENT_DEFAULT_DARK             = TColor($00FFA86A);  // #6AA8FF
+  C_TOKEN_COLOR_ACCENT_SUBTLE                   = TColor($00FCECE1);  // #E1ECFC
   C_TOKEN_COLOR_ACCENT_SUBTLE_DARK              = TColor($005F3A1E);  // #1E3A5F
-  C_TOKEN_COLOR_ACCENT_BUBBLE                   = TColor($00FBEBDC);  // #DCEBFB
+  C_TOKEN_COLOR_ACCENT_BUBBLE                   = TColor($00FDEADC);  // #DCEAFD
   C_TOKEN_COLOR_ACCENT_BUBBLE_DARK              = TColor($005C3A0F);  // #0F3A5C
+  C_TOKEN_COLOR_BRAND_PRIMARY                   = TColor($00E36816);  // #1668E3
+  C_TOKEN_COLOR_BRAND_PRIMARY_DARK              = TColor($00FFA86A);  // #6AA8FF
+  C_TOKEN_COLOR_BRAND_SECONDARY                 = TColor($00C4B400);  // #00B4C4
+  C_TOKEN_COLOR_BRAND_SECONDARY_DARK            = TColor($00DCD03F);  // #3FD0DC
+  C_TOKEN_COLOR_BRAND_HIGHLIGHT                 = TColor($003DC8FF);  // #FFC83D
+  C_TOKEN_COLOR_BRAND_HIGHLIGHT_DARK            = TColor($003DC8FF);  // #FFC83D
+  C_TOKEN_COLOR_BRAND_SURFACE                   = TColor($00FCF8F5);  // #F5F8FC
+  C_TOKEN_COLOR_BRAND_SURFACE_DARK              = TColor($0030221B);  // #1B2230
   C_TOKEN_COLOR_STATUS_SUCCESS                  = TColor($000F7B0F);  // #0F7B0F
   C_TOKEN_COLOR_STATUS_SUCCESS_DARK             = TColor($005FCB6C);  // #6CCB5F
   C_TOKEN_COLOR_STATUS_SUCCESS_BACKGROUND       = TColor($00DDF6DF);  // #DFF6DD
@@ -86,7 +94,7 @@ type
   end;
 
 const
-  C_TOKEN_TABLE: array[0..67] of TDesignToken = (
+  C_TOKEN_TABLE: array[0..75] of TDesignToken = (
     (Name: 'color.surface.pane.light'; Value: '#F3F3F3'),
     (Name: 'color.surface.pane.dark'; Value: '#202020'),
     (Name: 'color.surface.hover.light'; Value: '#EAEAEA'),
@@ -109,12 +117,20 @@ const
     (Name: 'color.text.disabled.dark'; Value: '#5D5D5D'),
     (Name: 'color.text.onAccent.light'; Value: '#FFFFFF'),
     (Name: 'color.text.onAccent.dark'; Value: '#000000'),
-    (Name: 'color.accent.default.light'; Value: '#0067C0'),
-    (Name: 'color.accent.default.dark'; Value: '#4CC2FF'),
-    (Name: 'color.accent.subtle.light'; Value: '#DDE9F7'),
+    (Name: 'color.accent.default.light'; Value: '#1668E3'),
+    (Name: 'color.accent.default.dark'; Value: '#6AA8FF'),
+    (Name: 'color.accent.subtle.light'; Value: '#E1ECFC'),
     (Name: 'color.accent.subtle.dark'; Value: '#1E3A5F'),
-    (Name: 'color.accent.bubble.light'; Value: '#DCEBFB'),
+    (Name: 'color.accent.bubble.light'; Value: '#DCEAFD'),
     (Name: 'color.accent.bubble.dark'; Value: '#0F3A5C'),
+    (Name: 'color.brand.primary.light'; Value: '#1668E3'),
+    (Name: 'color.brand.primary.dark'; Value: '#6AA8FF'),
+    (Name: 'color.brand.secondary.light'; Value: '#00B4C4'),
+    (Name: 'color.brand.secondary.dark'; Value: '#3FD0DC'),
+    (Name: 'color.brand.highlight.light'; Value: '#FFC83D'),
+    (Name: 'color.brand.highlight.dark'; Value: '#FFC83D'),
+    (Name: 'color.brand.surface.light'; Value: '#F5F8FC'),
+    (Name: 'color.brand.surface.dark'; Value: '#1B2230'),
     (Name: 'color.status.success.light'; Value: '#0F7B0F'),
     (Name: 'color.status.success.dark'; Value: '#6CCB5F'),
     (Name: 'color.status.successBackground.light'; Value: '#DFF6DD'),

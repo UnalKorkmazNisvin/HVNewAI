@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => {
       alias: {
         // Tasarım belirteçleri tek kaynaktan (Design/tokens.json -> Design/build/tokens.css) gelir.
         '@design': fileURLToPath(new URL('../Design/build', import.meta.url)),
+        // Logo ve banner'lar masaüstüyle aynı dosyalardan (HVDesktop/Assets) gelir.
+        '@brand': fileURLToPath(new URL('../HVDesktop/Assets', import.meta.url)),
       },
     },
     server: {

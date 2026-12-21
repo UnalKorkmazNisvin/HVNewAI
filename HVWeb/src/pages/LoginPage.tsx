@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { tokenStore } from '../auth/tokenStore';
 import { ApiError } from '../api/http';
+import { AuthLayout } from '../components/AuthLayout';
 
 export function LoginPage() {
   const { status, login } = useAuth();
@@ -36,10 +37,10 @@ export function LoginPage() {
   }
 
   return (
-    <main className="auth-page">
+    <AuthLayout>
       <form className="card auth-card" onSubmit={handleSubmit} noValidate>
-        <h1 className="title">HappyVerse</h1>
-        <p className="muted">Sign in with your account</p>
+        <h1 className="title">Sign in</h1>
+        <p className="muted">Welcome back. Sign in with your HappyVerse account.</p>
 
         <label className="field">
           <span>User name</span>
@@ -81,6 +82,6 @@ export function LoginPage() {
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
-    </main>
+    </AuthLayout>
   );
 }

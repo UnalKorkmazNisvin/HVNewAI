@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../api/http';
+import { AuthLayout } from '../components/AuthLayout';
 
 export function ChangePasswordPage() {
   const { user, changePassword } = useAuth();
@@ -31,7 +32,7 @@ export function ChangePasswordPage() {
   }
 
   return (
-    <main className="auth-page">
+    <AuthLayout>
       <form className="card auth-card" onSubmit={handleSubmit} noValidate>
         <h1 className="subtitle">Change password</h1>
         {user?.mustChangePassword && (
@@ -63,6 +64,6 @@ export function ChangePasswordPage() {
           {busy ? 'Saving…' : 'Change password'}
         </button>
       </form>
-    </main>
+    </AuthLayout>
   );
 }

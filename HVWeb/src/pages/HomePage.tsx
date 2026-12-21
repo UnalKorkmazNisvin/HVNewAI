@@ -1,3 +1,4 @@
+import bannerUrl from '@brand/Banners/hv-banner-en@2x.png';
 import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
@@ -26,6 +27,9 @@ export function HomePage() {
 
   return (
     <>
+      <div className="home-hero">
+        <img src={bannerUrl} alt="HappyVerse – The entire universe of tourism, on one platform" />
+      </div>
       <h1 className="title">Welcome, {user?.fullName || user?.loginName}</h1>
       <p className="muted">Select a module to start. Modules you cannot open are shown with a lock.</p>
       {catalog.status === 'loading' && <p className="muted">Loading menu…</p>}
