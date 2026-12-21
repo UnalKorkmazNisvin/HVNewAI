@@ -188,8 +188,10 @@ begin
   Result.IsGroup      := ARequest.IsGroup;
   Result.IsDefault    := ARequest.IsDefault;
   Result.IsSpecial    := ARequest.IsSpecial;
-  Result.UserID       := ARequest.UserID;
-  Result.UserTerminal := ARequest.UserTerminal;
+  // Kullanıcı ve terminal istek gövdesinden değil oturumdan alınır: SaveCaption yetkiyi bu UserID ile
+  // denetler, gövdedeki değere güvenilirse başka bir kullanıcının yetkisiyle yazılabilirdi.
+  Result.UserID       := CurrentUsersID;
+  Result.UserTerminal := TApiRequestInfo.ClientTerminal;
 end;
 
 function TCaptionService.GetCaption(CaptionID: Integer; Language: string): TCaptionUpdateRequest;

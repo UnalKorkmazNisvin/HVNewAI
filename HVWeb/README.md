@@ -1,0 +1,152 @@
+# HVWeb
+
+HappyVerse web istemcisi: React 19 + TypeScript + Vite. Arka uç HVApiServer'ın `v1` uçlarıdır (masaüstü ve
+mobil ile aynı). Kod Node 20+ ister.
+
+## Çalıştırma
+
+```
+cd HVWeb
+copy .env.example .env        (gerekirse HV_API_TARGET'ı düzenle)
+npm install
+npm run dev                   http://localhost:5173
+```
+
+PowerShell'de `npm` betik çalıştırma ilkesi yüzünden açılmazsa `npm.cmd install` / `npm.cmd run dev` kullanın
+(ya da komutları cmd.exe'de çalıştırın).
+
+Geliştirmede tarayıcı yalnızca Vite'a konuşur, `/hv/api` istekleri `HV_API_TARGET`'a (varsayılan
+`http://127.0.0.1:2301`) aktarılır. Bu yüzden `corsOrigins` ayarına dokunmak gerekmez.
+
+| Komut | İş |
+|---|---|
+| `npm run dev` | Geliştirme sunucusu |
+| `npm test` | Birim testleri (Vitest) |
+| `npm run build` | Tip denetimi + `dist/` üretimi |
+
+## Yapı
+
+```
+src/api/config.ts          .env ayarları (taban adres, zaman aşımı, ClientType = 2)
+src/api/http.ts            fetch: zaman aşımı, {"error":{code,message}} -> ApiError, loglama
+src/api/auth.ts            auth/login, refresh, logout, change-password
+src/api/entities.ts        v1/meta/entities/{Name}, v1/entities/{Name}/list
+src/auth/tokenStore.ts     access token bellekte, refresh token session/localStorage
+src/auth/AuthContext.tsx   oturum, açılışta sessiz yenileme, 401'de tek seferlik yenileme
+src/components/EntityTable herhangi bir entity için liste (arama, sıralama, sayfalama)
+src/components/AppLayout   masaüstü TfrmMain düzeni: yan menü + üst şerit (menü, yol, arama, kullanıcı)
+src/components/NavPane     yan menü (TNavPane): grup, daraltılmış hâl, yetkisiz öğe, arama süzgeci
+src/components/ScreenList  ekran tanımından genel liste (TfrmEntityList)
+src/catalog/CatalogContext girişte bir kez: system listesi (1012/1013/1014), grants, v1/meta/screens
+src/lib/catalog.ts         menü ağacı, modül formları, yetki ve form -> ekran eşlemesi (saf fonksiyonlar)
+src/pages/                 Giriş, parola, Home, Session, Module (Dashboard + form ekranı), Operasyonlar
+src/styles/app.css         yalnızca --hv-* belirteçleri (Design/build/tokens.css)
+```
+
+## Kurallar
+
+- Renk, yazı, aralık: yalnızca `Design/build/tokens.css` değişkenleri. Sabit renk yazılmaz; gerekirse
+  `Design/tokens.json`'a belirteç eklenip `python Design/gen_design_tokens.py` çalıştırılır.
+- Liste: `EntityTable` metadata'da `Page` + `PageSize` (rol `paging`) görürse arama/sıralama/sayfalamayı sunucuya
+  bırakır; görmezse satırları bir kez çeker, istemcide işler (`GetOperationsList` böyle).
+- Refresh token tek kullanımlıktır; eşzamanlı 401'ler tek yenileme isteğini paylaşır. Yalnızca sunucunun
+  4xx reddi oturumu kapatır, ağ hatası kapatmaz.
+- Log'a parola, token ve kişisel veri yazılmaz.
+
+## Menü ve ekranlar
+
+Menü masaüstüyle aynı veriden kurulur; web'de elle menü öğesi eklenmez:
+- Modüller ve formlar `[system].[System]` (Product 10118), sıra sunucunun sırasıdır. Ana modül grup, alt modül
+  sayfadır (`/module/<SystemID>`). Modül sayfasında Order = 0 olan form başlıktır, sonraki formlar altına girer.
+- Yetkisi olmayan modül/form görünür ama tıklanamaz (`GET grants`, Read ve üstü açar).
+- Form, ekranını `v1/meta/screens` içindeki `pages` eşlemesinden bulur (`/module/<m>/form/<FormID>`); tanımın
+  sütunları, tür süzgeci, seçim kutusu ve yan liste (Side: seçilen kayıt `FilterField` ile asıl listeyi süzer)
+  kullanılır. Seçim kutusu arama kutusunun yanındadır; seçenekleri sabit listeden, seçim listesinden (`labelSet`)
+  ya da bir tablonun aktif kayıtlarından (`entity` + `entityType`, ör. Modules / Forms / Reports'ta ürünler) gelir,
+  `default` seçili açılır (ör. 10118 HappyVerse for Travel). `applyToSide` ise seçim yan listeyi de süzer (ürüne göre
+  modüller). Masaüstünde özel ekranı olan tablolar aşağıdaki "Özel ekranlar" bölümündedir.
+- Simgeler Fluent UI System Icons'tur (`@fluentui/svg-icons`, MIT), SVG olarak pakete gömülür; her platformda
+  aynı görünür. Masaüstündeki Segoe kodlarının karşılığı `src/lib/catalog.ts`'tedir.
+
+## Kayıt formu
+
+Satıra tıklamak sağda genel kayıt formunu açar; New yeni kayıt açar (listedeki tür, yan liste ve seçim kutusu
+değerleriyle). Alanlar tablonun Crud yordamının parametrelerinden gelir (`v1/meta/entities/{Name}` → `save`):
+- Önce ad/açıklama alanları, sonra yordamın sırası, en sonda Status. Tipine göre metin, sayı, tarih, onay kutusu.
+  `Is*` tinyint onay kutusudur. Ekran tanımının `lookups` satırı olan alan, hedef tablonun aktif kayıtlarından
+  seçilir; satırda `labelSets` varsa seçenekler etiket gruplarından gelir (`labelsets` listesi, değer CaptionID).
+- JSON gövdeler (`*Details`, `*Json`; NamesJson / HintsJson hariç, aşağıya bakın), `IconID`, `TruvaID`, `Language`, `RowVersion` formda gösterilmez ama korunur.
+  Crud yordamları gönderilmeyen alanı varsayılanla yazdığı için değişiklikte kaydın okunan bütün alanları geri
+  gönderilir. NameUser / HintUser yalnızca kullanıcının dili EN ya da TR değilse görünür.
+- Düğmeler yetkiye göre: New (Create), Save (Create / Update), Delete (Delete, iki adımlı onay). Son denetim
+  sunucudadır; 409 gibi hatalarda sunucunun metni gösterilir.
+- Other languages (dil detayları): Crud yordamında `NamesJson` varsa formun altında açılır. Diller
+  `geographics` listesinden (GeographicType 1118, Level 1, TransferOrder sırası) gelir; formda zaten görünen
+  diller (EN, TR, kullanıcının dili) tekrar gösterilmez. NamesJson / HintsJson yalnızca bu bölümde değişiklik
+  yapıldıysa gönderilir ve bütün etkin dilleri içerir (`[{"code","name"}]`); gönderilmezse sunucu diğer dillere
+  dokunmaz.
+- History sekmesi (yalnız var olan kayıtta): `GET v1/entities/{Name}/{Id}/history`, en yeni sürüm başta; satıra
+  tıklanınca eski / yeni değerin tamamı görünür. Bu uç nokta HVApiServer'a bu sürümde eklendi.
+
+## Özel ekranlar
+
+Masaüstünde kendi ekranı olan tablolar (`C_CUSTOM_SCREEN_ENTITIES`, masaüstü `TfrmMain.FormItem`) genel listeyle
+açılmaz. Web'e taşınanlar `src/screens/registry.ts` içinde tablo adıyla kayıtlıdır; kayıtlı olmayan form "not
+available on the web yet" gösterir. Her ekran `src/screens/<ad>/` altında: saf mantık (`*.ts` + test) ve bileşenler.
+- **Captions / Messages** (`captions`, RecordType 1003 / 1005; masaüstü TfrmCaptionList + TfrmCaptionEdit): solda ana
+  gruplar (`captiongroups`), sağda grubun kayıtları (`captiondetails`). Kayıt `captions/item|create|update|delete`
+  uçlarıyla okunur ve yazılır (v1 değil, CaptionService); yetkiyi `[system].[SaveCaption]` oturumdaki kullanıcıyla
+  denetler. Yeni kayıt grubun en büyük sıralı kaydından sıra +1, ikon ve reference alır.
+- **Permissions** (`usersgrants`, RecordType 1021 profil / 1031 kullanıcı; masaüstü TfrmPermissions): solda sahipler,
+  sağda sahibin yetki satırı olan formlar ve raporlar ("All forms" hepsi). Satırdaki seviye değişince hemen kaydedilir:
+  yeni satır POST, değişiklik PUT, "No access" DELETE; var olan satırın Group / Delete / Reports / Details alanları korunur.
+- **Notifications** (`notifications`; masaüstü TfrmNotifications): okunmamışlar noktalı; tıklamak okundu işaretler
+  (PUT `{}`) ve kaynak görevi / takvim kaydını kendi sayfasının kayıt formunda açar. Mark all as read POST `{}` (Id 0).
+- **Notification settings** (`notificationsettings`): üç onay kutusu ve varsayılan hatırlatma dakikası (-1..43200).
+  Save, Update yetkisi ister; gövde dört alanın tamamıdır.
+- **Chat / Channels / Announcements** (`channels`, RecordType = View 1 / 2 / 3; masaüstü TfrmChat): solda konuşmalar
+  (okunmamış sayısıyla), sağda mesajlar (`messages`, 50'şer, "Load earlier"; son sayfa okununca okundu sayılır).
+  Gönderme Ctrl+Enter. Kapalı kanalda ve admin olmayan kullanıcı için duyuruda yazma alanı yoktur. New: sohbette
+  kullanıcı seçimi (`chatusers`), kanalda ad, konu ve üyeler; üyeleri yalnızca kanal adminleri değiştirir, silme
+  admin + Delete yetkisi ister.
+- **Mapping matrix** (`mappshotel` Hotel Mappings, `mappsroom` Hotel Room Mappings, `mappsboard` Code Mappings;
+  masaüstü TfrmMappingMatrix): satırlar otel / oda / pansiyon, sütunlar operatörler, hücre o operatördeki kod(lar).
+  Otel ve oda matrisinde birden çok kod ";" ile yazılır. Hücreye tıklamak ya da yazmaya başlamak düzenler; Enter ya da
+  başka hücreye geçmek kaydeder, Esc vazgeçer, Delete boşaltır. Yeni kod POST, değişen PUT, boşaltılan DELETE;
+  düzenleme Create ya da Update yetkisi ister. Oda matrisinde önce otel, sonra sezon seçilir ("General" sezonsuz
+  kodlardır, varsayılan en yeni sezon). Tablo 500 satırla sınırlıdır; fazlası aramayla bulunur.
+- **Route settings / Airport region settings** (`routeregions`, RecordType 101 / 103; masaüstü TfrmRouteSettings) ve
+  **Region combinations** (`regions`; TfrmRegionCombinations): basamaklı tablolar (`src/screens/routes/`). Bir
+  tabloda satır seçilince alttakiler okunur. Sıra, süre (SS:DD), km, çarpan, ters sıra ve zone hücrede değiştirilir;
+  yalnızca değişen alan PUT edilir. Ekleme seçim listesinden (bölge şehrin bölgelerinden, "Different city" ile tüm
+  operasyonel bölgelerden; alt bölge seçili bölgeden; otel seçili alt bölgeden; süzme masaüstü gibi istemcide),
+  Route settings'te "Remove" iki adımlı onayla siler (sunucu bağlı alt kayıtları da siler).
+- **Gezi ekranları** (5. tur): Tour details (`excursiondetails`), Pick-up times (`pickuptimes`) ve Guide hotels
+  (`guidehotels`) aynı basamaklı tablo motorunu (`CascadeScreen`) kullanır; birden çok kök tablo (`parent: -1`),
+  birden çok ekleme düğmesi, seçim listesi açmadan ekleme (`directAdd`) ve tabloya ek alan (`extras`; Guide hotels
+  dönem düzenleyicisi: Add / Copy / Update, başlangıç bitişten sonra olamaz) destekler. Sales parameters (`stops`)
+  21 günlük tur x gün tablosudur: güne tıklamak satışı durdurur / açar, haftanın günleri seçili tur için kaydedilir.
+  Cocktail hours (`cocktails`, Type 0 ve 1) rehber + giriş tarihi, rehberin otelleri ve otelin dil başına buluşma
+  yeri / info tarihi / saat tablosudur. Masaüstündeki "Hotel passengers" tablosu taşınmadı (masaüstünde de Faz 4).
+- **Anlık bildirim** (`src/realtime/`): oturum açılınca `realtime/ticket` ile bilet alınır ve
+  `realtime/ws?ticket=` WebSocket'ine bağlanılır (30 sn ping, kopunca 2-5-10-30-60 sn ile yeniden). Bağlantı yoksa
+  ekranlar 30-60 sn'de bir kendiliğinden yeniler. Sunucu Origin başlığını `corsOrigins` ile denetler: üretimde web
+  adresi oraya eklenmelidir. Geliştirmede Vite vekili ws isteğinden Origin'i siler (`vite.config.ts`).
+
+## Yeni özel liste ekranı eklemek
+
+```tsx
+const C_COLUMNS: ColumnDef[] = [{ key: 'Code', title: 'Kod' }, ...];
+<EntityTable entity="<v1 entity adı>" columns={C_COLUMNS} filters={{ Status: 1 }} rowKey={(R) => R.<Anahtar> as number} />
+```
+
+Route'u `App.tsx`'e ekleyin. Genel liste yetmiyorsa kullanılır; menüye form kaydıyla bağlanması tercih edilir.
+
+## Yayına alma
+
+1. `npm run build`, `dist/` klasörünü IIS'te bir siteye kopyala.
+2. SPA olduğu için bilinmeyen yollar `index.html`'e yönlenmeli (IIS URL Rewrite kuralı).
+3. Web, API ile aynı kökten sunulmuyorsa `.env`'de `VITE_HV_API_BASE` tam adres olur ve sitenin kaynağı
+   (ör. `https://web.ornek.com`) HVApiServer `settings.json` -> `corsOrigins` listesine eklenir.
+4. Yalnızca HTTPS. Refresh token şimdilik tarayıcı deposunda; kalıcı hedef sunucunun onu HttpOnly + Secure +
+   SameSite=Strict çerezle vermesidir.

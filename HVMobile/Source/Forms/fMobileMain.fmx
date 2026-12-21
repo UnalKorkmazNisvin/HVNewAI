@@ -1,0 +1,334 @@
+object frmMobileMain: TfrmMobileMain
+  Left = 0
+  Top = 0
+  Caption = 'HappyVerse'
+  ClientHeight = 640
+  ClientWidth = 360
+  FormFactor.Width = 320
+  FormFactor.Height = 480
+  FormFactor.Devices = [Desktop]
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  OnKeyUp = FormKeyUp
+  DesignerMasterStyle = 0
+  object tbcMain: TTabControl
+    Align = Client
+    Size.Width = 360.000000000000000000
+    Size.Height = 640.000000000000000000
+    Size.PlatformDefault = False
+    TabIndex = 0
+    TabOrder = 0
+    TabPosition = None
+    object tabLogin: TTabItem
+      IsSelected = True
+      Size.Width = 8.000000000000000000
+      Size.Height = 8.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 0
+      Text = 'Sign in'
+      object vsbLogin: TVertScrollBox
+        Align = Client
+        Size.Width = 360.000000000000000000
+        Size.Height = 640.000000000000000000
+        Size.PlatformDefault = False
+        TabOrder = 0
+        object lytLogin: TLayout
+          Align = Top
+          Margins.Left = 24.000000000000000000
+          Margins.Top = 48.000000000000000000
+          Margins.Right = 24.000000000000000000
+          Size.Width = 312.000000000000000000
+          Size.Height = 460.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 0
+          object lblTitle: TLabel
+            Align = Top
+            StyledSettings = [Family, Style, FontColor]
+            Size.Width = 312.000000000000000000
+            Size.Height = 40.000000000000000000
+            Size.PlatformDefault = False
+            TextSettings.Font.Size = 28.000000000000000000
+            Text = 'HappyVerse'
+            TabOrder = 0
+          end
+          object lblSubtitle: TLabel
+            Align = Top
+            Position.Y = 40.000000000000000000
+            Size.Width = 312.000000000000000000
+            Size.Height = 24.000000000000000000
+            Size.PlatformDefault = False
+            Text = 'Sign in with your account'
+            TabOrder = 1
+          end
+          object edtUserName: TEdit
+            Touch.InteractiveGestures = [LongTap, DoubleTap]
+            Align = Top
+            TabOrder = 2
+            ReturnKeyType = Next
+            Margins.Top = 24.000000000000000000
+            Position.Y = 88.000000000000000000
+            Size.Width = 312.000000000000000000
+            Size.Height = 44.000000000000000000
+            Size.PlatformDefault = False
+            TextPrompt = 'User name'
+          end
+          object edtPassword: TEdit
+            Touch.InteractiveGestures = [LongTap, DoubleTap]
+            Align = Top
+            TabOrder = 3
+            ReturnKeyType = Go
+            Password = True
+            Margins.Top = 12.000000000000000000
+            Position.Y = 144.000000000000000000
+            Size.Width = 312.000000000000000000
+            Size.Height = 44.000000000000000000
+            Size.PlatformDefault = False
+            TextPrompt = 'Password'
+            OnKeyDown = edtPasswordKeyDown
+          end
+          object chkRemember: TCheckBox
+            Align = Top
+            Margins.Top = 12.000000000000000000
+            Position.Y = 200.000000000000000000
+            Size.Width = 312.000000000000000000
+            Size.Height = 32.000000000000000000
+            Size.PlatformDefault = False
+            TabOrder = 4
+            Text = 'Remember me'
+          end
+          object lblLoginError: TLabel
+            Align = Top
+            AutoSize = True
+            Margins.Top = 8.000000000000000000
+            Position.Y = 240.000000000000000000
+            Size.Width = 312.000000000000000000
+            Size.Height = 20.000000000000000000
+            Size.PlatformDefault = False
+            TextSettings.WordWrap = True
+            Visible = False
+            TabOrder = 5
+          end
+          object btnLogin: TButton
+            Align = Top
+            Margins.Top = 16.000000000000000000
+            Position.Y = 276.000000000000000000
+            Size.Width = 312.000000000000000000
+            Size.Height = 48.000000000000000000
+            Size.PlatformDefault = False
+            TabOrder = 6
+            Text = 'Sign in'
+            OnClick = btnLoginClick
+          end
+          object aniLogin: TAniIndicator
+            Align = Top
+            Margins.Top = 12.000000000000000000
+            Position.Y = 336.000000000000000000
+            Size.Width = 312.000000000000000000
+            Size.Height = 32.000000000000000000
+            Size.PlatformDefault = False
+            Visible = False
+          end
+          object lblServerAddress: TLabel
+            Align = Top
+            Margins.Top = 24.000000000000000000
+            Position.Y = 392.000000000000000000
+            Size.Width = 312.000000000000000000
+            Size.Height = 20.000000000000000000
+            Size.PlatformDefault = False
+            TextSettings.Trimming = Character
+            TabOrder = 7
+          end
+          object btnServer: TButton
+            Align = Top
+            Margins.Top = 4.000000000000000000
+            Position.Y = 416.000000000000000000
+            Size.Width = 312.000000000000000000
+            Size.Height = 40.000000000000000000
+            Size.PlatformDefault = False
+            TabOrder = 8
+            Text = 'Server settings'
+            OnClick = btnServerClick
+          end
+        end
+      end
+    end
+    object tabList: TTabItem
+      IsSelected = False
+      Size.Width = 8.000000000000000000
+      Size.Height = 8.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 1
+      Text = 'Operations'
+      object tlbList: TToolBar
+        Size.Width = 360.000000000000000000
+        Size.Height = 48.000000000000000000
+        Size.PlatformDefault = False
+        TabOrder = 0
+        object lblListTitle: TLabel
+          Align = Client
+          Margins.Left = 16.000000000000000000
+          Size.Width = 264.000000000000000000
+          Size.Height = 48.000000000000000000
+          Size.PlatformDefault = False
+          Text = 'Operations'
+          TabOrder = 0
+        end
+        object btnLogout: TButton
+          Align = Right
+          Margins.Right = 8.000000000000000000
+          Position.X = 272.000000000000000000
+          Size.Width = 80.000000000000000000
+          Size.Height = 48.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 1
+          Text = 'Sign out'
+          OnClick = btnLogoutClick
+        end
+      end
+      object edtSearch: TEdit
+        Touch.InteractiveGestures = [LongTap, DoubleTap]
+        Align = Top
+        TabOrder = 1
+        Margins.Left = 12.000000000000000000
+        Margins.Top = 8.000000000000000000
+        Margins.Right = 12.000000000000000000
+        Position.X = 12.000000000000000000
+        Position.Y = 56.000000000000000000
+        Size.Width = 336.000000000000000000
+        Size.Height = 40.000000000000000000
+        Size.PlatformDefault = False
+        TextPrompt = 'Search'
+        OnChangeTracking = edtSearchChangeTracking
+      end
+      object lblListInfo: TLabel
+        Align = Top
+        Margins.Left = 16.000000000000000000
+        Margins.Top = 4.000000000000000000
+        Margins.Right = 16.000000000000000000
+        Position.X = 16.000000000000000000
+        Position.Y = 100.000000000000000000
+        Size.Width = 328.000000000000000000
+        Size.Height = 24.000000000000000000
+        Size.PlatformDefault = False
+        TabOrder = 2
+      end
+      object lvOperations: TListView
+        ItemAppearanceClassName = 'TListItemRightDetailAppearance'
+        ItemEditAppearanceClassName = 'TListItemRightDetailDeleteAppearance'
+        HeaderAppearanceClassName = 'TListHeaderObjects'
+        FooterAppearanceClassName = 'TListHeaderObjects'
+        Align = Client
+        Size.Width = 360.000000000000000000
+        Size.Height = 516.000000000000000000
+        Size.PlatformDefault = False
+        TabOrder = 3
+        PullToRefresh = True
+        OnPullRefresh = lvOperationsPullRefresh
+      end
+      object aniList: TAniIndicator
+        Align = Center
+        Visible = False
+      end
+    end
+    object tabServer: TTabItem
+      IsSelected = False
+      Size.Width = 8.000000000000000000
+      Size.Height = 8.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 2
+      Text = 'Server'
+      object tlbServer: TToolBar
+        Size.Width = 360.000000000000000000
+        Size.Height = 48.000000000000000000
+        Size.PlatformDefault = False
+        TabOrder = 0
+        object btnServerBack: TButton
+          Align = Left
+          Margins.Left = 8.000000000000000000
+          Position.X = 8.000000000000000000
+          Size.Width = 72.000000000000000000
+          Size.Height = 48.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 0
+          Text = 'Back'
+          OnClick = btnServerBackClick
+        end
+        object lblServerTitle: TLabel
+          Align = Client
+          Margins.Left = 8.000000000000000000
+          Size.Width = 272.000000000000000000
+          Size.Height = 48.000000000000000000
+          Size.PlatformDefault = False
+          Text = 'Server settings'
+          TabOrder = 1
+        end
+      end
+      object lytServer: TLayout
+        Align = Top
+        Margins.Left = 24.000000000000000000
+        Margins.Top = 24.000000000000000000
+        Margins.Right = 24.000000000000000000
+        Position.X = 24.000000000000000000
+        Position.Y = 72.000000000000000000
+        Size.Width = 312.000000000000000000
+        Size.Height = 260.000000000000000000
+        Size.PlatformDefault = False
+        TabOrder = 1
+        object lblServerUrl: TLabel
+          Align = Top
+          Size.Width = 312.000000000000000000
+          Size.Height = 24.000000000000000000
+          Size.PlatformDefault = False
+          Text = 'API address'
+          TabOrder = 0
+        end
+        object edtServerUrl: TEdit
+          Touch.InteractiveGestures = [LongTap, DoubleTap]
+          Align = Top
+          TabOrder = 1
+          KeyboardType = URL
+          Margins.Top = 4.000000000000000000
+          Position.Y = 28.000000000000000000
+          Size.Width = 312.000000000000000000
+          Size.Height = 44.000000000000000000
+          Size.PlatformDefault = False
+          TextPrompt = 'http://server:2301/hv/api/'
+        end
+        object lblServerHint: TLabel
+          Align = Top
+          AutoSize = True
+          Margins.Top = 8.000000000000000000
+          Position.Y = 80.000000000000000000
+          Size.Width = 312.000000000000000000
+          Size.Height = 36.000000000000000000
+          Size.PlatformDefault = False
+          TextSettings.WordWrap = True
+          Text = 'Use the network address of the server running HVApiService, not localhost.'
+          TabOrder = 2
+        end
+        object btnServerSave: TButton
+          Align = Top
+          Margins.Top = 16.000000000000000000
+          Position.Y = 132.000000000000000000
+          Size.Width = 312.000000000000000000
+          Size.Height = 48.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 3
+          Text = 'Save'
+          OnClick = btnServerSaveClick
+        end
+        object btnServerDefault: TButton
+          Align = Top
+          Margins.Top = 8.000000000000000000
+          Position.Y = 188.000000000000000000
+          Size.Width = 312.000000000000000000
+          Size.Height = 40.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 4
+          Text = 'Restore default'
+          OnClick = btnServerDefaultClick
+        end
+      end
+    end
+  end
+end

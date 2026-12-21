@@ -4,6 +4,7 @@
 *.bpl
 *.dcp
 *.dcu
+*.o
 *.rsm
 *.map
 *.drc

@@ -1,0 +1,24 @@
+# Android derleme ciktilari (Delphi proje klasorune yazar); kaynak, proje ve sablon dosyalari depoya girer.
+*.o
+*.so
+*.apk
+*.idsig
+*.dex
+*.flat
+*.stamp
+*.bak-minsdk
+*List.txt
+PackagedResources.zip
+CompiledResources/
+HVMobile.classes/
+HVMobile/
+Android/
+Android64/
+AndroidManifest.xml
+AndroidManifest-merged.xml
+colors.xml
+colors-night-v21.xml
+strings.xml
+styles.xml
+styles-v21.xml
+splash_image_def.xml

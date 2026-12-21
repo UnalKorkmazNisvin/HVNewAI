@@ -53,6 +53,7 @@ uses
   uEntityLookups in '..\HVDesktop\Source\Core\uEntityLookups.pas',
   uScreenDefs in '..\HVDesktop\Source\Core\uScreenDefs.pas',
   uScreenDefsRepository in '..\HVApiServer\Source\Server\uScreenDefsRepository.pas',
+  uMobileApiJson in '..\HVMobile\Source\Core\uMobileApiJson.pas',
   uTestPaths in 'Source\uTestPaths.pas',
   TestApiCrypto in 'Source\Api\TestApiCrypto.pas',
   TestApiPassword in 'Source\Api\TestApiPassword.pas',
@@ -83,7 +84,8 @@ uses
   TestEntityDbContract in 'Source\Contracts\TestEntityDbContract.pas',
   uTestScreenDefs in 'Source\Contracts\uTestScreenDefs.pas',
   TestScreenDefsContract in 'Source\Contracts\TestScreenDefsContract.pas',
-  TestSqlScriptsContract in 'Source\Contracts\TestSqlScriptsContract.pas';
+  TestSqlScriptsContract in 'Source\Contracts\TestSqlScriptsContract.pas',
+  TestMobileApiJson in 'Source\Mobile\TestMobileApiJson.pas';
 
 const
   C_EXIT_ERRORS = 1;

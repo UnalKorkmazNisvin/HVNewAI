@@ -30,6 +30,7 @@ type
     function CreateItem(Name: string; Body: TStream): Integer;
     function UpdateItem(Name: string; Id: Integer; Body: TStream): Integer;
     procedure DeleteItem(Name: string; Id: Integer);
+    function GetHistory(Name: string; Id: Integer; Language: string): TStream;
   end;
 
 implementation
@@ -197,6 +198,29 @@ begin
   try
     LService := TEntityService.Create;
     Result   := LService.GetItem(LRequest);
+  finally
+    LRequest.Free;
+  end;
+end;
+
+// Geçmiş, eski 'entities/history' ucuyla aynı yoldan okunur: önce kaydın okunabildiği (yetki) denetlenir.
+function TEntityV1Service.GetHistory(Name: string; Id: Integer; Language: string): TStream;
+var
+  LData: TJSONObject;
+  LRequest: TEntityRequest;
+  LService: IEntityService;
+begin
+  LData := TJSONObject.Create;
+  try
+    if Language <> '' then
+      LData.AddPair(C_FIELD_LANGUAGE, Language);
+    LRequest := NewRequest(Name, Id, LData.ToJSON);
+  finally
+    LData.Free;
+  end;
+  try
+    LService := TEntityService.Create;
+    Result   := LService.GetHistory(LRequest);
   finally
     LRequest.Free;
   end;

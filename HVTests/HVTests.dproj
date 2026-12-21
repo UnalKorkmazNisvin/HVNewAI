@@ -235,6 +235,8 @@
         <DCCReference Include="Source\Contracts\uTestScreenDefs.pas"/>
         <DCCReference Include="Source\Contracts\TestScreenDefsContract.pas"/>
         <DCCReference Include="Source\Contracts\TestSqlScriptsContract.pas"/>
+        <DCCReference Include="..\HVMobile\Source\Core\uMobileApiJson.pas"/>
+        <DCCReference Include="Source\Mobile\TestMobileApiJson.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

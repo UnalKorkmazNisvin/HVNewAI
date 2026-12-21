@@ -1,0 +1,35 @@
+import type { ComponentType } from 'react';
+import type { CustomScreenProps } from './types';
+import { CaptionsScreen } from './captions/CaptionsScreen';
+import { PermissionsScreen } from './permissions/PermissionsScreen';
+import { NotificationsScreen } from './workspace/NotificationsScreen';
+import { NotificationSettingsScreen } from './workspace/NotificationSettingsScreen';
+import { ChatScreen } from './workspace/ChatScreen';
+import { MappingMatrixScreen } from './mapping/MappingMatrixScreen';
+import { SalesParametersScreen } from './excursion/SalesParametersScreen';
+import { CocktailsScreen } from './excursion/CocktailsScreen';
+import { PickUpTimesScreen, RegionCombinationsScreen, RouteSettingsScreen, TourDetailsScreen } from './routes/RouteScreens';
+import { GuideHotelsScreen } from './routes/GuideHotelsScreen';
+
+/** Tablo adı (küçük harf) -> web'e taşınmış özel ekran. Listede olmayanlar "henüz web'de yok" gösterir. */
+const C_SCREENS: Record<string, ComponentType<CustomScreenProps>> = {
+  captions: CaptionsScreen,
+  usersgrants: PermissionsScreen,
+  notifications: NotificationsScreen,
+  notificationsettings: NotificationSettingsScreen,
+  channels: ChatScreen,
+  mappshotel: MappingMatrixScreen,
+  mappsroom: MappingMatrixScreen,
+  mappsboard: MappingMatrixScreen,
+  routeregions: RouteSettingsScreen,
+  regions: RegionCombinationsScreen,
+  pickuptimes: PickUpTimesScreen,
+  stops: SalesParametersScreen,
+  excursiondetails: TourDetailsScreen,
+  guidehotels: GuideHotelsScreen,
+  cocktails: CocktailsScreen,
+};
+
+export function customScreenOf(AEntity: string): ComponentType<CustomScreenProps> | undefined {
+  return C_SCREENS[AEntity.toLowerCase()];
+}

@@ -25,6 +25,8 @@ type
   ///   POST   v1/entities/{Name}               gövde: alanlar -> {"value": <yeni kayıt no>}
   ///   PUT    v1/entities/{Name}/{Id}          gövde: alanlar (Version dahil) -> {"value": <kayıt no>}
   ///   DELETE v1/entities/{Name}/{Id}          kaydı silinmiş işaretler
+  ///   GET    v1/entities/{Name}/{Id}/history?Language= -> {"items":[...],"total":n} kaydın değişiklik geçmişi
+  ///                                               (Sql\078; kayıt okunamıyorsa 404)
   ///
   /// Parametre adları A öneki taşımaz: route yer tutucuları ve query parametreleri URL sözleşmesinin
   /// parçasıdır.
@@ -56,6 +58,9 @@ type
     [Authorize]
     [HttpDelete, Route('entities/{Name}/{Id}')]
     procedure DeleteItem(Name: string; Id: Integer);
+    [Authorize]
+    [HttpGet, Route('entities/{Name}/{Id}/history')]
+    function GetHistory(Name: string; Id: Integer; [FromQuery] Language: string): TStream;
   end;
 
 implementation
