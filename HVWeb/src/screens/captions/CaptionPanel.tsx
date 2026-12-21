@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { IconField } from '../../components/IconField';
 import { useAuth } from '../../auth/AuthContext';
 import { useCatalog } from '../../catalog/CatalogContext';
 import { ApiError } from '../../api/http';
@@ -276,10 +277,12 @@ export function CaptionPanel({ formId, title, captionType, captionId, seedGroup,
                 {text('Lines', 'Line', { numeric: true })}
                 {text('Order', 'Order', { numeric: true })}
                 {text('Level', 'Level', { numeric: true })}
-                {text('IconID', 'Icon no', { numeric: true, disabled: isMessage })}
                 {text('Category', 'Category', { numeric: true })}
                 {text('GroupCode', 'Group code')}
                 {text('TruvaID', 'Truva ID', { numeric: true })}
+                <Field id="cap-IconID" label="Icon" wide>
+                  <IconField id="cap-IconID" value={values?.IconID ?? ''} disabled={disabled || isMessage} onChange={(V) => setText('IconID', V)} />
+                </Field>
               </div>
               {!isMessage && (
                 <fieldset className="field check-list">

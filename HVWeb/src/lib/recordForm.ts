@@ -2,11 +2,11 @@
 // üretilir. Masaüstünde her tablonun kendi giriş formu vardır; web'de tek genel form bu kurallarla kurulur.
 //
 // Önemli: Crud yordamları gönderilmeyen (NULL) alanı tablonun varsayılanıyla yazar. Bu yüzden değişiklikte
-// kaydın okunan bütün alanları geri gönderilir; formda gösterilmeyen alanlar (Details, IconID ...) da korunur.
+// kaydın okunan bütün alanları geri gönderilir; formda gösterilmeyen alanlar (Details, TruvaID ...) da korunur.
 import type { EntityMetadata, EntityParam, EntityRow } from '../api/entities';
 import type { ScreenDef, ScreenLookup } from './catalog';
 
-export type FieldKind = 'text' | 'textarea' | 'int' | 'decimal' | 'date' | 'datetime' | 'bool' | 'status' | 'lookup';
+export type FieldKind = 'text' | 'textarea' | 'int' | 'decimal' | 'date' | 'datetime' | 'bool' | 'status' | 'lookup' | 'icon';
 
 export interface FieldSpec {
   name: string;
@@ -26,10 +26,12 @@ const C_FIELD_STATUS = 'Status';
 const C_FIELD_NAME_EN = 'NameEN';
 const C_FIELD_NAMES_JSON = 'NamesJson';
 const C_FIELD_HINTS_JSON = 'HintsJson';
+/** Kaydın ikonu: ikon kütüphanesindeki sıra (src/lib/iconLibrary.ts), ikon arama penceresinden seçilir. */
+const C_FIELD_ICON = 'IconID';
 const C_STATUS_ACTIVE = '1';
 
-/** Kayıtta taşınan ama formda gösterilmeyen alanlar (JSON gövdeler, simge, eski sistem numarası, dil). */
-const C_HIDDEN_FIELDS = new Set(['language', 'namesjson', 'hintsjson', 'rowversion', 'version', 'iconid', 'truvaid']);
+/** Kayıtta taşınan ama formda gösterilmeyen alanlar (JSON gövdeler, eski sistem numarası, dil). */
+const C_HIDDEN_FIELDS = new Set(['language', 'namesjson', 'hintsjson', 'rowversion', 'version', 'truvaid']);
 const C_FIRST_FIELDS = ['NameEN', 'NameTR', 'NameUser', 'HintEN', 'HintTR', 'HintUser'];
 const C_SECOND_LANGUAGES = new Set(['EN', 'TR']);
 const C_LONG_TEXT = 500;
@@ -53,6 +55,7 @@ function kindOf(AParam: EntityParam): FieldKind {
   const LType = AParam.type.toLowerCase();
   const LName = AParam.name;
   if (LName === C_FIELD_STATUS) return 'status';
+  if (LName === C_FIELD_ICON && LType === 'int') return 'icon';
   if (LType === 'bit' || (LType === 'tinyint' && /^Is[A-Z]/.test(LName))) return 'bool';
   if (LType === 'date') return 'date';
   if (LType.includes('datetime')) return 'datetime';
@@ -142,6 +145,8 @@ function fromInputValue(AKind: FieldKind, AText: string): unknown {
     case 'lookup':
     case 'status':
       return LText === '' ? null : Number.parseInt(LText, 10);
+    case 'icon':
+      return LText === '' ? 0 : Number.parseInt(LText, 10);
     case 'decimal':
       return LText === '' ? null : Number(LText.replace(',', '.'));
     case 'bool':

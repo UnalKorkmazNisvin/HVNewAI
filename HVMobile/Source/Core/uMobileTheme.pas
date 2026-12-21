@@ -17,6 +17,15 @@ type
     class function TextSecondary: TAlphaColor; static;
     class function Critical: TAlphaColor; static;
     class function SurfaceContent: TAlphaColor; static;
+    class function SurfaceCard: TAlphaColor; static;
+    class function TextPrimary: TAlphaColor; static;
+    class function TextOnAccent: TAlphaColor; static;
+    class function Border: TAlphaColor; static;
+    /// Marka renkleri (Design\tokens.json color.brand): mavi, turkuaz, sarı vurgu ve açık zemin.
+    class function BrandPrimary: TAlphaColor; static;
+    class function BrandSecondary: TAlphaColor; static;
+    class function BrandHighlight: TAlphaColor; static;
+    class function BrandSurface: TAlphaColor; static;
   end;
 
 implementation
@@ -50,6 +59,46 @@ end;
 class function TMobileTheme.SurfaceContent: TAlphaColor;
 begin
   Result := ToAlpha(C_TOKEN_COLOR_SURFACE_CONTENT);
+end;
+
+class function TMobileTheme.SurfaceCard: TAlphaColor;
+begin
+  Result := ToAlpha(C_TOKEN_COLOR_SURFACE_CARD);
+end;
+
+class function TMobileTheme.TextPrimary: TAlphaColor;
+begin
+  Result := ToAlpha(C_TOKEN_COLOR_TEXT_PRIMARY);
+end;
+
+class function TMobileTheme.TextOnAccent: TAlphaColor;
+begin
+  Result := ToAlpha(C_TOKEN_COLOR_TEXT_ON_ACCENT);
+end;
+
+class function TMobileTheme.Border: TAlphaColor;
+begin
+  Result := ToAlpha(C_TOKEN_COLOR_BORDER_DEFAULT);
+end;
+
+class function TMobileTheme.BrandPrimary: TAlphaColor;
+begin
+  Result := ToAlpha(C_TOKEN_COLOR_BRAND_PRIMARY);
+end;
+
+class function TMobileTheme.BrandSecondary: TAlphaColor;
+begin
+  Result := ToAlpha(C_TOKEN_COLOR_BRAND_SECONDARY);
+end;
+
+class function TMobileTheme.BrandHighlight: TAlphaColor;
+begin
+  Result := ToAlpha(C_TOKEN_COLOR_BRAND_HIGHLIGHT);
+end;
+
+class function TMobileTheme.BrandSurface: TAlphaColor;
+begin
+  Result := ToAlpha(C_TOKEN_COLOR_BRAND_SURFACE);
 end;
 
 end.

@@ -23,6 +23,7 @@ Geliştirmede tarayıcı yalnızca Vite'a konuşur, `/hv/api` istekleri `HV_API_
 | `npm run dev` | Geliştirme sunucusu |
 | `npm test` | Birim testleri (Vitest) |
 | `npm run build` | Tip denetimi + `dist/` üretimi |
+| `npm run icons` | Kayıt ikonlarını `HVDesktop/Assets/HVIcons.hvpack`'ten `public/hv-icons`'a açar (dev ve build öncesi kendiliğinden çalışır; klasör git'e girmez) |
 
 ## Yapı
 
@@ -75,7 +76,10 @@ değerleriyle). Alanlar tablonun Crud yordamının parametrelerinden gelir (`v1/
 - Önce ad/açıklama alanları, sonra yordamın sırası, en sonda Status. Tipine göre metin, sayı, tarih, onay kutusu.
   `Is*` tinyint onay kutusudur. Ekran tanımının `lookups` satırı olan alan, hedef tablonun aktif kayıtlarından
   seçilir; satırda `labelSets` varsa seçenekler etiket gruplarından gelir (`labelsets` listesi, değer CaptionID).
-- JSON gövdeler (`*Details`, `*Json`; NamesJson / HintsJson hariç, aşağıya bakın), `IconID`, `TruvaID`, `Language`, `RowVersion` formda gösterilmez ama korunur.
+- JSON gövdeler (`*Details`, `*Json`; NamesJson / HintsJson hariç, aşağıya bakın), `TruvaID`, `Language`, `RowVersion` formda gösterilmez ama korunur.
+- `IconID` (int) kaydın ikonudur (masaüstü lkpIconID): ikon ve adı gösterilir, Choose ikon arama penceresini açar
+  (ada ya da numaraya göre süzülür), Remove 0 yazar. IconID ikonun masaüstü paketindeki sırasıdır
+  (`src/lib/iconLibrary.ts`, `src/components/IconField.tsx`). Caption formundaki ikon da aynı alanı kullanır.
   Crud yordamları gönderilmeyen alanı varsayılanla yazdığı için değişiklikte kaydın okunan bütün alanları geri
   gönderilir. NameUser / HintUser yalnızca kullanıcının dili EN ya da TR değilse görünür.
 - Düğmeler yetkiye göre: New (Create), Save (Create / Update), Delete (Delete, iki adımlı onay). Son denetim

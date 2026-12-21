@@ -91,6 +91,7 @@
         <DCC_N>false</DCC_N>
         <DCC_S>false</DCC_S>
         <DCC_ImageBase>00400000</DCC_ImageBase>
+        <DCC_DcuOutput>.\$(Platform)\$(Config)</DCC_DcuOutput>
         <SanitizedProjectName>HVMobile</SanitizedProjectName>
         <VerInfo_Locale>1055</VerInfo_Locale>
         <VerInfo_Keys>CompanyName=;FileDescription=;FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProductName=;ProductVersion=1.0.0.0;Comments=;CFBundleName=</VerInfo_Keys>
@@ -220,6 +221,7 @@
         </DelphiCompile>
         <DCCReference Include="..\HVDesktop\Source\Core\uJsonHelper.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uDesignTokens.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uUserGrants.pas"/>
         <DCCReference Include="Source\Core\uMobilePaths.pas"/>
         <DCCReference Include="Source\Core\uMobileLog.pas"/>
         <DCCReference Include="Source\Core\uMobileSettings.pas"/>
@@ -228,6 +230,12 @@
         <DCCReference Include="Source\Core\uMobileApiJson.pas"/>
         <DCCReference Include="Source\Core\uMobileApiClient.pas"/>
         <DCCReference Include="Source\Core\uMobileTheme.pas"/>
+        <DCCReference Include="Source\Core\uMobileBrand.pas"/>
+        <DCCReference Include="Source\Core\uMobileCatalog.pas"/>
+        <DCCReference Include="Source\Core\uMobileRecordForm.pas"/>
+        <DCCReference Include="Source\Core\uMobileIcons.pas"/>
+        <DCCReference Include="Source\Forms\uMobileFieldEditors.pas"/>
+        <DCCReference Include="Source\Forms\uMobileTiles.pas"/>
         <DCCReference Include="Source\Forms\fMobileMain.pas">
             <Form>frmMobileMain</Form>
         </DCCReference>
@@ -396,6 +404,91 @@
                 </DeployFile>
                 <DeployFile LocalName="AndroidManifest.xml" Configuration="Debug" Class="ProjectAndroidManifest">
                     <Platform Name="Android64">
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Assets\hv-mobile-banner.png" Configuration="Debug" Class="File">
+                    <Platform Name="Android64">
+                        <RemoteDir>.\assets\internal\</RemoteDir>
+                        <RemoteName>hv-mobile-banner.png</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                    <Platform Name="iOSDevice64">
+                        <RemoteDir>.\StartUp\Documents\</RemoteDir>
+                        <RemoteName>hv-mobile-banner.png</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Assets\hv-mobile-banner.png" Configuration="Release" Class="File">
+                    <Platform Name="Android64">
+                        <RemoteDir>.\assets\internal\</RemoteDir>
+                        <RemoteName>hv-mobile-banner.png</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                    <Platform Name="iOSDevice64">
+                        <RemoteDir>.\StartUp\Documents\</RemoteDir>
+                        <RemoteName>hv-mobile-banner.png</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Assets\hv-mobile-icons.hvpng" Configuration="Debug" Class="File">
+                    <Platform Name="Android64">
+                        <RemoteDir>.\assets\internal\</RemoteDir>
+                        <RemoteName>hv-mobile-icons.hvpng</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                    <Platform Name="iOSDevice64">
+                        <RemoteDir>.\StartUp\Documents\</RemoteDir>
+                        <RemoteName>hv-mobile-icons.hvpng</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Assets\hv-mobile-icons.hvpng" Configuration="Release" Class="File">
+                    <Platform Name="Android64">
+                        <RemoteDir>.\assets\internal\</RemoteDir>
+                        <RemoteName>hv-mobile-icons.hvpng</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                    <Platform Name="iOSDevice64">
+                        <RemoteDir>.\StartUp\Documents\</RemoteDir>
+                        <RemoteName>hv-mobile-icons.hvpng</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Assets\hv-mobile-mark.png" Configuration="Debug" Class="File">
+                    <Platform Name="Android64">
+                        <RemoteDir>.\assets\internal\</RemoteDir>
+                        <RemoteName>hv-mobile-mark.png</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                    <Platform Name="iOSDevice64">
+                        <RemoteDir>.\StartUp\Documents\</RemoteDir>
+                        <RemoteName>hv-mobile-mark.png</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Assets\hv-mobile-mark.png" Configuration="Debug" Class="UWP_DelphiLogo44">
+                    <Platform Name="Win32">
+                        <RemoteDir>Assets\</RemoteDir>
+                        <RemoteName>Logo44x44.png</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Assets\hv-mobile-mark.png" Configuration="Release" Class="File">
+                    <Platform Name="Android64">
+                        <RemoteDir>.\assets\internal\</RemoteDir>
+                        <RemoteName>hv-mobile-mark.png</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                    <Platform Name="iOSDevice64">
+                        <RemoteDir>.\StartUp\Documents\</RemoteDir>
+                        <RemoteName>hv-mobile-mark.png</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="HVMobile.exe" Configuration="Debug" Class="ProjectOutput">
+                    <Platform Name="Win32">
+                        <RemoteName>HVMobile.exe</RemoteName>
                         <Overwrite>true</Overwrite>
                     </Platform>
                 </DeployFile>

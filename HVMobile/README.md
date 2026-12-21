@@ -42,19 +42,50 @@ Source/Core/uMobileTokenStore.pas  "Beni hatırla" refresh token'ı (uMobileSecu
 Source/Core/uMobileSecureStore.pas Android Keystore (AES-256/GCM), iOS Keychain, Windows DPAPI
 Source/Core/uMobileLog.pas         logcat / konsol + Logs\mobile-yyyymmdd.log
 Source/Core/uMobilePaths.pas       dosya yerleri
-Source/Core/uMobileTheme.pas       uDesignTokens (TColor) -> FMX TAlphaColor
-Source/Forms/fMobileMain.*         giriş, operasyon listesi, sunucu ayarı (tek form, üç sekme)
+Source/Core/uMobileTheme.pas       uDesignTokens (TColor) -> FMX TAlphaColor (marka renkleri dahil)
+Source/Core/uMobileBrand.pas       marka görselleri (dosyadan), geçiş, yazı ve düğme stilleri
+Source/Core/uMobileCatalog.pas     menü kataloğu: modüller, formlar, ekran tanımları (FMX'siz; HVTests dener)
+Source/Core/uMobileRecordForm.pas  genel liste ve kayıt formu kuralları (FMX'siz; HVTests dener)
+Source/Forms/uMobileFieldEditors.pas kayıt formunun alan denetimleri (kodla oluşturulur)
+Source/Forms/uMobileTiles.pas      ana menü ve modül ekranının iki sütunlu kutucuk ızgarası
+Source/Core/uMobileIcons.pas       kayıt ikonlarının PNG paketi: ad, PNG, arama (FMX'siz; HVTests dener)
+Source/Forms/fMobileMain.*         giriş, ana menü, modül, liste, kayıt formu, sunucu ayarı (tek form, sekmeler)
+Assets/*.png, *.hvpng              hv-mobile-mark.png (192 px işaret), hv-mobile-banner.png (1200x400) ve kayıt ikonları
+                                   (hv-mobile-icons.hvpng: HVIcons.hvpack'in 96 px PNG'leri, sıra = IconID; yeniden
+                                   üretmek için Tools\build-icon-pack.js + quantize-icon-pack.py). .res'e gömülmez,
+                                   Deployment ile dağıtılır (Android: assets\internal; bkz. TMobilePaths.AssetFile)
 ```
 
-Masaüstünden paylaşılanlar: `uJsonHelper`, `uDesignTokens` (HVDesktop\Source\Core).
+Masaüstünden paylaşılanlar: `uJsonHelper`, `uDesignTokens`, `uUserGrants` (HVDesktop\Source\Core).
+Görseller `HVDesktop\Assets`'teki logo ve banner'dan mobil boyuta getirildi. Değişirse `Assets` altındaki dosyalar
+yenilenir; .res kullanılmaz.
+
+**Android notu:** `FormCreate` içinde sekmelere `Padding` vermek ya da TListView görünüm ayarlarını değiştirmek
+Android'de giriş ekranını boş bırakıyordu (stil uygulanmıyor, içerik çizilmiyordu). Liste ayarları liste ilk
+dolarken yapılır; sekmelere Padding verilmez.
+
+## Ekranlar (web ile aynı yapı)
+
+- **Giriş:** üstte marka şeridi, işaret + "HappyVerse", beyaz kart, mavi "Sign in" düğmesi.
+- **Ana menü:** karşılama kartı, iki sütunlu modül kutucukları (baş harf rozeti), altta banner. Alt modülü olan
+  ana modül grup başlığı olur (web'deki yan menü gibi). Sağ üstteki düğme menüyü sunucudan yeniler.
+  Yetkisi olmayan modülde "No permission" yazar.
+- **Modül:** formlar; başlık formların altındakiler gruplu (masaüstü TfrmMain.ModuleItems).
+  Özel ekranı olan formlar (Captions, Permissions, rota ekranları ...) mobilde henüz yok: "Not available on mobile yet".
+- **Liste:** ekran tanımından (v1/meta/screens). Satırda ad ve altında en çok üç sütun. Arama; ekranın seçim kutusu
+  (ör. ürün, varsayılanı HappyVerse for Travel). Yordam Page/PageSize alıyorsa sayfalama sunucuda ("Load more"),
+  almıyorsa satırlar bir kez çekilip cihazda süzülür. "+ New" yalnızca ekleme yetkisinde.
+- **Kayıt formu:** alanlar Crud yordamının parametrelerinden (web RecordPanel kuralları). Seçim listeleri
+  hedef tablodan ya da LabelSets'ten. Formda gösterilmeyen alanlar kaydın okunan değeriyle geri gönderilir.
+  Yetkiye göre salt okunur; silme onayla. Dil detayları, iletişim detayları ve kayıt geçmişi mobilde henüz yok.
 
 ## Davranış
 
 - Ağ çağrıları `TTask` ile arka planda; sonuç `TThread.Queue` ile ana thread'e döner.
 - Access token bellekte; süresi dolmadan 30 sn önce ya da 401'de bir kez yenilenir. Refresh token tek kullanımlık
   olduğu için yenileme kilitlidir. Yalnızca sunucunun 401'i oturumu siler; ağ hatası silmez.
-- Operasyon listesi: `GetOperationsList` sayfalama almadığı için tümü bir kez çekilir; arama (kod, ad, üst kayıt,
-  kullanım; Türkçe İ/ı doğru) cihazda yapılır. Listeyi aşağı çekmek yeniler.
+- Listeyi aşağı çekmek yeniler; Android geri tuşu bir önceki ekrana döner. Kullanıcı başka ekrana geçtiyse eski
+  isteğin sonucu ekrana yazılmaz.
 - Refresh token Android'de Keystore anahtarıyla AES-GCM şifreli dosyada, iOS'ta Keychain'de, Windows'ta DPAPI ile
   saklanır. Çözülemeyen kayıt silinir ve giriş ekranı açılır. İlk sürümün düz metin `session.dat` dosyası ilk
   açılışta güvenli depoya taşınıp silinir.

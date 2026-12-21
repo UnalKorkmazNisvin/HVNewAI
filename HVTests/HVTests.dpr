@@ -54,6 +54,9 @@ uses
   uScreenDefs in '..\HVDesktop\Source\Core\uScreenDefs.pas',
   uScreenDefsRepository in '..\HVApiServer\Source\Server\uScreenDefsRepository.pas',
   uMobileApiJson in '..\HVMobile\Source\Core\uMobileApiJson.pas',
+  uMobileCatalog in '..\HVMobile\Source\Core\uMobileCatalog.pas',
+  uMobileRecordForm in '..\HVMobile\Source\Core\uMobileRecordForm.pas',
+  uMobileIcons in '..\HVMobile\Source\Core\uMobileIcons.pas',
   uTestPaths in 'Source\uTestPaths.pas',
   TestApiCrypto in 'Source\Api\TestApiCrypto.pas',
   TestApiPassword in 'Source\Api\TestApiPassword.pas',
@@ -85,7 +88,9 @@ uses
   uTestScreenDefs in 'Source\Contracts\uTestScreenDefs.pas',
   TestScreenDefsContract in 'Source\Contracts\TestScreenDefsContract.pas',
   TestSqlScriptsContract in 'Source\Contracts\TestSqlScriptsContract.pas',
-  TestMobileApiJson in 'Source\Mobile\TestMobileApiJson.pas';
+  TestMobileApiJson in 'Source\Mobile\TestMobileApiJson.pas',
+  TestMobileCatalog in 'Source\Mobile\TestMobileCatalog.pas',
+  TestMobileIcons in 'Source\Mobile\TestMobileIcons.pas';
 
 const
   C_EXIT_ERRORS = 1;

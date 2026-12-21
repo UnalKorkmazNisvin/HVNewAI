@@ -491,3 +491,19 @@ body {
 .nav-header { background: linear-gradient(90deg, var(--hv-color-brand-primary), var(--hv-color-brand-secondary)) top / 100% 3px no-repeat, var(--hv-color-surface-content); }
 .home-hero { margin-bottom: var(--hv-space-l); overflow: hidden; border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-overlay); background: var(--hv-color-brand-surface); }
 .home-hero img { display: block; width: 100%; height: clamp(120px, 18vw, 200px); object-fit: cover; object-position: left center; }
+
+/* Kayıt ikonu (IconID) ve ikon arama penceresi */
+.icon-field { display: flex; align-items: center; gap: var(--hv-space-s); min-height: var(--hv-density-comfortable-control-height); padding: var(--hv-space-xs) var(--hv-space-s); border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-control); background: var(--hv-color-surface-card); }
+.icon-preview { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: var(--hv-radius-control); background: var(--hv-color-surface-muted); }
+.icon-preview img { width: 28px; height: 28px; }
+.icon-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-picker-layer { position: fixed; z-index: 40; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--hv-space-l); }
+.icon-picker { position: relative; display: flex; flex-direction: column; width: min(760px, 100%); height: min(640px, 100%); background: var(--hv-color-surface-card); border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-overlay); overflow: hidden; }
+.icon-picker-search { padding: var(--hv-space-m) var(--hv-space-xl) 0; }
+.icon-picker-search .search { width: 100%; }
+.icon-grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); align-content: start; gap: var(--hv-space-s); padding: var(--hv-space-m) var(--hv-space-xl) var(--hv-space-l); overflow-y: auto; }
+.icon-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--hv-space-s) var(--hv-space-xs); font: inherit; color: inherit; text-align: center; background: transparent; border: 1px solid transparent; border-radius: var(--hv-radius-control); cursor: pointer; }
+.icon-cell:hover { background: var(--hv-color-surface-muted); }
+.icon-cell:focus-visible { outline: 2px solid var(--hv-color-accent-default); outline-offset: 1px; }
+.icon-cell.selected { border-color: var(--hv-color-brand-primary); background: var(--hv-color-brand-surface); }
+.icon-cell-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--hv-font-size-caption); }

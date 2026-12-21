@@ -49,6 +49,16 @@ type
     procedure Logout;
     /// POST v1/entities/{AEntity}/list; ABodyJson süzgeçlerdir. Ham JSON {"items":[...],"total":n} döner.
     function EntityList(const AEntity: string; const ABodyJson: string): string;
+    /// Yetkili GET (ör. 'grants', 'v1/meta/screens'); ham JSON döner.
+    function GetJson(const APath: string): string;
+    /// GET v1/meta/entities/{AEntity}: liste ve kayıt yordamlarının parametreleri.
+    function EntityMetadata(const AEntity: string): string;
+    /// GET v1/entities/{AEntity}/{AID}?Language=..: {"item":{...}}; kayıt yoksa 404.
+    function EntityItem(const AEntity: string; AID: Integer; const ALanguage: string): string;
+    /// AID = 0 ise POST (yeni), değilse PUT (değişiklik). Sunucunun döndürdüğü kayıt numarası.
+    function EntitySave(const AEntity: string; AID: Integer; const ABodyJson: string): Integer;
+    /// DELETE v1/entities/{AEntity}/{AID}: kaydı silinmiş işaretler.
+    procedure EntityDelete(const AEntity: string; AID: Integer);
     property BaseUrl: string read FBaseUrl write SetBaseUrl;
     property Session: TMobileSession read FSession;
   end;
@@ -61,6 +71,8 @@ uses
   System.Diagnostics,
   System.Net.HttpClient,
   System.NetEncoding,
+  System.JSON,
+  uJsonHelper,
   uMobileLog,
   uMobileTokenStore;
 
@@ -72,6 +84,9 @@ const
   C_REFRESH_MARGIN_SEC  = 30;
   C_METHOD_GET          = 'GET';
   C_METHOD_POST         = 'POST';
+  C_METHOD_PUT          = 'PUT';
+  C_METHOD_DELETE       = 'DELETE';
+  C_PATH_ENTITIES       = 'v1/entities/';
   C_MSG_UNREACHABLE     = 'Cannot reach the server. Check the server address and your connection.';
   C_MSG_NO_SESSION      = 'Your session has ended. Please sign in again.';
   C_MSG_BAD_RESPONSE    = 'Unexpected response from the server.';
@@ -157,6 +172,10 @@ begin
       try
         if AMethod = C_METHOD_GET then
           LResponse := LHttp.Get(FBaseUrl + APath)
+        else if AMethod = C_METHOD_PUT then
+          LResponse := LHttp.Put(FBaseUrl + APath, LBody)
+        else if AMethod = C_METHOD_DELETE then
+          LResponse := LHttp.Delete(FBaseUrl + APath)
         else
           LResponse := LHttp.Post(FBaseUrl + APath, LBody);
       except
@@ -304,6 +323,50 @@ end;
 function THVMobileApiClient.EntityList(const AEntity: string; const ABodyJson: string): string;
 begin
   Result := SendAuthorized(C_METHOD_POST, 'v1/entities/' + TNetEncoding.URL.Encode(AEntity) + '/list', ABodyJson);
+end;
+
+function THVMobileApiClient.GetJson(const APath: string): string;
+begin
+  Result := SendAuthorized(C_METHOD_GET, APath, '');
+end;
+
+function THVMobileApiClient.EntityMetadata(const AEntity: string): string;
+begin
+  Result := SendAuthorized(C_METHOD_GET, 'v1/meta/entities/' + TNetEncoding.URL.Encode(AEntity), '');
+end;
+
+function THVMobileApiClient.EntityItem(const AEntity: string; AID: Integer; const ALanguage: string): string;
+begin
+  Result := SendAuthorized(C_METHOD_GET, Format('%s%s/%d?Language=%s',
+    [C_PATH_ENTITIES, TNetEncoding.URL.Encode(AEntity), AID, TNetEncoding.URL.Encode(ALanguage)]), '');
+end;
+
+function THVMobileApiClient.EntitySave(const AEntity: string; AID: Integer; const ABodyJson: string): Integer;
+var
+  LContent: string;
+  LRoot: TJSONValue;
+begin
+  if AID > 0 then
+    LContent := SendAuthorized(C_METHOD_PUT, Format('%s%s/%d', [C_PATH_ENTITIES, TNetEncoding.URL.Encode(AEntity),
+      AID]), ABodyJson)
+  else
+    LContent := SendAuthorized(C_METHOD_POST, C_PATH_ENTITIES + TNetEncoding.URL.Encode(AEntity), ABodyJson);
+  // Yanıt {"value": kayıt no} ya da yalnızca sayı; okunamazsa değişiklikte mevcut numara kalır.
+  Result := AID;
+  LRoot  := TJSONObject.ParseJSONValue(LContent);
+  try
+    if LRoot is TJSONNumber then
+      Result := TJSONNumber(LRoot).AsInt
+    else if LRoot is TJSONObject then
+      Result := TJsonHelper.Int(TJSONObject(LRoot), 'value', AID);
+  finally
+    LRoot.Free;
+  end;
+end;
+
+procedure THVMobileApiClient.EntityDelete(const AEntity: string; AID: Integer);
+begin
+  SendAuthorized(C_METHOD_DELETE, Format('%s%s/%d', [C_PATH_ENTITIES, TNetEncoding.URL.Encode(AEntity), AID]), '');
 end;
 
 end.

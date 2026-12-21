@@ -18,6 +18,7 @@ import { labelSetItems, parseTexts, textsToJson, type ActiveLanguage } from '../
 import { LanguageTexts } from './LanguageTexts';
 import { RecordHistory } from './RecordHistory';
 import { ContactDetails } from './ContactDetails';
+import { IconField } from './IconField';
 import {
   C_CONTACT_ENTITIES,
   C_CONTACT_MIRRORS,
@@ -400,6 +401,9 @@ function FieldInput({ field, value, disabled, listLanguage, onChange }: FieldInp
       LControl = field.lookup ? (
         <LookupSelect id={LId} lookup={field.lookup} value={value} disabled={disabled} listLanguage={listLanguage} onChange={onChange} />
       ) : null;
+      break;
+    case 'icon':
+      LControl = <IconField id={LId} value={value} disabled={disabled} onChange={onChange} />;
       break;
     case 'textarea':
       LControl = <textarea id={LId} rows={4} value={value} disabled={disabled} onChange={(E) => onChange(E.target.value)} />;

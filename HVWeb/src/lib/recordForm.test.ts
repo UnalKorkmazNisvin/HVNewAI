@@ -39,8 +39,8 @@ describe('recordForm', () => {
     expect(fieldLabel('ReferenceID', 'TR')).toBe('Reference ID');
   });
 
-  it('fields: names first, hidden JSON/icon/language, user language row only for other languages, Status last', () => {
-    expect(C_FIELDS.map((F) => F.name)).toEqual(['NameEN', 'NameTR', 'Types', 'Code', 'Notes', 'ReferenceID', 'DateFrom', 'IsDefault', 'Status']);
+  it('fields: names first, hidden JSON/language, user language row only for other languages, Status last', () => {
+    expect(C_FIELDS.map((F) => F.name)).toEqual(['NameEN', 'NameTR', 'Types', 'Code', 'Notes', 'ReferenceID', 'DateFrom', 'IsDefault', 'IconID', 'Status']);
     const LByName = Object.fromEntries(C_FIELDS.map((F) => [F.name, F]));
     expect(LByName.Types.readOnly).toBe(true);
     expect(LByName.NameEN.required).toBe(true);
@@ -49,6 +49,7 @@ describe('recordForm', () => {
     expect(LByName.DateFrom.kind).toBe('date');
     expect(LByName.IsDefault.kind).toBe('bool');
     expect(LByName.Status.kind).toBe('status');
+    expect(LByName.IconID.kind).toBe('icon');
     const LGerman = formFields(C_META, { def: C_DEF, userLanguage: 'DE', findLookup: () => undefined });
     expect(LGerman.some((F) => F.name === 'NameUser')).toBe(true);
   });

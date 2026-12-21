@@ -10,6 +10,7 @@ object frmMobileMain: TfrmMobileMain
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnKeyUp = FormKeyUp
+  OnResize = FormResize
   DesignerMasterStyle = 0
   object tbcMain: TTabControl
     Align = Client
@@ -26,38 +27,99 @@ object frmMobileMain: TfrmMobileMain
       Size.PlatformDefault = False
       TabOrder = 0
       Text = 'Sign in'
+      object recLoginStrip: TRectangle
+        Align = Top
+        HitTest = False
+        Size.Width = 360.000000000000000000
+        Size.Height = 3.000000000000000000
+        Size.PlatformDefault = False
+      end
       object vsbLogin: TVertScrollBox
         Align = Client
         Size.Width = 360.000000000000000000
-        Size.Height = 640.000000000000000000
+        Size.Height = 637.000000000000000000
         Size.PlatformDefault = False
+        Position.Y = 3.000000000000000000
         TabOrder = 0
-        object lytLogin: TLayout
+        object lytLoginBrand: TLayout
           Align = Top
           Margins.Left = 24.000000000000000000
-          Margins.Top = 48.000000000000000000
+          Margins.Top = 40.000000000000000000
           Margins.Right = 24.000000000000000000
           Size.Width = 312.000000000000000000
-          Size.Height = 460.000000000000000000
+          Size.Height = 56.000000000000000000
           Size.PlatformDefault = False
+          Position.X = 24.000000000000000000
+          Position.Y = 40.000000000000000000
           TabOrder = 0
+          object imgLoginMark: TImage
+            Align = Left
+            HitTest = False
+            Size.Width = 56.000000000000000000
+            Size.Height = 56.000000000000000000
+            Size.PlatformDefault = False
+            WrapMode = Fit
+          end
+          object lblLoginHappy: TLabel
+            Align = Left
+            AutoSize = True
+            TextSettings.WordWrap = False
+            Margins.Left = 12.000000000000000000
+            Size.Width = 80.000000000000000000
+            Size.Height = 56.000000000000000000
+            Size.PlatformDefault = False
+            Position.X = 56.000000000000000000
+            Text = 'Happy'
+            TabOrder = 0
+          end
+          object lblLoginVerse: TLabel
+            Align = Left
+            AutoSize = True
+            TextSettings.WordWrap = False
+            Size.Width = 76.000000000000000000
+            Size.Height = 56.000000000000000000
+            Size.PlatformDefault = False
+            Position.X = 148.000000000000000000
+            Text = 'Verse'
+            TabOrder = 1
+          end
+        end
+        object recLoginCard: TRectangle
+          Align = Top
+          Margins.Left = 16.000000000000000000
+          Margins.Top = 20.000000000000000000
+          Margins.Right = 16.000000000000000000
+          Padding.Left = 20.000000000000000000
+          Padding.Top = 8.000000000000000000
+          Padding.Right = 20.000000000000000000
+          Padding.Bottom = 20.000000000000000000
+          Size.Width = 328.000000000000000000
+          Size.Height = 452.000000000000000000
+          Size.PlatformDefault = False
+          Position.X = 16.000000000000000000
+          Position.Y = 116.000000000000000000
           object lblTitle: TLabel
             Align = Top
-            StyledSettings = [Family, Style, FontColor]
-            Size.Width = 312.000000000000000000
-            Size.Height = 40.000000000000000000
+            Margins.Top = 12.000000000000000000
+            Size.Width = 288.000000000000000000
+            Size.Height = 36.000000000000000000
             Size.PlatformDefault = False
-            TextSettings.Font.Size = 28.000000000000000000
-            Text = 'HappyVerse'
+            Position.X = 20.000000000000000000
+            Position.Y = 8.000000000000000000
+            Text = 'Sign in'
             TabOrder = 0
           end
           object lblSubtitle: TLabel
             Align = Top
-            Position.Y = 40.000000000000000000
-            Size.Width = 312.000000000000000000
-            Size.Height = 24.000000000000000000
+            AutoSize = True
+            TextSettings.WordWrap = True
+            Margins.Top = 4.000000000000000000
+            Size.Width = 288.000000000000000000
+            Size.Height = 36.000000000000000000
             Size.PlatformDefault = False
-            Text = 'Sign in with your account'
+            Position.X = 20.000000000000000000
+            Position.Y = 56.000000000000000000
+            Text = 'Welcome back. Sign in with your HappyVerse account.'
             TabOrder = 1
           end
           object edtUserName: TEdit
@@ -65,9 +127,10 @@ object frmMobileMain: TfrmMobileMain
             Align = Top
             TabOrder = 2
             ReturnKeyType = Next
-            Margins.Top = 24.000000000000000000
-            Position.Y = 88.000000000000000000
-            Size.Width = 312.000000000000000000
+            Margins.Top = 20.000000000000000000
+            Position.X = 20.000000000000000000
+            Position.Y = 112.000000000000000000
+            Size.Width = 288.000000000000000000
             Size.Height = 44.000000000000000000
             Size.PlatformDefault = False
             TextPrompt = 'User name'
@@ -79,8 +142,9 @@ object frmMobileMain: TfrmMobileMain
             ReturnKeyType = Go
             Password = True
             Margins.Top = 12.000000000000000000
-            Position.Y = 144.000000000000000000
-            Size.Width = 312.000000000000000000
+            Position.X = 20.000000000000000000
+            Position.Y = 168.000000000000000000
+            Size.Width = 288.000000000000000000
             Size.Height = 44.000000000000000000
             Size.PlatformDefault = False
             TextPrompt = 'Password'
@@ -89,8 +153,9 @@ object frmMobileMain: TfrmMobileMain
           object chkRemember: TCheckBox
             Align = Top
             Margins.Top = 12.000000000000000000
-            Position.Y = 200.000000000000000000
-            Size.Width = 312.000000000000000000
+            Position.X = 20.000000000000000000
+            Position.Y = 224.000000000000000000
+            Size.Width = 288.000000000000000000
             Size.Height = 32.000000000000000000
             Size.PlatformDefault = False
             TabOrder = 4
@@ -99,56 +164,334 @@ object frmMobileMain: TfrmMobileMain
           object lblLoginError: TLabel
             Align = Top
             AutoSize = True
-            Margins.Top = 8.000000000000000000
-            Position.Y = 240.000000000000000000
-            Size.Width = 312.000000000000000000
-            Size.Height = 20.000000000000000000
-            Size.PlatformDefault = False
             TextSettings.WordWrap = True
             Visible = False
+            Margins.Top = 8.000000000000000000
+            Size.Width = 288.000000000000000000
+            Size.Height = 20.000000000000000000
+            Size.PlatformDefault = False
+            Position.X = 20.000000000000000000
+            Position.Y = 264.000000000000000000
             TabOrder = 5
           end
-          object btnLogin: TButton
+          object btnLogin: TRectangle
             Align = Top
-            Margins.Top = 16.000000000000000000
-            Position.Y = 276.000000000000000000
-            Size.Width = 312.000000000000000000
+            Margins.Top = 20.000000000000000000
+            Position.X = 20.000000000000000000
+            Position.Y = 304.000000000000000000
+            Size.Width = 288.000000000000000000
             Size.Height = 48.000000000000000000
             Size.PlatformDefault = False
-            TabOrder = 6
-            Text = 'Sign in'
             OnClick = btnLoginClick
+            object lblLoginButton: TLabel
+              Align = Client
+              HitTest = False
+              Size.Width = 288.000000000000000000
+              Size.Height = 48.000000000000000000
+              Size.PlatformDefault = False
+              Text = 'Sign in'
+              TabOrder = 0
+            end
           end
           object aniLogin: TAniIndicator
             Align = Top
             Margins.Top = 12.000000000000000000
-            Position.Y = 336.000000000000000000
-            Size.Width = 312.000000000000000000
+            Position.X = 20.000000000000000000
+            Position.Y = 364.000000000000000000
+            Size.Width = 288.000000000000000000
             Size.Height = 32.000000000000000000
             Size.PlatformDefault = False
             Visible = False
           end
+        end
+        object lytLoginFooter: TLayout
+          Align = Top
+          Margins.Left = 24.000000000000000000
+          Margins.Top = 16.000000000000000000
+          Margins.Right = 24.000000000000000000
+          Margins.Bottom = 24.000000000000000000
+          Size.Width = 312.000000000000000000
+          Size.Height = 100.000000000000000000
+          Size.PlatformDefault = False
+          Position.X = 24.000000000000000000
+          Position.Y = 584.000000000000000000
+          TabOrder = 2
           object lblServerAddress: TLabel
             Align = Top
-            Margins.Top = 24.000000000000000000
-            Position.Y = 392.000000000000000000
+            TextSettings.Trimming = Character
             Size.Width = 312.000000000000000000
             Size.Height = 20.000000000000000000
             Size.PlatformDefault = False
-            TextSettings.Trimming = Character
-            TabOrder = 7
+            TabOrder = 0
           end
           object btnServer: TButton
             Align = Top
             Margins.Top = 4.000000000000000000
-            Position.Y = 416.000000000000000000
+            Position.Y = 24.000000000000000000
             Size.Width = 312.000000000000000000
             Size.Height = 40.000000000000000000
             Size.PlatformDefault = False
-            TabOrder = 8
+            TabOrder = 1
             Text = 'Server settings'
             OnClick = btnServerClick
           end
+          object lblCopyright: TLabel
+            Align = Top
+            Margins.Top = 8.000000000000000000
+            TextSettings.HorzAlign = Center
+            Size.Width = 312.000000000000000000
+            Size.Height = 20.000000000000000000
+            Size.PlatformDefault = False
+            Position.Y = 72.000000000000000000
+            TabOrder = 2
+          end
+        end
+      end
+    end
+    object tabHome: TTabItem
+      IsSelected = False
+      Size.Width = 8.000000000000000000
+      Size.Height = 8.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 1
+      Text = 'Home'
+      object recHomeBar: TRectangle
+        Align = Top
+        Size.Width = 360.000000000000000000
+        Size.Height = 56.000000000000000000
+        Size.PlatformDefault = False
+        Padding.Left = 4.000000000000000000
+        Padding.Right = 4.000000000000000000
+        object imgHomeMark: TImage
+          Align = Left
+          HitTest = False
+          Margins.Left = 8.000000000000000000
+          Margins.Top = 12.000000000000000000
+          Margins.Bottom = 12.000000000000000000
+          Position.X = 12.000000000000000000
+          Position.Y = 12.000000000000000000
+          Size.Width = 32.000000000000000000
+          Size.Height = 32.000000000000000000
+          Size.PlatformDefault = False
+          WrapMode = Fit
+        end
+        object lblHomeHappy: TLabel
+          Align = Left
+          AutoSize = True
+          TextSettings.WordWrap = False
+          Margins.Left = 8.000000000000000000
+          Size.Width = 56.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Position.X = 52.000000000000000000
+          Text = 'Happy'
+          TabOrder = 0
+        end
+        object lblHomeVerse: TLabel
+          Align = Left
+          AutoSize = True
+          TextSettings.WordWrap = False
+          Size.Width = 52.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Position.X = 108.000000000000000000
+          Text = 'Verse'
+          TabOrder = 1
+        end
+        object btnLogout: TSpeedButton
+          Align = Right
+          Position.X = 268.000000000000000000
+          Size.Width = 88.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Text = 'Sign out'
+          OnClick = btnLogoutClick
+        end
+        object btnHomeRefresh: TSpeedButton
+          Align = Right
+          Position.X = 224.000000000000000000
+          Size.Width = 44.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Text = 'R'
+          OnClick = btnHomeRefreshClick
+        end
+      end
+      object recHomeStrip: TRectangle
+        Align = Top
+        HitTest = False
+        Size.Width = 360.000000000000000000
+        Size.Height = 3.000000000000000000
+        Size.PlatformDefault = False
+        Position.Y = 56.000000000000000000
+      end
+      object vsbHome: TVertScrollBox
+        Align = Client
+        Size.Width = 360.000000000000000000
+        Size.Height = 581.000000000000000000
+        Size.PlatformDefault = False
+        Position.Y = 59.000000000000000000
+        TabOrder = 1
+        object recWelcome: TRectangle
+          Align = Top
+          HitTest = False
+          Margins.Left = 12.000000000000000000
+          Margins.Top = 12.000000000000000000
+          Margins.Right = 12.000000000000000000
+          Padding.Left = 16.000000000000000000
+          Padding.Top = 12.000000000000000000
+          Padding.Right = 16.000000000000000000
+          Padding.Bottom = 12.000000000000000000
+          Position.X = 12.000000000000000000
+          Position.Y = 12.000000000000000000
+          Size.Width = 336.000000000000000000
+          Size.Height = 84.000000000000000000
+          Size.PlatformDefault = False
+          object lblHomeWelcome: TLabel
+            Align = Top
+            TextSettings.WordWrap = False
+            TextSettings.Trimming = Character
+            Size.Width = 304.000000000000000000
+            Size.Height = 30.000000000000000000
+            Size.PlatformDefault = False
+            Position.X = 16.000000000000000000
+            Position.Y = 12.000000000000000000
+            TabOrder = 0
+          end
+          object lblHomeInfo: TLabel
+            Align = Top
+            TextSettings.WordWrap = True
+            Size.Width = 304.000000000000000000
+            Size.Height = 30.000000000000000000
+            Size.PlatformDefault = False
+            Position.X = 16.000000000000000000
+            Position.Y = 42.000000000000000000
+            TabOrder = 1
+          end
+        end
+        object lytHomeTiles: TLayout
+          Align = Top
+          Margins.Left = 12.000000000000000000
+          Margins.Top = 4.000000000000000000
+          Margins.Right = 12.000000000000000000
+          Position.X = 12.000000000000000000
+          Position.Y = 100.000000000000000000
+          Size.Width = 336.000000000000000000
+          Size.Height = 200.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 1
+        end
+        object imgHomeBanner: TImage
+          Align = Top
+          HitTest = False
+          Margins.Left = 12.000000000000000000
+          Margins.Top = 8.000000000000000000
+          Margins.Right = 12.000000000000000000
+          Margins.Bottom = 16.000000000000000000
+          Position.X = 12.000000000000000000
+          Position.Y = 308.000000000000000000
+          Size.Width = 336.000000000000000000
+          Size.Height = 112.000000000000000000
+          Size.PlatformDefault = False
+          WrapMode = Fit
+        end
+        object lytHomeBottom: TLayout
+          Align = Top
+          HitTest = False
+          Position.Y = 436.000000000000000000
+          Size.Width = 360.000000000000000000
+          Size.Height = 24.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 3
+        end
+      end
+      object aniHome: TAniIndicator
+        Align = Center
+        Visible = False
+      end
+    end
+    object tabModule: TTabItem
+      IsSelected = False
+      Size.Width = 8.000000000000000000
+      Size.Height = 8.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 2
+      Text = 'Module'
+      object recModuleBar: TRectangle
+        Align = Top
+        Size.Width = 360.000000000000000000
+        Size.Height = 56.000000000000000000
+        Size.PlatformDefault = False
+        Padding.Left = 4.000000000000000000
+        Padding.Right = 4.000000000000000000
+        object btnModuleBack: TSpeedButton
+          Align = Left
+          Size.Width = 48.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Text = '<'
+          OnClick = btnBackClick
+        end
+        object lblModuleTitle: TLabel
+          Align = Client
+          TextSettings.Trimming = Character
+          Size.Width = 300.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Position.X = 52.000000000000000000
+          TabOrder = 0
+        end
+      end
+      object recModuleStrip: TRectangle
+        Align = Top
+        HitTest = False
+        Size.Width = 360.000000000000000000
+        Size.Height = 3.000000000000000000
+        Size.PlatformDefault = False
+        Position.Y = 56.000000000000000000
+      end
+      object vsbModule: TVertScrollBox
+        Align = Client
+        Size.Width = 360.000000000000000000
+        Size.Height = 581.000000000000000000
+        Size.PlatformDefault = False
+        Position.Y = 59.000000000000000000
+        TabOrder = 1
+        object lblModuleInfo: TLabel
+          Align = Top
+          Margins.Left = 12.000000000000000000
+          Margins.Top = 8.000000000000000000
+          Margins.Right = 12.000000000000000000
+          TextSettings.WordWrap = True
+          AutoSize = True
+          Size.Width = 336.000000000000000000
+          Size.Height = 24.000000000000000000
+          Size.PlatformDefault = False
+          Position.X = 12.000000000000000000
+          Position.Y = 8.000000000000000000
+          TabOrder = 0
+        end
+        object lytModuleTiles: TLayout
+          Align = Top
+          Margins.Left = 12.000000000000000000
+          Margins.Top = 4.000000000000000000
+          Margins.Right = 12.000000000000000000
+          Margins.Bottom = 16.000000000000000000
+          Position.X = 12.000000000000000000
+          Position.Y = 36.000000000000000000
+          Size.Width = 336.000000000000000000
+          Size.Height = 200.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 1
+        end
+        object lytModuleBottom: TLayout
+          Align = Top
+          HitTest = False
+          Position.Y = 252.000000000000000000
+          Size.Width = 360.000000000000000000
+          Size.Height = 24.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 2
         end
       end
     end
@@ -157,75 +500,251 @@ object frmMobileMain: TfrmMobileMain
       Size.Width = 8.000000000000000000
       Size.Height = 8.000000000000000000
       Size.PlatformDefault = False
-      TabOrder = 1
-      Text = 'Operations'
-      object tlbList: TToolBar
+      TabOrder = 3
+      Text = 'List'
+      object recListBar: TRectangle
+        Align = Top
         Size.Width = 360.000000000000000000
-        Size.Height = 48.000000000000000000
+        Size.Height = 56.000000000000000000
         Size.PlatformDefault = False
-        TabOrder = 0
+        Padding.Left = 4.000000000000000000
+        Padding.Right = 4.000000000000000000
+        object btnListBack: TSpeedButton
+          Align = Left
+          Size.Width = 48.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Text = '<'
+          OnClick = btnBackClick
+        end
+        object btnListNew: TSpeedButton
+          Align = Right
+          Position.X = 284.000000000000000000
+          Size.Width = 72.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Text = '+ New'
+          OnClick = btnListNewClick
+        end
         object lblListTitle: TLabel
           Align = Client
-          Margins.Left = 16.000000000000000000
-          Size.Width = 264.000000000000000000
-          Size.Height = 48.000000000000000000
+          TextSettings.Trimming = Character
+          Size.Width = 232.000000000000000000
+          Size.Height = 56.000000000000000000
           Size.PlatformDefault = False
-          Text = 'Operations'
+          Position.X = 52.000000000000000000
           TabOrder = 0
         end
-        object btnLogout: TButton
-          Align = Right
-          Margins.Right = 8.000000000000000000
-          Position.X = 272.000000000000000000
-          Size.Width = 80.000000000000000000
-          Size.Height = 48.000000000000000000
-          Size.PlatformDefault = False
-          TabOrder = 1
-          Text = 'Sign out'
-          OnClick = btnLogoutClick
-        end
       end
-      object edtSearch: TEdit
-        Touch.InteractiveGestures = [LongTap, DoubleTap]
+      object recListStrip: TRectangle
         Align = Top
-        TabOrder = 1
+        HitTest = False
+        Size.Width = 360.000000000000000000
+        Size.Height = 3.000000000000000000
+        Size.PlatformDefault = False
+        Position.Y = 56.000000000000000000
+      end
+      object lytListTools: TLayout
+        Align = Top
         Margins.Left = 12.000000000000000000
         Margins.Top = 8.000000000000000000
         Margins.Right = 12.000000000000000000
         Position.X = 12.000000000000000000
-        Position.Y = 56.000000000000000000
+        Position.Y = 67.000000000000000000
         Size.Width = 336.000000000000000000
-        Size.Height = 40.000000000000000000
+        Size.Height = 44.000000000000000000
         Size.PlatformDefault = False
-        TextPrompt = 'Search'
-        OnChangeTracking = edtSearchChangeTracking
+        TabOrder = 1
+        object edtSearch: TEdit
+          Touch.InteractiveGestures = [LongTap, DoubleTap]
+          Align = Client
+          TabOrder = 0
+          Size.Width = 196.000000000000000000
+          Size.Height = 44.000000000000000000
+          Size.PlatformDefault = False
+          TextPrompt = 'Search'
+          OnChangeTracking = edtSearchChangeTracking
+        end
+        object cbxListFilter: TComboBox
+          Align = Right
+          Margins.Left = 8.000000000000000000
+          Position.X = 204.000000000000000000
+          Size.Width = 132.000000000000000000
+          Size.Height = 44.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 1
+          Visible = False
+          OnChange = cbxListFilterChange
+        end
       end
       object lblListInfo: TLabel
         Align = Top
         Margins.Left = 16.000000000000000000
         Margins.Top = 4.000000000000000000
         Margins.Right = 16.000000000000000000
-        Position.X = 16.000000000000000000
-        Position.Y = 100.000000000000000000
         Size.Width = 328.000000000000000000
         Size.Height = 24.000000000000000000
         Size.PlatformDefault = False
+        Position.X = 16.000000000000000000
+        Position.Y = 115.000000000000000000
         TabOrder = 2
       end
-      object lvOperations: TListView
-        ItemAppearanceClassName = 'TListItemRightDetailAppearance'
-        ItemEditAppearanceClassName = 'TListItemRightDetailDeleteAppearance'
+      object lvRecords: TListView
+        ItemAppearanceClassName = 'TImageListItemBottomDetailAppearance'
         HeaderAppearanceClassName = 'TListHeaderObjects'
         FooterAppearanceClassName = 'TListHeaderObjects'
         Align = Client
         Size.Width = 360.000000000000000000
-        Size.Height = 516.000000000000000000
+        Size.Height = 501.000000000000000000
         Size.PlatformDefault = False
-        TabOrder = 3
+        Position.Y = 139.000000000000000000
+        TabOrder = 9
         PullToRefresh = True
-        OnPullRefresh = lvOperationsPullRefresh
+        OnPullRefresh = lvRecordsPullRefresh
+        OnItemClick = lvRecordsItemClick
       end
       object aniList: TAniIndicator
+        Align = Center
+        Visible = False
+      end
+      object tmrSearch: TTimer
+        Enabled = False
+        Interval = 400
+        OnTimer = tmrSearchTimer
+      end
+    end
+    object tabRecord: TTabItem
+      IsSelected = False
+      Size.Width = 8.000000000000000000
+      Size.Height = 8.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 4
+      Text = 'Record'
+      object recRecordBar: TRectangle
+        Align = Top
+        Size.Width = 360.000000000000000000
+        Size.Height = 56.000000000000000000
+        Size.PlatformDefault = False
+        Padding.Left = 4.000000000000000000
+        Padding.Right = 4.000000000000000000
+        object btnRecordBack: TSpeedButton
+          Align = Left
+          Size.Width = 48.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Text = '<'
+          OnClick = btnBackClick
+        end
+        object btnRecordSave: TSpeedButton
+          Align = Right
+          Position.X = 284.000000000000000000
+          Size.Width = 72.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Text = 'Save'
+          OnClick = btnRecordSaveClick
+        end
+        object lblRecordTitle: TLabel
+          Align = Client
+          TextSettings.Trimming = Character
+          Size.Width = 232.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Position.X = 52.000000000000000000
+          TabOrder = 0
+        end
+      end
+      object recRecordStrip: TRectangle
+        Align = Top
+        HitTest = False
+        Size.Width = 360.000000000000000000
+        Size.Height = 3.000000000000000000
+        Size.PlatformDefault = False
+        Position.Y = 56.000000000000000000
+      end
+      object vsbRecord: TVertScrollBox
+        Align = Client
+        Size.Width = 360.000000000000000000
+        Size.Height = 581.000000000000000000
+        Size.PlatformDefault = False
+        Position.Y = 59.000000000000000000
+        TabOrder = 1
+        object lblRecordError: TLabel
+          Align = Top
+          Margins.Left = 16.000000000000000000
+          Margins.Top = 8.000000000000000000
+          Margins.Right = 16.000000000000000000
+          AutoSize = True
+          TextSettings.WordWrap = True
+          Visible = False
+          Size.Width = 328.000000000000000000
+          Size.Height = 20.000000000000000000
+          Size.PlatformDefault = False
+          Position.X = 16.000000000000000000
+          Position.Y = 8.000000000000000000
+          TabOrder = 0
+        end
+        object lytFields: TLayout
+          Align = Top
+          Margins.Left = 16.000000000000000000
+          Margins.Top = 8.000000000000000000
+          Margins.Right = 16.000000000000000000
+          Position.X = 16.000000000000000000
+          Position.Y = 32.000000000000000000
+          Size.Width = 328.000000000000000000
+          Size.Height = 0.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 1
+        end
+        object btnRecordDelete: TRectangle
+          Align = Top
+          Margins.Left = 16.000000000000000000
+          Margins.Top = 28.000000000000000000
+          Margins.Right = 16.000000000000000000
+          Position.X = 16.000000000000000000
+          Position.Y = 60.000000000000000000
+          Size.Width = 328.000000000000000000
+          Size.Height = 48.000000000000000000
+          Size.PlatformDefault = False
+          Visible = False
+          OnClick = btnRecordDeleteClick
+          object lblRecordDelete: TLabel
+            Align = Client
+            HitTest = False
+            Size.Width = 328.000000000000000000
+            Size.Height = 48.000000000000000000
+            Size.PlatformDefault = False
+            Text = 'Delete'
+            TabOrder = 0
+          end
+        end
+        object lblRecordInfo: TLabel
+          Align = Top
+          Margins.Left = 16.000000000000000000
+          Margins.Top = 12.000000000000000000
+          Margins.Right = 16.000000000000000000
+          Margins.Bottom = 24.000000000000000000
+          AutoSize = True
+          TextSettings.WordWrap = True
+          Visible = False
+          Size.Width = 328.000000000000000000
+          Size.Height = 20.000000000000000000
+          Size.PlatformDefault = False
+          Position.X = 16.000000000000000000
+          Position.Y = 112.000000000000000000
+          TabOrder = 3
+        end
+        object lytRecordBottom: TLayout
+          Align = Top
+          HitTest = False
+          Position.Y = 160.000000000000000000
+          Size.Width = 360.000000000000000000
+          Size.Height = 24.000000000000000000
+          Size.PlatformDefault = False
+          TabOrder = 4
+        end
+      end
+      object aniRecord: TAniIndicator
         Align = Center
         Visible = False
       end
@@ -235,7 +754,7 @@ object frmMobileMain: TfrmMobileMain
       Size.Width = 8.000000000000000000
       Size.Height = 8.000000000000000000
       Size.PlatformDefault = False
-      TabOrder = 2
+      TabOrder = 5
       Text = 'Server'
       object tlbServer: TToolBar
         Size.Width = 360.000000000000000000
@@ -328,6 +847,99 @@ object frmMobileMain: TfrmMobileMain
           Text = 'Restore default'
           OnClick = btnServerDefaultClick
         end
+      end
+    end
+    object tabIcon: TTabItem
+      IsSelected = False
+      Size.Width = 8.000000000000000000
+      Size.Height = 8.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 6
+      Text = 'Icons'
+      object recIconBar: TRectangle
+        Align = Top
+        Size.Width = 360.000000000000000000
+        Size.Height = 56.000000000000000000
+        Size.PlatformDefault = False
+        Padding.Left = 4.000000000000000000
+        Padding.Right = 4.000000000000000000
+        object btnIconBack: TSpeedButton
+          Align = Left
+          Size.Width = 48.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Text = '<'
+          OnClick = btnBackClick
+        end
+        object lblIconTitle: TLabel
+          Align = Client
+          TextSettings.Trimming = Character
+          Size.Width = 304.000000000000000000
+          Size.Height = 56.000000000000000000
+          Size.PlatformDefault = False
+          Position.X = 52.000000000000000000
+          Text = 'Icons'
+          TabOrder = 0
+        end
+      end
+      object recIconStrip: TRectangle
+        Align = Top
+        HitTest = False
+        Size.Width = 360.000000000000000000
+        Size.Height = 3.000000000000000000
+        Size.PlatformDefault = False
+        Position.Y = 56.000000000000000000
+      end
+      object lytIconTools: TLayout
+        Align = Top
+        Margins.Left = 12.000000000000000000
+        Margins.Top = 8.000000000000000000
+        Margins.Right = 12.000000000000000000
+        Position.X = 12.000000000000000000
+        Position.Y = 67.000000000000000000
+        Size.Width = 336.000000000000000000
+        Size.Height = 44.000000000000000000
+        Size.PlatformDefault = False
+        TabOrder = 1
+        object edtIconSearch: TEdit
+          Touch.InteractiveGestures = [LongTap, DoubleTap]
+          Align = Client
+          TabOrder = 0
+          Size.Width = 336.000000000000000000
+          Size.Height = 44.000000000000000000
+          Size.PlatformDefault = False
+          TextPrompt = 'Search by name or number'
+          OnChangeTracking = edtIconSearchChangeTracking
+        end
+      end
+      object lblIconInfo: TLabel
+        Align = Top
+        Margins.Left = 16.000000000000000000
+        Margins.Top = 4.000000000000000000
+        Margins.Right = 16.000000000000000000
+        Size.Width = 328.000000000000000000
+        Size.Height = 24.000000000000000000
+        Size.PlatformDefault = False
+        Position.X = 16.000000000000000000
+        Position.Y = 115.000000000000000000
+        TabOrder = 2
+      end
+      object lvIcons: TListView
+        ItemAppearanceClassName = 'TImageListItemBottomDetailAppearance'
+        HeaderAppearanceClassName = 'TListHeaderObjects'
+        FooterAppearanceClassName = 'TListHeaderObjects'
+        Align = Client
+        Size.Width = 360.000000000000000000
+        Size.Height = 501.000000000000000000
+        Size.PlatformDefault = False
+        Position.Y = 139.000000000000000000
+        TabOrder = 9
+        OnItemClick = lvIconsItemClick
+      end
+      object tmrIconSearch: TTimer
+        Enabled = False
+        Interval = 300
+        OnTimer = tmrIconSearchTimer
       end
     end
   end
