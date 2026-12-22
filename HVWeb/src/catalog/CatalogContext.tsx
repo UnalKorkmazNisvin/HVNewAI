@@ -15,6 +15,8 @@ import {
   type SystemRow,
 } from '../lib/catalog';
 import { log } from '../lib/log';
+import { parseUiTexts, type UiTexts } from '../lib/uiTexts';
+import { startUiTextTranslation } from '../lib/uiTextDom';
 import {
   C_TYPE_LANGUAGES,
   parseActiveLanguages,
@@ -36,6 +38,8 @@ interface CatalogValue {
   loadLabelSets(): Promise<LabelSets>;
   /** Sistemde izinli diller (dil detayları); ilk çağrıda okunur. */
   loadLanguages(): Promise<ActiveLanguage[]>;
+  /** Arayüz metinlerinin kullanıcı dilindeki karşılıkları (caption seti); İngilizce kullanıcıda boş. */
+  uiTexts: UiTexts;
 }
 
 const CatalogContext = createContext<CatalogValue | null>(null);
@@ -44,6 +48,7 @@ const C_SYSTEM_ENTITY = 'system';
 const C_LIST_SECOND_LANGUAGE = 'TR';
 const C_LABEL_SETS_ENTITY = 'labelsets';
 const C_GEOGRAPHICS_ENTITY = 'geographics';
+const C_LANGUAGE_ENGLISH = 'EN';
 
 /**
  * Oturum açılınca menü verisini bir kez yükler (masaüstü TfrmMain.LoadCatalog):
@@ -61,6 +66,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [rows, setRows] = useState<SystemRow[]>([]);
   const [grants, setGrants] = useState<Grants>(new Map());
   const [screens, setScreens] = useState<ScreenDefs | null>(null);
+  const [uiTexts, setUiTexts] = useState<UiTexts>(new Map());
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -81,11 +87,20 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         log.warn('screen definitions failed', { error: String(E) });
         return null;
       }),
+      // Caption seti alınamazsa metinler İngilizce kalır; menü yine kurulur.
+      language.toUpperCase() === C_LANGUAGE_ENGLISH
+        ? Promise.resolve(null)
+        : authorizedRequest<unknown>('captions', { query: { Language: language, Version: '' }, signal: LSignal }).catch((E) => {
+            if (LSignal.aborted) throw E;
+            log.warn('captions failed', { language, error: String(E) });
+            return null;
+          }),
     ])
-      .then(([ALists, AGrants, AScreens]) => {
+      .then(([ALists, AGrants, AScreens, ACaptions]) => {
         setRows(ALists.flatMap((L) => parseSystemRows(L.items)));
         setGrants(parseGrants(AGrants));
         setScreens(AScreens ? parseScreenDefs(AScreens) : null);
+        setUiTexts(parseUiTexts(ACaptions));
         setStatus('ready');
       })
       .catch((E) => {
@@ -96,6 +111,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       });
     return () => LAbort.abort();
   }, [api, authorizedRequest, language, reloadKey]);
+
+  // Butonlar, sekmeler, başlıklar ve mesajlar kullanıcının dilinde (sayfa metinleri caption sözlüğüyle çevrilir).
+  useEffect(() => startUiTextTranslation(document.body, uiTexts), [uiTexts]);
 
   const reload = useCallback(() => setReloadKey((K) => K + 1), []);
 
@@ -131,8 +149,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   }, [api, language]);
 
   const value = useMemo(
-    () => ({ status, error, rows, grants, screens, listLanguage, reload, loadLabelSets, loadLanguages }),
-    [status, error, rows, grants, screens, listLanguage, reload, loadLabelSets, loadLanguages],
+    () => ({ status, error, rows, grants, screens, listLanguage, reload, loadLabelSets, loadLanguages, uiTexts }),
+    [status, error, rows, grants, screens, listLanguage, reload, loadLabelSets, loadLanguages, uiTexts],
   );
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;
 }

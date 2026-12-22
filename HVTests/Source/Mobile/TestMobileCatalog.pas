@@ -40,6 +40,8 @@ type
     procedure LookupOptions_OnlyActiveRows;
     [Test]
     procedure LabelSets_ItemsOfSeveralSets;
+    [Test]
+    procedure UiTexts_LabelsBeforeMessages_ByEnglishText;
   end;
 
 implementation
@@ -352,6 +354,7 @@ var
   LCatalog: TMobileCatalog;
   LDef: TScreenDef;
   LRow: TJSONObject;
+  LTexts: TMobileUiTexts;
 begin
   LCatalog := NewCatalog;
   LRow := TJSONObject.ParseJSONValue('{"CommonID":7,"Code":"IST","NameEN":"Istanbul","NameUser":"İstanbul",' +
@@ -360,6 +363,14 @@ begin
     LDef := CommonsDef(LCatalog);
     Assert.AreEqual<string>('Istanbul', TMobileRecordForm.RowTitle(LRow, LDef));
     Assert.AreEqual<string>('IST · İstanbul · Passive', TMobileRecordForm.RowDetail(LRow, LDef));
+    // Durum metni kullanıcının dilinde; kayıt verisi ("IST") sözlükte olsa da değişmez.
+    LTexts := TMobileUiTexts.Create;
+    try
+      LTexts.Load('{"items":[[1,1003,0,0,"Passive","Pasif","",""],[2,1003,0,0,"IST","XXX","",""]]}');
+      Assert.AreEqual<string>('IST · İstanbul · Pasif', TMobileRecordForm.RowDetail(LRow, LDef, LTexts));
+    finally
+      LTexts.Free;
+    end;
     Assert.AreEqual<Integer>(7, TMobileRecordForm.RowKey(LRow, LDef));
     Assert.IsTrue(TMobileRecordForm.RowMatches(LRow, LDef, 'istanbul'));
     Assert.IsTrue(TMobileRecordForm.RowMatches(LRow, LDef, ''));
@@ -398,6 +409,34 @@ begin
     Assert.AreEqual<string>('MR', LOptions[2].Name);
   finally
     LSets.Free;
+  end;
+end;
+
+procedure TMobileCatalogTests.UiTexts_LabelsBeforeMessages_ByEnglishText;
+var
+  LTexts: TMobileUiTexts;
+begin
+  LTexts := TMobileUiTexts.Create;
+  try
+    // Aynı İngilizce metinde numarası küçük olan geçerli; mesaj (1005) yalnızca label yoksa, çevirisi boş kayıt
+    // sayılmaz.
+    LTexts.Load('{"items":[[10914,1003,0,0,"Level","Seviye","",""],[10910,1003,0,0,"Category","Kategori","",""],' +
+      '[10782,1003,0,0,"Level","Düzey","",""],[11649,1003,0,0,"&Level","Se&viye","",""],' +
+      '[20001,1005,0,0,"Code","Mesaj","",""],[20002,1003,0,0,"Code","","",""],' +
+      '[20003,1005,0,0,"Category","Mesaj","",""]]}');
+    Assert.AreEqual<string>('Kategori', LTexts.Translate('Category'));
+    Assert.AreEqual<string>('Düzey', LTexts.Translate('level'));
+    Assert.AreEqual<string>('Mesaj', LTexts.Translate('Code'));
+    Assert.AreEqual<string>('Record ID', LTexts.Translate('Record ID'));
+    // Dil kodlu ad / ipucu başlıkları: parantez dışındaki kelime çevrilir.
+    LTexts.Load('{"items":[[10587,1003,0,0,"Name","İsim","",""],[23676,1003,0,0,"Hint","İpucu","",""]]}');
+    Assert.AreEqual<string>('İsim (EN)', LTexts.Translate('Name (EN)'));
+    Assert.AreEqual<string>('İpucu (TR)', LTexts.Translate('Hint (TR)'));
+    Assert.AreEqual<string>('Code (EN)', LTexts.Translate('Code (EN)'));
+    LTexts.Load('not json');
+    Assert.AreEqual<string>('Category', LTexts.Translate('Category'));
+  finally
+    LTexts.Free;
   end;
 end;
 

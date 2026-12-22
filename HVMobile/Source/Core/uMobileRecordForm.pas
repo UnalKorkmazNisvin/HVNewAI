@@ -69,6 +69,24 @@ type
     property Loaded: Boolean read FLoaded;
   end;
 
+  /// Arayüz metinlerinin kullanıcı dilindeki karşılıkları (GET captions?Language=..; masaüstü TLocalizer).
+  /// Numarası olmayan metinler (alan başlıkları, butonlar, mesajlar) İngilizce metinle eşlenir. Önce label (1003),
+  /// sonra mesaj (1005) kayıtları; aynı türde aynı İngilizce metne sahip kayıtlardan numarası en küçüğü geçerlidir.
+  TMobileUiTexts = class
+  strict private
+    FTexts: TDictionary<string, string>;
+    class function NormalizeKey(const AText: string): string; static;
+    class function CellText(ARow: TJSONArray; AIndex: Integer): string; static;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Clear;
+    /// {"items":[[CaptionID, CaptionType, IconID, Level, NameEN, NameUser, HintEN, HintUser], ...]}
+    procedure Load(const AContent: string);
+    /// AEnglish'in kullanıcı dilindeki karşılığı; yoksa AEnglish.
+    function Translate(const AEnglish: string): string;
+  end;
+
   TMobileRecordForm = class
   public
     class function ParseMeta(const AContent: string): TEntityMeta; static;
@@ -96,7 +114,9 @@ type
     /// Satırın başlığı: ad sütunu; yoksa ilk sütun.
     class function RowTitle(ARow: TJSONObject; const ADef: TScreenDef): string; static;
     /// Diğer sütunlardan en çok üç dolu değer, " · " ile; Status "Active" / "Passive".
-    class function RowDetail(ARow: TJSONObject; const ADef: TScreenDef): string; static;
+    /// AUiTexts verilirse programın ürettiği metinler (Status, Yes / No) kullanıcının dilinde; kayıt verisi değişmez.
+    class function RowDetail(ARow: TJSONObject; const ADef: TScreenDef; AUiTexts: TMobileUiTexts = nil): string;
+      static;
     /// Aranan metin sütunlardan birinde geçiyorsa True (Türkçe küçük harf). Boş arama her satıra uyar.
     class function RowMatches(ARow: TJSONObject; const ADef: TScreenDef; const ASearch: string): Boolean; static;
     class function StatusText(AStatus: Integer): string; static;
@@ -127,6 +147,15 @@ const
   C_DETAIL_SEPARATOR  = ' · ';
   C_DATE_LENGTH       = 10;
   C_DATE_TIME_LENGTH  = 16;
+  // Caption seti satırı: [CaptionID, CaptionType, IconID, Level, NameEN, NameUser, HintEN, HintUser].
+  C_CAPTION_TYPE_LABEL    = 1003;
+  C_CAPTION_TYPE_MESSAGE  = 1005;
+  // Sıralama puanı: tür sırası * C_CAPTION_RANK_STEP + CaptionID (label her zaman mesajdan önce gelir).
+  C_CAPTION_RANK_STEP     = 100000000;
+  C_CAPTION_COL_ID        = 0;
+  C_CAPTION_COL_TYPE      = 1;
+  C_CAPTION_COL_NAME_EN   = 4;
+  C_CAPTION_COL_NAME_USER = 5;
   // Kayıtta taşınan ama formda gösterilmeyen alanlar (JSON gövdeler, eski sistem numarası, dil, iletişim).
   C_HIDDEN_FIELDS: array[0..6] of string = (
     'language', 'namesjson', 'hintsjson', 'rowversion', 'version', 'truvaid', 'commons');
@@ -388,6 +417,104 @@ begin
 end;
 
 { TMobileLabelSets }
+
+constructor TMobileUiTexts.Create;
+begin
+  inherited Create;
+  FTexts := TDictionary<string, string>.Create;
+end;
+
+destructor TMobileUiTexts.Destroy;
+begin
+  FTexts.Free;
+  inherited;
+end;
+
+procedure TMobileUiTexts.Clear;
+begin
+  FTexts.Clear;
+end;
+
+class function TMobileUiTexts.NormalizeKey(const AText: string): string;
+begin
+  // Büyük / küçük harf, kısayol işareti (&) ve fazla boşluk eşlemeyi bozmaz.
+  Result := string.Join(' ', AText.Replace('&', '').Split([' '], TStringSplitOptions.ExcludeEmpty)).ToLower;
+end;
+
+class function TMobileUiTexts.CellText(ARow: TJSONArray; AIndex: Integer): string;
+begin
+  // TJSONNumber da TJSONString'den türer; null ya da eksik hücre boş metin.
+  Result := '';
+  if (AIndex < ARow.Count) and (ARow.Items[AIndex] is TJSONString) then
+    Result := ARow.Items[AIndex].Value;
+end;
+
+procedure TMobileUiTexts.Load(const AContent: string);
+var
+  LBestRanks: TDictionary<string, Int64>;
+  LItem: TJSONValue;
+  LItems: TJSONValue;
+  LKey: string;
+  LKnownRank: Int64;
+  LRank: Int64;
+  LRoot: TJSONValue;
+  LRow: TJSONArray;
+  LType: Integer;
+  LUser: string;
+begin
+  FTexts.Clear;
+  LRoot := TJSONObject.ParseJSONValue(AContent);
+  try
+    LItems := nil;
+    if LRoot is TJSONObject then
+      LItems := TJSONObject(LRoot).GetValue('items');
+    if LItems is TJSONArray then
+    begin
+      LBestRanks := TDictionary<string, Int64>.Create;
+      try
+        for LItem in TJSONArray(LItems) do
+        begin
+          if LItem is TJSONArray then
+          begin
+            LRow  := TJSONArray(LItem);
+            LType := StrToIntDef(CellText(LRow, C_CAPTION_COL_TYPE), 0);
+            LRank := StrToIntDef(CellText(LRow, C_CAPTION_COL_ID), 0);
+            if LType = C_CAPTION_TYPE_MESSAGE then
+              LRank := LRank + C_CAPTION_RANK_STEP;
+            LKey  := NormalizeKey(CellText(LRow, C_CAPTION_COL_NAME_EN));
+            LUser := CellText(LRow, C_CAPTION_COL_NAME_USER).Replace('&', '').Trim;
+            if ((LType = C_CAPTION_TYPE_LABEL) or (LType = C_CAPTION_TYPE_MESSAGE)) and (LKey <> '') and
+              (LUser <> '') and not (LBestRanks.TryGetValue(LKey, LKnownRank) and (LKnownRank < LRank)) then
+            begin
+              LBestRanks.AddOrSetValue(LKey, LRank);
+              FTexts.AddOrSetValue(LKey, LUser);
+            end;
+          end;
+        end;
+      finally
+        LBestRanks.Free;
+      end;
+    end;
+  finally
+    LRoot.Free;
+  end;
+end;
+
+function TMobileUiTexts.Translate(const AEnglish: string): string;
+var
+  LBase: string;
+  LOpen: Integer;
+begin
+  if not FTexts.TryGetValue(NormalizeKey(AEnglish), Result) then
+  begin
+    Result := AEnglish;
+    // Sonda parantez içindeki ek (dil kodu vb.) sözlükte aranmaz: "Name (EN)" -> "İsim (EN)".
+    LOpen := AEnglish.LastIndexOf('(');
+    if (LOpen > 0) and AEnglish.EndsWith(')') and
+      FTexts.TryGetValue(NormalizeKey(AEnglish.Substring(0, LOpen)), LBase) then
+      Result := LBase + ' ' + AEnglish.Substring(LOpen);
+  end;
+end;
 
 constructor TMobileLabelSets.Create;
 begin
@@ -857,7 +984,8 @@ begin
     Result := '#' + IntToStr(RowKey(ARow, ADef));
 end;
 
-class function TMobileRecordForm.RowDetail(ARow: TJSONObject; const ADef: TScreenDef): string;
+class function TMobileRecordForm.RowDetail(ARow: TJSONObject; const ADef: TScreenDef;
+  AUiTexts: TMobileUiTexts): string;
 var
   LColumn: TScreenColumn;
   LCount: Integer;
@@ -872,6 +1000,9 @@ begin
     if (LCount < C_DETAIL_COLUMNS) and (LColumn.FieldName <> LTitleColumn) then
     begin
       LText := CellText(ARow, LColumn.FieldName);
+      if (AUiTexts <> nil) and (LText <> '') and
+        ((LColumn.FieldName = C_FIELD_STATUS) or (ARow.GetValue(LColumn.FieldName) is TJSONBool)) then
+        LText := AUiTexts.Translate(LText);
       if LText <> '' then
       begin
         if Result = '' then

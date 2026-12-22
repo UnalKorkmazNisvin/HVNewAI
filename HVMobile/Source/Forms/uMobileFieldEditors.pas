@@ -3,6 +3,8 @@
 // Genel kayıt formunun denetimleri (web RecordPanel FieldInput'un FMX karşılığı): alan türüne göre TEdit, TMemo,
 // TDateEdit, anahtar ya da TComboBox kodla oluşturulur. Değerler uMobileRecordForm'daki metin biçimindedir.
 // Evet / hayır alanları platform stiline bırakılmaz: marka renkli, her platformda aynı görünen bir anahtar çizilir.
+// Art arda gelen evet / hayır alanları (Samsung ayarları gibi) tek beyaz kartta toplanır; satırlar ince çizgiyle
+// ayrılır.
 // İkon alanı (IconID) seçili ikonu ve adını gösteren bir karttır; dokununca OnPickIcon ile ikon arama ekranı açılır.
 
 interface
@@ -35,8 +37,13 @@ type
     FIcons: TMobileIconPack;
     FLookupIDs: TArray<TArray<Integer>>;
     FOnPickIcon: TIconPickEvent;
+    FUiTexts: TMobileUiTexts;
+    function UiText(const AEnglish: string): string;
     function AddRow(AHeight: Single): TLayout;
     function AddCaption(ARow: TLayout; const AText: string; AAlign: TAlignLayout): TControl;
+    function AddGroupCard(ARowCount: Integer): TRectangle;
+    function AddGroupRow(ACard: TRectangle; APosition: Integer): TLayout;
+    class function ToggleRunLength(const AFields: TArray<TFieldSpec>; AStart: Integer): Integer; static;
     function CreateToggle(ARow: TLayout; AChecked: Boolean; AReadOnly: Boolean): TRectangle;
     procedure PaintToggle(ATrack: TRectangle);
     procedure ToggleClick(Sender: TObject);
@@ -60,6 +67,8 @@ type
     /// İkon paketi (formun; bu sınıf serbest bırakmaz).
     property Icons: TMobileIconPack read FIcons write FIcons;
     property OnPickIcon: TIconPickEvent read FOnPickIcon write FOnPickIcon;
+    /// Arayüz metinleri sözlüğü (formun; bu sınıf serbest bırakmaz). nil ise metinler İngilizce kalır.
+    property UiTexts: TMobileUiTexts read FUiTexts write FUiTexts;
   end;
 
 implementation
@@ -78,7 +87,9 @@ const
   C_EDITOR_SIZE      = 16;
   C_EDIT_HEIGHT      = 40;
   C_MEMO_HEIGHT      = 90;
-  C_SWITCH_ROW       = 36;
+  C_GROUP_ROW_HEIGHT = 48;
+  C_GROUP_PADDING    = 14;
+  C_GROUP_LINE       = 1;
   C_SWITCH_LABEL     = 16;
   C_TOGGLE_WIDTH     = 46;
   C_TOGGLE_HEIGHT    = 26;
@@ -88,13 +99,16 @@ const
   C_ICON_PREVIEW     = 32;
   C_ICON_PADDING     = 10;
   C_CARD_RADIUS      = 10;
-  C_ICON_CHOOSE      = 'Choose ›';
+  C_ICON_CHOOSE      = 'Choose';
+  C_CHOOSE_MARK      = ' ›';
   C_CHOOSE_WIDTH     = 80;
   C_TEXT_NO_ICON     = 'No icon';
   C_DATE_FORMAT      = 'yyyy-mm-dd';
   C_DATE_TIME_PROMPT = 'YYYY-MM-DD HH:MM';
-  C_LOOKUP_NONE      = '(none)';
+  // Sözlükte parantezsiz aranır, çeviriye parantez eklenir.
+  C_LOOKUP_NONE      = 'none';
   C_ACTIVE_TEXT      = '1';
+  C_TOGGLE_KINDS     = [fkBool, fkStatus];
 
 constructor TMobileFieldEditors.Create(AContainer: TLayout);
 begin
@@ -114,6 +128,13 @@ begin
   FIconImages := nil;
   FIconLabels := nil;
   FContainer.Height := 0;
+end;
+
+function TMobileFieldEditors.UiText(const AEnglish: string): string;
+begin
+  Result := AEnglish;
+  if FUiTexts <> nil then
+    Result := FUiTexts.Translate(AEnglish);
 end;
 
 function TMobileFieldEditors.AddRow(AHeight: Single): TLayout;
@@ -150,6 +171,66 @@ begin
     LLabel.TextSettings.FontColor := TMobileTheme.TextSecondary;
   end;
   Result := LLabel;
+end;
+
+function TMobileFieldEditors.AddGroupCard(ARowCount: Integer): TRectangle;
+var
+  LRow: TLayout;
+begin
+  LRow := AddRow(ARowCount * C_GROUP_ROW_HEIGHT);
+  // Kart da satır gibi elle konur: Align = Client henüz hizalanmadan genişliği 0 olur ve içindeki satırların
+  // çapaları yanlış genişlikten hesaplanır.
+  Result := TRectangle.Create(LRow);
+  Result.Parent  := LRow;
+  Result.Align   := TAlignLayout.None;
+  Result.SetBounds(0, 0, LRow.Width, LRow.Height);
+  Result.Anchors := [TAnchorKind.akLeft, TAnchorKind.akTop, TAnchorKind.akRight];
+  Result.HitTest := False;
+  Result.XRadius := C_CARD_RADIUS;
+  Result.YRadius := C_CARD_RADIUS;
+  Result.Fill.Kind    := TBrushKind.Solid;
+  Result.Fill.Color   := TMobileTheme.SurfaceCard;
+  Result.Stroke.Kind  := TBrushKind.Solid;
+  Result.Stroke.Color := TMobileTheme.Border;
+end;
+
+function TMobileFieldEditors.AddGroupRow(ACard: TRectangle; APosition: Integer): TLayout;
+var
+  LLine: TLine;
+begin
+  Result := TLayout.Create(ACard);
+  Result.Parent := ACard;
+  Result.Align  := TAlignLayout.None;
+  Result.SetBounds(C_GROUP_PADDING, APosition * C_GROUP_ROW_HEIGHT, ACard.Width - 2 * C_GROUP_PADDING,
+    C_GROUP_ROW_HEIGHT);
+  Result.Anchors := [TAnchorKind.akLeft, TAnchorKind.akTop, TAnchorKind.akRight];
+  // İlk satır dışında her satırın üstünde ince ayırıcı çizgi.
+  if APosition > 0 then
+  begin
+    LLine := TLine.Create(Result);
+    LLine.Parent   := Result;
+    LLine.Align    := TAlignLayout.Top;
+    LLine.Height   := C_GROUP_LINE;
+    LLine.LineType := TLineType.Top;
+    LLine.HitTest  := False;
+    LLine.Stroke.Color := TMobileTheme.Border;
+  end;
+end;
+
+class function TMobileFieldEditors.ToggleRunLength(const AFields: TArray<TFieldSpec>; AStart: Integer): Integer;
+var
+  LIndex: Integer;
+  LInRun: Boolean;
+begin
+  // AStart'tan başlayıp art arda gelen evet / hayır alanlarının sayısı.
+  Result := 0;
+  LInRun := True;
+  for LIndex := AStart to High(AFields) do
+  begin
+    LInRun := LInRun and (AFields[LIndex].Kind in C_TOGGLE_KINDS);
+    if LInRun then
+      Inc(Result);
+  end;
 end;
 
 function TMobileFieldEditors.CreateToggle(ARow: TLayout; AChecked: Boolean; AReadOnly: Boolean): TRectangle;
@@ -262,7 +343,7 @@ begin
   LChoose.Align    := TAlignLayout.Right;
   LChoose.Width    := C_CHOOSE_WIDTH;
   LChoose.HitTest  := False;
-  LChoose.Text     := C_ICON_CHOOSE;
+  LChoose.Text     := UiText(C_ICON_CHOOSE) + C_CHOOSE_MARK;
   LChoose.Visible  := not AReadOnly;
   LChoose.StyledSettings := LChoose.StyledSettings - [TStyledSetting.FontColor, TStyledSetting.Size,
     TStyledSetting.Style];
@@ -312,7 +393,7 @@ begin
     LoadPng(FIconImages[AIndex].Bitmap, FIcons.PngBytes(LIconID));
   if LIconID = C_NO_ICON then
   begin
-    FIconLabels[AIndex].Text := C_TEXT_NO_ICON;
+    FIconLabels[AIndex].Text := UiText(C_TEXT_NO_ICON);
     FIconLabels[AIndex].TextSettings.FontColor := TMobileTheme.TextSecondary;
   end
   else
@@ -424,7 +505,7 @@ begin
         LCombo.Height := C_EDIT_HEIGHT;
         LCurrent := StrToIntDef(AValue, 0);
         LIDs     := [0];
-        LCombo.Items.Add(C_LOOKUP_NONE);
+        LCombo.Items.Add('(' + UiText(C_LOOKUP_NONE) + ')');
         LKnown := LCurrent = 0;
         for LOption in AOptions do
         begin
@@ -483,6 +564,8 @@ end;
 procedure TMobileFieldEditors.Build(const AFields: TArray<TFieldSpec>; const AValues: TArray<string>;
   const AOptions: TArray<TArray<TLookupOption>>; AReadOnly: Boolean);
 var
+  LCard: TRectangle;
+  LGroupRow: Integer;
   LHeight: Single;
   LIndex: Integer;
   LOptions: TArray<TLookupOption>;
@@ -496,6 +579,8 @@ begin
   SetLength(FLookupIDs, Length(AFields));
   SetLength(FIconImages, Length(AFields));
   SetLength(FIconLabels, Length(AFields));
+  LCard     := nil;
+  LGroupRow := 0;
   for LIndex := 0 to High(AFields) do
   begin
     LValue := '';
@@ -505,14 +590,22 @@ begin
     if LIndex <= High(AOptions) then
       LOptions := AOptions[LIndex];
     LReadOnly := AReadOnly or AFields[LIndex].ReadOnly;
-    if AFields[LIndex].Kind in [fkBool, fkStatus] then
+    if AFields[LIndex].Kind in C_TOGGLE_KINDS then
     begin
-      // Evet / hayır alanı tek satır: solda başlık, sağda anahtar.
-      LRow := AddRow(C_SWITCH_ROW);
+      // Evet / hayır alanı kartta tek satır: solda başlık, sağda anahtar. Grubun ilk alanında kart, grubun
+      // bütün satırlarını alacak yükseklikte açılır.
+      if LCard = nil then
+      begin
+        LCard     := AddGroupCard(ToggleRunLength(AFields, LIndex));
+        LGroupRow := 0;
+      end;
+      LRow := AddGroupRow(LCard, LGroupRow);
+      Inc(LGroupRow);
       AddCaption(LRow, AFields[LIndex].LabelText, TAlignLayout.Client);
     end
     else
     begin
+      LCard := nil;
       if AFields[LIndex].Kind = fkTextArea then
         LHeight := C_CAPTION_HEIGHT + C_MEMO_HEIGHT
       else if AFields[LIndex].Kind = fkIcon then

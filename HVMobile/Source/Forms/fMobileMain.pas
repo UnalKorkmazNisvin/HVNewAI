@@ -39,6 +39,12 @@ uses
   uMobileTiles;
 
 type
+  /// Formdaki sabit metnin İngilizcesi ve ekrandaki çevirisi (ApplyUiTexts).
+  TUiOriginal = record
+    English: string;
+    Translated: string;
+  end;
+
   TfrmMobileMain = class(TForm)
     tbcMain: TTabControl;
     tabLogin: TTabItem;
@@ -177,6 +183,8 @@ type
     FIconPackTried: Boolean;
     FErrorLogCount: Integer;
     FLabelSets: TMobileLabelSets;
+    FUiTexts: TMobileUiTexts;
+    FUiOriginals: TDictionary<string, TUiOriginal>;
     FListDef: TScreenDef;
     FListFilterIDs: TArray<Integer>;
     FListFilterValue: Integer;
@@ -199,6 +207,11 @@ type
     FViewGen: Integer;
     function UserLanguage: string;
     function ListLanguage: string;
+    /// İngilizce arayüz metninin kullanıcı dilindeki karşılığı (caption seti); yoksa metnin kendisi.
+    function UiText(const AEnglish: string): string;
+    /// Formdaki sabit metinleri (etiket, buton, sekme, giriş ipucu) kullanıcının diline çevirir; dil değişince
+    /// (giriş / çıkış) yeniden çağrılır ve önceki çeviriyi İngilizcesinden yeniler.
+    procedure ApplyUiTexts;
     procedure ApplyTheme;
     procedure StyleBar(ABar: TRectangle; AStrip: TRectangle; ATitle: TLabel; ABack: TSpeedButton);
     procedure StyleWordmark(AHappy: TLabel; AVerse: TLabel; ASize: Single);
@@ -249,6 +262,7 @@ uses
   System.Threading,
   System.DateUtils,
   FMX.DialogService,
+  FMX.ActnList,
   uDesignTokens,
   uUserGrants,
   uMobileLog,
@@ -260,6 +274,8 @@ const
   C_HTTP_UNAUTHORIZED  = 401;
   C_HTTP_CONFLICT      = 409;
   C_DEFAULT_LANGUAGE   = 'EN';
+  // ApplyUiTexts: giriş kutusunun ipucu, bileşen adına eklenen bu sonekle saklanır.
+  C_UI_KEY_PROMPT      = '.TextPrompt';
   C_SECOND_LANGUAGE    = 'TR';
   C_ENTITY_SYSTEM      = 'system';
   C_ENTITY_LABEL_SETS  = 'labelsets';
@@ -319,6 +335,8 @@ begin
   FApi       := THVMobileApiClient.Create(FSettings.BaseUrl);
   FCatalog   := TMobileCatalog.Create;
   FLabelSets := TMobileLabelSets.Create;
+  FUiTexts   := TMobileUiTexts.Create;
+  FUiOriginals := TDictionary<string, TUiOriginal>.Create;
   FMetaCache := TDictionary<string, TEntityMeta>.Create;
   FListPages := TObjectList<TJSONValue>.Create(True);
   FListRows  := TList<TJSONObject>.Create;
@@ -328,6 +346,7 @@ begin
   FEditors   := TMobileFieldEditors.Create(lytFields);
   FEditors.Icons      := FIcons;
   FEditors.OnPickIcon := EditorPickIcon;
+  FEditors.UiTexts    := FUiTexts;
   FHomeGrid  := TMobileTileGrid.Create(lytHomeTiles, HomeTileClick);
   FModuleGrid := TMobileTileGrid.Create(lytModuleTiles, ModuleTileClick);
   Application.OnException := AppException;
@@ -391,6 +410,8 @@ begin
   FListPages.Free;
   FMetaCache.Free;
   FLabelSets.Free;
+  FUiOriginals.Free;
+  FUiTexts.Free;
   FCatalog.Free;
   FApi.Free;
   FSettings.Free;
@@ -574,6 +595,43 @@ begin
   AContainer.Height := LHeight;
 end;
 
+function TfrmMobileMain.UiText(const AEnglish: string): string;
+begin
+  Result := FUiTexts.Translate(AEnglish);
+end;
+
+procedure TfrmMobileMain.ApplyUiTexts;
+
+  // Kayıtlı çeviri hâlâ ekrandaysa İngilizcesinden yeniden çevrilir; kod metni değiştirdiyse yeni metin İngilizce
+  // kabul edilir. Sonuç AKey altında saklanır.
+  function NextText(const AKey: string; const ACurrent: string): string;
+  var
+    LOriginal: TUiOriginal;
+  begin
+    if not (FUiOriginals.TryGetValue(AKey, LOriginal) and (LOriginal.Translated = ACurrent)) then
+      LOriginal.English := ACurrent;
+    LOriginal.Translated := FUiTexts.Translate(LOriginal.English);
+    FUiOriginals.AddOrSetValue(AKey, LOriginal);
+    Result := LOriginal.Translated;
+  end;
+
+var
+  LCaption: ICaption;
+  LComponent: TComponent;
+  LIndex: Integer;
+begin
+  // Yalnızca formun tasarımda konan denetimleri; kodla kurulan kutucuk ve alan denetimlerinin sahibi form değildir.
+  for LIndex := 0 to ComponentCount - 1 do
+  begin
+    LComponent := Components[LIndex];
+    if (LComponent.Name <> '') and (LComponent is TCustomEdit) then
+      TCustomEdit(LComponent).TextPrompt := NextText(LComponent.Name + C_UI_KEY_PROMPT,
+        TCustomEdit(LComponent).TextPrompt)
+    else if (LComponent.Name <> '') and Supports(LComponent, ICaption, LCaption) and (LCaption.Text <> '') then
+      LCaption.Text := NextText(LComponent.Name, LCaption.Text);
+  end;
+end;
+
 function TfrmMobileMain.UserLanguage: string;
 begin
   Result := FApi.Session.LanguageCode;
@@ -739,7 +797,7 @@ end;
 
 procedure TfrmMobileMain.UpdateServerLabel;
 begin
-  lblServerAddress.Text := 'Server: ' + FSettings.BaseUrl;
+  lblServerAddress.Text := UiText('Server') + ': ' + FSettings.BaseUrl;
 end;
 
 procedure TfrmMobileMain.ShowLogin(const AError: string);
@@ -852,6 +910,8 @@ begin
   TUserGrants.Clear;
   FCatalog.Clear;
   FLabelSets.Clear;
+  FUiTexts.Clear;
+  ApplyUiTexts;
   FMetaCache.Clear;
   FHomeEntries  := nil;
   FModuleItems  := nil;
@@ -887,7 +947,7 @@ end;
 procedure TfrmMobileMain.btnServerClick(Sender: TObject);
 begin
   edtServerUrl.Text  := FSettings.BaseUrl;
-  lblServerHint.Text := C_MSG_SERVER_HINT;
+  lblServerHint.Text := UiText(C_MSG_SERVER_HINT);
   lblServerHint.TextSettings.FontColor := TMobileTheme.TextSecondary;
   Navigate(tabServer, False);
 end;
@@ -908,7 +968,7 @@ var
 begin
   LUrl := Trim(edtServerUrl.Text);
   if not (LUrl.StartsWith('http://', True) or LUrl.StartsWith('https://', True)) then
-    lblServerHint.Text := 'The address must start with http:// or https://'
+    lblServerHint.Text := UiText('The address must start with http:// or https://')
   else
   begin
     FSettings.BaseUrl := LUrl;
@@ -925,7 +985,7 @@ end;
 
 procedure TfrmMobileMain.ShowHome;
 begin
-  lblHomeWelcome.Text := 'Welcome, ' + FApi.Session.FullName;
+  lblHomeWelcome.Text := UiText('Welcome') + ', ' + FApi.Session.FullName;
   Navigate(tabHome, False);
   LoadCatalog;
 end;
@@ -934,13 +994,14 @@ end;
 // kullanıcının yetkileri ve ekran tanımları. Ekran tanımları alınamazsa menü yine kurulur.
 procedure TfrmMobileMain.LoadCatalog;
 var
+  LCaptions: string;
   LGrants: string;
   LLanguage: string;
   LLists: TArray<string>;
   LScreens: string;
 begin
   LLanguage := UserLanguage;
-  lblHomeInfo.Text := C_MSG_LOADING;
+  lblHomeInfo.Text := UiText(C_MSG_LOADING);
   FHomeGrid.Clear;
   RunAsync(
     procedure
@@ -973,6 +1034,21 @@ begin
           LScreens := '';
         end;
       end;
+      // Arayüz metinleri kullanıcının dilinde; alınamazsa İngilizce kalır, menü yine kurulur.
+      LCaptions := '';
+      if not SameText(LLanguage, C_DEFAULT_LANGUAGE) then
+      begin
+        try
+          LCaptions := FApi.GetCaptions(LLanguage);
+        except
+          on E: EMobileApiError do
+          begin
+            if E.StatusCode = C_HTTP_UNAUTHORIZED then
+              raise;
+            TMobileLog.Warn('Captions could not be loaded: ' + E.Message);
+          end;
+        end;
+      end;
     end,
     procedure
     var
@@ -985,12 +1061,16 @@ begin
         TUserGrants.LoadFromJson(LGrants);
         if LScreens <> '' then
           FCatalog.LoadScreens(LScreens);
+        FUiTexts.Clear;
+        if LCaptions <> '' then
+          FUiTexts.Load(LCaptions);
+        ApplyUiTexts;
         FillHome;
       except
         on E: Exception do
         begin
           TMobileLog.Error('Menu could not be read: ' + E.ClassName + ': ' + E.Message);
-          lblHomeInfo.Text := C_MSG_MENU_FAILED;
+          lblHomeInfo.Text := UiText(C_MSG_MENU_FAILED);
         end;
       end;
     end,
@@ -1014,15 +1094,15 @@ begin
     LTiles[LIndex].Enabled := FHomeEntries[LIndex].Enabled;
     LTiles[LIndex].Tag     := LIndex;
     if not FHomeEntries[LIndex].Enabled then
-      LTiles[LIndex].Detail := C_MSG_NO_PERMISSION
+      LTiles[LIndex].Detail := UiText(C_MSG_NO_PERMISSION)
     else
       LTiles[LIndex].Detail := '';
   end;
   FHomeGrid.SetTiles(LTiles);
   if Length(FHomeEntries) = 0 then
-    lblHomeInfo.Text := 'No modules are available for your account.'
+    lblHomeInfo.Text := UiText('No modules are available for your account.')
   else
-    lblHomeInfo.Text := 'Select a module to start.';
+    lblHomeInfo.Text := UiText('Select a module to start.');
 end;
 
 procedure TfrmMobileMain.HomeTileClick(Sender: TObject);
@@ -1035,7 +1115,7 @@ begin
     if FHomeEntries[LIndex].Enabled then
       OpenModule(FHomeEntries[LIndex].ModuleID)
     else
-      lblHomeInfo.Text := 'You do not have permission to open this module.';
+      lblHomeInfo.Text := UiText('You do not have permission to open this module.');
   end;
 end;
 
@@ -1078,20 +1158,20 @@ begin
     LTiles[LIndex].Tag     := LIndex;
     LTiles[LIndex].Enabled := FModuleItems[LIndex].Enabled and (FModuleItems[LIndex].Screen.Kind = fskList);
     if not FModuleItems[LIndex].Enabled then
-      LTiles[LIndex].Detail := C_MSG_NO_PERMISSION
+      LTiles[LIndex].Detail := UiText(C_MSG_NO_PERMISSION)
     else if FModuleItems[LIndex].Screen.Kind <> fskList then
-      LTiles[LIndex].Detail := C_MSG_NOT_ON_MOBILE
+      LTiles[LIndex].Detail := UiText(C_MSG_NOT_ON_MOBILE)
     else
       LTiles[LIndex].Detail := '';
   end;
   FModuleGrid.SetTiles(LTiles);
   vsbModule.ViewportPosition := PointF(0, 0);
   if Length(FModuleItems) = 0 then
-    lblModuleInfo.Text := 'This module has no forms yet.'
+    lblModuleInfo.Text := UiText('This module has no forms yet.')
   else if not FCatalog.ScreensLoaded then
-    lblModuleInfo.Text := 'Screen definitions could not be loaded. Forms cannot be opened right now.'
+    lblModuleInfo.Text := UiText('Screen definitions could not be loaded. Forms cannot be opened right now.')
   else
-    lblModuleInfo.Text := 'Select a form.';
+    lblModuleInfo.Text := UiText('Select a form.');
 end;
 
 procedure TfrmMobileMain.ModuleTileClick(Sender: TObject);
@@ -1102,9 +1182,9 @@ begin
   if (LIndex >= 0) and (LIndex <= High(FModuleItems)) then
   begin
     if not FModuleItems[LIndex].Enabled then
-      lblModuleInfo.Text := 'You do not have permission to open this form.'
+      lblModuleInfo.Text := UiText('You do not have permission to open this form.')
     else if FModuleItems[LIndex].Screen.Kind <> fskList then
-      lblModuleInfo.Text := 'This screen is not available on mobile yet. Use HappyVerse Web or Desktop.'
+      lblModuleInfo.Text := UiText('This screen is not available on mobile yet. Use HappyVerse Web or Desktop.')
     else
       OpenForm(FModuleItems[LIndex]);
   end;
@@ -1298,7 +1378,7 @@ begin
   else
     LLanguage := UserLanguage;
   LCached := FMetaCache.TryGetValue(LDef.Entity.ToLower, LMeta);
-  lblListInfo.Text := C_MSG_LOADING;
+  lblListInfo.Text := UiText(C_MSG_LOADING);
   RunAsync(
     procedure
     var
@@ -1354,7 +1434,7 @@ begin
       if LItems = nil then
       begin
         LRoot.Free;
-        lblListInfo.Text := 'Unexpected response from the server.';
+        lblListInfo.Text := UiText('Unexpected response from the server.');
       end
       else
       begin
@@ -1394,7 +1474,7 @@ begin
       begin
         LItem        := lvRecords.Items.Add;
         LItem.Text   := TMobileRecordForm.RowTitle(LRow, FListDef);
-        LItem.Detail := TMobileRecordForm.RowDetail(LRow, FListDef);
+        LItem.Detail := TMobileRecordForm.RowDetail(LRow, FListDef, FUiTexts);
         LItem.Tag    := TMobileRecordForm.RowKey(LRow, FListDef);
         Inc(LShown);
       end;
@@ -1409,9 +1489,9 @@ begin
     lvRecords.EndUpdate;
   end;
   if FListRows.Count = 0 then
-    lblListInfo.Text := 'No records.'
+    lblListInfo.Text := UiText('No records.')
   else if LShown = 0 then
-    lblListInfo.Text := 'No records match your search.'
+    lblListInfo.Text := UiText('No records match your search.')
   else if FListServerPaging then
     lblListInfo.Text := Format('%d records', [FListTotal])
   else
@@ -1498,7 +1578,7 @@ begin
   if ARecordID > 0 then
     lblRecordTitle.Text := FListItem.Title
   else
-    lblRecordTitle.Text := 'New ' + FListItem.Title;
+    lblRecordTitle.Text := UiText('New') + ' ' + FListItem.Title;
   ShowRecordError('');
   lblRecordInfo.Visible   := False;
   btnRecordSave.Visible   := False;
@@ -1577,12 +1657,16 @@ begin
     procedure
     var
       LCanSave: Boolean;
+      LIndex: Integer;
       LValues: TArray<string>;
     begin
       if not LCached and (LMeta.Entity <> '') then
         FMetaCache.AddOrSetValue(LDef.Entity.ToLower, LMeta);
       if LNeedLabels and (LLabelContent <> '') and not FLabelSets.Loaded then
         FLabelSets.Load(LLabelContent);
+      // Alan başlıkları kullanıcının dilinde (caption setinde İngilizce metniyle eşleşen label kaydı).
+      for LIndex := 0 to High(LFields) do
+        LFields[LIndex].LabelText := FUiTexts.Translate(LFields[LIndex].LabelText);
       FRecordMeta   := LMeta;
       FRecordFields := LFields;
       if ARecordID > 0 then
@@ -1604,9 +1688,9 @@ begin
       btnRecordSave.Visible   := LCanSave;
       btnRecordDelete.Visible := (ARecordID > 0) and TUserGrants.Can(FListItem.FormID, gaDelete);
       if Length(LFields) = 0 then
-        lblRecordInfo.Text := C_MSG_NOT_EDITABLE
+        lblRecordInfo.Text := UiText(C_MSG_NOT_EDITABLE)
       else if not LCanSave then
-        lblRecordInfo.Text := C_MSG_READ_ONLY;
+        lblRecordInfo.Text := UiText(C_MSG_READ_ONLY);
       lblRecordInfo.Visible := (Length(LFields) = 0) or not LCanSave;
     end,
     procedure(AMessage: string; AStatus: Integer)
@@ -1667,7 +1751,7 @@ procedure TfrmMobileMain.btnRecordDeleteClick(Sender: TObject);
 begin
   if (FBusyCount > 0) or (FRecordID <= 0) then
     Exit;
-  TDialogService.MessageDialog('Delete this record?', TMsgDlgType.mtConfirmation,
+  TDialogService.MessageDialog(UiText('Delete this record?'), TMsgDlgType.mtConfirmation,
     [TMsgDlgBtn.mbYes, TMsgDlgBtn.mbNo], TMsgDlgBtn.mbNo, 0,
     procedure(const AResult: TModalResult)
     begin
@@ -1741,8 +1825,8 @@ begin
     if edtIconSearch.Text.Trim = '' then
     begin
       LItem := lvIcons.Items.Add;
-      LItem.Text   := C_TEXT_NO_ICON;
-      LItem.Detail := C_TEXT_NO_ICON_HINT;
+      LItem.Text   := UiText(C_TEXT_NO_ICON);
+      LItem.Detail := UiText(C_TEXT_NO_ICON_HINT);
       LItem.Tag    := C_NO_ICON;
     end;
     for LIconID in LIDs do

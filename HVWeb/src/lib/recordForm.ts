@@ -125,6 +125,21 @@ function toInputValue(AKind: FieldKind | undefined, AValue: unknown): string {
 }
 
 /** Kayıttan (ya da yeni kayıtta varsayılanlardan) form değerleri. */
+/** Formda bir blok: tek alan ya da art arda gelen evet / hayır alanlarının tek kartı (Samsung ayarları gibi). */
+export type FieldBlock = { kind: 'field'; field: FieldSpec } | { kind: 'bools'; fields: FieldSpec[] };
+
+/** Alanları sırası bozulmadan bloklara ayırır: art arda gelen 'bool' alanları tek blokta toplanır. */
+export function groupFields(AFields: FieldSpec[]): FieldBlock[] {
+  const LBlocks: FieldBlock[] = [];
+  for (const F of AFields) {
+    const LLast = LBlocks[LBlocks.length - 1];
+    if (F.kind === 'bool' && LLast?.kind === 'bools') LLast.fields.push(F);
+    else if (F.kind === 'bool') LBlocks.push({ kind: 'bools', fields: [F] });
+    else LBlocks.push({ kind: 'field', field: F });
+  }
+  return LBlocks;
+}
+
 export function initialValues(AFields: FieldSpec[], AItem: EntityRow | null, ADefaults: EntityRow): FormValues {
   const LResult: FormValues = {};
   for (const LField of AFields) {

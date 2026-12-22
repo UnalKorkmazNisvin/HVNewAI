@@ -7,6 +7,7 @@ import { baseDef, can, C_GLYPH_CLOSE, C_GLYPH_DELETE, C_GLYPH_SAVE, findLookup, 
 import {
   buildSaveBody,
   formFields,
+  groupFields,
   initialValues,
   saveParams,
   supportsLanguageTexts,
@@ -35,6 +36,7 @@ import {
 } from '../lib/contactDetails';
 import { Glyph } from './NavPane';
 import { log } from '../lib/log';
+import { uiText } from '../lib/uiTexts';
 
 interface RecordPanelProps {
   def: ScreenDef;
@@ -93,8 +95,10 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
       })
         .filter((F) => !(hasContact && F.name === C_FIELD_COMMONS))
         // İletişim detaylarından yazılan alanlar burada değiştirilmez.
-        .map((F) => (hasContact && F.name in (C_CONTACT_MIRRORS[def.entity.toLowerCase()] ?? {}) ? { ...F, readOnly: true } : F)),
-    [meta, def, userLanguage, catalog.screens, hasContact],
+        .map((F) => (hasContact && F.name in (C_CONTACT_MIRRORS[def.entity.toLowerCase()] ?? {}) ? { ...F, readOnly: true } : F))
+        // Başlık kullanıcının dilinde (caption setinde İngilizce metniyle eşleşen label kaydı).
+        .map((F) => ({ ...F, label: uiText(catalog.uiTexts, F.label) })),
+    [meta, def, userLanguage, catalog.screens, catalog.uiTexts, hasContact],
   );
 
   const canSave = can(catalog.grants, formId, isNew ? 'create' : 'update');
@@ -314,16 +318,26 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
             <div className="alert alert-caution">You can view this record but not {isNew ? 'add records' : 'change it'}.</div>
           )}
           {!loading &&
-            fields.map((F) => (
-              <FieldInput
-                key={F.name}
-                field={F}
-                value={values[F.name] ?? ''}
-                disabled={F.readOnly || readOnlyForm || busy}
-                listLanguage={catalog.listLanguage}
-                onChange={(V) => setValue(F.name, V)}
-              />
-            ))}
+            groupFields(fields).map((B) => {
+              const LInput = (F: FieldSpec) => (
+                <FieldInput
+                  key={F.name}
+                  field={F}
+                  value={values[F.name] ?? ''}
+                  disabled={F.readOnly || readOnlyForm || busy}
+                  listLanguage={catalog.listLanguage}
+                  onChange={(V) => setValue(F.name, V)}
+                />
+              );
+              // Art arda gelen evet / hayır alanları tek kartta, satırlar ince çizgiyle ayrılır.
+              return B.kind === 'bools' ? (
+                <div key={`grp-${B.fields[0].name}`} className="field-group">
+                  {B.fields.map(LInput)}
+                </div>
+              ) : (
+                LInput(B.field)
+              );
+            })}
           {!loading && supportsLanguageTexts(meta) && (
             <LanguageTexts
               formLanguages={formLanguages}

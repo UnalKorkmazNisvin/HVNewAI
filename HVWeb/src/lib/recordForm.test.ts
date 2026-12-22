@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EntityMetadata } from '../api/entities';
 import type { ScreenDef } from './catalog';
-import { buildSaveBody, fieldLabel, formFields, initialValues, saveParams, validate } from './recordForm';
+import { buildSaveBody, fieldLabel, formFields, groupFields, initialValues, saveParams, validate, type FieldSpec } from './recordForm';
 
 const P = (name: string, type: string, maxLength = 4, role = 'field') => ({ name, type, maxLength, role });
 
@@ -32,6 +32,22 @@ const C_FIELDS = formFields(C_META, { def: C_DEF, userLanguage: 'TR', findLookup
   : undefined) });
 
 describe('recordForm', () => {
+  it('labels Category and Level fields as Category and Level', () => {
+    expect(fieldLabel('Category', 'TR')).toBe('Category');
+    expect(fieldLabel('Level', 'TR')).toBe('Level');
+  });
+
+  it('groups consecutive bool fields into one block and keeps field order', () => {
+    const F = (AName: string, AKind: FieldSpec['kind']) => ({ name: AName, kind: AKind }) as FieldSpec;
+    const LBlocks = groupFields([F('Code', 'text'), F('IsA', 'bool'), F('IsB', 'bool'), F('Level', 'int'), F('IsC', 'bool')]);
+    expect(LBlocks.map((B) => (B.kind === 'bools' ? B.fields.map((X) => X.name).join('+') : B.field.name))).toEqual([
+      'Code',
+      'IsA+IsB',
+      'Level',
+      'IsC',
+    ]);
+  });
+
   it('labels', () => {
     expect(fieldLabel('NameEN', 'TR')).toBe('Name (EN)');
     expect(fieldLabel('NameUser', 'DE')).toBe('Name (DE)');

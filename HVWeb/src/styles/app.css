@@ -298,6 +298,9 @@ body {
 .field input:disabled, .field select:disabled, .field textarea:disabled { color: var(--hv-color-text-secondary); background: var(--hv-color-surface-muted); }
 .field select:focus-visible, .field textarea:focus-visible { outline: 2px solid var(--hv-color-accent-default); outline-offset: 1px; }
 .form-check { padding: var(--hv-space-xs) 0; }
+.field-group { border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-control); background: var(--hv-color-surface-card); }
+.field-group .form-check { padding: var(--hv-space-s) var(--hv-space-m); }
+.field-group .form-check + .form-check { border-top: 1px solid var(--hv-color-border-default); }
 
 @media (max-width: 768px) {
   .screen-split { grid-template-columns: 1fr; }

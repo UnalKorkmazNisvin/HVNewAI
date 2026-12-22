@@ -51,6 +51,8 @@ type
     function EntityList(const AEntity: string; const ABodyJson: string): string;
     /// Yetkili GET (ör. 'grants', 'v1/meta/screens'); ham JSON döner.
     function GetJson(const APath: string): string;
+    /// GET captions?Language=..: arayüz metinleri (caption seti). Sürüm gönderilmez; set her açılışta okunur.
+    function GetCaptions(const ALanguage: string): string;
     /// GET v1/meta/entities/{AEntity}: liste ve kayıt yordamlarının parametreleri.
     function EntityMetadata(const AEntity: string): string;
     /// GET v1/entities/{AEntity}/{AID}?Language=..: {"item":{...}}; kayıt yoksa 404.
@@ -328,6 +330,11 @@ end;
 function THVMobileApiClient.GetJson(const APath: string): string;
 begin
   Result := SendAuthorized(C_METHOD_GET, APath, '');
+end;
+
+function THVMobileApiClient.GetCaptions(const ALanguage: string): string;
+begin
+  Result := SendAuthorized(C_METHOD_GET, 'captions?Language=' + TNetEncoding.URL.Encode(ALanguage) + '&Version=', '');
 end;
 
 function THVMobileApiClient.EntityMetadata(const AEntity: string): string;
