@@ -2,12 +2,14 @@
 // Metinler bileşenlerde İngilizce yazılır; burada caption sözlüğüyle (uiTexts) eşlenir. Yalnızca metin düğümünün
 // değeri ve öznitelik değiştirilir, düğüm eklenmez / çıkarılmaz; React'in DOM'u bozulmaz. React metni yeniden
 // yazarsa gözlemci yeni İngilizce metni tekrar çevirir.
-// Çevrilmeyenler: tablo gövdeleri (kayıt verisi), translate="no" işaretli alanlar, script / style ve form değerleri.
+// Çevrilmeyenler: tablo gövdeleri (kayıt verisi; boş tablo mesajının hücresi hariç), translate="no" işaretli alanlar, script / style ve form değerleri.
 
 import { uiText, type UiTexts } from './uiTexts';
 
 const C_ATTRIBUTES = ['placeholder', 'title', 'aria-label'];
-const C_SKIP_SELECTOR = 'tbody, [translate="no"], script, style, textarea, [contenteditable="true"]';
+const C_EMPTY_CELL = 'td.empty, td.muted[colspan]';
+const C_TABLE_BODY = 'tbody';
+const C_SKIP_SELECTOR = '[translate="no"], script, style, textarea, [contenteditable="true"]';
 // Sonundaki ':' ya da '…' sözlükte aranmaz, çeviriye geri eklenir ("Code:" -> "Kod:").
 const C_SUFFIX = /^(.*?)(\s*(?::|…|\.\.\.))$/;
 
@@ -33,7 +35,8 @@ function translateText(ATexts: UiTexts, AText: string): string {
 
 function skipped(ANode: Node): boolean {
   const LElement = ANode.nodeType === Node.ELEMENT_NODE ? (ANode as Element) : ANode.parentElement;
-  return !LElement || LElement.closest(C_SKIP_SELECTOR) !== null;
+  if (!LElement || LElement.closest(C_SKIP_SELECTOR) !== null) return true;
+  return LElement.closest(C_TABLE_BODY) !== null && LElement.closest(C_EMPTY_CELL) === null;
 }
 
 /**
@@ -72,7 +75,8 @@ export function startUiTextTranslation(ARoot: HTMLElement, ATexts: UiTexts): () 
       translateNode(ANode as Text);
       return;
     }
-    if (ANode.nodeType !== Node.ELEMENT_NODE || skipped(ANode)) return;
+    // Tabloya sonradan eklenen satırda boş tablo mesajı olabilir; veri hücreleri aşağıda tek tek elenir.
+    if (ANode.nodeType !== Node.ELEMENT_NODE || (ANode as Element).closest(C_SKIP_SELECTOR)) return;
     translateAttributes(ANode as Element);
     const LWalker = document.createTreeWalker(ANode, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
     for (let N = LWalker.nextNode(); N; N = LWalker.nextNode()) {

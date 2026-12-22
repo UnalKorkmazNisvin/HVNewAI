@@ -27,6 +27,20 @@ describe('uiTextDom', () => {
     expect(document.querySelector('input')!.getAttribute('placeholder')).toBe('Search');
   });
 
+  it('translates the empty table message although it is in the table body', async () => {
+    const LStop = startUiTextTranslation(document.body, new Map([['no records.', 'Kayıt yok.']]));
+    const LTable = document.createElement('table');
+    LTable.innerHTML = '<tbody></tbody>';
+    document.body.appendChild(LTable);
+    await Promise.resolve();
+    const LRow = document.createElement('tr');
+    LRow.innerHTML = '<td class="empty" colspan="3">No records.</td><td>No records.</td>';
+    LTable.querySelector('tbody')!.appendChild(LRow);
+    await Promise.resolve();
+    expect([...LTable.querySelectorAll('td')].map((C) => C.textContent)).toEqual(['Kayıt yok.', 'No records.']);
+    LStop();
+  });
+
   it('translates texts added or changed later', async () => {
     const LStop = startUiTextTranslation(document.body, LTexts);
     const LButton = document.createElement('button');

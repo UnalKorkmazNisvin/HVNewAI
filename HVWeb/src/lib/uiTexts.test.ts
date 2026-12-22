@@ -28,6 +28,29 @@ describe('uiTexts', () => {
     expect(uiText(parseUiTexts(null), 'Category')).toBe('Category');
   });
 
+  it('prefers the caption the desktop uses for the text', () => {
+    const LTexts = parseUiTexts({
+      items: [
+        [10652, 1003, 0, 0, 'Default', 'Varsayılan', '', ''],
+        [12130, 1003, 0, 0, 'Group', 'Grup', '', ''],
+        [15240, 1003, 0, 0, 'Special Status', 'Özel Durum', '', ''],
+        [10884, 1003, 0, 0, 'Select', 'Seç', '', ''],
+        [10194, 1003, 0, 0, 'Languages Details', 'Dil Detayları', '', ''],
+        [10179, 1003, 0, 0, 'New', '', '', ''],
+        [12889, 1003, 0, 0, '&New', '&Yeni', '', ''],
+      ],
+    });
+    expect(['Is group', 'Is default', 'Is special', 'Choose', 'Other languages'].map((T) => uiText(LTexts, T))).toEqual([
+      'Grup',
+      'Varsayılan',
+      'Özel Durum',
+      'Seç',
+      'Dil Detayları',
+    ]);
+    // 10179'un çevirisi yok: metin eşlemesi geçerli.
+    expect(uiText(LTexts, 'New')).toBe('Yeni');
+  });
+
   it('translates the word before a parenthesised suffix such as the language code', () => {
     const LTexts = parseUiTexts({ items: [[10587, 1003, 0, 0, 'Name', 'İsim', '', ''], [23676, 1003, 0, 0, 'Hint', 'İpucu', '', '']] });
     expect(uiText(LTexts, 'Name (EN)')).toBe('İsim (EN)');

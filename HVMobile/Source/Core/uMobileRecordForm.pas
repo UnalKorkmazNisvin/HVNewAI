@@ -70,7 +70,8 @@ type
   end;
 
   /// Arayüz metinlerinin kullanıcı dilindeki karşılıkları (GET captions?Language=..; masaüstü TLocalizer).
-  /// Numarası olmayan metinler (alan başlıkları, butonlar, mesajlar) İngilizce metinle eşlenir. Önce label (1003),
+  /// Metin önce masaüstünün onun için kullandığı CaptionID ile (uMobileCaptionIds), yoksa ya da o kaydın çevirisi
+  /// yoksa İngilizcesiyle eşlenir. İngilizcesiyle eşlerken önce label (1003),
   /// sonra mesaj (1005) kayıtları; aynı türde aynı İngilizce metne sahip kayıtlardan numarası en küçüğü geçerlidir.
   TMobileUiTexts = class
   strict private
@@ -127,6 +128,7 @@ implementation
 uses
   System.DateUtils,
   uJsonHelper,
+  uMobileCaptionIds,
   uMobileApiJson;
 
 const
@@ -451,7 +453,9 @@ end;
 
 procedure TMobileUiTexts.Load(const AContent: string);
 var
+  LAlias: TCaptionAlias;
   LBestRanks: TDictionary<string, Int64>;
+  LById: TDictionary<Integer, string>;
   LItem: TJSONValue;
   LItems: TJSONValue;
   LKey: string;
@@ -471,7 +475,9 @@ begin
     if LItems is TJSONArray then
     begin
       LBestRanks := TDictionary<string, Int64>.Create;
+      LById      := nil;
       try
+        LById := TDictionary<Integer, string>.Create;
         for LItem in TJSONArray(LItems) do
         begin
           if LItem is TJSONArray then
@@ -483,6 +489,8 @@ begin
               LRank := LRank + C_CAPTION_RANK_STEP;
             LKey  := NormalizeKey(CellText(LRow, C_CAPTION_COL_NAME_EN));
             LUser := CellText(LRow, C_CAPTION_COL_NAME_USER).Replace('&', '').Trim;
+            if ((LType = C_CAPTION_TYPE_LABEL) or (LType = C_CAPTION_TYPE_MESSAGE)) and (LUser <> '') then
+              LById.AddOrSetValue(StrToIntDef(CellText(LRow, C_CAPTION_COL_ID), 0), LUser);
             if ((LType = C_CAPTION_TYPE_LABEL) or (LType = C_CAPTION_TYPE_MESSAGE)) and (LKey <> '') and
               (LUser <> '') and not (LBestRanks.TryGetValue(LKey, LKnownRank) and (LKnownRank < LRank)) then
             begin
@@ -491,7 +499,14 @@ begin
             end;
           end;
         end;
+        // Masaüstünün eşlemesi önceliklidir.
+        for LAlias in C_CAPTION_ALIASES do
+        begin
+          if LById.TryGetValue(LAlias.CaptionID, LUser) then
+            FTexts.AddOrSetValue(LAlias.Key, LUser);
+        end;
       finally
+        LById.Free;
         LBestRanks.Free;
       end;
     end;

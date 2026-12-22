@@ -56,6 +56,7 @@ uses
   uMobileApiJson in '..\HVMobile\Source\Core\uMobileApiJson.pas',
   uMobileCatalog in '..\HVMobile\Source\Core\uMobileCatalog.pas',
   uMobileRecordForm in '..\HVMobile\Source\Core\uMobileRecordForm.pas',
+  uMobileCaptionIds in '..\HVMobile\Source\Core\uMobileCaptionIds.pas',
   uMobileIcons in '..\HVMobile\Source\Core\uMobileIcons.pas',
   uTestPaths in 'Source\uTestPaths.pas',
   TestApiCrypto in 'Source\Api\TestApiCrypto.pas',

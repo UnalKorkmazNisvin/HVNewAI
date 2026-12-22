@@ -10,7 +10,8 @@
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "icons": "node scripts/extract-icons.mjs"
+    "icons": "node scripts/extract-icons.mjs",
+    "captions": "node scripts/gen-caption-ids.mjs"
   },
   "dependencies": {
     "@fluentui/svg-icons": "^1.1.348",

@@ -433,6 +433,13 @@ begin
     Assert.AreEqual<string>('İsim (EN)', LTexts.Translate('Name (EN)'));
     Assert.AreEqual<string>('İpucu (TR)', LTexts.Translate('Hint (TR)'));
     Assert.AreEqual<string>('Code (EN)', LTexts.Translate('Code (EN)'));
+    // Masaüstünün kullandığı CaptionID: "Is default" -> 10652 "Default". Çevirisi boş kayıtta metin eşlemesi kalır.
+    LTexts.Load('{"items":[[10652,1003,0,0,"Default","Varsayılan","",""],[12130,1003,0,0,"Group","Grup","",""],' +
+      '[10884,1003,0,0,"Select","Seç","",""],[10179,1003,0,0,"New","","",""],[12889,1003,0,0,"&New","&Yeni","",""]]}');
+    Assert.AreEqual<string>('Varsayılan', LTexts.Translate('Is default'));
+    Assert.AreEqual<string>('Grup', LTexts.Translate('Is group'));
+    Assert.AreEqual<string>('Seç', LTexts.Translate('Choose'));
+    Assert.AreEqual<string>('Yeni', LTexts.Translate('New'));
     LTexts.Load('not json');
     Assert.AreEqual<string>('Category', LTexts.Translate('Category'));
   finally

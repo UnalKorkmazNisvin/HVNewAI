@@ -239,6 +239,7 @@
         <DCCReference Include="Source\Mobile\TestMobileApiJson.pas"/>
         <DCCReference Include="..\HVMobile\Source\Core\uMobileCatalog.pas"/>
         <DCCReference Include="..\HVMobile\Source\Core\uMobileRecordForm.pas"/>
+        <DCCReference Include="..\HVMobile\Source\Core\uMobileCaptionIds.pas"/>
         <DCCReference Include="..\HVMobile\Source\Core\uMobileIcons.pas"/>
         <DCCReference Include="Source\Mobile\TestMobileCatalog.pas"/>
         <DCCReference Include="Source\Mobile\TestMobileIcons.pas"/>

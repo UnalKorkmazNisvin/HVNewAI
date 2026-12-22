@@ -24,6 +24,7 @@ Geliştirmede tarayıcı yalnızca Vite'a konuşur, `/hv/api` istekleri `HV_API_
 | `npm test` | Birim testleri (Vitest) |
 | `npm run build` | Tip denetimi + `dist/` üretimi |
 | `npm run icons` | Kayıt ikonlarını `HVDesktop/Assets/HVIcons.hvpack`'ten `public/hv-icons`'a açar (dev ve build öncesi kendiliğinden çalışır; klasör git'e girmez) |
+| `npm run captions` | Masaüstü formlarındaki metin → CaptionID eşlemesini web (`src/lib/captionIds.ts`) ve mobil (`uMobileCaptionIds.pas`) için yeniden üretir; masaüstünde Tag değişince çalıştırılır |
 
 ## Yapı
 

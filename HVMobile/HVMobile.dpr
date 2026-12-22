@@ -17,6 +17,7 @@ uses
   uMobileBrand in 'Source\Core\uMobileBrand.pas',
   uMobileCatalog in 'Source\Core\uMobileCatalog.pas',
   uMobileRecordForm in 'Source\Core\uMobileRecordForm.pas',
+  uMobileCaptionIds in 'Source\Core\uMobileCaptionIds.pas',
   uMobileIcons in 'Source\Core\uMobileIcons.pas',
   uMobileFieldEditors in 'Source\Forms\uMobileFieldEditors.pas',
   uMobileTiles in 'Source\Forms\uMobileTiles.pas',
