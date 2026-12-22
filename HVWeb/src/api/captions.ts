@@ -6,6 +6,14 @@ import type { AuthorizedRequest, EntityRow } from './entities';
  */
 export function captionsApi(ARequest: AuthorizedRequest) {
   return {
+    /**
+     * GET captions: kullanıcı dilindeki arayüz metinleri (caption seti). Version boş da olsa adreste yer almalı;
+     * request() boş query değerlerini attığı için adres burada kurulur (masaüstü ve mobil de "&Version=" gönderir).
+     */
+    set(ALanguage: string, ASignal?: AbortSignal): Promise<unknown> {
+      return ARequest<unknown>(`captions?Language=${encodeURIComponent(ALanguage)}&Version=`, { signal: ASignal });
+    },
+
     /** GET captions/item: kaydın bütün alanları; NamesJson / HintsJson {"names":[...]} metni. */
     item(ACaptionId: number, ALanguage: string, ASignal?: AbortSignal): Promise<EntityRow> {
       return ARequest<EntityRow>('captions/item', { query: { CaptionID: ACaptionId, Language: ALanguage }, signal: ASignal });

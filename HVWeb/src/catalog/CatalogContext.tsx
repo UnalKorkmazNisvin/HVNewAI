@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../api/http';
+import { captionsApi } from '../api/captions';
 import { entitiesApi } from '../api/entities';
 import {
   C_SYSTEM_PRODUCT_TRAVEL,
@@ -90,7 +91,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       // Caption seti alınamazsa metinler İngilizce kalır; menü yine kurulur.
       language.toUpperCase() === C_LANGUAGE_ENGLISH
         ? Promise.resolve(null)
-        : authorizedRequest<unknown>('captions', { query: { Language: language, Version: '' }, signal: LSignal }).catch((E) => {
+        : captionsApi(authorizedRequest).set(language, LSignal).catch((E) => {
             if (LSignal.aborted) throw E;
             log.warn('captions failed', { language, error: String(E) });
             return null;
