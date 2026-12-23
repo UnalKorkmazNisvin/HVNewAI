@@ -56,6 +56,7 @@ uses
   fContactDetails in 'Source\Forms\Common\fContactDetails.pas' {frmContactDetails},
   uContactDetails in 'Source\Forms\Common\uContactDetails.pas',
   fCompaniaEdit in 'Source\Forms\Common\fCompaniaEdit.pas' {frmCompaniaEdit},
+  fOperatorDetails in 'Source\Forms\Common\fOperatorDetails.pas' {frmOperatorDetails},
   fOperatorEdit in 'Source\Forms\Common\fOperatorEdit.pas' {frmOperatorEdit},
   fHotelEdit in 'Source\Forms\Common\fHotelEdit.pas' {frmHotelEdit},
   fRoomEdit in 'Source\Forms\Common\fRoomEdit.pas' {frmRoomEdit},

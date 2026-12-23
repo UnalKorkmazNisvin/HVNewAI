@@ -112,7 +112,6 @@ type
     /// Türe göre değişen varsayılanı olan form ezer (ör. System: Category). Arama alanlarının (lkp<Alan>)
     /// varsayılanı Tag değerine yazılır; ad ve ikon bu çağrıdan sonra çizilir.
     procedure ApplyNewDefaults; virtual;
-    property RecordID: Integer read FRecordID;
   public
     /// Kaydı bu sınıfın formunda açar. Form açıkken bir kayıt eklendi, değişti ya da silindiyse True döner.
     ///   AFormID    > 0 ise formun Tag değeri olur: alt tanımın kendi başlığı ve yetkisi kullanılır.
@@ -125,6 +124,17 @@ type
     ///   adları kayıttaki adlardır. Formdaki New düğmesiyle açılan sonraki yeni kayıtlarda da uygulanır.
     class function NewRecord(AFormID: Integer = 0; const ATypeField: string = '';
       ATypeValue: Integer = 0; const ATitle: string = ''; const ADefaultsJson: string = ''): Boolean;
+    /// True: modülün listesinde (TfrmEntityList) kayıt pencere olarak değil, listenin sağında açılır.
+    /// Varsayılan False; isteyen form ezer (ör. Operators).
+    class function OpensBesideList: Boolean; virtual;
+    /// Formu AParent içine gömülü oluşturur (formun sahibi AParent'tır); parametreler EditRecord ile aynıdır.
+    /// Kayıt ShowRecord ya da ShowNew ile yüklenir.
+    class function CreateBeside(AParent: TWinControl; AFormID: Integer; const ATypeField: string;
+      ATypeValue: Integer; const ATitle: string): TfrmEntityEdit;
+    procedure ShowRecord(ARecordID: Integer);
+    procedure ShowNew(const ADefaultsJson: string);
+    /// Açık kaydın numarası; yeni kayıt kaydedilene kadar 0 (EditRecord / ShowRecord ile açılan formda).
+    property RecordID: Integer read FRecordID;
   end;
 
   TfrmEntityEditClass = class of TfrmEntityEdit;
@@ -228,6 +238,47 @@ begin
   finally
     LForm.Free;
   end;
+end;
+
+class function TfrmEntityEdit.OpensBesideList: Boolean;
+begin
+  Result := False;
+end;
+
+class function TfrmEntityEdit.CreateBeside(AParent: TWinControl; AFormID: Integer; const ATypeField: string;
+  ATypeValue: Integer; const ATitle: string): TfrmEntityEdit;
+begin
+  Result := Create(AParent);
+  try
+    Result.FTypeField := ATypeField;
+    Result.FTypeValue := ATypeValue;
+    Result.FTitle     := ATitle;
+    if AFormID > 0 then
+      Result.Tag := AFormID;
+    Result.EmbedIn(AParent);
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+// Kayıt okunana kadar (ya da okunamazsa) başlıkta önceki kaydın adı kalmasın diye başlık hemen yazılır.
+procedure TfrmEntityEdit.ShowRecord(ARecordID: Integer);
+begin
+  if Busy then
+    Exit;
+  FRecordID := ARecordID;
+  SetTitle(FTitle, Format(TLocalizer.Text('EntityEdit.RecordNo', 'Record %d'), [FRecordID]));
+  OpenEmbedded(emEdit);
+end;
+
+procedure TfrmEntityEdit.ShowNew(const ADefaultsJson: string);
+begin
+  if Busy then
+    Exit;
+  FRecordID        := 0;
+  FNewDefaultsJson := ADefaultsJson;
+  OpenEmbedded(emNew);
 end;
 
 // Alt tanımda tür sabittir: yeni kayıt o türle açılır ve tür alanı kapatılır.
@@ -755,16 +806,23 @@ begin
   end;
 end;
 
-// Başlık form listesinden gelir (Tag = FormID); kayda özel bilgi alt başlığa yazılır.
+// Başlık form listesinden gelir (Tag = FormID); kayda özel bilgi alt başlığa yazılır. Listenin yanındaki formda
+// tanımın adı zaten listenin başlığındadır: başlığa kaydın adı yazılır.
 procedure TfrmEntityEdit.ShowTitle;
 var
+  LName: string;
   LSubtitle: string;
 begin
+  LName := '';
+  if Embedded and (Mode = emEdit) and (FindComponent(C_CONTROL_NAME_EN) is TCustomEdit) then
+    LName := Trim(TCustomEdit(FindComponent(C_CONTROL_NAME_EN)).Text);
   if Mode = emNew then
     LSubtitle := TLocalizer.Text('EntityEdit.NewRecord', 'New record')
   else
     LSubtitle := Format(TLocalizer.Text('EntityEdit.RecordNo', 'Record %d'), [FRecordID]);
-  if FTitle <> '' then
+  if LName <> '' then
+    SetTitle(LName, LSubtitle)
+  else if FTitle <> '' then
     SetTitle(FTitle, LSubtitle)
   else
     SetTitle(TLocalizer.FormTitle(Integer(Tag), Caption), LSubtitle);

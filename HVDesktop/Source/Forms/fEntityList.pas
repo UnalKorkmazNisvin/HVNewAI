@@ -4,6 +4,7 @@ interface
 
 uses
   Winapi.Windows,
+  Winapi.Messages,
   System.SysUtils,
   System.Classes,
   System.UITypes,
@@ -24,6 +25,11 @@ uses
   uStatePanel,
   uViewState;
 
+const
+  /// Listede başka satıra geçildi: seçim tıklama ve klavye olayı bittikten sonra işlenir (onay sorusu ve
+  /// kayıt yükleme, ızgaranın fare / tuş olayının içinde çalışmaz).
+  C_WM_SYNC_RECORD = WM_APP + 1;
+
 type
   /// Tanım tablolarının ortak liste ekranı. Hangi tabloyu, hangi sütunlarla göstereceği TEntityDef
   /// ile verilir; kayıtlar sunucudaki "entities/list" ucundan gelir. Satıra çift tıklamak ya da
@@ -40,6 +46,10 @@ type
   /// Çoklu seçim: Shift + tık / Shift + ok tuşları ardışık satırları seçer, menüdeki "Select all" görünen tüm
   /// satırları. Listede Status sütunu varsa ve kullanıcının Update yetkisi varsa menüden seçilenler toplu olarak
   /// aktif / pasif yapılır (POST entities/status, Sql\082).
+  /// Kayıt formu isterse (TfrmEntityEdit.OpensBesideList) ve liste modüle gömülüyse kayıt pencere yerine listenin
+  /// sağında açılır: çift tık, Enter ya da Details açar; açıkken listede başka satıra geçmek o kaydı yükler.
+  /// Kaydedilmemiş değişiklik varsa önce sorulur. Aradaki çizgiyle genişlik değişir; ikisi birlikte sığmıyorsa
+  /// kayıt listenin yerini alır.
   TfrmEntityList = class(TForm)
     pnlHeader: TPanel;
     lblTitle: TLabel;
@@ -102,6 +112,33 @@ type
     FShownWidths: TArray<Integer>;
     /// Izgaranın üstündeki ortak durum paneli (İ11): yükleniyor, kayıt yok, yetki yok, bağlantı yok.
     FStatePanel: TStatePanel;
+    /// Kaydın listenin yanında açılması: form ilk açılışta oluşur ve kayıttan kayda yeniden kullanılır.
+    FBeside: Boolean;
+    FEdit: TfrmEntityEdit;
+    FEditPanel: TPanel;
+    FEditSplitter: TSplitter;
+    /// Kayıt alanının kullanıcının seçtiği genişliği (sığmazsa daha dar gösterilir).
+    FEditWidth: Integer;
+    /// Izgara kodla doldurulurken True: OnClick kullanıcı seçimi sayılmaz.
+    FFilling: Boolean;
+    /// Kullanıcı başka satıra geçti; kaydı henüz yüklenmedi.
+    FSyncPending: Boolean;
+    /// Kayıt formunda bir kayıt değişti; liste henüz yenilenmedi.
+    FReloadPending: Boolean;
+    procedure ArrangeEdit;
+    procedure CreateEdit;
+    procedure EditClosed(Sender: TObject);
+    procedure EditFinished(Sender: TObject);
+    function EditOpen: Boolean;
+    function GetBusy: Boolean;
+    procedure GridClick(Sender: TObject);
+    procedure GridKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure SelectId(AID: Integer);
+    procedure SetEditVisible(AVisible: Boolean);
+    procedure ShowBeside(AID: Integer);
+    procedure SplitterMoved(Sender: TObject);
+    procedure SyncRecord;
+    procedure WMSyncRecord(var Message: TMessage); message C_WM_SYNC_RECORD;
     procedure ApplyColumnVisibility;
     procedure ColumnMenuClick(Sender: TObject);
     function ExportText(ASource: Integer; ACol: Integer): string;
@@ -136,14 +173,18 @@ type
     function SelectedId: Integer;
     procedure SetBusy(ABusy: Boolean);
     procedure Setup(const ADef: TEntityDef; AEditClass: TfrmEntityEditClass);
+  protected
+    procedure Resize; override;
   public
     class procedure Open(const ADef: TEntityDef; AEditClass: TfrmEntityEditClass); static;
     /// Listeyi AParent içine gömülü (çerçevesiz, alanı dolduran) açar; modül ana formu kullanır.
     /// Dönen formun sahibi AParent'tır; çağıran, Busy True iken formu serbest bırakmamalıdır.
     class function CreateEmbedded(AParent: TWinControl; const ADef: TEntityDef;
       AEditClass: TfrmEntityEditClass): TfrmEntityList; static;
-    /// Sunucudan yanıt bekleniyor.
-    property Busy: Boolean read FBusy;
+    /// Ekrandan ayrılmadan önce sorulur: yandaki kayıtta kaydedilmemiş değişiklik varsa onay ister.
+    function CanLeave: Boolean;
+    /// Liste ya da yandaki kayıt formu sunucudan yanıt bekliyor.
+    property Busy: Boolean read GetBusy;
   end;
 
 implementation
@@ -211,6 +252,11 @@ const
   C_FIELD_UPDATED     = 'updated';
   // Gizli sütunun genişliği: VCL grid'i negatif genişlikteki sütunu (çizgisiyle birlikte) çizmez.
   C_HIDDEN_WIDTH     = -1;
+  // Listenin yanındaki kayıt (96 DPI). En az genişlik, giriş formlarının tasarım genişliğidir.
+  C_EDIT_WIDTH       = 600;
+  C_EDIT_MIN_WIDTH   = 560;
+  C_LIST_MIN_WIDTH   = 260;
+  C_SPLITTER_WIDTH   = 5;
 
 class procedure TfrmEntityList.Open(const ADef: TEntityDef; AEditClass: TfrmEntityEditClass);
 var
@@ -234,6 +280,7 @@ begin
     Result.Parent           := AParent;
     Result.Align            := alClient;
     Result.btnClose.Visible := False;
+    Result.FBeside          := (AEditClass <> nil) and AEditClass.OpensBesideList;
     Result.Setup(ADef, AEditClass);
     Result.Visible := True;
   except
@@ -269,6 +316,12 @@ begin
   TShortcuts.Bind(Self, scSearch, edtSearch);
   TShortcuts.Bind(Self, scRefresh, btnRefresh);
   FStatePanel := TStatePanel.CreateOver(grdList, btnRefreshClick);
+  if FBeside then
+  begin
+    FEditWidth        := MulDiv(C_EDIT_WIDTH, CurrentPPI, C_BASE_PPI);
+    grdList.OnClick   := GridClick;
+    grdList.OnKeyDown := GridKeyDown;
+  end;
   grdList.ColCount      := Length(FDef.Columns);
   grdList.RowCount      := C_FIXED_ROWS + 1;
   // Başlık genişlikleri grid'in yazı tipiyle ölçülür.
@@ -453,7 +506,223 @@ end;
 procedure TfrmEntityList.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
 begin
   // Arka plandaki isteğin sonucu forma döneceği için istek sürerken form kapatılmaz.
-  CanClose := not FBusy;
+  CanClose := not Busy;
+end;
+
+{ Kaydın listenin yanında açılması }
+
+function TfrmEntityList.EditOpen: Boolean;
+begin
+  Result := (FEditPanel <> nil) and FEditPanel.Visible;
+end;
+
+function TfrmEntityList.GetBusy: Boolean;
+begin
+  Result := FBusy or ((FEdit <> nil) and FEdit.Busy);
+end;
+
+function TfrmEntityList.CanLeave: Boolean;
+begin
+  Result := not EditOpen or FEdit.ConfirmLeave;
+end;
+
+// Kayıt alanı, ayırıcı ve kayıt formu ilk kayıt açılırken oluşturulur.
+procedure TfrmEntityList.CreateEdit;
+begin
+  if FEdit <> nil then
+    Exit;
+  if FEditPanel = nil then
+  begin
+    FEditPanel             := TPanel.Create(Self);
+    FEditPanel.Visible     := False;
+    FEditPanel.BevelOuter  := bvNone;
+    FEditPanel.ShowCaption := False;
+    FEditPanel.Width       := FEditWidth;
+    FEditPanel.Parent      := Self;
+    FEditPanel.Align       := alRight;
+    FEditSplitter          := TSplitter.Create(Self);
+    FEditSplitter.Visible  := False;
+    FEditSplitter.Width    := MulDiv(C_SPLITTER_WIDTH, CurrentPPI, C_BASE_PPI);
+    FEditSplitter.MinSize  := MulDiv(C_LIST_MIN_WIDTH, CurrentPPI, C_BASE_PPI);
+    FEditSplitter.Parent   := Self;
+    FEditSplitter.Align    := alRight;
+    FEditSplitter.OnMoved  := SplitterMoved;
+  end;
+  FEdit := FEditClass.CreateBeside(FEditPanel, FDef.FormID, FDef.TypeFilter, FDef.TypeValue, FDef.Title);
+  FEdit.OnClosed   := EditClosed;
+  FEdit.OnFinished := EditFinished;
+  // Odak listedeyken de Ctrl+S açık kaydı kaydeder.
+  TShortcuts.Bind(Self, scSave, FEdit.btnSave);
+end;
+
+procedure TfrmEntityList.SetEditVisible(AVisible: Boolean);
+begin
+  if AVisible = EditOpen then
+    Exit;
+  if AVisible then
+  begin
+    FEditPanel.Visible := True;
+    ArrangeEdit;
+  end
+  else
+  begin
+    if grdList.CanFocus then
+      grdList.SetFocus;
+    FEditSplitter.Visible := False;
+    FEditPanel.Visible    := False;
+    if FStatePanel.Visible then
+      FStatePanel.FitToHost;
+  end;
+end;
+
+// Kayıt alanının genişliği: kullanıcının seçtiği, liste ve kayıt için en az genişlikler arasında. İkisi birlikte
+// sığmıyorsa (dar pencere) kayıt listenin yerini alır; kapatılınca liste geri gelir.
+procedure TfrmEntityList.ArrangeEdit;
+var
+  LAvailable: Integer;
+  LMinEdit: Integer;
+  LMinList: Integer;
+begin
+  if not EditOpen then
+    Exit;
+  LAvailable := ClientWidth;
+  if pnlSide.Visible then
+    Dec(LAvailable, pnlSide.Width);
+  LMinEdit := MulDiv(C_EDIT_MIN_WIDTH, CurrentPPI, C_BASE_PPI);
+  LMinList := MulDiv(C_LIST_MIN_WIDTH, CurrentPPI, C_BASE_PPI) + FEditSplitter.Width;
+  DisableAlign;
+  try
+    FEditSplitter.Visible := LAvailable >= LMinEdit + LMinList;
+    if FEditSplitter.Visible then
+      FEditPanel.Width := EnsureRange(FEditWidth, LMinEdit, LAvailable - LMinList)
+    else
+      FEditPanel.Width := Max(LAvailable, 0);
+    // Sağa yaslananlar sağ kenarlarına göre dizilir: kayıt alanı en sağda, ayırıcı onun solunda.
+    FEditPanel.Left    := ClientWidth;
+    FEditSplitter.Left := 0;
+  finally
+    EnableAlign;
+  end;
+  if FStatePanel.Visible then
+    FStatePanel.FitToHost;
+end;
+
+procedure TfrmEntityList.Resize;
+begin
+  inherited;
+  ArrangeEdit;
+end;
+
+procedure TfrmEntityList.SplitterMoved(Sender: TObject);
+begin
+  FEditWidth := FEditPanel.Width;
+  ArrangeEdit;
+end;
+
+// Kaydı listenin yanında açar; AID = 0 yeni kayıttır. Açık kayıtta kaydedilmemiş değişiklik varsa sorulur;
+// vazgeçilirse listede açık kaydın satırı yeniden seçilir.
+procedure TfrmEntityList.ShowBeside(AID: Integer);
+begin
+  if Busy then
+    Exit;
+  CreateEdit;
+  if EditOpen and not FEdit.ConfirmLeave then
+    SelectId(FEdit.RecordID)
+  else
+  begin
+    FSyncPending := False;
+    SetEditVisible(True);
+    if AID > 0 then
+      FEdit.ShowRecord(AID)
+    else
+      FEdit.ShowNew(NewDefaultsJson);
+  end;
+end;
+
+// Listede AID kaydının satırını seçer; kayıt listede yoksa (ör. arama dışında kaldı) seçim değişmez.
+procedure TfrmEntityList.SelectId(AID: Integer);
+var
+  LIndex: Integer;
+  LRow: Integer;
+begin
+  LRow := C_NO_COLUMN;
+  for LIndex := 0 to High(FIds) do
+  begin
+    if (AID > 0) and (FIds[LIndex] = AID) then
+      LRow := LIndex + C_FIXED_ROWS;
+  end;
+  if (LRow = C_NO_COLUMN) or (LRow = grdList.Row) then
+    Exit;
+  FFilling := True;
+  try
+    grdList.Row := LRow;
+  finally
+    FFilling := False;
+  end;
+end;
+
+// Izgarada satır değişti (fare ya da klavye). Birden çok satır seçiliyorsa kayıt değiştirilmez.
+procedure TfrmEntityList.GridClick(Sender: TObject);
+begin
+  if FFilling or not EditOpen then
+    Exit;
+  FSyncPending := grdList.Selection.Top = grdList.Selection.Bottom;
+  if FSyncPending then
+    PostMessage(Handle, C_WM_SYNC_RECORD, 0, 0);
+end;
+
+procedure TfrmEntityList.GridKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Key = VK_RETURN) and (Shift = []) then
+  begin
+    Key := 0;
+    OpenSelected;
+  end;
+end;
+
+procedure TfrmEntityList.WMSyncRecord(var Message: TMessage);
+begin
+  // Fare hâlâ basılı (satır aralığı seçiliyor olabilir): bırakılınca OnClick yeniden bildirir.
+  if GetCapture <> grdList.Handle then
+    SyncRecord;
+end;
+
+// Bekleyen işi yapar: önce değişen kayıt için liste yenilenir, ardından listede seçilen kayıt açılır. Liste ya da
+// kayıt meşgulse iş bekler; işlem bitince (ListLoaded, EditFinished) yeniden çağrılır.
+procedure TfrmEntityList.SyncRecord;
+var
+  LId: Integer;
+begin
+  if FEdit = nil then
+    Exit;
+  if FEdit.TakeChanged then
+    FReloadPending := True;
+  if Busy then
+    Exit;
+  if FReloadPending then
+  begin
+    FReloadPending := False;
+    Reload;
+  end
+  else if FSyncPending then
+  begin
+    FSyncPending := False;
+    LId          := SelectedId;
+    if EditOpen and (LId > 0) and (LId <> FEdit.RecordID) then
+      ShowBeside(LId);
+  end;
+end;
+
+procedure TfrmEntityList.EditClosed(Sender: TObject);
+begin
+  FSyncPending := False;
+  SetEditVisible(False);
+  SyncRecord;
+end;
+
+procedure TfrmEntityList.EditFinished(Sender: TObject);
+begin
+  SyncRecord;
 end;
 
 procedure TfrmEntityList.SetBusy(ABusy: Boolean);
@@ -554,6 +823,7 @@ begin
     SortRows;
     ApplyFilter;
   end;
+  SyncRecord;
 end;
 
 // Sunucu yanıtını ({"items":[{...}, ...]}) sütun sırasıyla metin satırlarına çevirir.
@@ -841,7 +1111,9 @@ begin
   end;
 end;
 
-// Arama metnini içeren satırları grid'e yazar (büyük/küçük harfe bakılmaz; boş arama tümünü gösterir).
+// Arama metnini içeren satırları grid'e yazar (büyük/küçük harfe bakılmaz; boş arama tümünü gösterir). Kayıt
+// listenin yanında açılıyorsa seçim satır sırasıyla değil kayıtla korunur: açık kayıt, kullanıcı o sırada başka
+// satıra geçtiyse (FSyncPending) o satırın kaydı.
 procedure TfrmEntityList.ApplyFilter;
 var
   LCol: Integer;
@@ -849,7 +1121,12 @@ var
   LFilter: string;
   LMatch: Boolean;
   LRow: Integer;
+  LSelected: Integer;
 begin
+  LSelected := SelectedId;
+  if EditOpen and not FSyncPending and (FEdit.RecordID > 0) then
+    LSelected := FEdit.RecordID;
+  FFilling := True;
   LFilter := Trim(edtSearch.Text).ToUpper;
   LCount  := 0;
   SetLength(FIds, Length(FRows));
@@ -883,6 +1160,9 @@ begin
   grdList.Invalidate;
   lblInfo.Caption := Format(TLocalizer.Text('EntityList.Count', '%d of %d record(s)'), [LCount, Length(FRows)]);
   FStatePanel.ShowRows(Length(FRows), LCount);
+  FFilling := False;
+  if FBeside then
+    SelectId(LSelected);
 end;
 
 procedure TfrmEntityList.DrawCellText(const ARect: TRect; const AText: string; ASelected: Boolean);
@@ -990,9 +1270,15 @@ var
   LId: Integer;
 begin
   LId := SelectedId;
-  if FBusy or (LId <= 0) then
+  if Busy or (LId <= 0) then
     Exit;
-  if FEditClass.EditRecord(LId, FDef.FormID, FDef.TypeFilter, FDef.TypeValue, FDef.Title) then
+  if FBeside then
+  begin
+    // Açık kayıt yeniden yüklenmez; okunamadıysa yeniden denenir.
+    if not EditOpen or (FEdit.RecordID <> LId) or not FEdit.Ready then
+      ShowBeside(LId);
+  end
+  else if FEditClass.EditRecord(LId, FDef.FormID, FDef.TypeFilter, FDef.TypeValue, FDef.Title) then
     Reload;
 end;
 
@@ -1225,6 +1511,9 @@ begin
     // Satırlar yeni durumlarıyla yeniden okunur; bu tablodan beslenen seçim listeleri eskidi.
     TEntityLookups.Invalidate(FDef.Name);
     Reload;
+    // Yandaki kaydın durumu ve sürümü değişmiş olabilir: değişiklik girilmemişse yeniden okunur.
+    if EditOpen and (FEdit.RecordID > 0) and not FEdit.HasChanges and not FEdit.Busy then
+      FEdit.ShowRecord(FEdit.RecordID);
   end;
 end;
 
@@ -1286,9 +1575,11 @@ end;
 
 procedure TfrmEntityList.btnNewClick(Sender: TObject);
 begin
-  if FBusy then
+  if Busy then
     Exit;
-  if FEditClass.NewRecord(FDef.FormID, FDef.TypeFilter, FDef.TypeValue, FDef.Title, NewDefaultsJson) then
+  if FBeside then
+    ShowBeside(0)
+  else if FEditClass.NewRecord(FDef.FormID, FDef.TypeFilter, FDef.TypeValue, FDef.Title, NewDefaultsJson) then
     Reload;
 end;
 

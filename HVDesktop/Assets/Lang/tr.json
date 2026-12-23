@@ -94,6 +94,7 @@
   "Permissions.Loaded": "%d sahip, %d form ve rapor",
   "Permissions.NoAccess": "Erişim yok",
   "Permissions.Working": "İşleniyor...",
+  "OperatorDetails.TooLong": "Operasyonel bilgiler çok uzun (en çok 4000 karakter). Kod listelerini kısaltın.",
   "RecordNotes.Empty": "Not metnini girin.",
   "RecordNotes.SaveFirst": "Notlar kayıt kaydedildikten sonra eklenebilir.",
   "ScreenEdit.AddRow": "Satır ekle",

@@ -19,6 +19,7 @@ uses
   fBaseEdit,
   fEntityEdit,
   fContactDetails,
+  fOperatorDetails,
   fRecordNotes;
 
 type
@@ -27,12 +28,26 @@ type
   /// (edtCode -> Code, spnGroup -> Group, lkpCountryID -> CountryID, chkStatus -> Status). Yeni bir alan
   /// eklemek için forma aynı kuralla adlandırılmış bir denetim koymak yeterlidir.
   /// Formun Tag değeri (FormID) açılırken [system].[EntityForms] satırından gelir: başlık ve yetki ondandır.
+  /// Alanlar tek sayfada bölümlere ayrılmıştır (General, Other Codes, Invoicing, Permissions, Other); sığmayan
+  /// kısım kaydırılır. Modülde kayıt, listenin sağında açılır (OpensBesideList).
+  /// Location şimdilik kapalıdır (23.12.2026): kutusu gizlidir, kayıttaki değer korunur.
   TfrmOperatorEdit = class(TfrmEntityEdit)
     pgcMain: TPageControl;
     tabGeneral: TTabSheet;
     tabDetails: TTabSheet;
     tabContact: TTabSheet;
     tabNotes: TTabSheet;
+    sbxGeneral: TScrollBox;
+    lblSectionGeneral: TLabel;
+    bvlSectionGeneral: TBevel;
+    lblSectionCodes: TLabel;
+    bvlSectionCodes: TBevel;
+    lblSectionInvoicing: TLabel;
+    bvlSectionInvoicing: TBevel;
+    lblSectionPermissions: TLabel;
+    bvlSectionPermissions: TBevel;
+    lblSectionOther: TLabel;
+    bvlSectionOther: TBevel;
     lblFieldNameEN: TLabel;
     lblFieldNameTR: TLabel;
     lblFieldHintEN: TLabel;
@@ -67,7 +82,6 @@ type
     lblFieldCategory: TLabel;
     lblFieldLevel: TLabel;
     lblFieldIconID: TLabel;
-    lblFieldDetails: TLabel;
     edtCommons: TEdit;
     edtNameEN: TEdit;
     edtNameTR: TEdit;
@@ -119,6 +133,8 @@ type
   strict private
     /// İletişim detayları sayfasına gömülü form (ilk yüklemede oluşturulur; sayfaya aittir).
     FContact: TfrmContactDetails;
+    /// Operational sayfasına gömülü form: Details kolonundaki JSON (gizli edtDetails kutusu).
+    FDetails: TfrmOperatorDetails;
     /// Notlar sayfasına gömülü form (kayda bağlı notlar; ilk yüklemede oluşturulur, sayfaya aittir) ve
     /// FetchData'da okunan notlar.
     FNotes: TfrmRecordNotes;
@@ -129,6 +145,8 @@ type
     procedure LoadData; override;
     function ValidateData(out AMessage: string): Boolean; override;
     procedure CollectData; override;
+  public
+    class function OpensBesideList: Boolean; override;
   end;
 
 implementation
@@ -145,6 +163,11 @@ const
 function TfrmOperatorEdit.EntityName: string;
 begin
   Result := C_ENTITY_NAME;
+end;
+
+class function TfrmOperatorEdit.OpensBesideList: Boolean;
+begin
+  Result := True;
 end;
 
 // Kayıtla birlikte (arka planda) iletişim detaylarının ünvan listeleri de okunur.
@@ -172,13 +195,16 @@ begin
   if FContact = nil then
     FContact := TContactDetails.CreateTab(tabContact, ControlChanged);
   TContactDetails.LoadTab(FContact, edtCommons.Text);
+  if FDetails = nil then
+    FDetails := TfrmOperatorDetails.CreateEmbedded(tabDetails, ControlChanged);
+  FDetails.LoadJson(edtDetails.Text);
   if FNotes = nil then
     FNotes := TfrmRecordNotes.CreateEmbedded(tabNotes, TfrmRecordNotes.C_OWNER_OPERATOR, Integer(Tag));
   FNotes.LoadNotes(RecordID, FNotesJson);
   FNotesJson := '';
 end;
 
-// İletişim detayları kolona sığmıyorsa kayıt yapılmaz.
+// İletişim detayları ya da operasyonel bilgiler kolona sığmıyorsa kayıt yapılmaz.
 function TfrmOperatorEdit.ValidateData(out AMessage: string): Boolean;
 var
   LJson: string;
@@ -189,15 +215,20 @@ begin
     AMessage := TfrmContactDetails.TooLongMessage;
     Result   := False;
   end;
+  if Result and (FDetails <> nil) then
+    Result := FDetails.TryGetJson(LJson, AMessage);
 end;
 
 // Kaydetmeden önce sayfadaki değerler JSON olarak gizli kutuya yazılır; kayıtla birlikte gider.
 procedure TfrmOperatorEdit.CollectData;
 var
   LJson: string;
+  LMessage: string;
 begin
   if (FContact <> nil) and FContact.TryGetJson(LJson) then
     edtCommons.Text := LJson;
+  if (FDetails <> nil) and FDetails.TryGetJson(LJson, LMessage) then
+    edtDetails.Text := LJson;
   inherited;
 end;
 

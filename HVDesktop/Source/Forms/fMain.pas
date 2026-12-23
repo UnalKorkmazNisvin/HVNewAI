@@ -133,6 +133,7 @@ type
     procedure ReloadLanguage;
     procedure ShowHeaderUser;
     procedure CloseModule;
+    function CanLeaveModule: Boolean;
     procedure ModuleTitleChange(Sender: TObject);
     procedure RequestExit;
     procedure HeaderMenuClick(Sender: TObject);
@@ -363,6 +364,8 @@ begin
   if CanClose then
     CanClose := TfrmMessage.Confirm(C_MESSAGE_CONFIRM_EXIT, C_CONFIRM_FOCUS_NO,
       TLocalizer.Message(C_MESSAGE_CONFIRM_EXIT, 'Do you want to exit the program?'));
+  if CanClose then
+    CanClose := CanLeaveModule;
   // Çıkış onaylandı: gömülü modül ve anlık bağlantı burada kapatılır. Bırakılırsa modül formu birimler
   // kapanırken (Application ile) serbest kalır ve yıkıcısı kapanmış birimlere (TRealtimeClient) erişir.
   if CanClose then
@@ -376,6 +379,13 @@ end;
 procedure TfrmMain.CloseModule;
 begin
   FreeAndNil(FModule);
+end;
+
+// Açık modülde kaydedilmemiş değişiklik varsa onay ister. Yalnızca modülden gerçekten çıkılacakken sorulur:
+// onay verilince değişiklikler bırakılmış sayılır.
+function TfrmMain.CanLeaveModule: Boolean;
+begin
+  Result := (FModule = nil) or FModule.CanLeave;
 end;
 
 // Modülde sayfa değişti: üst şeritteki yol güncellenir.
@@ -1189,9 +1199,10 @@ end;
 
 procedure TfrmMain.NavSelect(Sender: TObject; AIndex: Integer; ATag: Integer);
 begin
-  if (FModule <> nil) and FModule.Busy then
+  // Programdan çıkışta (Exit) onay FormCloseQuery içinde sorulur.
+  if (FModule <> nil) and (FModule.Busy or ((ATag <> C_NAV_TAG_EXIT) and not FModule.CanLeave)) then
   begin
-    // Açık modül sunucudan yanıt bekliyor: sayfa değiştirilmez, seçim eski yerinde kalır.
+    // Açık modül sunucudan yanıt bekliyor ya da kaydedilmemiş kayıttan çıkılmadı: seçim eski yerinde kalır.
     FNav.SelectTag(FNavPage);
     Exit;
   end;
@@ -1472,7 +1483,7 @@ begin
     if LRow.SystemID = AFormID then
       LModuleID := LRow.ModuleID;
   end;
-  if LModuleID > 0 then
+  if (LModuleID > 0) and CanLeaveModule then
   begin
     LModule := Default(TSystemRow);
     for LRow in TSystemCatalog.Rows(C_SYSTEM_TYPE_MODULES) do

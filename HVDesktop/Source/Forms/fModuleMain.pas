@@ -99,6 +99,8 @@ type
     procedure ApplyFilter(const AText: string);
     /// Sunucudan yanıt bekleniyor; bu sırada form kapatılmamalıdır.
     function Busy: Boolean;
+    /// Açık ekrandan ayrılmadan önce sorulur (Busy False iken): kaydedilmemiş değişiklik varsa onay ister.
+    function CanLeave: Boolean;
     /// Modüldeki AFormID formunun ekranını açar (ör. başlık çubuğundaki mesaj göstergesi). Form modülde
     /// yoksa, yetki yoksa ya da açık ekran yanıt bekliyorsa bir şey yapmaz.
     procedure OpenForm(AFormID: Integer);
@@ -253,6 +255,11 @@ end;
 function TfrmModuleMain.Busy: Boolean;
 begin
   Result := FBusy or ChildBusy;
+end;
+
+function TfrmModuleMain.CanLeave: Boolean;
+begin
+  Result := not (FChild is TfrmEntityList) or TfrmEntityList(FChild).CanLeave;
 end;
 
 // Yol metnini günceller ve ana forma bildirir. APage boşsa modülün kendisi (Dashboard) gösterilir.
@@ -419,7 +426,7 @@ end;
 
 procedure TfrmModuleMain.NavSelect(Sender: TObject; AIndex: Integer; ATag: Integer);
 begin
-  if ChildBusy then
+  if ChildBusy or not CanLeave then
     // Geçiş yapılamadı; seçim eski sayfada kalır.
     FNav.SelectTag(CurrentTag)
   else if ATag = C_NAV_TAG_DASHBOARD then
@@ -430,13 +437,13 @@ end;
 
 procedure TfrmModuleMain.OpenForm(AFormID: Integer);
 begin
-  if not ChildBusy then
+  if not ChildBusy and CanLeave then
     ShowItem(IndexOfForm(AFormID));
 end;
 
 procedure TfrmModuleMain.CardClick(Sender: TObject; ATag: Integer);
 begin
-  if not ChildBusy then
+  if not ChildBusy and CanLeave then
     ShowItem(IndexOfForm(ATag));
 end;
 

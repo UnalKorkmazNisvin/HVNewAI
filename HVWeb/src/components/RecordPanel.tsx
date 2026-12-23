@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { useAuth } from '../auth/AuthContext';
 import { useCatalog } from '../catalog/CatalogContext';
 import { ApiError } from '../api/http';
-import { entitiesApi, type EntityMetadata, type EntityRow, type ListRequest } from '../api/entities';
-import { baseDef, can, C_GLYPH_CLOSE, C_GLYPH_DELETE, C_GLYPH_SAVE, findLookup, type ScreenDef, type ScreenLookup } from '../lib/catalog';
+import { entitiesApi, type EntityMetadata, type EntityRow } from '../api/entities';
+import { can, C_GLYPH_CHEVRON_DOWN, C_GLYPH_CHEVRON_UP, C_GLYPH_CLOSE, C_GLYPH_DELETE, C_GLYPH_SAVE, findLookup, type ScreenDef } from '../lib/catalog';
 import {
   buildSaveBody,
   formFields,
@@ -15,11 +15,13 @@ import {
   type FieldSpec,
   type FormValues,
 } from '../lib/recordForm';
-import { labelSetItems, parseTexts, textsToJson, type ActiveLanguage } from '../lib/referenceData';
+import { parseTexts, textsToJson, type ActiveLanguage } from '../lib/referenceData';
 import { LanguageTexts } from './LanguageTexts';
 import { RecordHistory } from './RecordHistory';
 import { ContactDetails } from './ContactDetails';
+import { OperatorDetails } from './OperatorDetails';
 import { IconField } from './IconField';
+import { LookupSelect } from './LookupSelect';
 import {
   C_CONTACT_ENTITIES,
   C_CONTACT_MIRRORS,
@@ -34,9 +36,42 @@ import {
   parseTitles,
   type ContactState,
 } from '../lib/contactDetails';
+import {
+  C_DETAIL_ENTITY,
+  C_DETAILS_TOO_LONG,
+  C_FIELD_DETAILS,
+  detailJson,
+  detailState,
+  detailsTooLong,
+  validateDetails,
+  type DetailState,
+} from '../lib/operatorDetails';
 import { Glyph } from './NavPane';
 import { log } from '../lib/log';
 import { uiText } from '../lib/uiTexts';
+import { sectionFields, type RecordLayout } from '../lib/recordLayouts';
+
+export type RecordView = 'form' | 'details' | 'contact' | 'history';
+
+/** Kaydın listenin yanında açık kaldığı düzen (src/lib/recordLayouts.ts). Verilmezse sağdan açılan panel. */
+export interface RecordDock {
+  layout: RecordLayout;
+  /** Kayıt az önce kaydedildi: altta kısa bilgi görünür. */
+  saved: boolean;
+  initialView: RecordView;
+  onView: (AView: RecordView) => void;
+  hasPrevious: boolean;
+  hasNext: boolean;
+  onStep: (ADelta: -1 | 1) => void;
+  /** Kapat düğmesi ve Esc: kaydedilmemiş değişiklik varsa önce sorulur. */
+  onLeave: () => void;
+  onDirty: (ADirty: boolean) => void;
+  onSaved: (ARecordId: number) => void;
+  /** Kaydedilmemiş değişiklik varken başka kayda geçilmek istendi: soru gösterilir. */
+  asking: boolean;
+  onDiscard: () => void;
+  onStay: () => void;
+}
 
 interface RecordPanelProps {
   def: ScreenDef;
@@ -50,16 +85,17 @@ interface RecordPanelProps {
   onClose: () => void;
   /** Kayıt eklendi, değişti ya da silindi: liste yeniden okunur. */
   onChanged: () => void;
+  dock?: RecordDock;
 }
 
 const C_HTTP_CONFLICT = 409;
 
 /**
- * Genel kayıt formu (masaüstü TfrmEntityEdit karşılığı), listenin sağında açılan panel.
+ * Genel kayıt formu (masaüstü TfrmEntityEdit karşılığı): sağdan açılan panel ya da (dock) listenin yanı.
  * Alanlar tablonun Crud parametrelerinden gelir (src/lib/recordForm.ts). Düğmeler yetkiye göre açılır;
  * son denetim sunucudadır, sunucunun hata metni olduğu gibi gösterilir.
  */
-export function RecordPanel({ def, formId, title, recordId, defaults, onClose, onChanged }: RecordPanelProps) {
+export function RecordPanel({ def, formId, title, recordId, defaults, onClose, onChanged, dock }: RecordPanelProps) {
   const { authorizedRequest, user } = useAuth();
   const catalog = useCatalog();
   const api = useMemo(() => entitiesApi(authorizedRequest), [authorizedRequest]);
@@ -73,9 +109,11 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [view, setView] = useState<'form' | 'contact' | 'history'>('form');
+  const [view, setView] = useState<RecordView>(() => (isNew && dock?.initialView === 'history' ? 'form' : (dock?.initialView ?? 'form')));
   const [contact, setContact] = useState<ContactState | null>(null);
   const [contactEdited, setContactEdited] = useState(false);
+  const [details, setDetails] = useState<DetailState>({});
+  const [detailsEdited, setDetailsEdited] = useState(false);
   // Dil detayları: kayıttaki metinler; textsEdited olmadıkça sunucuya gönderilmez.
   const [names, setNames] = useState<Map<string, string>>(new Map());
   const [hints, setHints] = useState<Map<string, string>>(new Map());
@@ -86,6 +124,11 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
   // Şirket, işyeri, operatör ve otel kartlarında [Commons] JSON'ı ayrı sekmede düzenlenir (masaüstü TContactDetails).
   const hasContact = C_CONTACT_ENTITIES.has(def.entity.toLowerCase()) && saveParams(meta).some((P) => P.name === C_FIELD_COMMONS);
 
+  // Operatör kartında [Details] JSON'ı ayrı sekmede düzenlenir (masaüstü TfrmOperatorDetails).
+  const hasDetails = def.entity.toLowerCase() === C_DETAIL_ENTITY && saveParams(meta).some((P) => P.name === C_FIELD_DETAILS);
+
+  const labels = dock?.layout.labels;
+  const hiddenFields = dock?.layout.hiddenFields;
   const fields = useMemo<FieldSpec[]>(
     () =>
       formFields(meta, {
@@ -93,12 +136,12 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
         userLanguage,
         findLookup: (AField) => findLookup(catalog.screens, def.entity, def.typeValue, AField),
       })
-        .filter((F) => !(hasContact && F.name === C_FIELD_COMMONS))
+        .filter((F) => !(hasContact && F.name === C_FIELD_COMMONS) && !hiddenFields?.includes(F.name))
         // İletişim detaylarından yazılan alanlar burada değiştirilmez.
         .map((F) => (hasContact && F.name in (C_CONTACT_MIRRORS[def.entity.toLowerCase()] ?? {}) ? { ...F, readOnly: true } : F))
         // Başlık kullanıcının dilinde (caption setinde İngilizce metniyle eşleşen label kaydı).
-        .map((F) => ({ ...F, label: uiText(catalog.uiTexts, F.label) })),
-    [meta, def, userLanguage, catalog.screens, catalog.uiTexts, hasContact],
+        .map((F) => ({ ...F, label: uiText(catalog.uiTexts, labels?.[F.name] ?? F.label) })),
+    [meta, def, userLanguage, catalog.screens, catalog.uiTexts, hasContact, labels, hiddenFields],
   );
 
   const canSave = can(catalog.grants, formId, isNew ? 'create' : 'update');
@@ -119,6 +162,8 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
         setNames(parseTexts(AItem?.NamesJson));
         setHints(parseTexts(AItem?.HintsJson));
         setTextsEdited(false);
+        setDetails(detailState(AItem?.[C_FIELD_DETAILS]));
+        setDetailsEdited(false);
       })
       .catch((E) => {
         if (LAbort.signal.aborted) return;
@@ -156,17 +201,31 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
 
   // İlk düzenlenebilir alana odaklanılır.
   useEffect(() => {
-    if (loading) return;
+    // Listenin yanında kayıtlar arasında gezilirken odak listede / gezinme düğmesinde kalır.
+    if (loading || (dock && !isNew)) return;
     bodyRef.current?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, fields]);
+
+  // Kaydedilmemiş değişiklik: form değerleri okunan kayıttan farklı, dil metni, iletişim detayı ya da operasyonel bilgi değişmiş.
+  const dirty = useMemo(() => {
+    if (loading || Object.keys(values).length === 0) return false;
+    if (textsEdited || contactEdited || detailsEdited) return true;
+    const LInitial = initialValues(fields, item, defaults);
+    return fields.some((F) => F.name in values && values[F.name] !== LInitial[F.name]);
+  }, [loading, values, textsEdited, contactEdited, detailsEdited, fields, item, defaults]);
+  const reportDirty = dock?.onDirty;
+  useEffect(() => reportDirty?.(dirty), [reportDirty, dirty]);
+
+  const leave = dock?.onLeave ?? onClose;
 
   useEffect(() => {
     const LHandler = (E: KeyboardEvent) => {
-      if (E.key === 'Escape' && !busy) onClose();
+      if (E.key === 'Escape' && !busy) leave();
     };
     window.addEventListener('keydown', LHandler);
     return () => window.removeEventListener('keydown', LHandler);
-  }, [busy, onClose]);
+  }, [busy, leave]);
 
   function setValue(AName: string, AValue: string) {
     setValues((V) => ({ ...V, [AName]: AValue }));
@@ -194,12 +253,25 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
     return { names: textsToJson(languages, LNames), hints: textsToJson(languages, LHints) };
   }
 
-  async function handleSave(AEvent: FormEvent) {
-    AEvent.preventDefault();
-    if (!canSave || busy) return;
+  function changeView(AView: RecordView) {
+    setView(AView);
+    dock?.onView(AView);
+  }
+
+  async function handleSave(AEvent?: FormEvent) {
+    AEvent?.preventDefault();
+    if (!canSave || busy || loading) return;
     const LMessage = validate(fields, values);
     if (LMessage) {
       setError(LMessage);
+      dock?.onStay();
+      return;
+    }
+    const LDetailsMessage = hasDetails && detailsEdited ? validateDetails(details, (T) => uiText(catalog.uiTexts, T)) : '';
+    if (LDetailsMessage) {
+      setError(LDetailsMessage);
+      changeView('details');
+      dock?.onStay();
       return;
     }
     setBusy(true);
@@ -210,17 +282,30 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
         const LJson = contactJson(item?.[C_FIELD_COMMONS], contact);
         if (LJson.length > C_MAX_JSON_LENGTH) {
           setError(C_TEXT_TOO_LONG);
-          setView('contact');
+          changeView('contact');
+          dock?.onStay();
           return;
         }
         LBody[C_FIELD_COMMONS] = LJson;
         for (const [LField, LText] of Object.entries(mirrorValues(def.entity, contact))) if (LField in LBody) LBody[LField] = LText;
       }
+      if (hasDetails && detailsEdited) {
+        const LJson = detailJson(item?.[C_FIELD_DETAILS], details);
+        if (detailsTooLong(LJson)) {
+          setError(C_DETAILS_TOO_LONG);
+          changeView('details');
+          dock?.onStay();
+          return;
+        }
+        LBody[C_FIELD_DETAILS] = LJson;
+      }
       const LId = await api.save(def.entity, isNew ? 0 : recordId, LBody);
       log.info('record saved', { entity: def.entity, id: LId, isNew });
       onChanged();
-      onClose();
+      if (dock) dock.onSaved(LId > 0 ? LId : recordId);
+      else onClose();
     } catch (E) {
+      dock?.onStay();
       if (E instanceof ApiError && E.status === C_HTTP_CONFLICT) setError(`${E.message} Reload the record and try again.`);
       else setError(E instanceof ApiError ? E.message : 'The record could not be saved.');
     } finally {
@@ -251,34 +336,67 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
 
   const readOnlyForm = !canSave;
 
-  return (
-    <div className="panel-layer">
-      <button type="button" className="panel-scrim" aria-label="Close" onClick={() => !busy && onClose()} />
-      <form className={`record-panel${hasContact ? ' wide' : ''}`} onSubmit={handleSave} aria-label={title} noValidate>
+  const LCode = dock && !isNew ? String(item?.[dock.layout.codeField] ?? '') : '';
+
+  const LForm = (
+      <form className={`record-panel${dock ? ' docked' : hasContact ? ' wide' : ''}`} onSubmit={handleSave} aria-label={title} noValidate>
         <header className="panel-head">
           <div>
-            <div className="small muted">{title}</div>
+            {!dock && <div className="small muted">{title}</div>}
             <h2 className="panel-title">{isNew ? 'New record' : String(item?.NameUser || item?.NameEN || item?.Code || `#${recordId}`)}</h2>
+            {dock && !isNew && <div className="small muted" translate="no">{[LCode, `#${recordId}`].filter(Boolean).join(' · ')}</div>}
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} disabled={busy} aria-label="Close" title="Close (Esc)">
+          {dock && <span className="spacer" />}
+          {dock && (
+            <button type="button" className="icon-btn" onClick={() => dock.onStep(-1)} disabled={busy || !dock.hasPrevious} aria-label="Previous" title="Previous">
+              <Glyph glyph={C_GLYPH_CHEVRON_UP} />
+            </button>
+          )}
+          {dock && (
+            <button type="button" className="icon-btn" onClick={() => dock.onStep(1)} disabled={busy || !dock.hasNext} aria-label="Next" title="Next">
+              <Glyph glyph={C_GLYPH_CHEVRON_DOWN} />
+            </button>
+          )}
+          <button type="button" className="icon-btn" onClick={leave} disabled={busy} aria-label="Close" title="Close (Esc)">
             <Glyph glyph={C_GLYPH_CLOSE} />
           </button>
         </header>
 
-        {(!isNew || hasContact) && (
+        {(!isNew || hasContact || hasDetails) && (
           <div className="panel-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={view === 'form'} className={`panel-tab${view === 'form' ? ' active' : ''}`} onClick={() => setView('form')}>
+            <button type="button" role="tab" aria-selected={view === 'form'} className={`panel-tab${view === 'form' ? ' active' : ''}`} onClick={() => changeView('form')}>
               Details
             </button>
+            {hasDetails && (
+              <button type="button" role="tab" aria-selected={view === 'details'} className={`panel-tab${view === 'details' ? ' active' : ''}`} onClick={() => changeView('details')}>
+                Operational
+              </button>
+            )}
             {hasContact && (
-              <button type="button" role="tab" aria-selected={view === 'contact'} className={`panel-tab${view === 'contact' ? ' active' : ''}`} onClick={() => setView('contact')}>
+              <button type="button" role="tab" aria-selected={view === 'contact'} className={`panel-tab${view === 'contact' ? ' active' : ''}`} onClick={() => changeView('contact')}>
                 Contact details
               </button>
             )}
             {!isNew && (
-              <button type="button" role="tab" aria-selected={view === 'history'} className={`panel-tab${view === 'history' ? ' active' : ''}`} onClick={() => setView('history')}>
+              <button type="button" role="tab" aria-selected={view === 'history'} className={`panel-tab${view === 'history' ? ' active' : ''}`} onClick={() => changeView('history')}>
                 History
               </button>
+            )}
+          </div>
+        )}
+
+        {view === 'details' && hasDetails && (
+          <div className="panel-body">
+            {loading && <p className="muted">Loading…</p>}
+            {!loading && (
+              <OperatorDetails
+                state={details}
+                disabled={readOnlyForm || busy}
+                onChange={(AKey, AValue) => {
+                  setDetails((S) => ({ ...S, [AKey]: AValue }));
+                  setDetailsEdited(true);
+                }}
+              />
             )}
           </div>
         )}
@@ -318,6 +436,31 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
             <div className="alert alert-caution">You can view this record but not {isNew ? 'add records' : 'change it'}.</div>
           )}
           {!loading &&
+            dock &&
+            sectionFields(dock.layout, fields).map((S) => {
+              const LInput = (F: FieldSpec) => (
+                <FieldInput
+                  key={F.name}
+                  field={F}
+                  wide={dock.layout.wideFields.includes(F.name) || F.kind === 'textarea'}
+                  value={values[F.name] ?? ''}
+                  disabled={F.readOnly || readOnlyForm || busy}
+                  listLanguage={catalog.listLanguage}
+                  onChange={(V) => setValue(F.name, V)}
+                />
+              );
+              const LChecks = S.fields.filter((F) => F.kind === 'bool');
+              const LInputs = S.fields.filter((F) => F.kind !== 'bool');
+              return (
+                <section key={S.title} className="form-section">
+                  <h3 className="form-section-title">{S.title}</h3>
+                  {LInputs.length > 0 && <div className="form-grid">{LInputs.map(LInput)}</div>}
+                  {LChecks.length > 0 && <div className="form-checks">{LChecks.map(LInput)}</div>}
+                </section>
+              );
+            })}
+          {!loading &&
+            !dock &&
             groupFields(fields).map((B) => {
               const LInput = (F: FieldSpec) => (
                 <FieldInput
@@ -356,6 +499,21 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
             {error}
           </div>
         )}
+        {dock?.asking && (
+          <div className="alert alert-caution panel-alert panel-ask" role="alertdialog" aria-label="Do you want to save changes?">
+            <span>Do you want to save changes?</span>
+            <span className="spacer" />
+            <button type="button" className="btn btn-accent" onClick={() => void handleSave()} disabled={busy} autoFocus>
+              Yes
+            </button>
+            <button type="button" className="btn" onClick={dock.onDiscard} disabled={busy}>
+              No
+            </button>
+            <button type="button" className="btn btn-subtle" onClick={dock.onStay} disabled={busy}>
+              Cancel
+            </button>
+          </div>
+        )}
         <footer className="panel-foot">
           {canDelete && view !== 'history' && (
             <button type="button" className={`btn${confirmDelete ? ' btn-critical' : ''}`} onClick={handleDelete} disabled={busy || loading}>
@@ -369,6 +527,11 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
             </button>
           )}
           <span className="spacer" />
+          {dock?.saved && !dirty && !busy && (
+            <span className="small muted" role="status">
+              Saved.
+            </span>
+          )}
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
             Cancel
           </button>
@@ -380,19 +543,27 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
           )}
         </footer>
       </form>
+  );
+  if (dock) return LForm;
+  return (
+    <div className="panel-layer">
+      <button type="button" className="panel-scrim" aria-label="Close" onClick={() => !busy && onClose()} />
+      {LForm}
     </div>
   );
 }
 
 interface FieldInputProps {
   field: FieldSpec;
+  /** Bölüm düzeninde iki sütun kaplar. */
+  wide?: boolean;
   value: string;
   disabled: boolean;
   listLanguage: string;
   onChange: (AValue: string) => void;
 }
 
-function FieldInput({ field, value, disabled, listLanguage, onChange }: FieldInputProps) {
+function FieldInput({ field, wide = false, value, disabled, listLanguage, onChange }: FieldInputProps) {
   const LId = `fld-${field.name}`;
   let LControl: ReactNode;
   switch (field.kind) {
@@ -436,94 +607,12 @@ function FieldInput({ field, value, disabled, listLanguage, onChange }: FieldInp
       );
   }
   return (
-    <div className="field">
+    <div className={wide ? 'field field-wide' : 'field'}>
       <label htmlFor={LId}>
         {field.label}
         {field.required && <span className="req" aria-hidden> *</span>}
       </label>
       {LControl}
     </div>
-  );
-}
-
-interface LookupSelectProps {
-  id: string;
-  lookup: ScreenLookup;
-  value: string;
-  disabled: boolean;
-  listLanguage: string;
-  onChange: (AValue: string) => void;
-}
-
-interface LookupOption {
-  id: number;
-  name: string;
-}
-
-/** Başka bir tanımın numarası: hedef tablonun aktif kayıtlarından seçilir (masaüstü lkp<Alan> / TEntityLookups). */
-function LookupSelect({ id, lookup, value, disabled, listLanguage, onChange }: LookupSelectProps) {
-  const { authorizedRequest } = useAuth();
-  const catalog = useCatalog();
-  const api = useMemo(() => entitiesApi(authorizedRequest), [authorizedRequest]);
-  const [options, setOptions] = useState<LookupOption[]>([]);
-  const [failed, setFailed] = useState(false);
-  const fromLabelSets = lookup.labelSets !== '';
-  const target = fromLabelSets ? undefined : baseDef(catalog.screens, lookup.targetEntity, lookup.targetType);
-
-  // Seçim listesi (labelSets): seçenekler bellekteki setlerden, gönderilen değer öğenin CaptionID'si.
-  useEffect(() => {
-    if (!fromLabelSets) return;
-    let LActive = true;
-    catalog
-      .loadLabelSets()
-      .then((ASets) => LActive && setOptions(labelSetItems(ASets, lookup.labelSets).map((I) => ({ id: I.captionId, name: I.name }))))
-      .catch((E) => {
-        log.warn('label sets failed', { error: String(E) });
-        if (LActive) setFailed(true);
-      });
-    return () => {
-      LActive = false;
-    };
-  }, [fromLabelSets, lookup.labelSets, catalog]);
-
-  useEffect(() => {
-    if (!target) return;
-    const LAbort = new AbortController();
-    const LBody: ListRequest = { Language: listLanguage };
-    if (target.typeFilter && lookup.targetType > 0) LBody[target.typeFilter] = lookup.targetType;
-    if (lookup.filterField) LBody[lookup.filterField] = lookup.filterValue;
-    api
-      .list(lookup.targetEntity, LBody, LAbort.signal)
-      .then((AResult) =>
-        setOptions(
-          AResult.items
-            .filter((R) => R.Status === undefined || Number(R.Status) === 1)
-            .map((R) => ({ id: Number(R[target.keyField] ?? 0), name: String(R.NameUser || R.NameEN || R.Name || R.Code || '') })),
-        ),
-      )
-      .catch((E) => {
-        if (LAbort.signal.aborted) return;
-        log.warn('lookup failed', { entity: lookup.targetEntity, error: String(E) });
-        setFailed(true);
-      });
-    return () => LAbort.abort();
-  }, [api, lookup, target, listLanguage]);
-
-  // Hedef tanımı yoksa ya da okunamazsa alan düz numara olarak kalır.
-  if ((!target && !fromLabelSets) || failed) {
-    return <input id={id} type="text" inputMode="numeric" value={value} disabled={disabled} onChange={(E) => onChange(E.target.value)} />;
-  }
-  const LCurrent = Number(value || 0);
-  const LKnown = LCurrent === 0 || options.some((O) => O.id === LCurrent);
-  return (
-    <select id={id} value={String(LCurrent)} disabled={disabled} onChange={(E) => onChange(E.target.value)}>
-      <option value="0">(none)</option>
-      {!LKnown && <option value={String(LCurrent)}>#{LCurrent}</option>}
-      {options.map((O) => (
-        <option key={O.id} value={String(O.id)}>
-          {O.name}
-        </option>
-      ))}
-    </select>
   );
 }

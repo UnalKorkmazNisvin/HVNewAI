@@ -159,6 +159,25 @@ begin
   Assert.IsTrue(TEntityLookups.TryFind('company', 'CategoryID', 0, LLookup));
   Assert.AreEqual('CompanyRoles', LLookup.LabelSets);
   Assert.IsTrue(TEntityLookups.IsLocal(LLookup));
+  // Faturalanacak operatör, operatörlerden seçilir (Sql 084).
+  Assert.IsTrue(TEntityLookups.TryFind('operators', 'InvoicingID', 0, LLookup));
+  Assert.AreEqual('operators', LLookup.TargetEntity);
+  Assert.AreEqual('', LLookup.LabelSets);
+  // Grup operatörlerden, operasyon şirketi 21926 tipli operatörlerden, muhasebe şirketi Compania'dan (Sql 086).
+  Assert.IsTrue(TEntityLookups.TryFind('operators', 'GroupID', 0, LLookup));
+  Assert.AreEqual('operators', LLookup.TargetEntity);
+  Assert.IsTrue(TEntityLookups.TryFind('operators', 'OperationID', 0, LLookup));
+  Assert.AreEqual('CategoryID', LLookup.FilterField);
+  Assert.AreEqual(21926, LLookup.FilterValue);
+  Assert.IsTrue(TEntityLookups.TryFind('operators', 'AccountingID', 0, LLookup));
+  Assert.AreEqual('compania', LLookup.TargetEntity);
+  // Details JSON'ındaki alanlar "Details.<anahtar>" adıyla bağlanır (Sql 086).
+  Assert.IsTrue(TEntityLookups.TryFind('operators', 'Details.currency', 0, LLookup));
+  Assert.AreEqual(1132, LLookup.TargetType);
+  // Faturalanacak otel, otellerden seçilir (Sql 085).
+  Assert.IsTrue(TEntityLookups.TryFind('hotels', 'InvoicingID', 0, LLookup));
+  Assert.AreEqual('hotels', LLookup.TargetEntity);
+  Assert.AreEqual('', LLookup.LabelSets);
 end;
 
 initialization

@@ -4,6 +4,7 @@ interface
 
 uses
   Winapi.Windows,
+  Winapi.Messages,
   System.SysUtils,
   System.Classes,
   Vcl.Controls,
@@ -26,6 +27,9 @@ type
     Width: Integer;
     /// Resim ve çizim alanları (ikon önizlemesi) genişlemez, yalnızca yeri değişir.
     FixedWidth: Boolean;
+    /// Başlığına göre boyutlanan etiket (AutoSize): genişliğine dokunulmaz, yalnızca yeri değişir. Tasarımdaki
+    /// genişlik İngilizce metnindir; onunla orantılanırsa daha uzun olan çeviri kesilir.
+    OwnWidth: Boolean;
   end;
 
   /// Kayıt giriş/düzenleme formlarının ortak atası. Standart işlemler burada yapılır:
@@ -58,6 +62,11 @@ type
   ///   DeleteData    silme çağrısını yapar (ARKA PLAN thread'i)
   ///   AfterDelete   silme başarılı olunca çalışır (ana thread)
   ///   AllowNew, AllowDelete  ilgili düğmelerin gösterilip gösterilmeyeceği
+  ///
+  /// Gömülü kullanım (EmbedIn): form pencere olarak değil, listenin yanındaki alanda açılır ve tek form
+  /// kayıttan kayda yeniden kullanılır (OpenEmbedded). New düğmesi gizlenir (listedeki New kullanılır), Close
+  /// başlığın sağına alınır. Form kendini serbest bırakmaz: Close ve Delete OnClosed ile, biten sunucu işlemi
+  /// OnFinished ile bildirilir. Execute ile açılan formlarda hiçbir şey değişmez.
   TfrmBaseEdit = class(TForm)
     pnlHeader: TPanel;
     lblTitle: TLabel;
@@ -108,6 +117,15 @@ type
     FLayout: TArray<TEditLayoutItem>;
     FDesignWidth: Integer;
     FDesignMargin: Integer;
+    /// Gömülü kullanım (EmbedIn): alt şeridin kenar boşluğu ve listeye bildirilen olaylar.
+    FEmbedded: Boolean;
+    FEmbedMargin: Integer;
+    FOnClosed: TNotifyEvent;
+    FOnFinished: TNotifyEvent;
+    procedure CMChildKey(var Message: TMessage); message CM_CHILDKEY;
+    procedure CloseForm;
+    function FocusTaken: Boolean;
+    function MoveToNextField(AActive: TWinControl): Boolean;
     procedure ApplyLayout;
     procedure MakeResizable;
     procedure PlaceRightButtons;
@@ -196,9 +214,29 @@ type
     procedure RunInBackground(const AWork: TProc; const ADone: TProc);
     property Mode: TEditMode read FMode;
     property Modified: Boolean read FModified write FModified;
+    /// True: form bir listenin yanına gömülüdür (EmbedIn).
+    property Embedded: Boolean read FEmbedded;
   public
-    /// Formu modal açar. Açıkken en az bir kayıt eklendi, güncellendi ya da silindiyse True döner.
     FClient: THVApiClient;
+    /// Formu AParent içine gömer (çerçevesiz, alanı doldurur). Kayıt OpenEmbedded ile yüklenir.
+    procedure EmbedIn(AParent: TWinControl);
+    /// Gömülü formu verilen kiple yeniden yükler. Çağıran önce ConfirmLeave ile sorar.
+    procedure OpenEmbedded(AMode: TEditMode);
+    /// Sunucudan yanıt bekleniyor (ya da çeviri sürüyor); bu sırada form serbest bırakılmaz.
+    function Busy: Boolean;
+    function HasChanges: Boolean;
+    /// Kayıttan ayrılmadan önce sorulur: meşgulse False; kaydedilmemiş değişiklik varsa onay istenir, onay
+    /// verilirse değişiklikler bırakılmış sayılır.
+    function ConfirmLeave: Boolean;
+    /// Son çağrıdan bu yana kayıt eklendi, güncellendi ya da silindiyse True (liste yenilenmelidir).
+    function TakeChanged: Boolean;
+    /// Kayıt yüklendi; okuma başarısızsa False kalır.
+    property Ready: Boolean read FReady;
+    /// Gömülü form kapatıldı (Close, Esc ya da silme).
+    property OnClosed: TNotifyEvent read FOnClosed write FOnClosed;
+    /// Gömülü formdaki sunucu işlemi bitti ve ardından yenisi başlamadı.
+    property OnFinished: TNotifyEvent read FOnFinished write FOnFinished;
+    /// Formu modal açar. Açıkken en az bir kayıt eklendi, güncellendi ya da silindiyse True döner.
     function Execute(AMode: TEditMode = emEdit): Boolean;
   end;
 
@@ -272,6 +310,7 @@ const
   C_EVENT_ON_CLICK    = 'OnClick';
   C_NOTIFY_EVENT_TYPE = 'TNotifyEvent';
   C_BUTTON_ICON_SIZE  = 24;
+  C_PROP_USE_WHEEL    = 'UseWheelForScrolling';
   C_ROW_TOLERANCE     = 10;  // Top değerleri bu kadar piksel içinde olan alanlar aynı satırda sayılır
 
 procedure TfrmBaseEdit.FormCreate(Sender: TObject);
@@ -585,9 +624,102 @@ begin
   Result := FChanged;
 end;
 
+{ Gömülü kullanım }
+
+// Alt şeritte New'in yeri kalmasın diye New, Save ve Delete bir düğme sola kayar (New alanın dışında ve gizlidir;
+// düğme aralığı New ile Save arasından hesaplandığı için New da birlikte kayar). Close başlığın sağına geçer.
+procedure TfrmBaseEdit.EmbedIn(AParent: TWinControl);
+var
+  LShift: Integer;
+begin
+  FEmbedded            := True;
+  Constraints.MinWidth := 0;
+  BorderStyle          := bsNone;
+  FEmbedMargin         := btnNew.Left;
+  LShift               := btnSave.Left - btnNew.Left;
+  btnNew.Left          := btnNew.Left - LShift;
+  btnSave.Left         := btnSave.Left - LShift;
+  btnDelete.Left       := btnDelete.Left - LShift;
+  btnClose.Parent      := pnlHeader;
+  btnClose.Top         := (pnlHeader.Height - btnClose.Height) div 2;
+  // Listeden Tab ile gelindiğinde önce alanlara gidilir; Esc kapatmayı sürdürür.
+  btnClose.TabStop     := False;
+  aiBusy.Anchors       := [akLeft, akTop];
+  lblTitle.EllipsisPosition := epEndEllipsis;
+  UpdateButtons;
+  Parent := AParent;
+  Align  := alClient;
+  PlaceRightButtons;
+  Visible := True;
+end;
+
+procedure TfrmBaseEdit.OpenEmbedded(AMode: TEditMode);
+begin
+  if Busy then
+    Exit;
+  FMode     := AMode;
+  FBaseMode := AMode;
+  FModified := False;
+  // Listede ok tuşlarıyla gezinirken odak listede kalır; yalnızca yeni kayıtta ilk alana gidilir.
+  FFocusFirst := AMode = emNew;
+  Reload;
+end;
+
+function TfrmBaseEdit.Busy: Boolean;
+begin
+  Result := FBusy or LanguageFormBusy;
+end;
+
+function TfrmBaseEdit.HasChanges: Boolean;
+begin
+  Result := FModified;
+end;
+
+function TfrmBaseEdit.ConfirmLeave: Boolean;
+begin
+  Result := not Busy and (not FModified or ConfirmDiscard);
+  if Result then
+    FModified := False;
+end;
+
+function TfrmBaseEdit.TakeChanged: Boolean;
+begin
+  Result   := FChanged;
+  FChanged := False;
+end;
+
+// Pencereyi kapatır; gömülü formda onayı sorup listeye bildirir (form serbest bırakılmaz).
+procedure TfrmBaseEdit.CloseForm;
+begin
+  if not FEmbedded then
+    Close
+  else if CloseQuery then
+  begin
+    FModified := False;
+    if Assigned(FOnClosed) then
+      FOnClosed(Self);
+  end;
+end;
+
+// İşlem sürerken kullanıcı bu formun dışındaki bir denetime (ör. listeye) geçti: odak geri alınmaz.
+function TfrmBaseEdit.FocusTaken: Boolean;
+begin
+  Result := FEmbedded and (Screen.ActiveControl <> nil) and not (Screen.ActiveControl is TCustomForm) and
+    not ContainsControl(Screen.ActiveControl);
+end;
+
+// Gömülü formda KeyPreview çalışmaz (tuşlar en üstteki forma gider): Enter burada karşılanır.
+procedure TfrmBaseEdit.CMChildKey(var Message: TMessage);
+begin
+  if FEmbedded and (Message.WParam = VK_RETURN) and MoveToNextField(TWinControl(Message.LParam)) then
+    Message.Result := 1
+  else
+    inherited;
+end;
+
 procedure TfrmBaseEdit.FormShow(Sender: TObject);
 begin
-  if FLoaded then
+  if FLoaded or FEmbedded then
     Exit;
   FLoaded     := True;
   FFocusFirst := True;
@@ -625,7 +757,7 @@ end;
 
 procedure TfrmBaseEdit.UpdateButtons;
 begin
-  btnNew.Visible    := AllowNew;
+  btnNew.Visible    := AllowNew and not FEmbedded;
   btnDelete.Visible := AllowDelete;
   btnNew.Enabled    := not FBusy and (FMode = emEdit);
   btnSave.Enabled   := not FBusy and FReady;
@@ -659,21 +791,21 @@ begin
   end;
 end;
 
-// Enter bir sonraki alana geçer. Düğmelerde Enter düğmeyi çalıştırır; çok satırlı metin alanında
-// yeni satır açar; açık bir açılır listede seçimi onaylar.
 procedure TfrmBaseEdit.FormKeyPress(Sender: TObject; var Key: Char);
-var
-  LActive: TWinControl;
 begin
-  if Key <> #13 then
-    Exit;
-  LActive := ActiveControl;
-  if (LActive = nil) or (LActive is TButtonControl) and not (LActive is TCustomCheckBox) or
-    (LActive is TCustomMemo) or
-    ((LActive is TCustomComboBox) and TCustomComboBox(LActive).DroppedDown) then
-    Exit;
-  Key := #0;
-  SelectNext(LActive, True, True);
+  if (Key = #13) and MoveToNextField(ActiveControl) then
+    Key := #0;
+end;
+
+// Enter bir sonraki alana geçer. Düğmelerde Enter düğmeyi çalıştırır; çok satırlı metin alanında
+// yeni satır açar; açık bir açılır listede seçimi onaylar (bu durumlarda False döner).
+function TfrmBaseEdit.MoveToNextField(AActive: TWinControl): Boolean;
+begin
+  Result := (AActive <> nil) and (not (AActive is TButtonControl) or (AActive is TCustomCheckBox)) and
+    not (AActive is TCustomMemo) and
+    not ((AActive is TCustomComboBox) and TCustomComboBox(AActive).DroppedDown);
+  if Result then
+    SelectNext(AActive, True, True);
 end;
 
 procedure TfrmBaseEdit.FetchData;
@@ -769,7 +901,12 @@ end;
 procedure TfrmBaseEdit.RunInBackground(const AWork: TProc; const ADone: TProc);
 begin
   // İşlem sırasında alanlar kapatıldığı için odak kaybolur; bitince aynı alana geri verilir.
-  FRestoreFocus := ActiveControl;
+  if not FEmbedded then
+    FRestoreFocus := ActiveControl
+  else if ContainsControl(Screen.ActiveControl) then
+    FRestoreFocus := Screen.ActiveControl
+  else
+    FRestoreFocus := nil;
   SetBusy(True);
   TTask.Run(
     procedure
@@ -794,13 +931,21 @@ end;
 procedure TfrmBaseEdit.OperationFinished(const AError: string; const ADone: TProc);
 begin
   SetBusy(False);
-  if (FRestoreFocus <> nil) and FRestoreFocus.CanFocus then
+  if (FRestoreFocus <> nil) and FRestoreFocus.CanFocus and not FocusTaken then
     FRestoreFocus.SetFocus;
   FRestoreFocus := nil;
   if AError <> '' then
     ShowError(AError)
   else
     ADone();
+  if FEmbedded and not FBusy then
+  begin
+    // Kayıt okunamadıysa alanlarda önceki kaydın değerleri durur; düzenlenmesin diye içerik kapalı kalır.
+    if not FReady then
+      pnlContent.Enabled := False;
+    if Assigned(FOnFinished) then
+      FOnFinished(Self);
+  end;
 end;
 
 procedure TfrmBaseEdit.btnSaveClick(Sender: TObject);
@@ -848,7 +993,7 @@ begin
   AfterDelete;
   FChanged  := True;
   FModified := False;
-  Close;
+  CloseForm;
 end;
 
 procedure TfrmBaseEdit.btnNewClick(Sender: TObject);
@@ -907,8 +1052,8 @@ begin
 end;
 
 // AParent içindeki hizalanmamış (Align = alNone) alanların tasarımdaki yerini saklar; sayfa denetiminin
-// (TPageControl) her sayfası için kendini yeniden çağırır. Yatay yeri ApplyLayout verdiği için sağa çapa
-// kaldırılır; dikey çapalar (ör. aşağı uzayan not alanı) kalır.
+// (TPageControl) her sayfası ve kaydırma kutusu (TScrollBox) için kendini yeniden çağırır. Yatay yeri ApplyLayout
+// verdiği için sağa çapa kaldırılır; dikey çapalar (ör. aşağı uzayan not alanı) kalır.
 procedure TfrmBaseEdit.RecordLayout(AParent: TWinControl);
 var
   LControl: TControl;
@@ -935,6 +1080,7 @@ begin
       LItem.Left       := LControl.Left;
       LItem.Width      := LControl.Width;
       LItem.FixedWidth := (LControl is TImage) or (LControl is TPaintBox);
+      LItem.OwnWidth   := (LControl is TLabel) and TLabel(LControl).AutoSize and not TLabel(LControl).WordWrap;
       LControl.Anchors := LControl.Anchors - [akRight] + [akLeft];
       FLayout          := FLayout + [LItem];
     end;
@@ -942,6 +1088,13 @@ begin
     begin
       for LPage := 0 to TPageControl(LControl).PageCount - 1 do
         RecordLayout(TPageControl(LControl).Pages[LPage]);
+    end;
+    if LControl is TScrollBox then
+    begin
+      // Fare tekerleğiyle kaydırma: özellik bu VCL sürümünde yoksa atlanır.
+      if IsPublishedProp(LControl, C_PROP_USE_WHEEL) then
+        SetOrdProp(LControl, C_PROP_USE_WHEEL, Ord(True));
+      RecordLayout(TScrollBox(LControl));
     end;
   end;
 end;
@@ -979,7 +1132,9 @@ begin
     LFactor := Max(1.0, (ClientWidth - 2 * FDesignMargin) / (FDesignWidth - 2 * FDesignMargin));
     for LItem in FLayout do
     begin
-      if LItem.FixedWidth then
+      if LItem.OwnWidth then
+        LWidth := LItem.Control.Width
+      else if LItem.FixedWidth then
         LWidth := LItem.Width
       else
         LWidth := Round(LItem.Width * LFactor);
@@ -1167,15 +1322,27 @@ end;
 // Cancel / Close düğmelerini formun genişliğine göre sağa dizer (genişlikleri değişmez). Tasarımdaki sağa çapa
 // (akRight) kaldırılır: form oluşturulurken alt şerit henüz yeniden hizalanmamış olabilir ve çapanın hesabı o
 // andaki genişliğe göre yapılır; yer her boyut değişiminde burada formun genişliğinden hesaplanır.
+// Gömülü formda Close başlıktadır: bekleme göstergesi onun soluna gelir, başlık metni kalan yere sığdırılır.
 procedure TfrmBaseEdit.PlaceRightButtons;
 var
   LGap: Integer;
+  LMargin: Integer;
 begin
   LGap              := btnSave.Left - btnNew.Left - btnNew.Width;
   btnClose.Anchors  := [akLeft, akTop];
   btnCancel.Anchors := [akLeft, akTop];
-  btnClose.Left     := ClientWidth - btnNew.Left - btnClose.Width;
-  btnCancel.Left    := btnClose.Left - LGap - btnCancel.Width;
+  LMargin           := btnNew.Left;
+  if FEmbedded then
+    LMargin := FEmbedMargin;
+  btnClose.Left  := ClientWidth - LMargin - btnClose.Width;
+  btnCancel.Left := btnClose.Left - LGap - btnCancel.Width;
+  if FEmbedded then
+  begin
+    btnCancel.Left    := ClientWidth - LMargin - btnCancel.Width;
+    aiBusy.Left       := btnClose.Left - LGap - aiBusy.Width;
+    lblTitle.Width    := Max(0, aiBusy.Left - LGap - lblTitle.Left);
+    lblSubtitle.Width := lblTitle.Width;
+  end;
 end;
 
 procedure TfrmBaseEdit.SetLanguageSource(const ANamesJson: string; const AHintsJson: string);
@@ -1282,7 +1449,7 @@ end;
 
 procedure TfrmBaseEdit.btnCloseClick(Sender: TObject);
 begin
-  Close;
+  CloseForm;
 end;
 
 end.

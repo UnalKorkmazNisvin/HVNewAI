@@ -24,7 +24,6 @@ type
     FState: TViewState;
     FTitle: TLabel;
     procedure Arrange;
-    procedure FitToHost;
     procedure RetryClick(Sender: TObject);
     function ScalePx(AValue: Integer): Integer;
   protected
@@ -33,6 +32,8 @@ type
     /// AHost: üstüne yerleşilecek kontrol (genellikle liste ızgarası). Panel AHost'un sahibi tarafından yok edilir.
     constructor CreateOver(AHost: TControl; AOnRetry: TNotifyEvent);
     procedure ShowState(AState: TViewState; const ADetail: string = '');
+    /// Paneli ızgaranın o anki yerine oturtur; ızgaranın yanında başka bir alan açılıp kapanınca çağrılır.
+    procedure FitToHost;
     /// Kayıt sayılarına göre vsEmpty / vsNoMatch gösterir ya da (kayıt varsa) paneli gizler.
     procedure ShowRows(ATotal: Integer; AVisible: Integer);
     /// Arka plandaki istekte yakalanan hatayı gösterir; durum hatanın türünden bulunur.
