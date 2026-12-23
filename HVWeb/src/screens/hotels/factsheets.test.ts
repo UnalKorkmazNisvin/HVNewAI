@@ -48,7 +48,8 @@ describe('factsheets', () => {
   it('shows only an open suggestion and groups its rows', () => {
     expect(openProposal([])).toBeNull();
     expect(openProposal([{ ProposalID: 3, Status: 4 }, { ProposalID: 2, Status: 3 }])).toBeNull();
-    expect(openProposal([{ ProposalID: 3, Status: 2, DocumentHotel: 'Sea', RowVersion: 77 }])).toMatchObject({ id: 3, status: 2, documentHotel: 'Sea', rowVersion: 77 });
+    expect(openProposal([{ ProposalID: 3, Status: 2, DocumentHotel: 'Sea', RowVersion: 77 }])).toMatchObject({ id: 3, status: 2, documentHotel: 'Sea', documentSeason: '', seasonDiffers: false, rowVersion: 77 });
+    expect(openProposal([{ ProposalID: 4, Status: 2, DocumentSeason: 'Summer 2026', SeasonDiffers: 1 }])).toMatchObject({ documentSeason: 'Summer 2026', seasonDiffers: true });
     const LRows = [
       { RowKey: 'H2', Kind: 'Header', ItemName: 'TotalRooms', Section: 0, Selected: 1 },
       { RowKey: 'I0', Kind: 'Item', Section: 4, Selected: 0 },

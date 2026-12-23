@@ -54,7 +54,10 @@ IF OBJECT_ID(N'[common].[HotelFactsheetProposals]', N'U') IS NULL
     );
 GO
 
-/* Belgenin başlık değerleri; her zaman tek satır. Dönem yalnızca iki tarihi de geçerliyse döner. */
+/* Belgenin başlık değerleri; her zaman tek satır. Dönem yalnızca iki tarihi de geçerliyse döner.
+   SeasonFrom / SeasonTo: belgenin ait olduğu sezonu factsheet'in dönemiyle karşılaştırmak içindir, kayda yazılmaz.
+   Tarih basılıysa o dönem; yoksa sezonun orta ayları (yaz: Haziran - Ağustos, kış: Aralık - Şubat, tür yoksa bütün
+   yıl): otellerin sezon başı ve sonu farklıdır, orta aylar her sezon tanımında vardır. Yıl da yoksa NULL. */
 CREATE OR ALTER FUNCTION [common].[FactsheetProposalHeader]
 (
     @Content nvarchar(max)
@@ -66,16 +69,30 @@ RETURN
            ISNULL(LEFT(LTRIM(RTRIM(D.[Concept])), 100), N'') AS [Concept],
            IIF(V.[TotalRooms] > 0, V.[TotalRooms], 0) AS [TotalRooms],
            IIF(V.[DateFrom] <= V.[DateTo], V.[DateFrom], NULL) AS [DateFrom],
-           IIF(V.[DateFrom] <= V.[DateTo], V.[DateTo], NULL) AS [DateTo]
+           IIF(V.[DateFrom] <= V.[DateTo], V.[DateTo], NULL) AS [DateTo],
+           ISNULL(LEFT(LTRIM(RTRIM(D.[Season])), 100), N'') AS [Season],
+           IIF(V.[DateFrom] <= V.[DateTo], V.[DateFrom], S.[SeasonFrom]) AS [SeasonFrom],
+           IIF(V.[DateFrom] <= V.[DateTo], V.[DateTo], S.[SeasonTo]) AS [SeasonTo]
     FROM  (VALUES (IIF(ISJSON(@Content) = 1, @Content, N'{}'))) AS C ([Json])
           CROSS APPLY (SELECT JSON_VALUE(C.[Json], '$.document.HotelName') AS [HotelName],
                               JSON_VALUE(C.[Json], '$.document.Concept') AS [Concept],
                               JSON_VALUE(C.[Json], '$.document.TotalRooms') AS [TotalRooms],
+                              JSON_VALUE(C.[Json], '$.document.Season') AS [Season],
+                              LOWER(LTRIM(RTRIM(JSON_VALUE(C.[Json], '$.document.SeasonKind')))) AS [SeasonKind],
+                              JSON_VALUE(C.[Json], '$.document.SeasonYear') AS [SeasonYear],
                               JSON_VALUE(C.[Json], '$.document.DateFrom') AS [DateFrom],
                               JSON_VALUE(C.[Json], '$.document.DateTo') AS [DateTo]) AS D
           CROSS APPLY (SELECT TRY_CONVERT(smallint, NULLIF(D.[TotalRooms], N'')) AS [TotalRooms],
                               TRY_CONVERT(date, NULLIF(D.[DateFrom], N''), 23) AS [DateFrom],
-                              TRY_CONVERT(date, NULLIF(D.[DateTo], N''), 23) AS [DateTo]) AS V;
+                              TRY_CONVERT(date, NULLIF(D.[DateTo], N''), 23) AS [DateTo],
+                              TRY_CONVERT(smallint, NULLIF(D.[SeasonYear], N'')) AS [SeasonYear]) AS V
+          CROSS APPLY (SELECT IIF(V.[SeasonYear] BETWEEN 2000 AND 2100, V.[SeasonYear], NULL) AS [Year]) AS Y
+          CROSS APPLY (SELECT CASE D.[SeasonKind] WHEN N'summer' THEN DATEFROMPARTS(Y.[Year], 6, 1)
+                                                  WHEN N'winter' THEN DATEFROMPARTS(Y.[Year], 12, 1)
+                                                  ELSE DATEFROMPARTS(Y.[Year], 1, 1) END AS [SeasonFrom],
+                              CASE D.[SeasonKind] WHEN N'summer' THEN DATEFROMPARTS(Y.[Year], 8, 31)
+                                                  WHEN N'winter' THEN DATEFROMPARTS(Y.[Year] + 1, 2, 28)
+                                                  ELSE DATEFROMPARTS(Y.[Year], 12, 31) END AS [SeasonTo]) AS S;
 GO
 
 /* Olanak satırları, [HotelFactsheetItems] kolonlarının tipinde. Ters gelen aralık (yaş, derinlik) çevrilir. */
@@ -299,7 +316,9 @@ END
 GO
 
 /* Factsheet'in okumaları, en yeni başta (en çok 20). Ekran ilk satırın durumunu gösterir.
-   DocumentHotel: belgede yazan otel adı; seçilen otelden farklıysa kullanıcı görsün diye döner. */
+   DocumentHotel: belgede yazan otel adı; seçilen otelden farklıysa kullanıcı görsün diye döner.
+   DocumentSeason: belgede yazan sezon, yoksa dönemi. SeasonDiffers = 1: belgenin sezonu factsheet'in dönemiyle hiç
+   çakışmıyor; ekran uyarır, eklemeyi engellemez. */
 CREATE OR ALTER PROCEDURE [common].[GetHotelFactsheetProposalsList]
 (
     @UserId      int,
@@ -316,7 +335,13 @@ BEGIN
            P.[ProposalID], P.[FactsheetID], P.[FileID], ISNULL(H.[FilePath], '') AS [FilePath],
            CONVERT(tinyint, IIF(S.[Stale] = 1, 3, P.[Status])) AS [Status],
            IIF(S.[Stale] = 1, N'The document could not be read. Please try again.', P.[Error]) AS [Error],
-           D.[HotelName] AS [DocumentHotel], P.[Model], P.[CreatedAt], CONVERT(bigint, P.[Version]) AS [RowVersion]
+           D.[HotelName] AS [DocumentHotel],
+           CASE WHEN D.[Season] <> N'' THEN D.[Season]
+                WHEN D.[DateFrom] IS NULL THEN N''
+                ELSE CONCAT(CONVERT(varchar(10), D.[DateFrom], 23), N' - ', CONVERT(varchar(10), D.[DateTo], 23))
+           END AS [DocumentSeason],
+           CONVERT(tinyint, IIF(D.[SeasonFrom] > F.[DateTo] OR D.[SeasonTo] < F.[DateFrom], 1, 0)) AS [SeasonDiffers],
+           P.[Model], P.[CreatedAt], CONVERT(bigint, P.[Version]) AS [RowVersion]
     FROM   [common].[HotelFactsheetProposals] AS P
            INNER JOIN [common].[HotelFactsheets] AS F
                    ON  F.[FactsheetID] = P.[FactsheetID]
@@ -641,7 +666,11 @@ BEGIN
                 (1605, N'Other documents are being read. Please try again shortly.',
                        N'Başka belgeler okunuyor. Lütfen biraz sonra yeniden deneyin.'),
                 (1606, N'The AI service account must be checked (API key or credit). Contact your administrator.',
-                       N'Yapay zekâ servisinin hesabı kontrol edilmeli (API anahtarı ya da kredi). Yöneticinize başvurun.')
+                       N'Yapay zekâ servisinin hesabı kontrol edilmeli (API anahtarı ya da kredi). Yöneticinize başvurun.'),
+                (1607, N'The document is for another season. Check the validity period of the FactSheet before adding the rows.',
+                       N'Belge başka bir sezona ait. Satırları eklemeden önce FactSheet''in geçerlilik dönemini kontrol edin.'),
+                (1608, N'Season in Document',
+                       N'Belgedeki Sezon')
           ) AS V ([Order], [NameEN], [NameTR])
     WHERE  NOT EXISTS (SELECT 1
                        FROM   [system].[Captions] AS C
@@ -654,16 +683,16 @@ BEGIN
     SET    [CaptionCode] = CONCAT(N'CAP', [CaptionID])
     WHERE  [Group] = 1003
     AND    [Lines] = 1003
-    AND    [Order] BETWEEN 1588 AND 1606
+    AND    [Order] BETWEEN 1588 AND 1608
     AND    ISNULL([CaptionCode], N'') = N'';
 END;
 GO
 
-/* Kontrol: tablo, yordam ve metin sayıları (1, 5, en çok 19). */
+/* Kontrol: tablo, yordam ve metin sayıları (1, 5, en çok 21). */
 SELECT (SELECT COUNT(*) FROM sys.tables AS T
         WHERE T.[object_id] = OBJECT_ID(N'[common].[HotelFactsheetProposals]')) AS [Tables],
        (SELECT COUNT(*) FROM sys.procedures AS P
         WHERE P.[name] LIKE N'%HotelFactsheetProposal%' AND SCHEMA_NAME(P.[schema_id]) = N'common') AS [Procedures],
        (SELECT COUNT(*) FROM [system].[Captions] AS C
-        WHERE C.[Group] = 1003 AND C.[Lines] = 1003 AND C.[Order] BETWEEN 1588 AND 1606) AS [Captions];
+        WHERE C.[Group] = 1003 AND C.[Lines] = 1003 AND C.[Order] BETWEEN 1588 AND 1608) AS [Captions];
 GO

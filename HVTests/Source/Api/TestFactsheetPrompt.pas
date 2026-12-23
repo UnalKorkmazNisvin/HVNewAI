@@ -127,6 +127,7 @@ begin
       Assert.AreEqual<Integer>(Integer(LSchema.GetValue<TJSONObject>(LPath + 'properties').Count),
         Integer(LSchema.GetValue<TJSONArray>(LPath + 'required').Count), LPath);
     end;
+    Assert.IsNotNull(LSchema.FindValue('properties.document.properties.SeasonYear'));
   finally
     LSchema.Free;
   end;

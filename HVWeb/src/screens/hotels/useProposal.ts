@@ -96,7 +96,10 @@ export function useProposal(AFactsheetId: number, AListLanguage: string) {
     [run, api],
   );
 
-  return { proposal, rows, busy, error, extract, apply, discard };
+  /** Başlık kaydedilince: sezon uyarısı ve geçerli değerler factsheet'in yeni dönemine göre yeniden okunur. */
+  const refresh = useCallback(() => setReload((R) => R + 1), []);
+
+  return { proposal, rows, busy, error, extract, apply, discard, refresh };
 }
 
 export type ProposalState = ReturnType<typeof useProposal>;

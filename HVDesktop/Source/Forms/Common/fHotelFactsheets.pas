@@ -100,6 +100,8 @@ type
     tabProposal: TTabSheet;
     pnlProposal: TPanel;
     lblProposal: TLabel;
+    pnlSeason: TPanel;
+    lblSeason: TLabel;
     clbProposal: TCheckListBox;
     mmoProposal: TMemo;
     pnlProposalButtons: TPanel;
@@ -268,6 +270,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDesignTokens,
   uEntityLookups,
   uJsonHelper,
   uLocalizer,
@@ -645,11 +648,13 @@ begin
   TNavPane.ColorPanel(pnlRoomButtons, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlFiles, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlProposal, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlSeason, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlProposalButtons, C_NAV_COLOR_CONTENT);
   lblTitle.Caption      := ATitle;
   lblInfo.Font.Color    := C_NAV_COLOR_SUBTLE;
   lblCount.Font.Color   := C_NAV_COLOR_SUBTLE;
   lblHotel.Font.Color   := C_NAV_COLOR_SUBTLE;
+  lblSeason.Font.Color  := C_TOKEN_COLOR_STATUS_CRITICAL;
   lblHotel.Caption      := TLocalizer.Caption(C_CAP_HOTEL, 'Hotel');
   lblLanguage.Caption   := TLocalizer.Caption(C_CAP_LANGUAGE, 'Language');
   lblMatch.Caption      := TLocalizer.Text('Factsheets.MatchedRooms', 'Matched Rooms');
@@ -2137,6 +2142,7 @@ begin
   FProposalRows.Clear;
   FillProposals;
   lblProposal.Caption    := '';
+  pnlSeason.Visible      := False;
   tabProposal.TabVisible := False;
   tmrProposal.Enabled    := False;
 end;
@@ -2148,6 +2154,8 @@ var
   LHotel: string;
   LID: Integer;
   LItems: TFactsheetItems;
+  LSeason: string;
+  LSeasonDiffers: Boolean;
   LStarted: Boolean;
   LStatus: Integer;
   LVersion: Int64;
@@ -2155,6 +2163,8 @@ begin
   LError   := '';
   LHotel   := '';
   LID      := C_NO_ID;
+  LSeason  := '';
+  LSeasonDiffers := False;
   LStatus  := C_PROPOSAL_NONE;
   LVersion := 0;
   LItems   := ReadItems(ARoot, C_PART_PROPOSALS);
@@ -2166,6 +2176,8 @@ begin
       LVersion := StrToInt64Def(TJsonHelper.Str(LItems[0], C_FIELD_ROW_VERSION), 0);
       LError   := TJsonHelper.Str(LItems[0], 'Error');
       LHotel   := TJsonHelper.Str(LItems[0], 'DocumentHotel');
+      LSeason  := TJsonHelper.Str(LItems[0], 'DocumentSeason');
+      LSeasonDiffers := TJsonHelper.Int(LItems[0], 'SeasonDiffers') > 0;
     end;
   finally
     LItems.Free;
@@ -2203,6 +2215,12 @@ begin
       pgcDetails.ActivePage := tabProposal;
     ShowInfo(lblProposal.Caption);
   end;
+  // Başlıktaki dönem kaydedilince öneri değişmez, uyarı değişir: her okumada yenilenir.
+  pnlSeason.Visible := LSeasonDiffers and (FProposalStatus = C_PROPOSAL_READY);
+  lblSeason.Caption := Format('%s %s: %s', [TLocalizer.Text('Factsheets.SeasonDiffers',
+    'The document is for another season. Check the validity period of the FactSheet before adding the rows.'),
+    TLocalizer.Text('Factsheets.DocumentSeason', 'Season in Document'), LSeason]);
+  lblSeason.Hint      := lblSeason.Caption;
   tmrProposal.Enabled := FProposalStatus = C_PROPOSAL_READING;
   UpdateButtons;
 end;

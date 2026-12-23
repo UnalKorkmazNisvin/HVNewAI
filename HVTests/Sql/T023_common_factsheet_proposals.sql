@@ -45,6 +45,18 @@ FROM  (SELECT CONCAT(D.[Concept], N'|', D.[TotalRooms], N'|', CONVERT(varchar(10
        FROM   [common].[FactsheetProposalHeader](@Content) AS D) AS H;
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT CONCAT(N'Season range: ', V.[Name]), V.[Expected], X.[Text], IIF(X.[Text] = V.[Expected], 1, 0)
+FROM  (VALUES (N'summer', N'{"document":{"Season":"Summer 2026","SeasonKind":"summer","SeasonYear":"2026"}}', N'2026-06-01|2026-08-31'),
+              (N'winter', N'{"document":{"Season":"Winter 2026/27","SeasonKind":"Winter","SeasonYear":"2026"}}', N'2026-12-01|2027-02-28'),
+              (N'year without a kind', N'{"document":{"Season":"2027","SeasonKind":"","SeasonYear":"2027"}}', N'2027-01-01|2027-12-31'),
+              (N'printed dates win', N'{"document":{"SeasonKind":"summer","SeasonYear":"2026","DateFrom":"2027-04-01","DateTo":"2027-10-15"}}',
+                                     N'2027-04-01|2027-10-15'),
+              (N'no usable year', N'{"document":{"Season":"Summer","SeasonKind":"summer","SeasonYear":"26"}}', N'|'),
+              (N'older reading without a season', N'{"document":{"HotelName":"Sea Hotel"}}', N'|')) AS V ([Name], [Json], [Expected])
+       CROSS APPLY (SELECT CONCAT(CONVERT(varchar(10), D.[SeasonFrom], 23), N'|', CONVERT(varchar(10), D.[SeasonTo], 23)) AS [Text]
+                    FROM   [common].[FactsheetProposalHeader](V.[Json]) AS D) AS X;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Invalid JSON gives an empty header and no rows', N'1 / 0 / 0', C.[Text], IIF(C.[Text] = N'1 / 0 / 0', 1, 0)
 FROM  (SELECT CONCAT((SELECT COUNT(*) FROM [common].[FactsheetProposalHeader](N'x') AS H WHERE H.[Concept] = N''), N' / ',
                      (SELECT COUNT(*) FROM [common].[FactsheetProposalRooms](N'x')), N' / ',

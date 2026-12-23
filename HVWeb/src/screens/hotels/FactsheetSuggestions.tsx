@@ -82,6 +82,12 @@ export function FactsheetSuggestions({ state, canAdd, canDiscard, blocked, onAdd
         {LCurrent.status === C_PROPOSAL_READING && 'The document is being read. This can take a few minutes; you can continue working.'}
         {LReady && 'The suggestions are ready. Check them against the document and add the ones you want.'}
       </p>
+      {LReady && LCurrent.seasonDiffers && (
+        <div className="alert alert-critical" role="alert">
+          <span>The document is for another season. Check the validity period of the FactSheet before adding the rows.</span>{' '}
+          <span>Season in Document</span>: <strong translate="no">{LCurrent.documentSeason}</strong>
+        </div>
+      )}
       {LReady && LCurrent.documentHotel !== '' && (
         <p className="factsheets-note">
           <span>Hotel in Document</span>: <strong translate="no">{LCurrent.documentHotel}</strong>

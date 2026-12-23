@@ -549,6 +549,28 @@ object frmHotelFactsheets: TfrmHotelFactsheets
             ShowAccelChar = False
           end
         end
+        object pnlSeason: TPanel
+          Left = 0
+          Top = 34
+          Width = 807
+          Height = 26
+          Align = alTop
+          BevelOuter = bvNone
+          TabOrder = 4
+          Visible = False
+          object lblSeason: TLabel
+            Left = 12
+            Top = 3
+            Width = 783
+            Height = 17
+            Anchors = [akLeft, akTop, akRight]
+            AutoSize = False
+            EllipsisPosition = epEndEllipsis
+            ParentShowHint = False
+            ShowAccelChar = False
+            ShowHint = True
+          end
+        end
         object clbProposal: TCheckListBox
           Left = 0
           Top = 34

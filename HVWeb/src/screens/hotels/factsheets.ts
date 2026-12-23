@@ -196,6 +196,9 @@ export interface Proposal {
   status: number;
   error: string;
   documentHotel: string;
+  /** Belgede yazan sezon ya da dönem; seasonDiffers: factsheet'in dönemiyle çakışmıyor. */
+  documentSeason: string;
+  seasonDiffers: boolean;
   rowVersion: unknown;
 }
 
@@ -203,7 +206,7 @@ export interface Proposal {
 export function openProposal(AItems: EntityRow[]): Proposal | null {
   const LRow = AItems[0];
   if (!LRow || Number(LRow.Status) > C_PROPOSAL_FAILED) return null;
-  return { id: Number(LRow.ProposalID), status: Number(LRow.Status), error: text(LRow.Error), documentHotel: text(LRow.DocumentHotel), rowVersion: LRow.RowVersion };
+  return { id: Number(LRow.ProposalID), status: Number(LRow.Status), error: text(LRow.Error), documentHotel: text(LRow.DocumentHotel), documentSeason: text(LRow.DocumentSeason), seasonDiffers: Number(LRow.SeasonDiffers) > 0, rowVersion: LRow.RowVersion };
 }
 
 /** Sunucunun önerdiği seçim: factsheet'te olmayan satırlar ve boş başlık alanları. */

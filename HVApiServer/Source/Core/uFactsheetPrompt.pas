@@ -53,7 +53,8 @@ const
   C_TYPE_STRING     = 'string';
   C_TYPE_INTEGER    = 'integer';
 
-  C_DOCUMENT_FIELDS: array[0..4] of string = ('HotelName', 'Concept', 'TotalRooms', 'DateFrom', 'DateTo');
+  C_DOCUMENT_FIELDS: array[0..7] of string = ('HotelName', 'Concept', 'TotalRooms', 'Season', 'SeasonKind',
+    'SeasonYear', 'DateFrom', 'DateTo');
   C_ROOM_FIELDS: array[0..7] of string = ('RoomName', 'RoomCount', 'Area', 'MaxPax', 'Beds', 'Notes', 'PageNo',
     'Quote');
   C_ITEM_FIELDS: array[0..14] of string = ('ItemName', 'Quantity', 'TimeFrom', 'TimeTo', 'DateFrom', 'DateTo',
@@ -79,7 +80,11 @@ const
     'document' + sLineBreak +
     '- HotelName as printed. Concept is the board or concept name (for example Ultra All Inclusive). TotalRooms ' +
     'is the total number of rooms. DateFrom and DateTo are the validity period or season dates printed in the ' +
-    'document.' + sLineBreak + sLineBreak +
+    'document.' + sLineBreak +
+    '- Season is the season printed on the cover or in the page headings, copied as printed (for example Summer ' +
+    '2026). SeasonKind is summer or winter, empty when the document covers a whole year or does not say. ' +
+    'SeasonYear is the four-digit year in which that season begins (2026 for Winter 2026/27), empty when no year ' +
+    'is printed. The year of a renovation or an award is not the season.' + sLineBreak + sLineBreak +
     'rooms' + sLineBreak +
     '- One row for each room type. Area in square metres, MaxPax the highest number of persons, Beds the bed ' +
     'arrangement, Notes other facts about this type. ViewID is the matching room view from the list, 0 if none ' +
@@ -107,6 +112,8 @@ const
     'the printed value into Condition.' + sLineBreak +
     '- General facts are rows of section 1 too: each printed distance (airport, city centre), the total number of ' +
     'beds, the opening year and the renovation years. Put the distance or year in Condition.' + sLineBreak +
+    '- Packages for guests such as honeymoon, anniversary or birthday are services, not advertising: one row of ' +
+    'section 1 for each, with everything it includes in Condition.' + sLineBreak +
     '- TimeFrom and TimeTo are opening or serving hours. Other hours, such as the time a minibar is refilled, go ' +
     'to Condition. State a seasonal closure in Condition, for a room type in Notes.' + sLineBreak + sLineBreak +
     'Leave out' + sLineBreak +

@@ -202,6 +202,7 @@ export function HotelFactsheetsScreen({ formId, listLanguage }: CustomScreenProp
       setCreating(false);
       setSelectedId(LId);
       setReload((R) => R + 1);
+      proposal.refresh();
       setListReload((R) => R + 1);
       setStatus('Saved.');
     }, 'The factsheet could not be saved.');
