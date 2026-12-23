@@ -156,6 +156,7 @@ body {
 /* Durum rozeti */
 .badge { display: inline-block; padding: 0 var(--hv-space-s); border-radius: var(--hv-radius-control); font-size: var(--hv-font-size-caption); line-height: 20px; }
 .badge-success { color: var(--hv-color-status-success); background: var(--hv-color-status-success-background); }
+.badge-caution { color: var(--hv-color-status-caution); background: var(--hv-color-status-caution-background); }
 .badge-neutral { color: var(--hv-color-text-secondary); background: var(--hv-color-surface-muted); }
 
 /* Kabuk: masaüstü TfrmMain düzeni (TNavPane + TNavHeader). Ölçüler masaüstüyle aynı: menü 220px (daraltılmış 48px),

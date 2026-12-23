@@ -212,6 +212,9 @@ export function openProposal(AItems: EntityRow[]): Proposal | null {
 /** Sunucunun önerdiği seçim: factsheet'te olmayan satırlar ve boş başlık alanları. */
 export const initialRowKeys = (ARows: EntityRow[]): ReadonlySet<string> => new Set(ARows.filter((R) => Number(R.Selected) > 0).map((R) => String(R.RowKey)));
 
+/** FactSheet'te aynı bölüm ve sayfadaki benzer adlı satır; yoksa boş. Böyle öneri işaretsiz gelir. */
+export const similarName = (ARow: EntityRow): string => text(ARow.SimilarName);
+
 /** Satırlar sunucunun sırasıyla: başlık, odalar, bölümlere göre olanaklar; boş grup gösterilmez. */
 export function proposalGroups(ARows: EntityRow[]): Array<{ text: string; rows: EntityRow[] }> {
   return [

@@ -544,6 +544,9 @@ begin
   end;
   if TJsonHelper.Int(ARow, 'Exists') > 0 then
     Result := JoinText(Result, ' | ', TLocalizer.Text('Factsheets.AlreadyAdded', 'Already Added'));
+  if TJsonHelper.Str(ARow, 'SimilarName') <> '' then
+    Result := JoinText(Result, ' | ', Format('%s: %s',
+      [TLocalizer.Text('Factsheets.SimilarExists', 'Similar Row Exists'), TJsonHelper.Str(ARow, 'SimilarName')]));
 end;
 
 { TfrmHotelFactsheets }

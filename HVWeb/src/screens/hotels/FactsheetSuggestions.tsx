@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { useCatalog } from '../../catalog/CatalogContext';
 import type { EntityRow } from '../../api/entities';
 import { uiText } from '../../lib/uiTexts';
-import { C_FEE_TEXTS, C_HEADER_ROW_TEXTS, C_PROPOSAL_FAILED, C_PROPOSAL_READING, C_PROPOSAL_READY, C_RESERVATION_TEXTS, initialRowKeys, itemSummary, proposalGroups } from './factsheets';
+import { C_FEE_TEXTS, C_HEADER_ROW_TEXTS, C_PROPOSAL_FAILED, C_PROPOSAL_READING, C_PROPOSAL_READY, C_RESERVATION_TEXTS, initialRowKeys, itemSummary, proposalGroups, similarName } from './factsheets';
 import type { ProposalState } from './useProposal';
 
 interface FactsheetSuggestionsProps {
@@ -126,6 +126,7 @@ export function FactsheetSuggestions({ state, canAdd, canDiscard, blocked, onAdd
                         <td>
                           {LName}
                           {Number(R.Exists) > 0 && <> <span className="badge badge-neutral">{T('Already Added')}</span></>}
+                          {similarName(R) !== '' && <> <span className="badge badge-caution">{T('Similar Row Exists')}: <span translate="no">{similarName(R)}</span></span></>}
                         </td>
                         <td>{String(R.FeatureText ?? '')}</td>
                         <td>{details(R)}</td>

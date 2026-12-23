@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { C_HEADER_FIELDS, C_ITEM_FIELDS, C_ROOM_FIELDS, applySeason, featuresOf, fileNameOf, initialRowKeys, invalidFields, isPdf, itemSummary, openProposal, parseChoices, parseFactsheets, proposalGroups, roomsDiffer, shortFileName, toBody, toForm, toggleRoom } from './factsheets';
+import { C_HEADER_FIELDS, C_ITEM_FIELDS, C_ROOM_FIELDS, applySeason, featuresOf, fileNameOf, initialRowKeys, invalidFields, isPdf, itemSummary, openProposal, parseChoices, parseFactsheets, proposalGroups, roomsDiffer, shortFileName, similarName, toBody, toForm, toggleRoom } from './factsheets';
 
 const C_SEASONS = [
   { id: 1, name: 'S2027', section: 0, dateFrom: '2027-03-01', dateTo: '2027-10-31' },
@@ -57,6 +57,7 @@ describe('factsheets', () => {
     ];
     expect(proposalGroups(LRows).map((G) => G.text)).toEqual(['FactSheet', 'Pools and Beach', 'Activities']);
     expect([...initialRowKeys(LRows)]).toEqual(['H2', 'I1']);
+    expect([similarName({ SimilarName: 'Mini-bar' }), similarName({})]).toEqual(['Mini-bar', '']);
     expect(isPdf('31163/Fact.PDF')).toBe(true);
     expect(isPdf('fact.docx')).toBe(false);
   });

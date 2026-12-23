@@ -5,6 +5,7 @@
      sqlcmd -S . -d HAPPYCORES -E -b -i T023_common_factsheet_proposals.sql
    Kapsam:
      - [common].[FactsheetProposalHeader / Items / Rooms]: JSON'dan satır; boş, bozuk ve aralık dışı değerler
+     - [common].[FactsheetNamesSimilar]: aynı olanağın farklı yazılmış adları
      - Crud / Start yordamları : geçersiz Request 400; yetkisiz kullanıcı 403
      - Get yordamları          : yetkisiz kullanıcı 403
      - [system].[EntityFormID] : HotelFactsheets = 10190 (R001 çalışmış olmalı)
@@ -55,6 +56,17 @@ FROM  (VALUES (N'summer', N'{"document":{"Season":"Summer 2026","SeasonKind":"su
               (N'older reading without a season', N'{"document":{"HotelName":"Sea Hotel"}}', N'|')) AS V ([Name], [Json], [Expected])
        CROSS APPLY (SELECT CONCAT(CONVERT(varchar(10), D.[SeasonFrom], 23), N'|', CONVERT(varchar(10), D.[SeasonTo], 23)) AS [Text]
                     FROM   [common].[FactsheetProposalHeader](V.[Json]) AS D) AS X;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT CONCAT(N'Similar names: ', V.[NameA], N' / ', V.[NameB]), V.[Expected], S.[Similar], IIF(S.[Similar] = V.[Expected], 1, 0)
+FROM  (VALUES (N'Mini Bar Services', N'Mini-bar', 1),
+              (N'Minibar', N'MINI BAR', 1),
+              (N'Golf transfer service', N'Transfer service to Antalya Golf Club', 1),
+              (N'Chess, Okey and Card Games', N'Chess', 1),
+              (N'Beach Bar', N'Pool Bar', 0),
+              (N'Tennis Court 1', N'Tennis Court 2', 0),
+              (N'', N'Sauna', 0)) AS V ([NameA], [NameB], [Expected])
+       CROSS APPLY [common].[FactsheetNamesSimilar](V.[NameA], V.[NameB]) AS S;
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Invalid JSON gives an empty header and no rows', N'1 / 0 / 0', C.[Text], IIF(C.[Text] = N'1 / 0 / 0', 1, 0)

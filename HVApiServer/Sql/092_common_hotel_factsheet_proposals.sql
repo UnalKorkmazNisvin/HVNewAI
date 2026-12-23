@@ -192,6 +192,47 @@ RETURN
     WHERE  LTRIM(RTRIM(ISNULL(D.[RoomName], N''))) <> N'';
 GO
 
+/* İki olanak adı aynı şeyi mi anlatıyor? Birinin bütün kelimeleri diğerinde geçiyorsa ("Mini-bar" ile "Mini Bar
+   Services") ya da adlar yalnızca boşluk ve noktalamayla ayrılıyorsa ("Minibar" ile "Mini Bar") 1. Kelime sırası,
+   büyük / küçük harf, aksan ve bağlaçlar sayılmaz. Kesin eşleşme değildir; ekran yalnızca işaret koyar. */
+CREATE OR ALTER FUNCTION [common].[FactsheetNamesSimilar]
+(
+    @NameA nvarchar(200),
+    @NameB nvarchar(200)
+)
+RETURNS TABLE
+AS
+RETURN
+    WITH Names AS
+    (
+        SELECT V.[Side], TRANSLATE(V.[Name], N'-/,.()+*;:&"''’', REPLICATE(N' ', 14))
+                             COLLATE Latin1_General_100_CI_AI AS [Name]
+        FROM  (VALUES (1, @NameA), (2, @NameB)) AS V ([Side], [Name])
+    ),
+    Words AS
+    (
+        SELECT DISTINCT N.[Side], S.[value] AS [Word]
+        FROM   Names AS N
+               CROSS APPLY STRING_SPLIT(N.[Name], N' ') AS S
+        WHERE  S.[value] NOT IN (N'', N'and', N'or', N'with', N'the', N'in', N'to', N'of', N'for', N've', N'ile', N'veya')
+    ),
+    Counts AS
+    (
+        SELECT (SELECT COUNT(*) FROM Words AS A WHERE A.[Side] = 1) AS [CountA],
+               (SELECT COUNT(*) FROM Words AS B WHERE B.[Side] = 2) AS [CountB],
+               (SELECT COUNT(*) FROM Words AS A
+                                     INNER JOIN Words AS B
+                                             ON  B.[Word] = A.[Word]
+                                             AND B.[Side] = 2
+                WHERE A.[Side] = 1) AS [CountBoth],
+               (SELECT COUNT(DISTINCT REPLACE(N.[Name], N' ', N'')) FROM Names AS N) AS [Spellings]
+    )
+    SELECT CONVERT(tinyint, IIF(C.[CountA] > 0 AND C.[CountB] > 0
+                                AND (C.[Spellings] = 1 OR C.[CountBoth] = IIF(C.[CountA] < C.[CountB], C.[CountA], C.[CountB])),
+                                1, 0)) AS [Similar]
+    FROM   Counts AS C;
+GO
+
 /* Okumayı başlatır: "okunuyor" kaydı açar ve belgenin kendisini döndürür. Yalnızca sunucu çağırır
    (uFactsheetExtractor); genel entity uçlarında yoktur. Factsheet taslak (422), dosya ona bağlı ve PDF olmalıdır (400).
    Süren bir okuma ya da bekleyen öneriler varsa 409. */
@@ -361,7 +402,9 @@ GO
    Header: ItemName alanın adı (Concept, TotalRooms, Period), Value belgedeki, CurrentValue factsheet'teki değer.
    Room  : RoomCount -> Quantity, MaxPax -> Capacity, Notes -> Condition kolonunda döner.
    Exists: factsheet'te aynı adla satır vardır (ya da başlık değeri aynıdır).
-   Selected: ekranın başlangıç seçimi. Var olan satırlar ve dolu başlık alanları seçili gelmez. */
+   SimilarName: aynı ad yoktur ama aynı bölümde ve sayfada benzer adlı olanak vardır (belge yeniden okununca model adı
+             farklı yazabilir); o satırın adı, yoksa boş. Başka bir önerinin tam eşleştiği satır benzer sayılmaz.
+   Selected: ekranın başlangıç seçimi. Var olan ya da benzeri olan satırlar ve dolu başlık alanları seçili gelmez. */
 CREATE OR ALTER PROCEDURE [common].[GetHotelFactsheetProposalRowsList]
 (
     @UserId      int,
@@ -374,6 +417,9 @@ BEGIN
 
     DECLARE @FormID  int = [system].[EntityFormID]('HotelFactsheets', 0);
     DECLARE @Content nvarchar(max) = NULL;
+    DECLARE @Items   TABLE ([RowKey] varchar(20) NOT NULL PRIMARY KEY, [Section] tinyint NOT NULL,
+                            [ItemName] nvarchar(200) NOT NULL, [PageNo] smallint NULL);
+    DECLARE @Similar TABLE ([RowKey] varchar(20) NOT NULL PRIMARY KEY, [ItemName] nvarchar(200) NOT NULL);
 
     EXECUTE [system].[RequireGrant] @UserId, @FormID, 10444;
 
@@ -383,6 +429,24 @@ BEGIN
     AND    P.[Status] = 2
     AND    P.[Active] = 1
     ORDER BY P.[ProposalID] DESC;
+
+    INSERT INTO @Items ([RowKey], [Section], [ItemName], [PageNo])
+    SELECT I.[RowKey], I.[Section], I.[ItemName], I.[PageNo]
+    FROM   [common].[FactsheetProposalItems](@Content) AS I
+    WHERE  I.[ItemName] <> N'';
+
+    INSERT INTO @Similar ([RowKey], [ItemName])
+    SELECT I.[RowKey], MIN(X.[ItemName])
+    FROM   @Items AS I
+           INNER JOIN [common].[HotelFactsheetItems] AS X
+                   ON  X.[FactsheetID] = @FactsheetID
+                   AND X.[Active] = 1
+                   AND X.[Section] = I.[Section]
+                   AND (X.[PageNo] = I.[PageNo] OR X.[PageNo] IS NULL OR I.[PageNo] IS NULL)
+           CROSS APPLY [common].[FactsheetNamesSimilar](I.[ItemName], X.[ItemName]) AS S
+    WHERE  S.[Similar] = 1
+    AND    NOT EXISTS (SELECT 1 FROM @Items AS O WHERE O.[Section] = X.[Section] AND O.[ItemName] = X.[ItemName])
+    GROUP BY I.[RowKey];
 
     WITH Header AS
     (
@@ -415,12 +479,13 @@ BEGIN
                CONVERT(decimal(5, 2), NULL) AS [DepthTo], CONVERT(smallint, NULL) AS [Capacity],
                CONVERT(tinyint, NULL) AS [AgeFrom], CONVERT(tinyint, NULL) AS [AgeTo], N'' AS [Beds],
                N'' AS [Condition], CONVERT(smallint, NULL) AS [PageNo], N'' AS [Quote],
-               IIF(H.[Value] = H.[CurrentValue], 1, 0) AS [Exists], H.[IsEmpty] AS [Selected]
+               IIF(H.[Value] = H.[CurrentValue], 1, 0) AS [Exists], H.[IsEmpty] AS [Selected],
+               CONVERT(nvarchar(200), N'') AS [SimilarName]
         FROM   Header AS H
         UNION ALL
         SELECT 2, R.[RowNo], R.[RowKey], 'Room', 0, ISNULL(NULLIF(N.TextUser, N''), ISNULL(N.TextEN, N'')),
                R.[RoomName], N'', N'', R.[RoomCount], 0, 0, NULL, NULL, NULL, NULL, R.[Area], NULL, NULL, R.[MaxPax],
-               NULL, NULL, R.[Beds], R.[Notes], R.[PageNo], R.[Quote], E.[Exists], 1 - E.[Exists]
+               NULL, NULL, R.[Beds], R.[Notes], R.[PageNo], R.[Quote], E.[Exists], 1 - E.[Exists], N''
         FROM   [common].[FactsheetProposalRooms](@Content) AS R
                OUTER APPLY [system].[CaptionTexts](R.[ViewName], @Language) AS N
                CROSS APPLY (SELECT IIF(EXISTS (SELECT 1 FROM [common].[HotelFactsheetRooms] AS X
@@ -430,7 +495,8 @@ BEGIN
         SELECT 3, I.[RowNo], I.[RowKey], 'Item', I.[Section], ISNULL(NULLIF(N.TextUser, N''), ISNULL(N.TextEN, N'')),
                I.[ItemName], N'', N'', I.[Quantity], I.[FeeType], I.[Reservation], I.[TimeFrom], I.[TimeTo],
                I.[DateFrom], I.[DateTo], I.[Area], I.[DepthFrom], I.[DepthTo], I.[Capacity], I.[AgeFrom], I.[AgeTo],
-               N'', I.[Condition], I.[PageNo], I.[Quote], E.[Exists], 1 - E.[Exists]
+               N'', I.[Condition], I.[PageNo], I.[Quote], E.[Exists],
+               IIF(E.[Exists] = 1 OR M.[RowKey] IS NOT NULL, 0, 1), IIF(E.[Exists] = 1, N'', ISNULL(M.[ItemName], N''))
         FROM   [common].[FactsheetProposalItems](@Content) AS I
                OUTER APPLY [system].[CaptionTexts](I.[FeatureName], @Language) AS N
                CROSS APPLY (SELECT IIF(EXISTS (SELECT 1 FROM [common].[HotelFactsheetItems] AS X
@@ -439,13 +505,16 @@ BEGIN
                                                AND   X.[ItemName] = I.[ItemName]
                                                AND   (I.[ItemName] <> N'' OR X.[FeatureID] = I.[FeatureID])), 1, 0)
                                        AS [Exists]) AS E
+               LEFT JOIN @Similar AS M
+                      ON M.[RowKey] = I.[RowKey]
     )
     SELECT A.[RowKey], A.[Kind], A.[Section], A.[FeatureText], A.[ItemName], A.[Value], A.[CurrentValue], A.[Quantity],
            A.[FeeType], A.[Reservation], ISNULL(CONVERT(varchar(5), A.[TimeFrom], 108), '') AS [TimeFrom],
            ISNULL(CONVERT(varchar(5), A.[TimeTo], 108), '') AS [TimeTo],
            ISNULL(CONVERT(varchar(10), A.[DateFrom], 23), '') AS [DateFrom],
            ISNULL(CONVERT(varchar(10), A.[DateTo], 23), '') AS [DateTo], A.[Area], A.[DepthFrom], A.[DepthTo],
-           A.[Capacity], A.[AgeFrom], A.[AgeTo], A.[Beds], A.[Condition], A.[PageNo], A.[Quote], A.[Exists], A.[Selected]
+           A.[Capacity], A.[AgeFrom], A.[AgeTo], A.[Beds], A.[Condition], A.[PageNo], A.[Quote], A.[Exists], A.[Selected],
+           A.[SimilarName]
     FROM   AllRows AS A
     ORDER BY A.[Part], A.[Section], A.[RowNo];
 END
@@ -670,7 +739,9 @@ BEGIN
                 (1607, N'The document is for another season. Check the validity period of the FactSheet before adding the rows.',
                        N'Belge başka bir sezona ait. Satırları eklemeden önce FactSheet''in geçerlilik dönemini kontrol edin.'),
                 (1608, N'Season in Document',
-                       N'Belgedeki Sezon')
+                       N'Belgedeki Sezon'),
+                (1609, N'Similar Row Exists',
+                       N'Benzeri Var')
           ) AS V ([Order], [NameEN], [NameTR])
     WHERE  NOT EXISTS (SELECT 1
                        FROM   [system].[Captions] AS C
@@ -683,16 +754,16 @@ BEGIN
     SET    [CaptionCode] = CONCAT(N'CAP', [CaptionID])
     WHERE  [Group] = 1003
     AND    [Lines] = 1003
-    AND    [Order] BETWEEN 1588 AND 1608
+    AND    [Order] BETWEEN 1588 AND 1609
     AND    ISNULL([CaptionCode], N'') = N'';
 END;
 GO
 
-/* Kontrol: tablo, yordam ve metin sayıları (1, 5, en çok 21). */
+/* Kontrol: tablo, yordam ve metin sayıları (1, 5, en çok 22). */
 SELECT (SELECT COUNT(*) FROM sys.tables AS T
         WHERE T.[object_id] = OBJECT_ID(N'[common].[HotelFactsheetProposals]')) AS [Tables],
        (SELECT COUNT(*) FROM sys.procedures AS P
         WHERE P.[name] LIKE N'%HotelFactsheetProposal%' AND SCHEMA_NAME(P.[schema_id]) = N'common') AS [Procedures],
        (SELECT COUNT(*) FROM [system].[Captions] AS C
-        WHERE C.[Group] = 1003 AND C.[Lines] = 1003 AND C.[Order] BETWEEN 1588 AND 1608) AS [Captions];
+        WHERE C.[Group] = 1003 AND C.[Lines] = 1003 AND C.[Order] BETWEEN 1588 AND 1609) AS [Captions];
 GO
