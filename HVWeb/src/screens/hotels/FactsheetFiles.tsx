@@ -7,7 +7,7 @@ import { Glyph } from '../../components/NavPane';
 import { C_GLYPH_ADD } from '../../lib/catalog';
 import { log } from '../../lib/log';
 import { uiText } from '../../lib/uiTexts';
-import { C_ENTITY_FILES, C_MAX_FILE_BYTES, C_VIEW_CHOICES, fileNameOf, fileSizeText, shortFileName } from './factsheets';
+import { C_ENTITY_FILES, C_MAX_FILE_BYTES, C_VIEW_CHOICES, fileNameOf, fileSizeText, isPdf, shortFileName } from './factsheets';
 import { useFactsheetRows, type FactsheetTabProps } from './useFactsheetRows';
 
 const C_KEY = 'FactsheetFileID';
@@ -16,13 +16,15 @@ const C_LANGUAGES = ['', 'TR', 'EN', 'DE', 'RU', 'FR', 'NL', 'PL'];
 
 interface FactsheetFilesProps extends FactsheetTabProps {
   hotelId: number;
+  /** PDF'i yapay zekâya okutur; okuma sürerken ya da bekleyen öneri varken yoktur. */
+  onExtract?: (AFileId: number) => void;
 }
 
 /**
  * Factsheet'in belgeleri: dosya otelin dosyalarına yüklenir ve buraya bağlanır. Otelin var olan dosyası ya da başka bir
  * factsheet'e bağlı dosya da seçilebilir (tek PDF birkaç oteli anlatıyorsa yeniden yüklenmez).
  */
-export function FactsheetFiles({ factsheetId, hotelId, listLanguage, canCreate, canUpdate, canDelete, onSaved }: FactsheetFilesProps) {
+export function FactsheetFiles({ factsheetId, hotelId, listLanguage, canCreate, canUpdate, canDelete, onSaved, onExtract }: FactsheetFilesProps) {
   const { authorizedRequest } = useAuth();
   const catalog = useCatalog();
   const { api, rows, loading, busy, error, setError, run, save, remove } = useFactsheetRows(C_ENTITY_FILES, C_KEY, factsheetId, listLanguage, onSaved);
@@ -30,6 +32,7 @@ export function FactsheetFiles({ factsheetId, hotelId, listLanguage, canCreate, 
   const [language, setLanguage] = useState('');
   const [fileId, setFileId] = useState(0);
   const [confirmId, setConfirmId] = useState(0);
+  const [extractId, setExtractId] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -84,6 +87,13 @@ export function FactsheetFiles({ factsheetId, hotelId, listLanguage, canCreate, 
     await remove(ARow);
   }
 
+  // Belge yapay zekâ servisine gönderilir; bu yüzden ikinci tıklamayla onaylanır.
+  function extract(AFileId: number) {
+    if (extractId !== AFileId) return setExtractId(AFileId);
+    setExtractId(0);
+    onExtract?.(AFileId);
+  }
+
   const languageOptions = (ACurrent: string) =>
     [...new Set([...C_LANGUAGES, ACurrent])].map((L) => (
       <option key={L} value={L} translate="no">{L || '–'}</option>
@@ -117,6 +127,13 @@ export function FactsheetFiles({ factsheetId, hotelId, listLanguage, canCreate, 
         </div>
       )}
       {error && <div className="alert alert-critical" role="alert">{error}</div>}
+      {extractId > 0 && (
+        <div className="alert alert-caution factsheets-alert" role="alert">
+          <span>The document will be sent to the AI service to be read. Continue?</span>
+          <button type="button" className="btn" onClick={() => extract(extractId)}>Continue</button>
+          <button type="button" className="btn btn-subtle" onClick={() => setExtractId(0)}>Cancel</button>
+        </div>
+      )}
       <div className="table-wrap">
         <table className="grid cascade-grid">
           <thead>
@@ -141,6 +158,9 @@ export function FactsheetFiles({ factsheetId, hotelId, listLanguage, canCreate, 
                 </td>
                 <td className="num">{fileSizeText(Number(R.FileSize ?? 0))}</td>
                 <td className="num">
+                  {canCreate && onExtract && isPdf(String(R.FilePath ?? '')) && (
+                    <button type="button" className="btn btn-subtle" disabled={busy || extractId > 0} onClick={() => extract(Number(R.FileID))}>{uiText(catalog.uiTexts, 'Read with AI')}</button>
+                  )}
                   {canDelete && (
                     <button type="button" className={`btn ${confirmId === Number(R[C_KEY]) ? 'btn-critical' : 'btn-subtle'}`} disabled={busy} onClick={() => void unlink(R)}>
                       {uiText(catalog.uiTexts, confirmId === Number(R[C_KEY]) ? 'Confirm delete' : 'Unlink')}

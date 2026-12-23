@@ -7,10 +7,10 @@ DUnitX konsol projesi (Delphi 13, Win64/Win32) ve SQL kabul testleri. Kapsam şi
 | Yol | İçerik |
 |---|---|
 | `HVTests.dpr / .dproj` | Test projesi. Üretim unit'leri `..\HVApiServer`, `..\HVDesktop`, `..\HVMcpServer` altından `in` yoluyla alınır; kopya yoktur. |
-| `Source\Api` | Sunucu: `uApiCrypto`, `uApiPassword`, `uApiJwt`, `uApiErrorMapper`; AI asistanı: `uAiClaude`, `uAiTools`, `uAiRateLimiter`, `uAiKnowledge`; MCP: `uMcpSqlGuard` |
+| `Source\Api` | Sunucu: `uApiCrypto`, `uApiPassword`, `uApiJwt`, `uApiErrorMapper`; AI asistanı: `uAiClaude`, `uAiTools`, `uAiRateLimiter`, `uAiKnowledge`; FactSheet okuma: `uFactsheetPrompt`; MCP: `uMcpSqlGuard` |
 | `Source\Desktop` | İstemci: `uUserGrants`, `uLabelSets`, `uJsonHelper`, `uListLayouts`, `uShortcuts`, `uViewState`; Türkçe sözlük (`TestLanguageDictionary`) |
 | `Source\Contracts` | Katmanlar arası sözleşme: form kayıtlarının ekranı (`Details.screen`, `075`) ↔ `[system].[EntityFormID]`, ekran tanımlarının yordam → sunucu JSON'u → masaüstü yolu (`TestScreenDefsContract`), entity ↔ yordam imzaları (veritabanlı, `Integration`) |
-| `Sql` | T-SQL kabul testleri (`T001` … `T022`); salt okunur. Common: `T018`, `T020`, `T022`; Workspace: `T021` |
+| `Sql` | T-SQL kabul testleri (`T001` … `T023`); salt okunur. Common: `T018`, `T020`, `T022`, `T023`; Workspace: `T021` |
 | `RunTests.bat` | Derle + çalıştır + (isteğe bağlı) SQL testleri |
 
 ## Çalıştırma

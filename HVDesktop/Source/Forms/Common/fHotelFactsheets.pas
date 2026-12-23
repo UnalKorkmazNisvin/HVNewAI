@@ -38,8 +38,10 @@ type
   /// Otel FactSheet'leri (form 10190; Sql\091). Solda factsheet listesi (arama, durum süzgeci); sağda seçilenin
   /// başlığı (otel, sezon, geçerlilik dönemi, konsept, belgedeki oda sayısı) ve üç sekme: Features (bölümlere
   /// ayrılmış olanaklar), Rooms (belgedeki odalar ve otelin odalarıyla eşleşmesi), Documents (PDF'ler). Her kayıt
-  /// kendi Save düğmesiyle hemen yazılır. Yalnızca taslak değişir; onaylanan factsheet önce taslağa alınır. Aynı
-  /// otelin onaylı iki factsheet'inin dönemi çakışamaz (sunucu 409). Otel kartına hiçbir şey yazılmaz.
+  /// kendi Save düğmesiyle hemen yazılır. Documents sekmesindeki PDF yapay zekâya okutulabilir (Sql\092): çıkan
+  /// satırlar Suggestions sekmesinde gösterilir, yalnızca seçilenler factsheet'e eklenir. Yalnızca taslak değişir;
+  /// onaylanan factsheet önce taslağa alınır. Aynı otelin onaylı iki factsheet'inin dönemi çakışamaz (sunucu 409).
+  /// Otel kartına hiçbir şey yazılmaz.
   /// Web karşılığı: HVWeb\src\screens\hotels. Tag = FormID.
   TfrmHotelFactsheets = class(TForm)
     pnlHeader: TPanel;
@@ -94,11 +96,24 @@ type
     btnUnlink: TButton;
     cmbAvailable: TComboBox;
     btnLink: TButton;
+    btnExtract: TButton;
+    tabProposal: TTabSheet;
+    pnlProposal: TPanel;
+    lblProposal: TLabel;
+    clbProposal: TCheckListBox;
+    mmoProposal: TMemo;
+    pnlProposalButtons: TPanel;
+    btnProposalAdd: TButton;
+    btnProposalAll: TButton;
+    btnProposalNone: TButton;
+    btnProposalDiscard: TButton;
     tmrSearch: TTimer;
+    tmrProposal: TTimer;
     procedure btnApproveClick(Sender: TObject);
     procedure btnArchiveClick(Sender: TObject);
     procedure btnDeleteClick(Sender: TObject);
     procedure btnDraftClick(Sender: TObject);
+    procedure btnExtractClick(Sender: TObject);
     procedure btnFileSaveClick(Sender: TObject);
     procedure btnHotelClick(Sender: TObject);
     procedure btnItemDeleteClick(Sender: TObject);
@@ -107,6 +122,10 @@ type
     procedure btnLinkClick(Sender: TObject);
     procedure btnNewClick(Sender: TObject);
     procedure btnOpenClick(Sender: TObject);
+    procedure btnProposalAddClick(Sender: TObject);
+    procedure btnProposalAllClick(Sender: TObject);
+    procedure btnProposalDiscardClick(Sender: TObject);
+    procedure btnProposalNoneClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
     procedure btnRoomDeleteClick(Sender: TObject);
     procedure btnRoomNewClick(Sender: TObject);
@@ -114,6 +133,8 @@ type
     procedure btnSaveClick(Sender: TObject);
     procedure btnUnlinkClick(Sender: TObject);
     procedure btnUploadClick(Sender: TObject);
+    procedure clbProposalClick(Sender: TObject);
+    procedure clbProposalClickCheck(Sender: TObject);
     procedure clbRoomsClickCheck(Sender: TObject);
     procedure cmbAvailableChange(Sender: TObject);
     procedure cmbStatusChange(Sender: TObject);
@@ -121,6 +142,7 @@ type
     procedure FormResize(Sender: TObject);
     procedure pgcDetailsChange(Sender: TObject);
     procedure splMainMoved(Sender: TObject);
+    procedure tmrProposalTimer(Sender: TObject);
     procedure tmrSearchTimer(Sender: TObject);
   strict private
     /// Sunucudan yanıtı beklenen istek sayısı.
@@ -141,6 +163,15 @@ type
     FFiles: TFactsheetItems;
     FHotelRoomIDs: TArray<Integer>;
     FAvailableIDs: TArray<Integer>;
+    /// Factsheet'in son okuması (yoksa 0) ve bekleyen önerinin satırları.
+    FProposalID: Integer;
+    FProposalStatus: Integer;
+    FProposalVersion: Int64;
+    FProposalRows: TFactsheetItems;
+    /// clbProposal satırlarının FProposalRows sırası; bölüm başlığında -1.
+    FProposalIndexes: TArray<Integer>;
+    /// Durum yoklaması sürüyor (Busy sayılmaz: kullanıcı bu sırada giriş yapabilir).
+    FPolling: Boolean;
     FHeaderPanel: TFieldPanel;
     FItemPanel: TFieldPanel;
     FRoomPanel: TFieldPanel;
@@ -154,11 +185,14 @@ type
     procedure BuildGrids;
     procedure BuildPanels;
     function CanChange(AAction: TGrantAction): Boolean;
+    function CheckedProposals: string;
     function CheckedRooms: string;
+    procedure CheckProposals(AChecked: Boolean);
     procedure ChildSaved(const AEntity: string; ASelectID: Integer);
     function ChoicesOf(const AKind: string; AEmpty: Boolean): TArray<TFieldChoice>;
     procedure ChoicesLoaded(const AJson: string; const AError: string);
     procedure ClearDirty;
+    procedure ClearProposals;
     procedure ClearRecord;
     function ConfirmDelete: Boolean;
     procedure DeleteChild(const AEntity: string; AID: Integer);
@@ -167,9 +201,11 @@ type
     procedure FileSelected(Sender: TObject);
     procedure FillFiles(ASelectID: Integer);
     procedure FillItems(ASelectID: Integer);
+    procedure FillProposals;
     procedure FillRooms(ASelectID: Integer);
     function HasChanges: Boolean;
     function IsDraft: Boolean;
+    function IsPdfSelected: Boolean;
     function ItemLeave: Boolean;
     procedure ItemSelected(Sender: TObject);
     procedure ListLoaded(const AJson: string; const AError: string);
@@ -182,7 +218,8 @@ type
     function RoomLeave: Boolean;
     procedure RoomSelected(Sender: TObject);
     function RowOf(AItems: TFactsheetItems; const AKeyField: string; AID: Integer): TJSONObject;
-    procedure RunRequest(const AWork: TFunc<string>; const ADone: TProc<string, string>);
+    /// AQuiet: arka plandaki yoklama; düğmeler ve alanlar kapanmaz.
+    procedure RunRequest(const AWork: TFunc<string>; const ADone: TProc<string, string>; AQuiet: Boolean = False);
     procedure SaveChild(const AEntity: string; const AKeyField: string; ARow: TJSONObject; ABody: TJSONObject);
     procedure SaveHeader;
     procedure SaveStatus(AStatus: Integer);
@@ -190,6 +227,7 @@ type
     procedure Setup(AFormID: Integer; const ATitle: string);
     procedure ShowInfo(const AText: string);
     procedure ShowItem;
+    procedure ShowProposals(ARoot: TJSONValue);
     procedure ShowRecord(ARoot: TJSONValue; ARecord: TJSONObject);
     procedure ShowRoom;
     procedure SizeGrids;
@@ -243,16 +281,24 @@ const
   C_ENTITY_ITEMS      = 'hotelfactsheetitems';
   C_ENTITY_ROOMS      = 'hotelfactsheetrooms';
   C_ENTITY_FILES      = 'hotelfactsheetfiles';
+  C_ENTITY_PROPOSALS  = 'hotelfactsheetproposals';
+  C_ENTITY_PROP_ROWS  = 'hotelfactsheetproposalrows';
   C_ENTITY_HOTELS     = 'hotels';
   C_KEY_FACTSHEET     = 'FactsheetID';
   C_KEY_ITEM          = 'FactsheetItemID';
   C_KEY_ROOM          = 'FactsheetRoomID';
   C_KEY_FILE          = 'FactsheetFileID';
+  C_KEY_PROPOSAL      = 'ProposalID';
   C_VIEW_DATA         = 0;
   C_VIEW_CHOICES      = 1;
   C_STATUS_DRAFT      = 1;
   C_STATUS_APPROVED   = 2;
   C_STATUS_ARCHIVED   = 3;
+  // Öneri durumları (Sql\092); 4 eklendi ve 5 vazgeçildi ekranda gösterilmez.
+  C_PROPOSAL_NONE     = 0;
+  C_PROPOSAL_READING  = 1;
+  C_PROPOSAL_READY    = 2;
+  C_PROPOSAL_FAILED   = 3;
   C_FIRST_SECTION     = 1;
   C_LAST_SECTION      = 7;
   C_LAST_FEE          = 3;
@@ -295,6 +341,14 @@ const
   C_PART_HOTEL_ROOMS  = 'hotelRooms';
   C_PART_FILES        = 'files';
   C_PART_AVAILABLE    = 'available';
+  C_PART_PROPOSALS    = 'proposals';
+  C_PART_PROP_ROWS    = 'proposalRows';
+  C_PROP_HEADER       = 'Header';
+  C_PROP_ROOM         = 'Room';
+  C_PROP_TOTAL_ROOMS  = 'TotalRooms';
+  C_PROP_PERIOD       = 'Period';
+  C_PDF_EXT           = '.pdf';
+  C_LIST_MARGIN       = 40;     // onay kutusu ve kenar boşluğu
 
   C_CAP_ALL           = 10155;   // All (Hepsi)
   C_CAP_DRAFT         = 21933;   // Draft (Taslak)
@@ -332,6 +386,8 @@ const
   C_CAP_DATE          = 10741;   // Date (Tarih)
   C_CAP_LOADING       = 23713;   // Loading... (035)
   C_CAP_SAVED         = 23727;   // Saved. (064)
+  C_CAP_ROOMS         = 19238;   // Rooms (Odalar)
+  C_CAP_CURRENT_VALUE = 12458;   // Current Value (Güncel Değer)
   C_MESSAGE_CONFIRM_DELETE = 20882;   // silme onayı (fBaseEdit ile aynı)
   C_NO_MESSAGE        = 0;
   C_CONFIRM_FOCUS_NO  = 2;
@@ -444,6 +500,49 @@ begin
   AddPart('', TJsonHelper.Str(AItem, 'Condition'), '');
 end;
 
+function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;
+begin
+  Result := ALeft;
+  if (ALeft <> '') and (ARight <> '') then
+    Result := Result + ASeparator;
+  Result := Result + ARight;
+end;
+
+// Öneri satırının listedeki metni.
+function ProposalText(ARow: TJSONObject): string;
+var
+  LField: string;
+begin
+  if TJsonHelper.Str(ARow, 'Kind') = C_PROP_HEADER then
+  begin
+    LField := TJsonHelper.Str(ARow, C_FIELD_ITEM_NAME);
+    if LField = C_PROP_TOTAL_ROOMS then
+      Result := TLocalizer.Text('Factsheets.DocumentRooms', 'Rooms in Document')
+    else if LField = C_PROP_PERIOD then
+      Result := TLocalizer.Text('Factsheets.Period', 'Validity Period')
+    else
+      Result := TLocalizer.Text('Factsheets.Concept', 'Concept');
+    Result := Result + ': ' + TJsonHelper.Str(ARow, 'Value');
+    if TJsonHelper.Str(ARow, 'CurrentValue') <> '' then
+      Result := Format('%s (%s: %s)', [Result, TLocalizer.Caption(C_CAP_CURRENT_VALUE, 'Current Value'),
+        TJsonHelper.Str(ARow, 'CurrentValue')]);
+  end
+  else
+  begin
+    Result := TJsonHelper.Str(ARow, C_FIELD_ITEM_NAME);
+    if not SameText(Result, TJsonHelper.Str(ARow, 'FeatureText')) then
+      Result := JoinText(Result, ' | ', TJsonHelper.Str(ARow, 'FeatureText'));
+    if TJsonHelper.Int(ARow, 'FeeType') > 0 then
+      Result := JoinText(Result, ' | ', FeeText(TJsonHelper.Int(ARow, 'FeeType')));
+    if TJsonHelper.Int(ARow, 'Reservation') > 0 then
+      Result := JoinText(Result, ' | ', ReservationText(TJsonHelper.Int(ARow, 'Reservation')));
+    Result := JoinText(Result, ' | ', TJsonHelper.Str(ARow, 'Beds'));
+    Result := JoinText(Result, ' | ', ItemSummary(ARow));
+  end;
+  if TJsonHelper.Int(ARow, 'Exists') > 0 then
+    Result := JoinText(Result, ' | ', TLocalizer.Text('Factsheets.AlreadyAdded', 'Already Added'));
+end;
+
 { TfrmHotelFactsheets }
 
 class constructor TfrmHotelFactsheets.CreateLive;
@@ -476,6 +575,13 @@ begin
   // DFM okunamadan çıkılmışsa kontroller nil olabilir.
   if tmrSearch <> nil then
     tmrSearch.Enabled := False;
+  if tmrProposal <> nil then
+    tmrProposal.Enabled := False;
+  if clbProposal <> nil then
+  begin
+    clbProposal.OnClick      := nil;
+    clbProposal.OnClickCheck := nil;
+  end;
   if edtSearch <> nil then
     edtSearch.OnChange := nil;
   if cmbStatus <> nil then
@@ -489,6 +595,7 @@ begin
   FItems.Free;
   FRooms.Free;
   FFiles.Free;
+  FProposalRows.Free;
   inherited;
 end;
 
@@ -537,6 +644,8 @@ begin
   TNavPane.ColorPanel(pnlMatch, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRoomButtons, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlFiles, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlProposal, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlProposalButtons, C_NAV_COLOR_CONTENT);
   lblTitle.Caption      := ATitle;
   lblInfo.Font.Color    := C_NAV_COLOR_SUBTLE;
   lblCount.Font.Color   := C_NAV_COLOR_SUBTLE;
@@ -548,6 +657,10 @@ begin
   btnDraft.Caption      := TLocalizer.Text('Factsheets.ToDraft', 'Return to Draft');
   btnLink.Caption       := TLocalizer.Text('Factsheets.Link', 'Link File');
   btnUnlink.Caption     := TLocalizer.Text('Factsheets.Unlink', 'Unlink');
+  btnExtract.Caption         := TLocalizer.Text('Factsheets.ReadWithAI', 'Read with AI');
+  btnProposalAdd.Caption     := TLocalizer.Text('Factsheets.AddSelected', 'Add Selected');
+  btnProposalNone.Caption    := TLocalizer.Text('Factsheets.ClearSelection', 'Clear Selection');
+  btnProposalDiscard.Caption := TLocalizer.Text('Factsheets.DiscardSuggestions', 'Discard Suggestions');
   cmbStatus.Items.Add(TLocalizer.Caption(C_CAP_ALL, 'All'));
   for LStatus := C_STATUS_DRAFT to C_STATUS_ARCHIVED do
     cmbStatus.Items.Add(StatusText(LStatus));
@@ -558,6 +671,7 @@ begin
   FItems := TFactsheetItems.Create(True);
   FRooms := TFactsheetItems.Create(True);
   FFiles := TFactsheetItems.Create(True);
+  FProposalRows := TFactsheetItems.Create(True);
   BuildGrids;
   BuildPanels;
   TShortcuts.Bind(Self, scNew, btnNew);
@@ -757,6 +871,14 @@ begin
   btnOpen.Enabled      := LIdle and (FFileGrid.CurrentID <> C_NO_ID);
   btnFileSave.Enabled  := LUpdate and (FFileGrid.CurrentID <> C_NO_ID);
   btnUnlink.Enabled    := LDelete and (FFileGrid.CurrentID <> C_NO_ID);
+
+  btnExtract.Enabled := LCreate and IsPdfSelected and
+    not (FProposalStatus in [C_PROPOSAL_READING, C_PROPOSAL_READY]);
+  // Ekleme başlığı da değiştirebilir: yarım kalan giriş önce kaydedilir ya da bırakılır.
+  btnProposalAdd.Enabled     := LCreate and LUpdate and not HasChanges and (CheckedProposals <> '');
+  btnProposalAll.Enabled     := FProposalStatus = C_PROPOSAL_READY;
+  btnProposalNone.Enabled    := FProposalStatus = C_PROPOSAL_READY;
+  btnProposalDiscard.Enabled := LOpen and (FProposalID <> C_NO_ID) and CanChange(gaCreate);
 end;
 
 procedure TfrmHotelFactsheets.SetPending(ADelta: Integer);
@@ -766,12 +888,14 @@ begin
 end;
 
 // İş arka planda yapılır; sonuç (metin, hata) ana thread'de ADone'a verilir.
-procedure TfrmHotelFactsheets.RunRequest(const AWork: TFunc<string>; const ADone: TProc<string, string>);
+procedure TfrmHotelFactsheets.RunRequest(const AWork: TFunc<string>; const ADone: TProc<string, string>;
+  AQuiet: Boolean);
 var
   LSelf: TfrmHotelFactsheets;
 begin
   LSelf := Self;
-  SetPending(1);
+  if not AQuiet then
+    SetPending(1);
   TTask.Run(
     procedure
     var
@@ -797,8 +921,11 @@ begin
           // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
           if IsLive(LSelf) then
           begin
-            LSelf.SetPending(-1);
-            LSelf.FErrorState := LState;
+            if not AQuiet then
+            begin
+              LSelf.SetPending(-1);
+              LSelf.FErrorState := LState;
+            end;
             ADone(LResult, LError);
           end;
         end);
@@ -1102,6 +1229,7 @@ begin
   FItems.Clear;
   FRooms.Clear;
   FFiles.Clear;
+  ClearProposals;
   FHotelRoomIDs := nil;
   FAvailableIDs := nil;
   clbRooms.Items.Clear;
@@ -1124,11 +1252,13 @@ var
   LChoiceFilter: string;
   LClient: THVApiClient;
   LLanguage: string;
+  LProposalFilter: string;
   LSelf: TfrmHotelFactsheets;
 begin
   LLanguage     := TLocalizer.Language;
   LChildFilter  := Format('{"Language":"%s","FactsheetID":%d,"View":%d}', [LLanguage, AID, C_VIEW_DATA]);
   LChoiceFilter := Format('{"Language":"%s","FactsheetID":%d,"View":%d}', [LLanguage, AID, C_VIEW_CHOICES]);
+  LProposalFilter := Format('{"Language":"%s","FactsheetID":%d}', [LLanguage, AID]);
   LClient       := TAppContext.Client;
   LSelf         := Self;
   RunRequest(
@@ -1140,7 +1270,9 @@ begin
         ',"' + C_PART_ROOMS + '":' + LClient.EntityList(C_ENTITY_ROOMS, LChildFilter) +
         ',"' + C_PART_HOTEL_ROOMS + '":' + LClient.EntityList(C_ENTITY_ROOMS, LChoiceFilter) +
         ',"' + C_PART_FILES + '":' + LClient.EntityList(C_ENTITY_FILES, LChildFilter) +
-        ',"' + C_PART_AVAILABLE + '":' + LClient.EntityList(C_ENTITY_FILES, LChoiceFilter) + '}';
+        ',"' + C_PART_AVAILABLE + '":' + LClient.EntityList(C_ENTITY_FILES, LChoiceFilter) +
+        ',"' + C_PART_PROPOSALS + '":' + LClient.EntityList(C_ENTITY_PROPOSALS, LProposalFilter) +
+        ',"' + C_PART_PROP_ROWS + '":' + LClient.EntityList(C_ENTITY_PROP_ROWS, LProposalFilter) + '}';
     end,
     procedure(AJson: string; AError: string)
     begin
@@ -1236,6 +1368,7 @@ begin
   FillItems(FItemGrid.CurrentID);
   FillRooms(FRoomGrid.CurrentID);
   FillFiles(FFileGrid.CurrentID);
+  ShowProposals(ARoot);
   pgcDetails.Visible := True;
   FieldChanged(FHeaderPanel);
   SizeGrids;
@@ -1915,6 +2048,331 @@ end;
 procedure TfrmHotelFactsheets.btnUnlinkClick(Sender: TObject);
 begin
   DeleteChild(C_ENTITY_FILES, FFileGrid.CurrentID);
+end;
+
+{ Yapay zekâ önerileri }
+
+function TfrmHotelFactsheets.IsPdfSelected: Boolean;
+var
+  LItem: TJSONObject;
+begin
+  LItem  := RowOf(FFiles, C_KEY_FILE, FFileGrid.CurrentID);
+  Result := (LItem <> nil) and SameText(ExtractFileExt(TJsonHelper.Str(LItem, C_FIELD_FILE_PATH)), C_PDF_EXT);
+end;
+
+// Belge sunucudan yapay zekâ servisine gider; bu yüzden her seferinde sorulur.
+procedure TfrmHotelFactsheets.btnExtractClick(Sender: TObject);
+var
+  LClient: THVApiClient;
+  LFactsheetID: Integer;
+  LFileID: Integer;
+  LItem: TJSONObject;
+  LSelf: TfrmHotelFactsheets;
+begin
+  LItem := RowOf(FFiles, C_KEY_FILE, FFileGrid.CurrentID);
+  if Busy or (LItem = nil) or not TfrmMessage.Confirm(C_NO_MESSAGE, C_CONFIRM_FOCUS_NO,
+    TLocalizer.Text('Factsheets.ConfirmRead', 'The document will be sent to the AI service to be read. Continue?')) then
+    Exit;
+  LFactsheetID := FRecordID;
+  LFileID      := TJsonHelper.Int(LItem, C_FIELD_FILE_ID);
+  LClient      := TAppContext.Client;
+  LSelf        := Self;
+  RunRequest(
+    function: string
+    begin
+      Result := IntToStr(LClient.ExtractFactsheet(LFactsheetID, LFileID));
+    end,
+    procedure(AResult: string; AError: string)
+    begin
+      LSelf.ShowInfo(AError);
+      if AError = '' then
+        LSelf.LoadRecord(LFactsheetID);
+    end);
+end;
+
+// Okuma sürerken durum yoklanır. Yanıt gelene kadar başka factsheet açılmışsa sonuç atılır.
+procedure TfrmHotelFactsheets.tmrProposalTimer(Sender: TObject);
+var
+  LClient: THVApiClient;
+  LFactsheetID: Integer;
+  LFilterJson: string;
+  LSelf: TfrmHotelFactsheets;
+begin
+  if Busy or FPolling or (FRecordID = C_NO_ID) then
+    Exit;
+  FPolling     := True;
+  LFactsheetID := FRecordID;
+  LFilterJson  := Format('{"Language":"%s","FactsheetID":%d}', [TLocalizer.Language, LFactsheetID]);
+  LClient      := TAppContext.Client;
+  LSelf        := Self;
+  RunRequest(
+    function: string
+    begin
+      Result := '{"' + C_PART_PROPOSALS + '":' + LClient.EntityList(C_ENTITY_PROPOSALS, LFilterJson) +
+        ',"' + C_PART_PROP_ROWS + '":' + LClient.EntityList(C_ENTITY_PROP_ROWS, LFilterJson) + '}';
+    end,
+    procedure(AJson: string; AError: string)
+    var
+      LRoot: TJSONValue;
+    begin
+      LSelf.FPolling := False;
+      // Hata gösterilmez: bir sonraki yoklama yeniden dener.
+      if (AError = '') and (LSelf.FRecordID = LFactsheetID) then
+      begin
+        LRoot := TJSONObject.ParseJSONValue(AJson);
+        try
+          LSelf.ShowProposals(LRoot);
+        finally
+          LRoot.Free;
+        end;
+      end;
+    end, True);
+end;
+
+procedure TfrmHotelFactsheets.ClearProposals;
+begin
+  FProposalID      := C_NO_ID;
+  FProposalStatus  := C_PROPOSAL_NONE;
+  FProposalVersion := 0;
+  FProposalRows.Clear;
+  FillProposals;
+  lblProposal.Caption    := '';
+  tabProposal.TabVisible := False;
+  tmrProposal.Enabled    := False;
+end;
+
+// En yeni okuma listenin ilk satırıdır. Değişmemişse kullanıcının seçimi korunur.
+procedure TfrmHotelFactsheets.ShowProposals(ARoot: TJSONValue);
+var
+  LError: string;
+  LHotel: string;
+  LID: Integer;
+  LItems: TFactsheetItems;
+  LStarted: Boolean;
+  LStatus: Integer;
+  LVersion: Int64;
+begin
+  LError   := '';
+  LHotel   := '';
+  LID      := C_NO_ID;
+  LStatus  := C_PROPOSAL_NONE;
+  LVersion := 0;
+  LItems   := ReadItems(ARoot, C_PART_PROPOSALS);
+  try
+    if (LItems.Count > 0) and (TJsonHelper.Int(LItems[0], C_FIELD_STATUS) <= C_PROPOSAL_FAILED) then
+    begin
+      LID      := TJsonHelper.Int(LItems[0], C_KEY_PROPOSAL);
+      LStatus  := TJsonHelper.Int(LItems[0], C_FIELD_STATUS);
+      LVersion := StrToInt64Def(TJsonHelper.Str(LItems[0], C_FIELD_ROW_VERSION), 0);
+      LError   := TJsonHelper.Str(LItems[0], 'Error');
+      LHotel   := TJsonHelper.Str(LItems[0], 'DocumentHotel');
+    end;
+  finally
+    LItems.Free;
+  end;
+  if LID = C_NO_ID then
+    ClearProposals
+  else if (LID <> FProposalID) or (LStatus <> FProposalStatus) or (LVersion <> FProposalVersion) then
+  begin
+    LStarted         := (LID <> FProposalID) and (LStatus = C_PROPOSAL_READING);
+    FProposalID      := LID;
+    FProposalStatus  := LStatus;
+    FProposalVersion := LVersion;
+    FreeAndNil(FProposalRows);
+    FProposalRows := ReadItems(ARoot, C_PART_PROP_ROWS);
+    FillProposals;
+    case LStatus of
+      C_PROPOSAL_READING:
+        lblProposal.Caption := TLocalizer.Text('Factsheets.Reading',
+          'The document is being read. This can take a few minutes; you can continue working.');
+      C_PROPOSAL_READY:
+        begin
+          lblProposal.Caption := TLocalizer.Text('Factsheets.SuggestionsReady',
+            'The suggestions are ready. Check them against the document and add the ones you want.');
+          if LHotel <> '' then
+            lblProposal.Caption := Format('%s: %s. %s', [TLocalizer.Text('Factsheets.DocumentHotel',
+              'Hotel in Document'), LHotel, lblProposal.Caption]);
+        end;
+    else
+      lblProposal.Caption := LError;
+    end;
+    lblProposal.Hint       := lblProposal.Caption;
+    lblProposal.ShowHint   := True;
+    tabProposal.TabVisible := True;
+    if LStarted then
+      pgcDetails.ActivePage := tabProposal;
+    ShowInfo(lblProposal.Caption);
+  end;
+  tmrProposal.Enabled := FProposalStatus = C_PROPOSAL_READING;
+  UpdateButtons;
+end;
+
+// Sunucu başlık, oda ve bölüme göre olanak sırasıyla verir; her grubun başına başlık satırı konur.
+procedure TfrmHotelFactsheets.FillProposals;
+var
+  LGroup: string;
+  LIndex: Integer;
+  LKind: string;
+  LLast: string;
+  LRow: Integer;
+  LWidth: Integer;
+begin
+  FProposalIndexes := nil;
+  LLast  := '';
+  LWidth := 0;
+  clbProposal.Items.BeginUpdate;
+  try
+    clbProposal.Items.Clear;
+    clbProposal.Canvas.Font.Assign(clbProposal.Font);
+    for LIndex := 0 to FProposalRows.Count - 1 do
+    begin
+      LKind := TJsonHelper.Str(FProposalRows[LIndex], 'Kind');
+      if LKind = C_PROP_HEADER then
+        LGroup := 'FactSheet'
+      else if LKind = C_PROP_ROOM then
+        LGroup := TLocalizer.Caption(C_CAP_ROOMS, 'Rooms')
+      else
+        LGroup := SectionText(TJsonHelper.Int(FProposalRows[LIndex], C_FIELD_SECTION));
+      if LGroup <> LLast then
+      begin
+        LRow := clbProposal.Items.Add(LGroup);
+        clbProposal.Header[LRow] := True;
+        FProposalIndexes := FProposalIndexes + [-1];
+        LLast := LGroup;
+      end;
+      LRow := clbProposal.Items.Add(ProposalText(FProposalRows[LIndex]));
+      clbProposal.Checked[LRow] := TJsonHelper.Int(FProposalRows[LIndex], 'Selected') > 0;
+      FProposalIndexes := FProposalIndexes + [LIndex];
+      LWidth := Max(LWidth, clbProposal.Canvas.TextWidth(clbProposal.Items[LRow]));
+    end;
+  finally
+    clbProposal.Items.EndUpdate;
+  end;
+  clbProposal.ScrollWidth := LWidth + C_LIST_MARGIN;
+  mmoProposal.Clear;
+end;
+
+// Seçili satırların RowKey listesi ("H2,R0,I4").
+function TfrmHotelFactsheets.CheckedProposals: string;
+var
+  LIndex: Integer;
+begin
+  Result := '';
+  for LIndex := 0 to High(FProposalIndexes) do
+  begin
+    if (FProposalIndexes[LIndex] >= 0) and clbProposal.Checked[LIndex] then
+      Result := JoinText(Result, ',', TJsonHelper.Str(FProposalRows[FProposalIndexes[LIndex]], 'RowKey'));
+  end;
+end;
+
+procedure TfrmHotelFactsheets.CheckProposals(AChecked: Boolean);
+var
+  LIndex: Integer;
+begin
+  for LIndex := 0 to High(FProposalIndexes) do
+  begin
+    if FProposalIndexes[LIndex] >= 0 then
+      clbProposal.Checked[LIndex] := AChecked;
+  end;
+  UpdateButtons;
+end;
+
+procedure TfrmHotelFactsheets.btnProposalAllClick(Sender: TObject);
+begin
+  CheckProposals(True);
+end;
+
+procedure TfrmHotelFactsheets.btnProposalNoneClick(Sender: TObject);
+begin
+  CheckProposals(False);
+end;
+
+procedure TfrmHotelFactsheets.clbProposalClickCheck(Sender: TObject);
+begin
+  UpdateButtons;
+end;
+
+// Seçilen satırın tamamı ve belgedeki dayanağı (alıntı, sayfa).
+procedure TfrmHotelFactsheets.clbProposalClick(Sender: TObject);
+var
+  LRow: TJSONObject;
+begin
+  mmoProposal.Clear;
+  if (clbProposal.ItemIndex < 0) or (clbProposal.ItemIndex > High(FProposalIndexes)) or
+    (FProposalIndexes[clbProposal.ItemIndex] < 0) then
+    Exit;
+  LRow := FProposalRows[FProposalIndexes[clbProposal.ItemIndex]];
+  mmoProposal.Lines.Add(ProposalText(LRow));
+  if TJsonHelper.Str(LRow, 'Quote') <> '' then
+    mmoProposal.Lines.Add(TLocalizer.Text('Factsheets.Quote', 'Quote from Document') + ': ' +
+      TJsonHelper.Str(LRow, 'Quote'));
+  if TJsonHelper.Str(LRow, 'PageNo') <> '' then
+    mmoProposal.Lines.Add(TLocalizer.Caption(C_CAP_PAGE, 'Page') + ': ' + TJsonHelper.Str(LRow, 'PageNo'));
+end;
+
+procedure TfrmHotelFactsheets.btnProposalAddClick(Sender: TObject);
+var
+  LBody: TJSONObject;
+  LBodyJson: string;
+  LClient: THVApiClient;
+  LID: Integer;
+  LSelf: TfrmHotelFactsheets;
+begin
+  if Busy or HasChanges or (CheckedProposals = '') then
+    Exit;
+  LBody := TJSONObject.Create;
+  try
+    LBody.AddPair('Rows', CheckedProposals);
+    LBody.AddPair(C_FIELD_ROW_VERSION, TJSONNumber.Create(FProposalVersion));
+    LBodyJson := LBody.ToJSON;
+  finally
+    LBody.Free;
+  end;
+  LID     := FProposalID;
+  LClient := TAppContext.Client;
+  LSelf   := Self;
+  RunRequest(
+    function: string
+    begin
+      Result := IntToStr(LClient.EntitySave(C_ENTITY_PROPOSALS, LID, LBodyJson));
+    end,
+    procedure(AResult: string; AError: string)
+    begin
+      if AError <> '' then
+        LSelf.ShowInfo(AError)
+      else
+      begin
+        LSelf.pgcDetails.ActivePage := LSelf.tabItems;
+        LSelf.ChildSaved(C_ENTITY_PROPOSALS, C_NO_ID);
+        LSelf.LoadList;
+      end;
+    end);
+end;
+
+procedure TfrmHotelFactsheets.btnProposalDiscardClick(Sender: TObject);
+var
+  LClient: THVApiClient;
+  LID: Integer;
+  LSelf: TfrmHotelFactsheets;
+begin
+  if Busy or (FProposalID = C_NO_ID) or ((FProposalStatus <> C_PROPOSAL_FAILED) and
+    not TfrmMessage.Confirm(C_NO_MESSAGE, C_CONFIRM_FOCUS_NO,
+    TLocalizer.Text('Factsheets.ConfirmDiscard', 'Discard the suggestions?'))) then
+    Exit;
+  LID     := FProposalID;
+  LClient := TAppContext.Client;
+  LSelf   := Self;
+  RunRequest(
+    function: string
+    begin
+      LClient.EntityDelete(C_ENTITY_PROPOSALS, LID);
+      Result := '';
+    end,
+    procedure(AResult: string; AError: string)
+    begin
+      LSelf.ShowInfo(AError);
+      LSelf.LoadRecord(LSelf.FRecordID);
+    end);
 end;
 
 end.

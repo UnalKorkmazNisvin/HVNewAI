@@ -1,0 +1,169 @@
+﻿unit TestFactsheetPrompt;
+
+interface
+
+uses
+  DUnitX.TestFramework;
+
+type
+  /// uFactsheetPrompt ve TAiResponse.ParseStream: PDF okuma isteğinin gövdesi, şeması ve akış yanıtı (ağa çıkmaz).
+  [TestFixture]
+  TFactsheetPromptTests = class
+  public
+    [Test]
+    procedure Body_IsValidJsonWithPdfBeforeText;
+    [Test]
+    procedure Body_WithoutFallback_HasNoFallbacks;
+    [Test]
+    procedure Schema_ObjectsAreClosedAndRequireAllFields;
+    [Test]
+    procedure ParseStream_JoinsTextAndUsage;
+    [Test]
+    procedure ParseStream_Overloaded_RaisesBusy;
+    [Test]
+    procedure ParseStream_Incomplete_Raises;
+  end;
+
+implementation
+
+uses
+  System.SysUtils,
+  System.Classes,
+  System.JSON,
+  uAiClaude,
+  uFactsheetPrompt;
+
+const
+  C_START = 'event: message_start'#10'data: {"type":"message_start","message":{"model":"claude-opus-5-5",' +
+    '"content":[],"usage":{"input_tokens":1200,"output_tokens":1}}}'#10#10;
+  C_TEXT = 'event: content_block_delta'#10'data: {"type":"content_block_delta","index":1,' +
+    '"delta":{"type":"text_delta","text":%s}}'#10#10;
+  C_THINKING = 'event: content_block_delta'#10'data: {"type":"content_block_delta","index":0,' +
+    '"delta":{"type":"signature_delta","signature":"sig"}}'#10#10;
+  C_END = 'event: message_delta'#10'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},' +
+    '"usage":{"output_tokens":42}}'#10#10'event: message_stop'#10'data: {"type":"message_stop"}'#10#10;
+  C_OVERLOADED = 'event: error'#10'data: {"type":"error","error":{"type":"overloaded_error",' +
+    '"message":"Overloaded"}}'#10#10;
+
+// Yanıtın gövdesi çözülmüş JSON olarak; sahibi çağırandır.
+function BuildBody(const APdf: TBytes; AServerFallback: Boolean): TJSONObject;
+var
+  LBody: TStream;
+  LBytes: TBytes;
+  LData: TFactsheetPromptData;
+  LPdf: TBytesStream;
+begin
+  LData           := Default(TFactsheetPromptData);
+  LData.HotelName := 'Sea "Hotel" @@PDF@@';
+  LData.Features  := [TFactsheetTerm.Create(20, 3, 'A la carte restaurant')];
+  LData.Views     := [TFactsheetTerm.Create(8, 0, 'Sea')];
+  LPdf := TBytesStream.Create(APdf);
+  try
+    LBody := TFactsheetPrompt.BuildBody('claude-opus-5-5', AServerFallback, LData, LPdf);
+    try
+      SetLength(LBytes, LBody.Size);
+      LBody.ReadBuffer(LBytes[0], Length(LBytes));
+    finally
+      LBody.Free;
+    end;
+  finally
+    LPdf.Free;
+  end;
+  Result := TJSONObject.ParseJSONValue(TEncoding.UTF8.GetString(LBytes)) as TJSONObject;
+end;
+
+procedure TFactsheetPromptTests.Body_IsValidJsonWithPdfBeforeText;
+var
+  LBody: TJSONObject;
+  LExpected: string;
+  LPdf: TBytes;
+begin
+  // 76 karakterden uzun Base64: satır sonu eklenmemelidir.
+  LPdf      := TEncoding.ASCII.GetBytes('%PDF-1.7 ' + StringOfChar('x', 200));
+  LExpected := 'JVBERi0xLjcg';
+  LBody     := BuildBody(LPdf, True);
+  try
+    Assert.IsNotNull(LBody);
+    Assert.IsTrue(LBody.GetValue<Boolean>('stream'));
+    Assert.AreEqual<string>('default', LBody.GetValue<string>('fallbacks'));
+    Assert.AreEqual<string>('json_schema', LBody.GetValue<string>('output_config.format.type'));
+    Assert.AreEqual<string>('document', LBody.GetValue<string>('messages[0].content[0].type'));
+    Assert.AreEqual<string>('application/pdf', LBody.GetValue<string>('messages[0].content[0].source.media_type'));
+    Assert.IsTrue(LBody.GetValue<string>('messages[0].content[0].source.data').StartsWith(LExpected));
+    Assert.AreEqual<Integer>(280, Length(LBody.GetValue<string>('messages[0].content[0].source.data')));
+    Assert.AreEqual<string>('text', LBody.GetValue<string>('messages[0].content[1].type'));
+    Assert.Contains(LBody.GetValue<string>('messages[0].content[1].text'), '20 | 3 | A la carte restaurant');
+    Assert.Contains(LBody.GetValue<string>('messages[0].content[1].text'), 'Hotel: Sea "Hotel" @@PDF@@');
+  finally
+    LBody.Free;
+  end;
+end;
+
+procedure TFactsheetPromptTests.Body_WithoutFallback_HasNoFallbacks;
+var
+  LBody: TJSONObject;
+begin
+  LBody := BuildBody(TEncoding.ASCII.GetBytes('%PDF'), False);
+  try
+    Assert.IsNull(LBody.FindValue('fallbacks'));
+  finally
+    LBody.Free;
+  end;
+end;
+
+procedure TFactsheetPromptTests.Schema_ObjectsAreClosedAndRequireAllFields;
+const
+  C_OBJECTS: array[0..3] of string = ('', 'properties.document.', 'properties.rooms.items.',
+    'properties.items.items.');
+var
+  LPath: string;
+  LSchema: TJSONObject;
+begin
+  LSchema := TJSONObject.ParseJSONValue(TFactsheetPrompt.SchemaJson) as TJSONObject;
+  try
+    for LPath in C_OBJECTS do
+    begin
+      Assert.IsFalse(LSchema.GetValue<Boolean>(LPath + 'additionalProperties'), LPath);
+      Assert.AreEqual<Integer>(Integer(LSchema.GetValue<TJSONObject>(LPath + 'properties').Count),
+        Integer(LSchema.GetValue<TJSONArray>(LPath + 'required').Count), LPath);
+    end;
+  finally
+    LSchema.Free;
+  end;
+end;
+
+procedure TFactsheetPromptTests.ParseStream_JoinsTextAndUsage;
+var
+  LResponse: TAiResponse;
+begin
+  LResponse := TAiResponse.ParseStream(C_START + C_THINKING + Format(C_TEXT, ['"{\"a\":"']) +
+    Format(C_TEXT, ['"\"\u015f\"}"']) + C_END);
+  Assert.AreEqual<string>('{"a":"'#$015F'"}', LResponse.Text);
+  Assert.AreEqual<string>(C_AI_STOP_END_TURN, LResponse.StopReason);
+  Assert.AreEqual<string>('claude-opus-5-5', LResponse.Model);
+  Assert.AreEqual<Integer>(1200, LResponse.InputTokens);
+  Assert.AreEqual<Integer>(42, LResponse.OutputTokens);
+end;
+
+procedure TFactsheetPromptTests.ParseStream_Overloaded_RaisesBusy;
+begin
+  Assert.WillRaise(
+    procedure
+    begin
+      TAiResponse.ParseStream(C_START + C_OVERLOADED);
+    end, EAiProviderBusy);
+end;
+
+procedure TFactsheetPromptTests.ParseStream_Incomplete_Raises;
+begin
+  Assert.WillRaise(
+    procedure
+    begin
+      TAiResponse.ParseStream(C_START + Format(C_TEXT, ['"{"']));
+    end, EAiProviderFailed);
+end;
+
+initialization
+  TDUnitX.RegisterTestFixture(TFactsheetPromptTests);
+
+end.

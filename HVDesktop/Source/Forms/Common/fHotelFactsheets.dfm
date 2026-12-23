@@ -514,6 +514,107 @@ object frmHotelFactsheets: TfrmHotelFactsheets
             TabOrder = 6
             OnClick = btnLinkClick
           end
+          object btnExtract: TButton
+            Left = 610
+            Top = 7
+            Width = 170
+            Height = 27
+            Caption = 'Read with AI'
+            TabOrder = 7
+            OnClick = btnExtractClick
+          end
+        end
+      end
+      object tabProposal: TTabSheet
+        Tag = 19177
+        Caption = 'Suggestions'
+        ImageIndex = 3
+        TabVisible = False
+        object pnlProposal: TPanel
+          Left = 0
+          Top = 0
+          Width = 807
+          Height = 34
+          Align = alTop
+          BevelOuter = bvNone
+          TabOrder = 0
+          object lblProposal: TLabel
+            Left = 12
+            Top = 8
+            Width = 783
+            Height = 17
+            Anchors = [akLeft, akTop, akRight]
+            AutoSize = False
+            EllipsisPosition = epEndEllipsis
+            ShowAccelChar = False
+          end
+        end
+        object clbProposal: TCheckListBox
+          Left = 0
+          Top = 34
+          Width = 807
+          Height = 358
+          Align = alClient
+          ItemHeight = 20
+          TabOrder = 1
+          OnClick = clbProposalClick
+          OnClickCheck = clbProposalClickCheck
+        end
+        object mmoProposal: TMemo
+          Left = 0
+          Top = 392
+          Width = 807
+          Height = 100
+          Align = alBottom
+          ReadOnly = True
+          ScrollBars = ssVertical
+          TabOrder = 2
+        end
+        object pnlProposalButtons: TPanel
+          Left = 0
+          Top = 492
+          Width = 807
+          Height = 43
+          Align = alBottom
+          BevelOuter = bvNone
+          TabOrder = 3
+          object btnProposalAdd: TButton
+            Left = 12
+            Top = 8
+            Width = 150
+            Height = 27
+            Caption = 'Add Selected'
+            TabOrder = 0
+            OnClick = btnProposalAddClick
+          end
+          object btnProposalAll: TButton
+            Tag = 12762
+            Left = 168
+            Top = 8
+            Width = 120
+            Height = 27
+            Caption = 'Select All'
+            TabOrder = 1
+            OnClick = btnProposalAllClick
+          end
+          object btnProposalNone: TButton
+            Left = 294
+            Top = 8
+            Width = 150
+            Height = 27
+            Caption = 'Clear Selection'
+            TabOrder = 2
+            OnClick = btnProposalNoneClick
+          end
+          object btnProposalDiscard: TButton
+            Left = 450
+            Top = 8
+            Width = 170
+            Height = 27
+            Caption = 'Discard Suggestions'
+            TabOrder = 3
+            OnClick = btnProposalDiscardClick
+          end
         end
       end
     end
@@ -523,6 +624,13 @@ object frmHotelFactsheets: TfrmHotelFactsheets
     Interval = 400
     OnTimer = tmrSearchTimer
     Left = 328
+    Top = 8
+  end
+  object tmrProposal: TTimer
+    Enabled = False
+    Interval = 5000
+    OnTimer = tmrProposalTimer
+    Left = 400
     Top = 8
   end
 end

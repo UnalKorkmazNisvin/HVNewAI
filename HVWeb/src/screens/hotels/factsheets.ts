@@ -5,6 +5,9 @@ export const C_ENTITY_FACTSHEETS = 'hotelfactsheets';
 export const C_ENTITY_ITEMS = 'hotelfactsheetitems';
 export const C_ENTITY_ROOMS = 'hotelfactsheetrooms';
 export const C_ENTITY_FILES = 'hotelfactsheetfiles';
+/** Yapay zekâ önerileri (Sql 092). */
+export const C_ENTITY_PROPOSALS = 'hotelfactsheetproposals';
+export const C_ENTITY_PROPOSAL_ROWS = 'hotelfactsheetproposalrows';
 
 export const C_VIEW_DATA = 0;
 export const C_VIEW_CHOICES = 1;
@@ -26,6 +29,12 @@ export const C_SECTIONS: ReadonlyArray<{ id: number; text: string }> = [
 ];
 export const C_FEE_TEXTS = ['Not Specified', 'Free', 'Paid Service', 'Conditional'];
 export const C_RESERVATION_TEXTS = ['Not Specified', 'No Reservation Needed', 'Reservation Required'];
+
+/** Öneri durumları; 4 (eklendi) ve 5 (vazgeçildi) gösterilmez. */
+export const C_PROPOSAL_READING = 1;
+export const C_PROPOSAL_READY = 2;
+export const C_PROPOSAL_FAILED = 3;
+export const C_HEADER_ROW_TEXTS: Readonly<Record<string, string>> = { Concept: 'Concept', TotalRooms: 'Rooms in Document', Period: 'Validity Period' };
 
 export const C_MAX_FILE_BYTES = 30 * 1024 * 1024;
 export const C_PAGE_SIZE = 100;
@@ -181,6 +190,35 @@ export function itemSummary(ARow: EntityRow): string {
     .filter((P) => P !== '')
     .join(' · ');
 }
+
+export interface Proposal {
+  id: number;
+  status: number;
+  error: string;
+  documentHotel: string;
+  rowVersion: unknown;
+}
+
+/** Son okuma listenin ilk satırıdır; eklenmiş ya da vazgeçilmişse açık öneri yoktur. */
+export function openProposal(AItems: EntityRow[]): Proposal | null {
+  const LRow = AItems[0];
+  if (!LRow || Number(LRow.Status) > C_PROPOSAL_FAILED) return null;
+  return { id: Number(LRow.ProposalID), status: Number(LRow.Status), error: text(LRow.Error), documentHotel: text(LRow.DocumentHotel), rowVersion: LRow.RowVersion };
+}
+
+/** Sunucunun önerdiği seçim: factsheet'te olmayan satırlar ve boş başlık alanları. */
+export const initialRowKeys = (ARows: EntityRow[]): ReadonlySet<string> => new Set(ARows.filter((R) => Number(R.Selected) > 0).map((R) => String(R.RowKey)));
+
+/** Satırlar sunucunun sırasıyla: başlık, odalar, bölümlere göre olanaklar; boş grup gösterilmez. */
+export function proposalGroups(ARows: EntityRow[]): Array<{ text: string; rows: EntityRow[] }> {
+  return [
+    { text: 'FactSheet', rows: ARows.filter((R) => R.Kind === 'Header') },
+    { text: 'Rooms', rows: ARows.filter((R) => R.Kind === 'Room') },
+    ...C_SECTIONS.map((S) => ({ text: S.text, rows: ARows.filter((R) => R.Kind === 'Item' && Number(R.Section) === S.id) })),
+  ].filter((G) => G.rows.length > 0);
+}
+
+export const isPdf = (APath: string) => APath.toLowerCase().endsWith('.pdf');
 
 export const roomIdsOf = (AText: string) => AText.split(',').map(Number).filter((N) => N > 0);
 

@@ -4,6 +4,7 @@ interface
 
 uses
   System.SysUtils,
+  System.Classes,
   System.JSON;
 
 type
@@ -11,6 +12,8 @@ type
   EAiNotConfigured = class(Exception);
   /// Sağlayıcıya ulaşılamadı ya da sağlayıcı isteği reddetti. Mesaj loga yazılır, istemciye gösterilmez.
   EAiProviderFailed = class(Exception);
+  /// Claude hesabı isteği kabul etmiyor (geçersiz API anahtarı, yetki ya da kredi); yeniden denemek düzeltmez.
+  EAiProviderAccount = class(EAiProviderFailed);
   /// Sağlayıcı yoğun (429 / 529) ve yeniden denemeler de başarısız oldu.
   EAiProviderBusy = class(Exception);
 
@@ -46,6 +49,9 @@ type
     CacheWriteTokens: Integer;
     /// Yanıt beklenen biçimde değilse EAiProviderFailed fırlatır.
     class function Parse(const AJson: string): TAiResponse; static;
+    /// Akış olarak istenen ("stream": true) yanıtın tamamı (SSE metni). Metin blokları birleştirilir; ToolCalls ve
+    /// ContentJson dolmaz. Akış hata olayıyla ya da message_stop gelmeden biterse exception fırlatır.
+    class function ParseStream(const AEvents: string): TAiResponse; static;
   end;
 
   /// Tek bir sorunun konuşması. tools ve system sabittir (önbelleğe alınır); messages yalnızca sona eklenir,
@@ -79,8 +85,14 @@ type
     class function RetryDelayMs(const ARetryAfter: string; AAttempt: Integer): Integer; static;
   public
     class function IsRetryable(AStatusCode: Integer): Boolean; static;
+    /// Hata hesapla mı ilgili? Yetersiz kredi HTTP 400 invalid_request_error olarak gelir; mesajından anlaşılır.
+    class function IsAccountError(AStatusCode: Integer; const AError: string): Boolean; static;
     class function Send(const AApiKey: string; const ABody: string; ATimeoutSeconds: Integer;
-      AServerFallback: Boolean): string; static;
+      AServerFallback: Boolean): string; overload; static;
+    /// Büyük gövde (ör. Base64 PDF) için: gövde UTF-8 akıştır, string'e çevrilmez. Akışın sahibi çağırandır; her
+    /// denemede baştan gönderilir.
+    class function Send(const AApiKey: string; ABody: TStream; ATimeoutSeconds: Integer;
+      AServerFallback: Boolean): string; overload; static;
   end;
 
 const
@@ -92,7 +104,6 @@ const
 implementation
 
 uses
-  System.Classes,
   System.Diagnostics,
   System.Generics.Collections,
   System.Net.HttpClient,
@@ -122,6 +133,19 @@ const
   C_ERROR_TEXT_MAX      = 300;
   C_BLOCK_TEXT          = 'text';
   C_BLOCK_TOOL_USE      = 'tool_use';
+  C_SSE_DATA            = 'data:';
+  C_EVENT_START         = 'message_start';
+  C_EVENT_BLOCK_DELTA   = 'content_block_delta';
+  C_EVENT_DELTA         = 'message_delta';
+  C_EVENT_STOP          = 'message_stop';
+  C_EVENT_ERROR         = 'error';
+  C_DELTA_TEXT          = 'text_delta';
+  C_ERROR_OVERLOADED    = 'overloaded_error';
+  C_ERROR_CREDIT        = 'credit balance';
+  C_HTTP_BAD_REQUEST    = 400;
+  C_HTTP_UNAUTHORIZED   = 401;
+  C_HTTP_PAYMENT        = 402;
+  C_HTTP_FORBIDDEN      = 403;
 
 { TAiToolResult }
 
@@ -198,6 +222,78 @@ begin
   finally
     LJson.Free;
   end;
+end;
+
+// Akış olayları: her olay "event:" ve "data:" satırlarıdır; data satırındaki JSON'un type alanı yeterlidir.
+// message_delta'daki usage birikimlidir, bu yüzden son değer geçerlidir.
+class function TAiResponse.ParseStream(const AEvents: string): TAiResponse;
+var
+  LBlock: TJSONObject;
+  LComplete: Boolean;
+  LError: string;
+  LEvent: TJSONObject;
+  LJson: TJSONValue;
+  LLine: string;
+  LLines: TStringList;
+  LText: TStringBuilder;
+  LType: string;
+begin
+  Result    := Default(TAiResponse);
+  LComplete := False;
+  LError    := '';
+  LLines    := TStringList.Create;
+  LText     := TStringBuilder.Create;
+  try
+    LLines.Text := AEvents;
+    for LLine in LLines do
+    begin
+      if LLine.StartsWith(C_SSE_DATA) then
+      begin
+        LJson := TJSONObject.ParseJSONValue(LLine.Substring(Length(C_SSE_DATA)));
+        try
+          if LJson is TJSONObject then
+          begin
+            LEvent := TJSONObject(LJson);
+            LType  := LEvent.GetValue<string>('type', '');
+            if (LType = C_EVENT_START) and LEvent.TryGetValue<TJSONObject>('message', LBlock) then
+            begin
+              Result.Model            := LBlock.GetValue<string>('model', '');
+              Result.InputTokens      := LBlock.GetValue<Integer>('usage.input_tokens', 0);
+              Result.CacheReadTokens  := LBlock.GetValue<Integer>('usage.cache_read_input_tokens', 0);
+              Result.CacheWriteTokens := LBlock.GetValue<Integer>('usage.cache_creation_input_tokens', 0);
+            end
+            else if (LType = C_EVENT_BLOCK_DELTA) and LEvent.TryGetValue<TJSONObject>('delta', LBlock) then
+            begin
+              if LBlock.GetValue<string>('type', '') = C_DELTA_TEXT then
+                LText.Append(LBlock.GetValue<string>('text', ''));
+            end
+            else if LType = C_EVENT_DELTA then
+            begin
+              Result.StopReason   := LEvent.GetValue<string>('delta.stop_reason', Result.StopReason);
+              Result.OutputTokens := LEvent.GetValue<Integer>('usage.output_tokens', Result.OutputTokens);
+            end
+            else if LType = C_EVENT_STOP then
+              LComplete := True
+            else if (LType = C_EVENT_ERROR) and (LError = '') then
+              LError := LEvent.GetValue<string>('error.type', C_EVENT_ERROR) + ': ' +
+                LEvent.GetValue<string>('error.message', '');
+          end;
+        finally
+          LJson.Free;
+        end;
+      end;
+    end;
+    Result.Text := Trim(LText.ToString);
+  finally
+    LText.Free;
+    LLines.Free;
+  end;
+  if LError.StartsWith(C_ERROR_OVERLOADED) then
+    raise EAiProviderBusy.Create('Claude stream stopped: ' + LError);
+  if LError <> '' then
+    raise EAiProviderFailed.Create('Claude stream stopped: ' + LError);
+  if not LComplete then
+    raise EAiProviderFailed.Create('Claude stream ended before the message was complete');
 end;
 
 { TAiConversation }
@@ -341,6 +437,13 @@ begin
     ((AStatusCode >= C_HTTP_SERVER_ERROR) and (AStatusCode < C_HTTP_SERVER_ERROR + 100));
 end;
 
+class function TClaudeApi.IsAccountError(AStatusCode: Integer; const AError: string): Boolean;
+begin
+  Result := (AStatusCode = C_HTTP_UNAUTHORIZED) or (AStatusCode = C_HTTP_PAYMENT) or
+    (AStatusCode = C_HTTP_FORBIDDEN) or
+    ((AStatusCode = C_HTTP_BAD_REQUEST) and AError.ToLower.Contains(C_ERROR_CREDIT));
+end;
+
 class function TClaudeApi.RetryDelayMs(const ARetryAfter: string; AAttempt: Integer): Integer;
 begin
   // retry-after saniye olarak gelir; yoksa 1 sn, 3 sn. Üst sınır 10 sn.
@@ -372,8 +475,20 @@ end;
 class function TClaudeApi.Send(const AApiKey: string; const ABody: string; ATimeoutSeconds: Integer;
   AServerFallback: Boolean): string;
 var
-  LAttempt: Integer;
   LBody: TStringStream;
+begin
+  LBody := TStringStream.Create(ABody, TEncoding.UTF8);
+  try
+    Result := Send(AApiKey, LBody, ATimeoutSeconds, AServerFallback);
+  finally
+    LBody.Free;
+  end;
+end;
+
+class function TClaudeApi.Send(const AApiKey: string; ABody: TStream; ATimeoutSeconds: Integer;
+  AServerFallback: Boolean): string;
+var
+  LAttempt: Integer;
   LClient: THTTPClient;
   LContent: string;
   LDone: Boolean;
@@ -407,10 +522,10 @@ begin
     begin
       Inc(LAttempt);
       LRetryAfter := '';
-      LBody := TStringStream.Create(ABody, TEncoding.UTF8);
+      ABody.Position := 0;
       try
         try
-          LResponse := LClient.Post(C_API_URL, LBody);
+          LResponse := LClient.Post(C_API_URL, ABody);
           LStatus   := LResponse.StatusCode;
           LContent  := LResponse.ContentAsString(TEncoding.UTF8);
           if LStatus = C_HTTP_OK then
@@ -435,7 +550,6 @@ begin
           end;
         end;
       finally
-        LBody.Free;
         LResponse := nil;
       end;
       if not LDone and not LStop and (LAttempt < C_MAX_ATTEMPTS) then
@@ -452,6 +566,9 @@ begin
     if (LStatus = C_HTTP_TOO_MANY) or (LStatus = C_HTTP_OVERLOADED) then
       raise EAiProviderBusy.CreateFmt('Claude is busy after %d attempts (%d ms): %s',
         [LAttempt, LWatch.ElapsedMilliseconds, LLastError]);
+    if IsAccountError(LStatus, LLastError) then
+      raise EAiProviderAccount.CreateFmt('Claude account rejected the request (%d ms): %s',
+        [LWatch.ElapsedMilliseconds, LLastError]);
     raise EAiProviderFailed.CreateFmt('Claude request failed after %d attempts (%d ms): %s',
       [LAttempt, LWatch.ElapsedMilliseconds, LLastError]);
   end;

@@ -11,11 +11,14 @@ import { uiText } from '../../lib/uiTexts';
 import { FactsheetFiles } from './FactsheetFiles';
 import { FactsheetItems } from './FactsheetItems';
 import { FactsheetRooms } from './FactsheetRooms';
+import { FactsheetSuggestions } from './FactsheetSuggestions';
+import { useProposal } from './useProposal';
 import {
   C_ENTITY_FACTSHEETS,
   C_HEADER_FIELDS,
   C_NO_CHOICES,
   C_PAGE_SIZE,
+  C_PROPOSAL_FAILED,
   C_STATUS_APPROVED,
   C_STATUS_ARCHIVED,
   C_STATUS_DRAFT,
@@ -42,6 +45,7 @@ const C_TABS = [
   { id: 'items', text: 'Features' },
   { id: 'rooms', text: 'Rooms' },
   { id: 'files', text: 'Documents' },
+  { id: 'suggestions', text: 'Suggestions' },
 ] as const;
 type TabId = (typeof C_TABS)[number]['id'];
 
@@ -86,6 +90,9 @@ export function HotelFactsheetsScreen({ formId, listLanguage }: CustomScreenProp
   const recordStatus = creating ? C_STATUS_DRAFT : Number(record?.Status ?? 0);
   const isDraft = recordStatus === C_STATUS_DRAFT;
   const editable = isDraft && (creating ? canCreate : canUpdate);
+  const proposal = useProposal(selectedId, listLanguage);
+  // Öneri kalmayınca sekmesi de kapanır.
+  const activeTab: TabId = tab === 'suggestions' && !proposal.proposal ? 'items' : tab;
   const cardRooms = Number(record?.CardTotalRooms ?? 0);
 
   // Arama yazılırken her tuşta okunmaz (masaüstündeki zamanlayıcı gibi).
@@ -224,6 +231,17 @@ export function HotelFactsheetsScreen({ formId, listLanguage }: CustomScreenProp
 
   // Olanak, oda ya da dosya değişince listedeki sayılar yenilenir; başlık formuna dokunulmaz.
   const childSaved = useCallback(() => setListReload((R) => R + 1), []);
+
+  const extract = async (AFileId: number) => {
+    if (await proposal.extract(AFileId)) setTab('suggestions');
+  };
+
+  // Ekleme başlığı da değiştirebilir: kayıt yeniden okunur.
+  const suggestionsAdded = () => {
+    setTab('items');
+    setReload((R) => R + 1);
+    childSaved();
+  };
 
   const inputId = (AField: string) => `${formPrefix}-${AField}`;
   const choiceField = (AField: string, ALabel: string, AItems: Choice[], ACurrent: string) => (
@@ -377,15 +395,17 @@ export function HotelFactsheetsScreen({ formId, listLanguage }: CustomScreenProp
         {record && (
           <section className="card factsheets-tabs" aria-label="Factsheet details">
             <div className="panel-tabs" role="tablist">
-              {C_TABS.map((T) => (
-                <button key={T.id} type="button" role="tab" aria-selected={tab === T.id} className={`panel-tab${tab === T.id ? ' active' : ''}`} onClick={() => tab !== T.id && (childDirty ? setPending({ run: () => setTab(T.id) }) : setTab(T.id))}>
+              {C_TABS.filter((T) => T.id !== 'suggestions' || proposal.proposal).map((T) => (
+                <button key={T.id} type="button" role="tab" aria-selected={activeTab === T.id} className={`panel-tab${activeTab === T.id ? ' active' : ''}`} onClick={() => activeTab !== T.id && (childDirty ? setPending({ run: () => setTab(T.id) }) : setTab(T.id))}>
                   {T.text}
                 </button>
               ))}
             </div>
-            {tab === 'items' && <FactsheetItems key={selectedId} factsheetId={selectedId} features={choices.features} listLanguage={listLanguage} canCreate={isDraft && canCreate} canUpdate={isDraft && canUpdate} canDelete={isDraft && canDelete} onDirty={setChildDirty} onSaved={childSaved} />}
-            {tab === 'rooms' && <FactsheetRooms key={selectedId} factsheetId={selectedId} views={choices.views} listLanguage={listLanguage} canCreate={isDraft && canCreate} canUpdate={isDraft && canUpdate} canDelete={isDraft && canDelete} onDirty={setChildDirty} onSaved={childSaved} />}
-            {tab === 'files' && <FactsheetFiles key={selectedId} factsheetId={selectedId} hotelId={Number(record.HotelID ?? 0)} listLanguage={listLanguage} canCreate={isDraft && canCreate} canUpdate={isDraft && canUpdate} canDelete={isDraft && canDelete} onSaved={childSaved} />}
+            {activeTab === 'items' && <FactsheetItems key={selectedId} factsheetId={selectedId} features={choices.features} listLanguage={listLanguage} canCreate={isDraft && canCreate} canUpdate={isDraft && canUpdate} canDelete={isDraft && canDelete} onDirty={setChildDirty} onSaved={childSaved} />}
+            {activeTab === 'rooms' && <FactsheetRooms key={selectedId} factsheetId={selectedId} views={choices.views} listLanguage={listLanguage} canCreate={isDraft && canCreate} canUpdate={isDraft && canUpdate} canDelete={isDraft && canDelete} onDirty={setChildDirty} onSaved={childSaved} />}
+            {activeTab === 'files' && proposal.error && <div className="alert alert-critical" role="alert">{proposal.error}</div>}
+            {activeTab === 'files' && <FactsheetFiles key={selectedId} factsheetId={selectedId} hotelId={Number(record.HotelID ?? 0)} listLanguage={listLanguage} canCreate={isDraft && canCreate} canUpdate={isDraft && canUpdate} canDelete={isDraft && canDelete} onSaved={childSaved} onExtract={proposal.busy || (proposal.proposal && proposal.proposal.status !== C_PROPOSAL_FAILED) ? undefined : (F) => void extract(F)} />}
+            {activeTab === 'suggestions' && <FactsheetSuggestions key={selectedId} state={proposal} canAdd={isDraft && canCreate && canUpdate} canDiscard={canCreate} blocked={dirty} onAdded={suggestionsAdded} />}
           </section>
         )}
       </div>

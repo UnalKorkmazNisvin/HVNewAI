@@ -110,6 +110,9 @@ type
       AFileOrder: Integer; const AData: TBytes): Integer;
     /// Otel dosyasını indirir (GET hotelfiles/{FileID}/content).
     function DownloadHotelFile(AFileID: Integer): TBytes;
+    /// Factsheet'e bağlı PDF'i yapay zekâya okutmaya başlar (POST factsheets/{FactsheetID}/extract); öneri kaydının
+    /// numarasını döndürür. Okuma sunucuda sürer: durum hotelfactsheetproposals listesinden izlenir.
+    function ExtractFactsheet(AFactsheetID: Integer; AFileID: Integer): Integer;
     /// Kaydın değişiklik geçmişi (POST entities/history; ham JSON {"items":[...],"total":n}). Kayıt okunamıyorsa
     /// (yetki ya da silinmiş) EApiError 404.
     function EntityHistory(const AEntity: string; AId: Integer; const ALanguage: string): string;
@@ -727,12 +730,35 @@ begin
   end;
 end;
 
+// Tek sayı dönen uçların yanıtı. XData basit değerleri {"value": ...} içinde döndürür.
+function ReadIdResponse(const AResponse: string): Integer;
+var
+  LJson: TJSONValue;
+begin
+  LJson := TJSONObject.ParseJSONValue(AResponse);
+  try
+    if LJson is TJSONObject then
+      Result := ReadInt(TJSONObject(LJson), 'value')
+    else
+      Result := StrToIntDef(Trim(AResponse), 0);
+  finally
+    LJson.Free;
+  end;
+  if Result <= 0 then
+    raise EApiError.Create(0, TLocalizer.Text('Api.BadResponse', 'Unexpected response from the server'));
+end;
+
+function THVApiClient.ExtractFactsheet(AFactsheetID: Integer; AFileID: Integer): Integer;
+begin
+  // Sunucu belgeyi veritabanından okuyup hemen döner; büyük dosyada yine de dosya süresi verilir.
+  Result := ReadIdResponse(SendAuthorized(C_METHOD_POST, Format('factsheets/%d/extract?FileID=%d',
+    [AFactsheetID, AFileID]), '', C_FILE_TIMEOUT_MS));
+end;
+
 function THVApiClient.UploadHotelFile(AHotelID: Integer; const AFileName: string; const AFileDetail: string;
   AFileOrder: Integer; const AData: TBytes): Integer;
 var
-  LJson: TJSONValue;
   LRequest: TApiRequest;
-  LResponse: string;
 begin
   LRequest           := Default(TApiRequest);
   LRequest.Method    := C_METHOD_POST;
@@ -740,19 +766,7 @@ begin
     [AHotelID, TNetEncoding.URL.EncodeQuery(AFileName), TNetEncoding.URL.EncodeQuery(AFileDetail), AFileOrder]);
   LRequest.Data      := AData;
   LRequest.TimeoutMs := C_FILE_TIMEOUT_MS;
-  LResponse := TEncoding.UTF8.GetString(SendAuthorizedBytes(LRequest));
-  // XData basit değerleri {"value": ...} içinde döndürür.
-  LJson := TJSONObject.ParseJSONValue(LResponse);
-  try
-    if LJson is TJSONObject then
-      Result := ReadInt(TJSONObject(LJson), 'value')
-    else
-      Result := StrToIntDef(Trim(LResponse), 0);
-  finally
-    LJson.Free;
-  end;
-  if Result <= 0 then
-    raise EApiError.Create(0, TLocalizer.Text('Api.BadResponse', 'Unexpected response from the server'));
+  Result := ReadIdResponse(TEncoding.UTF8.GetString(SendAuthorizedBytes(LRequest)));
 end;
 
 function THVApiClient.DownloadHotelFile(AFileID: Integer): TBytes;

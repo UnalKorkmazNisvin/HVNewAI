@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { C_HEADER_FIELDS, C_ITEM_FIELDS, C_ROOM_FIELDS, applySeason, featuresOf, fileNameOf, invalidFields, itemSummary, parseChoices, parseFactsheets, roomsDiffer, shortFileName, toBody, toForm, toggleRoom } from './factsheets';
+import { C_HEADER_FIELDS, C_ITEM_FIELDS, C_ROOM_FIELDS, applySeason, featuresOf, fileNameOf, initialRowKeys, invalidFields, isPdf, itemSummary, openProposal, parseChoices, parseFactsheets, proposalGroups, roomsDiffer, shortFileName, toBody, toForm, toggleRoom } from './factsheets';
 
 const C_SEASONS = [
   { id: 1, name: 'S2027', section: 0, dateFrom: '2027-03-01', dateTo: '2027-10-31' },
@@ -43,5 +43,20 @@ describe('factsheets', () => {
     expect(roomsDiffer(508, 0)).toBe(false);
     expect(shortFileName(`${'x'.repeat(100)}.pdf`)).toBe(`${'x'.repeat(76)}.pdf`);
     expect(fileNameOf('31163/fact.pdf')).toBe('fact.pdf');
+  });
+
+  it('shows only an open suggestion and groups its rows', () => {
+    expect(openProposal([])).toBeNull();
+    expect(openProposal([{ ProposalID: 3, Status: 4 }, { ProposalID: 2, Status: 3 }])).toBeNull();
+    expect(openProposal([{ ProposalID: 3, Status: 2, DocumentHotel: 'Sea', RowVersion: 77 }])).toMatchObject({ id: 3, status: 2, documentHotel: 'Sea', rowVersion: 77 });
+    const LRows = [
+      { RowKey: 'H2', Kind: 'Header', ItemName: 'TotalRooms', Section: 0, Selected: 1 },
+      { RowKey: 'I0', Kind: 'Item', Section: 4, Selected: 0 },
+      { RowKey: 'I1', Kind: 'Item', Section: 7, Selected: 1 },
+    ];
+    expect(proposalGroups(LRows).map((G) => G.text)).toEqual(['FactSheet', 'Pools and Beach', 'Activities']);
+    expect([...initialRowKeys(LRows)]).toEqual(['H2', 'I1']);
+    expect(isPdf('31163/Fact.PDF')).toBe(true);
+    expect(isPdf('fact.docx')).toBe(false);
   });
 });

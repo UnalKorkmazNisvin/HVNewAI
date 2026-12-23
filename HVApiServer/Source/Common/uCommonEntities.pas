@@ -29,7 +29,7 @@ uses
 const
   C_SCHEMA = 'common';
 
-  C_ENTITIES: array[0..15] of TEntityInfo = (
+  C_ENTITIES: array[0..17] of TEntityInfo = (
     // Şirket / cari kartları (Sql\011_common_company.sql). Liste ve tek kayıt Read yetkisi ister.
     (Name: 'company'; Schema: C_SCHEMA; ListProc: 'GetCompanyList'; ItemProc: 'GetCompanyItem';
      CrudProc: 'CrudCompany'; KeyParam: 'CompanyID'),
@@ -82,7 +82,13 @@ const
     (Name: 'hotelfactsheetrooms'; Schema: C_SCHEMA; ListProc: 'GetHotelFactsheetRoomsList'; ItemProc: '';
      CrudProc: 'CrudHotelFactsheetRooms'; KeyParam: 'FactsheetRoomID'),
     (Name: 'hotelfactsheetfiles'; Schema: C_SCHEMA; ListProc: 'GetHotelFactsheetFilesList'; ItemProc: '';
-     CrudProc: 'CrudHotelFactsheetFiles'; KeyParam: 'FactsheetFileID'));
+     CrudProc: 'CrudHotelFactsheetFiles'; KeyParam: 'FactsheetFileID'),
+    // Yapay zekâ önerileri (Sql\092): okuma POST factsheets/{FactsheetID}/extract ile başlar; UPDATE seçilen
+    // satırları ekler, DELETE öneriden vazgeçer. Satırlar yalnızca okunur.
+    (Name: 'hotelfactsheetproposals'; Schema: C_SCHEMA; ListProc: 'GetHotelFactsheetProposalsList'; ItemProc: '';
+     CrudProc: 'CrudHotelFactsheetProposals'; KeyParam: 'ProposalID'),
+    (Name: 'hotelfactsheetproposalrows'; Schema: C_SCHEMA; ListProc: 'GetHotelFactsheetProposalRowsList'; ItemProc: '';
+     CrudProc: ''; KeyParam: ''));
 
 class function TCommonEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

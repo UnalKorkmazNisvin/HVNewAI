@@ -20,6 +20,7 @@ hotelfactsheets=BoardID,Concept,DateFrom,DateTo,HotelID,Notes,RowVersion,SeasonI
 hotelfactsheetitems=AgeFrom,AgeTo,Area,Capacity,Condition,DateFrom,DateTo,DepthFrom,DepthTo,FactsheetID,FeatureID,FeeType,ItemName,Order,PageNo,Quantity,Quote,Reservation,RowVersion,Section,TimeFrom,TimeTo
 hotelfactsheetrooms=Area,Beds,FactsheetID,MaxPax,Notes,Order,PageNo,RoomCount,RoomIDs,RoomName,RowVersion,ViewID
 hotelfactsheetfiles=FactsheetID,FileID,LanguageCode,RowVersion
+hotelfactsheetproposals=Rows,RowVersion
 excursiondetails=Category,Count,Days,Details,ExcursionID,Level,Order,ServiceID,Status,Time,Types
 pickuptimes=Category,Details,ExcursionID,HotelID,Level,Order,RegionID,SourceID,Status,SubRegionID,Time,Types
 guidehotels=Category,DateFrom,DateTo,GuideID,HotelID,Level,MainID,Notes,OperatorID,RegionID,SourceID,Status,SubRegionID

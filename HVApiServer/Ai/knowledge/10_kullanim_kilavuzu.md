@@ -472,10 +472,13 @@ Otellerin gönderdiği, her biri farklı biçimdeki fact sheet belgelerini ortak
 - **Özellikler:** her satır bir olanaktır. Önce bölümü, sonra standart özelliği seçin; belgedeki adını, ücret durumunu, rezervasyon gereğini, saatini, dönemini ve koşulunu girin. Standart özelliği yoksa yalnızca belgedeki adı yazın. Boş bırakılan alan "belgede belirtilmemiş" demektir.
 - **Odalar:** belgedeki oda tipini girin ve otelin tanımlı odalarından karşılık gelenleri işaretleyin (birden çok olabilir).
 - **Evraklar:** PDF'i dilini seçerek ekleyin (en çok 30 MB). Tek belge birkaç oteli anlatıyorsa bir kez yükleyin, diğer otellerin FactSheet'inde **Dosya Bağla** ile aynı dosyayı seçin. **Bağlantıyı Kaldır** dosyayı silmez.
+- **Yapay Zekâ ile Oku** (**Evraklar**): taslak FactSheet'e bağlı bir PDF'i yapay zekâ servisine gönderip okutur; göndermeden önce sorar. Okuma birkaç dakika sürebilir, bu sırada çalışmaya devam edebilirsiniz.
+- **Öneriler** sekmesi okuma başlayınca görünür. Belgeden çıkan başlık bilgileri, odalar ve özellikler, dayandıkları alıntı ve sayfa numarasıyla listelenir. Belgeyle karşılaştırın, istediklerinizi işaretleyip **Seçilenleri Ekle**'ye basın; işaretlenmeyenler atılır. FactSheet'te zaten olan satırlar **Zaten Ekli** yazar ve işaretsiz gelir. Hiçbir satır kendiliğinden eklenmez, FactSheet de kendiliğinden onaylanmaz.
+- **Önerilerden Vazgeç** önerileri atar; okuma sürerken basılırsa sonucu beklemeden kapatır. Bekleyen öneri varken yeni belge okutulamaz.
 - Üst alanlar, her olanak ve her oda kendi **Kaydet** düğmesiyle ayrı kaydedilir. Kaydedilmemiş değişiklik varken başka kayda geçerseniz sorulur.
 - **Onayla:** en az bir olanak ya da oda gerekir. Onaylı FactSheet değiştirilemez; önce **Taslağa Al**'a basın. Aynı otelin onaylı iki FactSheet'inin dönemi çakışamaz: eskisini **Arşivle** ile kapatın.
 
-> Not: Oteller modülündeki Anadolu Turları (Roundtrips) ekranı henüz hazır değildir. FactSheet'in yapay zekâ ile belgeden doldurulması ve acentelere çıktı alınması henüz yoktur.
+> Not: Oteller modülündeki Anadolu Turları (Roundtrips) ekranı henüz hazır değildir. FactSheet'ten acentelere çıktı alınması henüz yoktur.
 
 ### 6.5 Turlar (Excursions)
 

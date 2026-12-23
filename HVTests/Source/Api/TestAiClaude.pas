@@ -32,6 +32,8 @@ type
     procedure ToolResults_AreInOneUserMessage;
     [Test]
     procedure IsRetryable_StatusCodes;
+    [Test]
+    procedure IsAccountError_KeyAndCredit;
   end;
 
 implementation
@@ -297,6 +299,17 @@ begin
   Assert.IsFalse(TClaudeApi.IsRetryable(401));
   Assert.IsFalse(TClaudeApi.IsRetryable(404));
   Assert.IsFalse(TClaudeApi.IsRetryable(413));
+end;
+
+procedure TAiClaudeTests.IsAccountError_KeyAndCredit;
+begin
+  Assert.IsTrue(TClaudeApi.IsAccountError(400,
+    'invalid_request_error: Your credit balance is too low to access the Anthropic API.'));
+  Assert.IsTrue(TClaudeApi.IsAccountError(401, 'authentication_error: invalid x-api-key'));
+  Assert.IsTrue(TClaudeApi.IsAccountError(402, ''));
+  Assert.IsTrue(TClaudeApi.IsAccountError(403, ''));
+  Assert.IsFalse(TClaudeApi.IsAccountError(400, 'invalid_request_error: max_tokens: too large'));
+  Assert.IsFalse(TClaudeApi.IsAccountError(529, 'overloaded_error: Overloaded'));
 end;
 
 initialization
