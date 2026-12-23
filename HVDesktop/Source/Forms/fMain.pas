@@ -215,6 +215,7 @@ uses
   fRouteHotelEdit,
   fDefaultEdit,
   fRouteSettings,
+  fRouteTree,
   fRegionCombinations,
   fTourDetails,
   fPickUpTimes,
@@ -818,7 +819,8 @@ begin
       SameText(LPage.Entity, C_ENTITY_CHANNELS) or SameText(LPage.Entity, C_ENTITY_NOTIFICATIONS) or
       SameText(LPage.Entity, C_ENTITY_NOTIFY_SETTINGS) or SameText(LPage.Entity, C_ENTITY_MAPPS_HOTEL) or
       SameText(LPage.Entity, C_ENTITY_MAPPS_ROOM) or SameText(LPage.Entity, C_ENTITY_MAPPS_BOARD) or
-      TfrmRouteSettings.Supports(LPage.Entity, LPage.RecordType) or TfrmRegionCombinations.Supports(LPage.Entity) or
+      TfrmRouteSettings.Supports(LPage.Entity, LPage.RecordType) or
+      TfrmRouteTree.Supports(LPage.Entity, LPage.RecordType) or TfrmRegionCombinations.Supports(LPage.Entity) or
       TfrmTourDetails.Supports(LPage.Entity) or TfrmPickUpTimes.Supports(LPage.Entity) or
       TfrmGuideHotels.Supports(LPage.Entity) or TfrmSalesParameters.Supports(LPage.Entity) or
       TfrmCocktails.Supports(LPage.Entity) then

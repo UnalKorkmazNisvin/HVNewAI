@@ -3,7 +3,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useCatalog } from '../catalog/CatalogContext';
 import { ApiError } from '../api/http';
 import { entitiesApi, type EntityMetadata, type EntityRow } from '../api/entities';
-import { can, C_GLYPH_CHEVRON_DOWN, C_GLYPH_CHEVRON_UP, C_GLYPH_CLOSE, C_GLYPH_DELETE, C_GLYPH_SAVE, findLookup, type ScreenDef } from '../lib/catalog';
+import { can, C_GLYPH_CHEVRON_DOWN, C_GLYPH_CHEVRON_UP, C_GLYPH_CLOSE, C_GLYPH_DELETE, C_GLYPH_SAVE, findLookup, type ScreenDef, type ScreenFilterOption } from '../lib/catalog';
 import {
   buildSaveBody,
   formFields,
@@ -19,7 +19,7 @@ import { parseTexts, textsToJson, type ActiveLanguage } from '../lib/referenceDa
 import { LanguageTexts } from './LanguageTexts';
 import { RecordHistory } from './RecordHistory';
 import { ContactDetails } from './ContactDetails';
-import { OperatorDetails } from './OperatorDetails';
+import { RecordDetails } from './RecordDetails';
 import { IconField } from './IconField';
 import { LookupSelect } from './LookupSelect';
 import {
@@ -37,19 +37,19 @@ import {
   type ContactState,
 } from '../lib/contactDetails';
 import {
-  C_DETAIL_ENTITY,
   C_DETAILS_TOO_LONG,
   C_FIELD_DETAILS,
+  detailConfigOf,
   detailJson,
   detailState,
   detailsTooLong,
   validateDetails,
   type DetailState,
-} from '../lib/operatorDetails';
+} from '../lib/recordDetails';
 import { Glyph } from './NavPane';
 import { log } from '../lib/log';
 import { uiText } from '../lib/uiTexts';
-import { sectionFields, type RecordLayout } from '../lib/recordLayouts';
+import { fieldOptions, sectionFields, type RecordLayout } from '../lib/recordLayouts';
 
 export type RecordView = 'form' | 'details' | 'contact' | 'history';
 
@@ -124,8 +124,9 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
   // Şirket, işyeri, operatör ve otel kartlarında [Commons] JSON'ı ayrı sekmede düzenlenir (masaüstü TContactDetails).
   const hasContact = C_CONTACT_ENTITIES.has(def.entity.toLowerCase()) && saveParams(meta).some((P) => P.name === C_FIELD_COMMONS);
 
-  // Operatör kartında [Details] JSON'ı ayrı sekmede düzenlenir (masaüstü TfrmOperatorDetails).
-  const hasDetails = def.entity.toLowerCase() === C_DETAIL_ENTITY && saveParams(meta).some((P) => P.name === C_FIELD_DETAILS);
+  // Operatör ve otel kartında [Details] JSON'ı ayrı sekmede düzenlenir (masaüstü TfrmJsonDetails).
+  const detailConfig = detailConfigOf(def.entity);
+  const hasDetails = detailConfig !== undefined && saveParams(meta).some((P) => P.name === C_FIELD_DETAILS);
 
   const labels = dock?.layout.labels;
   const hiddenFields = dock?.layout.hiddenFields;
@@ -162,7 +163,7 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
         setNames(parseTexts(AItem?.NamesJson));
         setHints(parseTexts(AItem?.HintsJson));
         setTextsEdited(false);
-        setDetails(detailState(AItem?.[C_FIELD_DETAILS]));
+        setDetails(detailConfig ? detailState(detailConfig, AItem?.[C_FIELD_DETAILS]) : {});
         setDetailsEdited(false);
       })
       .catch((E) => {
@@ -173,7 +174,7 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
         if (!LAbort.signal.aborted) setLoading(false);
       });
     return () => LAbort.abort();
-  }, [api, def.entity, recordId, isNew, userLanguage]);
+  }, [api, def.entity, detailConfig, recordId, isNew, userLanguage]);
 
   // İletişim detayları: ünvan listesi (Commons 1193) okununca kaydın JSON'ıyla doldurulur.
   useEffect(() => {
@@ -267,7 +268,7 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
       dock?.onStay();
       return;
     }
-    const LDetailsMessage = hasDetails && detailsEdited ? validateDetails(details, (T) => uiText(catalog.uiTexts, T)) : '';
+    const LDetailsMessage = detailConfig && hasDetails && detailsEdited ? validateDetails(detailConfig, details, (T) => uiText(catalog.uiTexts, T)) : '';
     if (LDetailsMessage) {
       setError(LDetailsMessage);
       changeView('details');
@@ -289,8 +290,8 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
         LBody[C_FIELD_COMMONS] = LJson;
         for (const [LField, LText] of Object.entries(mirrorValues(def.entity, contact))) if (LField in LBody) LBody[LField] = LText;
       }
-      if (hasDetails && detailsEdited) {
-        const LJson = detailJson(item?.[C_FIELD_DETAILS], details);
+      if (detailConfig && hasDetails && detailsEdited) {
+        const LJson = detailJson(detailConfig, item?.[C_FIELD_DETAILS], details);
         if (detailsTooLong(LJson)) {
           setError(C_DETAILS_TOO_LONG);
           changeView('details');
@@ -385,11 +386,12 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
           </div>
         )}
 
-        {view === 'details' && hasDetails && (
+        {view === 'details' && detailConfig && hasDetails && (
           <div className="panel-body">
             {loading && <p className="muted">Loading…</p>}
             {!loading && (
-              <OperatorDetails
+              <RecordDetails
+                config={detailConfig}
                 state={details}
                 disabled={readOnlyForm || busy}
                 onChange={(AKey, AValue) => {
@@ -443,6 +445,7 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
                   key={F.name}
                   field={F}
                   wide={dock.layout.wideFields.includes(F.name) || F.kind === 'textarea'}
+                  options={fieldOptions(dock.layout, def, F.name)}
                   value={values[F.name] ?? ''}
                   disabled={F.readOnly || readOnlyForm || busy}
                   listLanguage={catalog.listLanguage}
@@ -557,13 +560,15 @@ interface FieldInputProps {
   field: FieldSpec;
   /** Bölüm düzeninde iki sütun kaplar. */
   wide?: boolean;
+  /** Verilirse alan sabit seçeneklerden seçilir. */
+  options?: ScreenFilterOption[];
   value: string;
   disabled: boolean;
   listLanguage: string;
   onChange: (AValue: string) => void;
 }
 
-function FieldInput({ field, wide = false, value, disabled, listLanguage, onChange }: FieldInputProps) {
+function FieldInput({ field, wide = false, options, value, disabled, listLanguage, onChange }: FieldInputProps) {
   const LId = `fld-${field.name}`;
   let LControl: ReactNode;
   switch (field.kind) {
@@ -605,6 +610,20 @@ function FieldInput({ field, wide = false, value, disabled, listLanguage, onChan
           onChange={(E) => onChange(E.target.value)}
         />
       );
+  }
+  if (options) {
+    // Seçeneklerde olmayan değer kaybolmasın diye numarasıyla gösterilir.
+    const LKnown = options.some((O) => String(O.value) === value);
+    LControl = (
+      <select id={LId} value={value} disabled={disabled} onChange={(E) => onChange(E.target.value)}>
+        {!LKnown && <option value={value}>{value && `#${value}`}</option>}
+        {options.map((O) => (
+          <option key={O.value} value={String(O.value)}>
+            {O.text}
+          </option>
+        ))}
+      </select>
+    );
   }
   return (
     <div className={wide ? 'field field-wide' : 'field'}>

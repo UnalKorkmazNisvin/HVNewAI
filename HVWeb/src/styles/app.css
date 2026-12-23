@@ -553,6 +553,12 @@ body {
 .form-grid .field-wide { grid-column: span 2; }
 .form-grid + .form-checks { margin-top: var(--hv-space-m); }
 .form-checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--hv-space-xs) var(--hv-space-m); }
+.detail-table { border-collapse: collapse; }
+.detail-table th { padding: 0 var(--hv-space-m) var(--hv-space-xs) 0; font-size: var(--hv-font-size-caption); font-weight: var(--hv-font-weight-regular); color: var(--hv-color-text-secondary); text-align: left; }
+.detail-table td { padding: 0 var(--hv-space-m) var(--hv-space-xs) 0; }
+.detail-table input { width: 120px; min-height: 32px; padding: 0 var(--hv-space-s); font: inherit; color: inherit; background: var(--hv-color-surface-card); border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-control); }
+.detail-table input:disabled { color: var(--hv-color-text-secondary); background: var(--hv-color-surface-muted); }
+.detail-table input:focus-visible { outline: 2px solid var(--hv-color-accent-default); outline-offset: 1px; }
 .code-list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-xs); }
 .form-grid .field:has(.code-list) { align-self: start; }
 .code-list input { flex: 1 1 72px; }

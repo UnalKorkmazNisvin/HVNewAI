@@ -230,6 +230,7 @@
         <DCCReference Include="Source\Core\uListLayouts.pas"/>
         <DCCReference Include="Source\Core\uShortcuts.pas"/>
         <DCCReference Include="Source\Core\uViewState.pas"/>
+        <DCCReference Include="Source\Core\uRouteTree.pas"/>
         <DCCReference Include="Source\Core\uStatePanel.pas"/>
         <DCCReference Include="Source\Forms\fCommandPalette.pas">
             <Form>frmCommandPalette</Form>
@@ -277,11 +278,15 @@
         <DCCReference Include="Source\Forms\Common\fCompaniaEdit.pas">
             <Form>frmCompaniaEdit</Form>
         </DCCReference>
+        <DCCReference Include="Source\Forms\Common\fJsonDetails.pas"/>
         <DCCReference Include="Source\Forms\Common\fOperatorDetails.pas">
             <Form>frmOperatorDetails</Form>
         </DCCReference>
         <DCCReference Include="Source\Forms\Common\fOperatorEdit.pas">
             <Form>frmOperatorEdit</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Common\fHotelDetails.pas">
+            <Form>frmHotelDetails</Form>
         </DCCReference>
         <DCCReference Include="Source\Forms\Common\fHotelEdit.pas">
             <Form>frmHotelEdit</Form>
@@ -354,6 +359,9 @@
         </DCCReference>
         <DCCReference Include="Source\Forms\Operation\fRouteSettings.pas">
             <Form>frmRouteSettings</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Operation\fRouteTree.pas">
+            <Form>frmRouteTree</Form>
         </DCCReference>
         <DCCReference Include="Source\Forms\Operation\fRegionCombinations.pas">
             <Form>frmRegionCombinations</Form>

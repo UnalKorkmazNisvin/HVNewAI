@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { ScreenDef } from './catalog';
 import type { FieldSpec } from './recordForm';
-import { C_SECTION_OTHER, neighborId, recordLayoutOf, sectionFields } from './recordLayouts';
+import { C_SECTION_OTHER, fieldOptions, neighborId, recordLayoutOf, sectionFields } from './recordLayouts';
 
 const D = (entity: string, side: unknown = null) => ({ entity, side }) as ScreenDef;
 const F = (name: string) => ({ name, kind: 'text' }) as FieldSpec;
 
 describe('recordLayouts', () => {
-  it('only operators open beside the list; a screen with a side list keeps the panel', () => {
+  it('operators and hotels open beside the list; a screen with a side list keeps the panel', () => {
     expect(recordLayoutOf(D('Operators'))).toBeDefined();
-    expect(recordLayoutOf(D('hotels'))).toBeUndefined();
+    expect(recordLayoutOf(D('hotels'))).toBeDefined();
+    expect(recordLayoutOf(D('rooms'))).toBeUndefined();
     expect(recordLayoutOf(D('operators', { entity: 'commons' }))).toBeUndefined();
   });
 
@@ -30,8 +31,19 @@ describe('recordLayouts', () => {
   });
 
   it('no field is listed in two sections', () => {
-    const LNames = recordLayoutOf(D('operators'))!.sections.flatMap((S) => S.fields);
-    expect(new Set(LNames).size).toBe(LNames.length);
+    for (const LEntity of ['operators', 'hotels']) {
+      const LNames = recordLayoutOf(D(LEntity))!.sections.flatMap((S) => S.fields);
+      expect(new Set(LNames).size).toBe(LNames.length);
+    }
+  });
+
+  it('hotel category is picked from the fixed options of the list filter', () => {
+    const LOptions = [{ value: 1, text: 'Hotel' }, { value: 4, text: 'Round Trips' }];
+    const LDef = { entity: 'hotels', side: null, filter: { field: 'Category', options: LOptions } } as unknown as ScreenDef;
+    const LLayout = recordLayoutOf(LDef)!;
+    expect(fieldOptions(LLayout, LDef, 'Category')).toEqual(LOptions);
+    expect(fieldOptions(LLayout, LDef, 'Level')).toBeUndefined();
+    expect(fieldOptions(LLayout, { ...LDef, filter: null }, 'Category')).toBeUndefined();
   });
 
   it('neighbors follow the list order and stop at its ends', () => {

@@ -19,6 +19,7 @@ uses
   fBaseEdit,
   fEntityEdit,
   fContactDetails,
+  fJsonDetails,
   fOperatorDetails,
   fRecordNotes;
 
@@ -134,7 +135,7 @@ type
     /// İletişim detayları sayfasına gömülü form (ilk yüklemede oluşturulur; sayfaya aittir).
     FContact: TfrmContactDetails;
     /// Operational sayfasına gömülü form: Details kolonundaki JSON (gizli edtDetails kutusu).
-    FDetails: TfrmOperatorDetails;
+    FDetails: TfrmJsonDetails;
     /// Notlar sayfasına gömülü form (kayda bağlı notlar; ilk yüklemede oluşturulur, sayfaya aittir) ve
     /// FetchData'da okunan notlar.
     FNotes: TfrmRecordNotes;

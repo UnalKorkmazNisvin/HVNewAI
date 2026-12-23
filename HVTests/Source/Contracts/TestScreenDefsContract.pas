@@ -141,7 +141,8 @@ begin
     Exit;
   Assert.IsTrue(TEntityDefs.TryTableDef('hotels', LDef));
   Assert.AreEqual('Category', LDef.ListFilter.Field);
-  Assert.AreEqual(2, Integer(Length(LDef.ListFilter.Values)));
+  // Hotel, Hotel Group, Other, Round Trips (Sql 088).
+  Assert.AreEqual(4, Integer(Length(LDef.ListFilter.Values)));
   Assert.AreEqual(Integer(Length(LDef.ListFilter.Values)), Integer(Length(LDef.ListFilter.Captions)));
   Assert.AreEqual(Integer(Length(LDef.ListFilter.Values)), Integer(Length(LDef.ListFilter.Texts)));
 end;
@@ -178,6 +179,15 @@ begin
   Assert.IsTrue(TEntityLookups.TryFind('hotels', 'InvoicingID', 0, LLookup));
   Assert.AreEqual('hotels', LLookup.TargetEntity);
   Assert.AreEqual('', LLookup.LabelSets);
+  // Otelin konumu HotelPositions listesinden, zinciri otel gruplarından (Category = 2) seçilir (Sql 088).
+  Assert.IsTrue(TEntityLookups.TryFind('hotels', 'LocationID', 0, LLookup));
+  Assert.AreEqual('HotelPositions', LLookup.LabelSets);
+  Assert.IsTrue(TEntityLookups.TryFind('hotels', 'GroupID', 0, LLookup));
+  Assert.AreEqual('hotels', LLookup.TargetEntity);
+  Assert.AreEqual('Category', LLookup.FilterField);
+  Assert.AreEqual(2, LLookup.FilterValue);
+  Assert.IsTrue(TEntityLookups.TryFind('hotels', 'Details.groups', 0, LLookup));
+  Assert.AreEqual(1153, LLookup.TargetType);
 end;
 
 initialization

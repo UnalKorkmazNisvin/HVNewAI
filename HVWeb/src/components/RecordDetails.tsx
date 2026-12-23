@@ -2,18 +2,20 @@ import { useMemo, useState } from 'react';
 import { useCatalog } from '../catalog/CatalogContext';
 import { C_GLYPH_CLOSE, findLookup, type ScreenLookup } from '../lib/catalog';
 import {
-  C_DETAIL_ENTITY,
   C_DETAIL_LOOKUP_PREFIX,
-  C_DETAIL_SECTIONS,
+  detailFields,
   splitCodes,
+  type DetailConfig,
   type DetailField,
+  type DetailSection,
   type DetailState,
-} from '../lib/operatorDetails';
+} from '../lib/recordDetails';
 import { uiText } from '../lib/uiTexts';
 import { Glyph } from './NavPane';
-import { OptionSelect, useLookupOptions, type LookupOption } from './LookupSelect';
+import { lookupSource, OptionSelect, useLookupOptions, type LookupOption } from './LookupSelect';
 
-interface OperatorDetailsProps {
+interface RecordDetailsProps {
+  config: DetailConfig;
   state: DetailState;
   disabled: boolean;
   onChange: (AKey: string, AValue: string) => void;
@@ -21,29 +23,26 @@ interface OperatorDetailsProps {
 
 const C_NO_OPTIONS: LookupOption[] = [];
 
-/** Aynı kaynaktan okunan alanlar (ör. üç otel alanı) listeyi bir kez okur. */
-const sourceOf = (L: ScreenLookup) => [L.targetEntity, L.targetType, L.filterField, L.filterValue, L.labelSets].join('|');
-
-/** Operatör kartının Operational sekmesi (masaüstü TfrmOperatorDetails): Details JSON'ındaki bilgiler, bölümler hâlinde. */
-export function OperatorDetails({ state, disabled, onChange }: OperatorDetailsProps) {
+/** Operatör ve otel kartının Operational sekmesi (masaüstü TfrmJsonDetails): Details JSON'ındaki bilgiler, bölümler hâlinde. */
+export function RecordDetails({ config, state, disabled, onChange }: RecordDetailsProps) {
   const catalog = useCatalog();
   const sources = useMemo(() => {
     const LByField = new Map<string, string>();
     const LUnique = new Map<string, ScreenLookup>();
-    for (const F of C_DETAIL_SECTIONS.flatMap((S) => S.fields)) {
-      const LLookup = findLookup(catalog.screens, C_DETAIL_ENTITY, 0, C_DETAIL_LOOKUP_PREFIX + F.key);
+    for (const F of detailFields(config)) {
+      const LLookup = findLookup(catalog.screens, config.entity, 0, C_DETAIL_LOOKUP_PREFIX + F.key);
       if (LLookup) {
-        const LSource = sourceOf(LLookup);
+        const LSource = lookupSource(LLookup);
         LByField.set(F.key, LSource);
         // useLookupOptions sonucu alan adına göre verir; burada anahtar listenin kaynağıdır.
         LUnique.set(LSource, { ...LLookup, field: LSource });
       }
     }
     return { byField: LByField, lookups: [...LUnique.values()] };
-  }, [catalog.screens]);
+  }, [catalog.screens, config]);
   const options = useLookupOptions(sources.lookups, catalog.listLanguage);
 
-  function control(AField: DetailField, AId: string) {
+  function control(AField: DetailField, AId: string, ALabel?: string) {
     const LValue = state[AField.key] ?? '';
     // Liste tanımlı değilse ya da okunamadıysa undefined: numara alanı düz kutu olur, kod elle yazılır.
     const LOptions = options[sources.byField.get(AField.key) ?? ''];
@@ -53,10 +52,17 @@ export function OperatorDetails({ state, disabled, onChange }: OperatorDetailsPr
     if (AField.kind === 'lookup' && LOptions) {
       return <OptionSelect id={AId} value={LValue} options={LOptions} disabled={disabled} onChange={(V) => onChange(AField.key, V)} />;
     }
+    if (AField.kind === 'text') {
+      return <textarea id={AId} rows={3} maxLength={1000} value={LValue} disabled={disabled} aria-label={ALabel} onChange={(E) => onChange(AField.key, E.target.value)} />;
+    }
+    if (AField.kind === 'day') {
+      return <input id={AId} type="text" maxLength={5} placeholder="01-04" value={LValue} disabled={disabled} onChange={(E) => onChange(AField.key, E.target.value)} />;
+    }
     return (
       <input
         id={AId}
         type="text"
+        aria-label={ALabel}
         inputMode={AField.kind === 'decimal' ? 'decimal' : 'numeric'}
         maxLength={9}
         value={LValue}
@@ -66,17 +72,50 @@ export function OperatorDetails({ state, disabled, onChange }: OperatorDetailsPr
     );
   }
 
-  return C_DETAIL_SECTIONS.map((S) => (
+  /** İptal kuralları gibi satırlı bölümler: her satırda ATitles sayısı kadar alan. */
+  function fieldTable(ASection: DetailSection, ATitles: string[]) {
+    const LTitles = ATitles.map((T) => uiText(catalog.uiTexts, T));
+    const LRows = Array.from({ length: Math.ceil(ASection.fields.length / LTitles.length) }, (_, I) =>
+      ASection.fields.slice(I * LTitles.length, (I + 1) * LTitles.length),
+    );
+    return (
+      <table className="detail-table">
+        <thead>
+          <tr>
+            {LTitles.map((T) => <th key={T} scope="col">{T}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {LRows.map((R, I) => (
+            <tr key={R[0].key}>
+              {R.map((F, C) => <td key={F.key}>{control(F, `detail-${F.key}`, `${LTitles[C]} ${I + 1}`)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
+
+  return config.sections.map((S) => (
     <section key={S.title} className="form-section">
       <h3 className="form-section-title">{uiText(catalog.uiTexts, S.title)}</h3>
-      <div className="form-grid">
-        {S.fields.filter((F) => F.kind !== 'bool').map((F) => (
-          <div key={F.key} className={F.wide ? 'field field-wide' : 'field'}>
-            <label htmlFor={`detail-${F.key}`}>{uiText(catalog.uiTexts, F.label)}</label>
-            {control(F, `detail-${F.key}`)}
-          </div>
-        ))}
-      </div>
+      {S.table ? (
+        fieldTable(S, S.table)
+      ) : (
+        <div className="form-grid">
+          {S.fields.filter((F) => F.kind !== 'bool').map((F) => {
+            // Tek alanlı bölümde (Notes) başlık bölümün adıdır.
+            const LLabel = uiText(catalog.uiTexts, F.label);
+            const LTitled = F.label === S.title;
+            return (
+              <div key={F.key} className={F.wide ? 'field field-wide' : 'field'}>
+                {!LTitled && <label htmlFor={`detail-${F.key}`}>{LLabel}</label>}
+                {control(F, `detail-${F.key}`, LTitled ? LLabel : undefined)}
+              </div>
+            );
+          })}
+        </div>
+      )}
       {S.fields.some((F) => F.kind === 'bool') && (
         <div className="form-checks">
           {S.fields.filter((F) => F.kind === 'bool').map((F) => (

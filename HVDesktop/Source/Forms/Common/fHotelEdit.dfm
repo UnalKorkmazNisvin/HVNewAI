@@ -11,773 +11,1032 @@ inherited frmHotelEdit: TfrmHotelEdit
     Height = 650
     ExplicitHeight = 650
     object pgcMain: TPageControl
+      AlignWithMargins = True
       Left = 8
       Top = 8
       Width = 544
       Height = 634
+      Margins.Left = 8
+      Margins.Top = 8
+      Margins.Right = 8
+      Margins.Bottom = 8
       ActivePage = tabGeneral
+      Align = alClient
       TabOrder = 0
       object tabGeneral: TTabSheet
         Tag = 10396
         Caption = 'General'
-        object edtCommons: TEdit
-          Left = 8
+        object sbxGeneral: TScrollBox
+          Left = 0
           Top = 0
-          Width = 40
-          Height = 25
-          TabStop = False
+          Width = 536
+          Height = 602
+          HorzScrollBar.Visible = False
+          VertScrollBar.Margin = 8
+          Align = alClient
+          BorderStyle = bsNone
           TabOrder = 0
-          Visible = False
-        end
-        object lblFieldNameEN: TLabel
-          Tag = 11865
-          Left = 8
-          Top = 12
-          Width = 112
-          Height = 17
-          Caption = 'Name (English)'
-        end
-        object lblFieldNameTR: TLabel
-          Tag = 11866
-          Left = 270
-          Top = 12
-          Width = 112
-          Height = 17
-          Caption = 'Name (Turkish)'
-        end
-        object edtNameEN: TEdit
-          Left = 8
-          Top = 32
-          Width = 250
-          Height = 25
-          MaxLength = 4000
-          TabOrder = 1
-        end
-        object edtNameTR: TEdit
-          Left = 270
-          Top = 32
-          Width = 250
-          Height = 25
-          MaxLength = 4000
-          TabOrder = 2
-        end
-        object lblFieldHintEN: TLabel
-          Tag = 11145
-          Left = 8
-          Top = 68
-          Width = 112
-          Height = 17
-          Caption = 'Hint (English)'
-        end
-        object lblFieldHintTR: TLabel
-          Tag = 11146
-          Left = 270
-          Top = 68
-          Width = 112
-          Height = 17
-          Caption = 'Hint (Turkish)'
-        end
-        object edtHintEN: TEdit
-          Left = 8
-          Top = 88
-          Width = 250
-          Height = 25
-          MaxLength = 4000
-          TabOrder = 3
-        end
-        object edtHintTR: TEdit
-          Left = 270
-          Top = 88
-          Width = 250
-          Height = 25
-          MaxLength = 4000
-          TabOrder = 4
-        end
-        object lblFieldNameUser: TLabel
-          Tag = 15192
-          Left = 8
-          Top = 124
-          Width = 160
-          Height = 17
-          Caption = 'Name (user language)'
-        end
-        object lblFieldHintUser: TLabel
-          Tag = 15725
-          Left = 270
-          Top = 124
-          Width = 160
-          Height = 17
-          Caption = 'Hint (user language)'
-        end
-        object edtNameUser: TEdit
-          Left = 8
-          Top = 144
-          Width = 250
-          Height = 25
-          MaxLength = 4000
-          TabOrder = 5
-        end
-        object edtHintUser: TEdit
-          Left = 270
-          Top = 144
-          Width = 250
-          Height = 25
-          MaxLength = 4000
-          TabOrder = 6
-        end
-        object lblFieldHotelCode: TLabel
-          Tag = 10615
-          Left = 8
-          Top = 180
-          Width = 32
-          Height = 17
-          Caption = 'Code'
-        end
-        object lblFieldCategoryID: TLabel
-          Left = 139
-          Top = 180
-          Width = 112
-          Height = 17
-          Caption = 'Hotel category'
-        end
-        object lblFieldClassID: TLabel
-          Left = 270
-          Top = 180
-          Width = 40
-          Height = 17
-          Caption = 'Class'
-        end
-        object lblFieldSubRegionID: TLabel
-          Left = 401
-          Top = 180
-          Width = 80
-          Height = 17
-          Caption = 'Sub region'
-        end
-        object edtHotelCode: TEdit
-          Left = 8
-          Top = 200
-          Width = 119
-          Height = 25
-          MaxLength = 20
-          TabOrder = 7
-        end
-        object lkpCategoryID: TButtonedEdit
-          Left = 139
-          Top = 200
-          Width = 119
-          Height = 25
-          TabOrder = 8
-        end
-        object lkpClassID: TButtonedEdit
-          Left = 270
-          Top = 200
-          Width = 119
-          Height = 25
-          TabOrder = 9
-        end
-        object lkpSubRegionID: TButtonedEdit
-          Left = 401
-          Top = 200
-          Width = 119
-          Height = 25
-          TabOrder = 10
-        end
-        object lblFieldGroupID: TLabel
-          Tag = 22206
-          Left = 8
-          Top = 236
-          Width = 88
-          Height = 17
-          Caption = 'Hotel group'
-        end
-        object lblFieldBranchID: TLabel
-          Left = 139
-          Top = 236
-          Width = 104
-          Height = 17
-          Caption = 'Branch office'
-        end
-        object lblFieldLocationID: TLabel
-          Left = 270
-          Top = 236
-          Width = 64
-          Height = 17
-          Caption = 'Location'
-        end
-        object lblFieldOrder: TLabel
-          Tag = 12239
-          Left = 401
-          Top = 236
-          Width = 40
-          Height = 17
-          Caption = 'Order'
-        end
-        object lkpGroupID: TButtonedEdit
-          Left = 8
-          Top = 256
-          Width = 119
-          Height = 25
-          TabOrder = 11
-        end
-        object lkpBranchID: TButtonedEdit
-          Left = 139
-          Top = 256
-          Width = 119
-          Height = 25
-          TabOrder = 12
-        end
-        object lkpLocationID: TButtonedEdit
-          Left = 270
-          Top = 256
-          Width = 119
-          Height = 25
-          TabOrder = 13
-        end
-        object spnOrder: TRzSpinEdit
-          Left = 401
-          Top = 256
-          Width = 119
-          Height = 25
-          Max = 32767.000000000000000000
-          TabOrder = 14
-        end
-        object lblFieldInvoicingID: TLabel
-          Tag = 12141
-          Left = 8
-          Top = 292
-          Width = 72
-          Height = 17
-          Caption = 'Invoicing'
-        end
-        object lblFieldPaymentID: TLabel
-          Tag = 12397
-          Left = 139
-          Top = 292
-          Width = 56
-          Height = 17
-          Caption = 'Payment'
-        end
-        object lblFieldPricingID: TLabel
-          Left = 270
-          Top = 292
-          Width = 56
-          Height = 17
-          Caption = 'Pricing'
-        end
-        object lblFieldDurationID: TLabel
-          Left = 401
-          Top = 292
-          Width = 64
-          Height = 17
-          Caption = 'Duration'
-        end
-        object lkpInvoicingID: TButtonedEdit
-          Left = 8
-          Top = 312
-          Width = 119
-          Height = 25
-          TabOrder = 15
-        end
-        object lkpPaymentID: TButtonedEdit
-          Left = 139
-          Top = 312
-          Width = 119
-          Height = 25
-          TabOrder = 16
-        end
-        object lkpPricingID: TButtonedEdit
-          Left = 270
-          Top = 312
-          Width = 119
-          Height = 25
-          TabOrder = 17
-        end
-        object lkpDurationID: TButtonedEdit
-          Left = 401
-          Top = 312
-          Width = 119
-          Height = 25
-          TabOrder = 18
-        end
-        object lblFieldChildrenID: TLabel
-          Left = 8
-          Top = 348
-          Width = 64
-          Height = 17
-          Caption = 'Children'
-        end
-        object lblFieldGiataCode: TLabel
-          Tag = 11977
-          Left = 139
-          Top = 348
-          Width = 80
-          Height = 17
-          Caption = 'Giata code'
-        end
-        object lblFieldAlterCode: TLabel
-          Tag = 19806
-          Left = 270
-          Top = 348
-          Width = 80
-          Height = 17
-          Caption = 'Alter code'
-        end
-        object lblFieldAcctCode: TLabel
-          Tag = 10768
-          Left = 401
-          Top = 348
-          Width = 96
-          Height = 17
-          Caption = 'Account code'
-        end
-        object lkpChildrenID: TButtonedEdit
-          Left = 8
-          Top = 368
-          Width = 119
-          Height = 25
-          TabOrder = 19
-        end
-        object edtGiataCode: TEdit
-          Left = 139
-          Top = 368
-          Width = 119
-          Height = 25
-          MaxLength = 10
-          TabOrder = 20
-        end
-        object edtAlterCode: TEdit
-          Left = 270
-          Top = 368
-          Width = 119
-          Height = 25
-          MaxLength = 120
-          TabOrder = 21
-        end
-        object edtAcctCode: TEdit
-          Left = 401
-          Top = 368
-          Width = 119
-          Height = 25
-          MaxLength = 20
-          TabOrder = 22
-        end
-        object chkStatus: TCheckBox
-          Tag = 10306
-          Left = 8
-          Top = 404
-          Width = 125
-          Height = 20
-          Caption = 'Status'
-          Checked = True
-          State = cbChecked
-          TabOrder = 23
-        end
-        object chkIsDefault: TCheckBox
-          Tag = 10652
-          Left = 139
-          Top = 404
-          Width = 125
-          Height = 20
-          Caption = 'Is default'
-          TabOrder = 24
-        end
-        object chkIsSpecial: TCheckBox
-          Tag = 15240
-          Left = 270
-          Top = 404
-          Width = 125
-          Height = 20
-          Caption = 'Is special'
-          TabOrder = 25
-        end
-        object chkIsCommon: TCheckBox
-          Tag = 10604
-          Left = 401
-          Top = 404
-          Width = 125
-          Height = 20
-          Caption = 'Common'
-          TabOrder = 26
+          object edtCommons: TEdit
+            Left = 8
+            Top = 0
+            Width = 40
+            Height = 25
+            TabStop = False
+            TabOrder = 0
+            Visible = False
+          end
+          object lblSectionGeneral: TLabel
+            Tag = 10396
+            Left = 8
+            Top = 8
+            Width = 496
+            Height = 17
+            AutoSize = False
+            Caption = 'General'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI Semibold'
+            Font.Style = []
+            ParentFont = False
+          end
+          object bvlSectionGeneral: TBevel
+            Left = 8
+            Top = 30
+            Width = 496
+            Height = 2
+            Shape = bsTopLine
+          end
+          object lblFieldNameEN: TLabel
+            Tag = 11865
+            Left = 8
+            Top = 40
+            Width = 242
+            Height = 17
+            AutoSize = False
+            Caption = 'Name (English)'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldNameTR: TLabel
+            Tag = 11866
+            Left = 262
+            Top = 40
+            Width = 242
+            Height = 17
+            AutoSize = False
+            Caption = 'Name (Turkish)'
+            EllipsisPosition = epEndEllipsis
+          end
+          object edtNameEN: TEdit
+            Left = 8
+            Top = 60
+            Width = 242
+            Height = 25
+            MaxLength = 4000
+            TabOrder = 1
+          end
+          object edtNameTR: TEdit
+            Left = 262
+            Top = 60
+            Width = 242
+            Height = 25
+            MaxLength = 4000
+            TabOrder = 2
+          end
+          object lblFieldHintEN: TLabel
+            Tag = 11145
+            Left = 8
+            Top = 96
+            Width = 242
+            Height = 17
+            AutoSize = False
+            Caption = 'Hint (English)'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldHintTR: TLabel
+            Tag = 11146
+            Left = 262
+            Top = 96
+            Width = 242
+            Height = 17
+            AutoSize = False
+            Caption = 'Hint (Turkish)'
+            EllipsisPosition = epEndEllipsis
+          end
+          object edtHintEN: TEdit
+            Left = 8
+            Top = 116
+            Width = 242
+            Height = 25
+            MaxLength = 4000
+            TabOrder = 3
+          end
+          object edtHintTR: TEdit
+            Left = 262
+            Top = 116
+            Width = 242
+            Height = 25
+            MaxLength = 4000
+            TabOrder = 4
+          end
+          object lblFieldNameUser: TLabel
+            Tag = 15192
+            Left = 8
+            Top = 152
+            Width = 242
+            Height = 17
+            AutoSize = False
+            Caption = 'Name (user language)'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldHintUser: TLabel
+            Tag = 15725
+            Left = 262
+            Top = 152
+            Width = 242
+            Height = 17
+            AutoSize = False
+            Caption = 'Hint (user language)'
+            EllipsisPosition = epEndEllipsis
+          end
+          object edtNameUser: TEdit
+            Left = 8
+            Top = 172
+            Width = 242
+            Height = 25
+            MaxLength = 4000
+            TabOrder = 5
+          end
+          object edtHintUser: TEdit
+            Left = 262
+            Top = 172
+            Width = 242
+            Height = 25
+            MaxLength = 4000
+            TabOrder = 6
+          end
+          object lblFieldHotelCode: TLabel
+            Tag = 10615
+            Left = 8
+            Top = 208
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Code'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldCategoryID: TLabel
+            Tag = 13478
+            Left = 135
+            Top = 208
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Hotel Category'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldClassID: TLabel
+            Tag = 10916
+            Left = 262
+            Top = 208
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Class'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldSubRegionID: TLabel
+            Tag = 10539
+            Left = 389
+            Top = 208
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Sub Region'
+            EllipsisPosition = epEndEllipsis
+          end
+          object edtHotelCode: TEdit
+            Left = 8
+            Top = 228
+            Width = 115
+            Height = 25
+            MaxLength = 20
+            TabOrder = 7
+          end
+          object lkpCategoryID: TButtonedEdit
+            Left = 135
+            Top = 228
+            Width = 115
+            Height = 25
+            TabOrder = 8
+          end
+          object lkpClassID: TButtonedEdit
+            Left = 262
+            Top = 228
+            Width = 115
+            Height = 25
+            TabOrder = 9
+          end
+          object lkpSubRegionID: TButtonedEdit
+            Left = 389
+            Top = 228
+            Width = 115
+            Height = 25
+            TabOrder = 10
+          end
+          object lblFieldGroupID: TLabel
+            Tag = 12953
+            Left = 8
+            Top = 264
+            Width = 242
+            Height = 17
+            AutoSize = False
+            Caption = 'Hotel Chain'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldBranchID: TLabel
+            Tag = 10653
+            Left = 262
+            Top = 264
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Branch'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldLocationID: TLabel
+            Tag = 13416
+            Left = 389
+            Top = 264
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Hotel Position'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lkpGroupID: TButtonedEdit
+            Left = 8
+            Top = 284
+            Width = 242
+            Height = 25
+            TabOrder = 11
+          end
+          object lkpBranchID: TButtonedEdit
+            Left = 262
+            Top = 284
+            Width = 115
+            Height = 25
+            TabOrder = 12
+          end
+          object lkpLocationID: TButtonedEdit
+            Left = 389
+            Top = 284
+            Width = 115
+            Height = 25
+            TabOrder = 13
+          end
+          object chkStatus: TCheckBox
+            Tag = 10306
+            Left = 8
+            Top = 320
+            Width = 115
+            Height = 20
+            Caption = 'Status'
+            Checked = True
+            State = cbChecked
+            TabOrder = 14
+          end
+          object chkIsDefault: TCheckBox
+            Tag = 11204
+            Left = 135
+            Top = 320
+            Width = 115
+            Height = 20
+            Caption = 'Contracting'
+            TabOrder = 15
+          end
+          object chkIsSpecial: TCheckBox
+            Tag = 11066
+            Left = 262
+            Top = 320
+            Width = 115
+            Height = 20
+            Caption = 'Transactional'
+            TabOrder = 16
+          end
+          object chkIsCommon: TCheckBox
+            Tag = 10604
+            Left = 389
+            Top = 320
+            Width = 115
+            Height = 20
+            Caption = 'Common'
+            TabOrder = 17
+          end
+          object lblSectionCodes: TLabel
+            Tag = 13731
+            Left = 8
+            Top = 360
+            Width = 496
+            Height = 17
+            AutoSize = False
+            Caption = 'Other Codes'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI Semibold'
+            Font.Style = []
+            ParentFont = False
+          end
+          object bvlSectionCodes: TBevel
+            Left = 8
+            Top = 382
+            Width = 496
+            Height = 2
+            Shape = bsTopLine
+          end
+          object lblFieldGiataCode: TLabel
+            Tag = 11977
+            Left = 8
+            Top = 392
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Giata code'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldAlterCode: TLabel
+            Tag = 19806
+            Left = 135
+            Top = 392
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Alter code'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldAcctCode: TLabel
+            Tag = 10768
+            Left = 262
+            Top = 392
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Account code'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldEInvoice: TLabel
+            Tag = 22987
+            Left = 389
+            Top = 392
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'E-Invoice'
+            EllipsisPosition = epEndEllipsis
+          end
+          object edtGiataCode: TEdit
+            Left = 8
+            Top = 412
+            Width = 115
+            Height = 25
+            MaxLength = 10
+            TabOrder = 18
+          end
+          object edtAlterCode: TEdit
+            Left = 135
+            Top = 412
+            Width = 115
+            Height = 25
+            MaxLength = 120
+            TabOrder = 19
+          end
+          object edtAcctCode: TEdit
+            Left = 262
+            Top = 412
+            Width = 115
+            Height = 25
+            MaxLength = 20
+            TabOrder = 20
+          end
+          object edtEInvoice: TEdit
+            Left = 389
+            Top = 412
+            Width = 115
+            Height = 25
+            MaxLength = 2
+            TabOrder = 21
+          end
+          object lblFieldTruvaID: TLabel
+            Tag = 22038
+            Left = 8
+            Top = 448
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Truva ID'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldReferenceID: TLabel
+            Tag = 10906
+            Left = 135
+            Top = 448
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Reference'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldOrder: TLabel
+            Tag = 12239
+            Left = 262
+            Top = 448
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Order'
+            EllipsisPosition = epEndEllipsis
+          end
+          object spnTruvaID: TRzSpinEdit
+            Left = 8
+            Top = 468
+            Width = 115
+            Height = 25
+            Max = 2147483647.000000000000000000
+            TabOrder = 22
+          end
+          object lkpReferenceID: TButtonedEdit
+            Left = 135
+            Top = 468
+            Width = 115
+            Height = 25
+            TabOrder = 23
+          end
+          object spnOrder: TRzSpinEdit
+            Left = 262
+            Top = 468
+            Width = 115
+            Height = 25
+            Max = 32767.000000000000000000
+            TabOrder = 24
+          end
+          object lblSectionInvoicing: TLabel
+            Tag = 12141
+            Left = 8
+            Top = 516
+            Width = 496
+            Height = 17
+            AutoSize = False
+            Caption = 'Invoicing'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI Semibold'
+            Font.Style = []
+            ParentFont = False
+          end
+          object bvlSectionInvoicing: TBevel
+            Left = 8
+            Top = 538
+            Width = 496
+            Height = 2
+            Shape = bsTopLine
+          end
+          object lblFieldInvoicingID: TLabel
+            Tag = 12141
+            Left = 8
+            Top = 548
+            Width = 242
+            Height = 17
+            AutoSize = False
+            Caption = 'Invoicing'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldPaymentID: TLabel
+            Tag = 12397
+            Left = 262
+            Top = 548
+            Width = 242
+            Height = 17
+            AutoSize = False
+            Caption = 'Payment'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lkpInvoicingID: TButtonedEdit
+            Left = 8
+            Top = 568
+            Width = 242
+            Height = 25
+            TabOrder = 25
+          end
+          object lkpPaymentID: TButtonedEdit
+            Left = 262
+            Top = 568
+            Width = 242
+            Height = 25
+            TabOrder = 26
+          end
+          object lblSectionContract: TLabel
+            Tag = 12676
+            Left = 8
+            Top = 616
+            Width = 496
+            Height = 17
+            AutoSize = False
+            Caption = 'Reservation And Contract Parameters'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI Semibold'
+            Font.Style = []
+            ParentFont = False
+          end
+          object bvlSectionContract: TBevel
+            Left = 8
+            Top = 638
+            Width = 496
+            Height = 2
+            Shape = bsTopLine
+          end
+          object lblFieldPricingID: TLabel
+            Tag = 12092
+            Left = 8
+            Top = 648
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Pricing'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldDurationID: TLabel
+            Tag = 11928
+            Left = 135
+            Top = 648
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Duration'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldChildrenID: TLabel
+            Tag = 13212
+            Left = 262
+            Top = 648
+            Width = 242
+            Height = 17
+            AutoSize = False
+            Caption = 'Child Calculation'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lkpPricingID: TButtonedEdit
+            Left = 8
+            Top = 668
+            Width = 115
+            Height = 25
+            TabOrder = 27
+          end
+          object lkpDurationID: TButtonedEdit
+            Left = 135
+            Top = 668
+            Width = 115
+            Height = 25
+            TabOrder = 28
+          end
+          object lkpChildrenID: TButtonedEdit
+            Left = 262
+            Top = 668
+            Width = 242
+            Height = 25
+            TabOrder = 29
+          end
+          object lblFieldRateMin: TLabel
+            Tag = 11182
+            Left = 8
+            Top = 704
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Min rate'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldRateMax: TLabel
+            Tag = 11183
+            Left = 135
+            Top = 704
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Max rate'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldStayMin: TLabel
+            Tag = 14207
+            Left = 262
+            Top = 704
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Min stay'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldStayMax: TLabel
+            Tag = 14424
+            Left = 389
+            Top = 704
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Max stay'
+            EllipsisPosition = epEndEllipsis
+          end
+          object numRateMin: TEdit
+            Left = 8
+            Top = 724
+            Width = 115
+            Height = 25
+            MaxLength = 24
+            Text = '0'
+            TabOrder = 30
+          end
+          object numRateMax: TEdit
+            Left = 135
+            Top = 724
+            Width = 115
+            Height = 25
+            MaxLength = 24
+            Text = '0'
+            TabOrder = 31
+          end
+          object spnStayMin: TRzSpinEdit
+            Left = 262
+            Top = 724
+            Width = 115
+            Height = 25
+            Max = 32767.000000000000000000
+            TabOrder = 32
+          end
+          object spnStayMax: TRzSpinEdit
+            Left = 389
+            Top = 724
+            Width = 115
+            Height = 25
+            Max = 32767.000000000000000000
+            TabOrder = 33
+          end
+          object lblSectionCapacity: TLabel
+            Tag = 11297
+            Left = 8
+            Top = 772
+            Width = 496
+            Height = 17
+            AutoSize = False
+            Caption = 'Capacity'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI Semibold'
+            Font.Style = []
+            ParentFont = False
+          end
+          object bvlSectionCapacity: TBevel
+            Left = 8
+            Top = 794
+            Width = 496
+            Height = 2
+            Shape = bsTopLine
+          end
+          object lblFieldTotalRooms: TLabel
+            Tag = 12698
+            Left = 8
+            Top = 804
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Total Rooms'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldTotalFloors: TLabel
+            Tag = 14236
+            Left = 135
+            Top = 804
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Total Floor'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldTotalBlocks: TLabel
+            Tag = 12445
+            Left = 262
+            Top = 804
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Total Blocks'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldPoints: TLabel
+            Tag = 19140
+            Left = 389
+            Top = 804
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Points'
+            EllipsisPosition = epEndEllipsis
+          end
+          object spnTotalRooms: TRzSpinEdit
+            Left = 8
+            Top = 824
+            Width = 115
+            Height = 25
+            Max = 32767.000000000000000000
+            TabOrder = 34
+          end
+          object spnTotalFloors: TRzSpinEdit
+            Left = 135
+            Top = 824
+            Width = 115
+            Height = 25
+            Max = 32767.000000000000000000
+            TabOrder = 35
+          end
+          object spnTotalBlocks: TRzSpinEdit
+            Left = 262
+            Top = 824
+            Width = 115
+            Height = 25
+            Max = 32767.000000000000000000
+            TabOrder = 36
+          end
+          object numPoints: TEdit
+            Left = 389
+            Top = 824
+            Width = 115
+            Height = 25
+            MaxLength = 24
+            Text = '0'
+            TabOrder = 37
+          end
+          object lblFieldDistanceToCity: TLabel
+            Tag = 11280
+            Left = 8
+            Top = 860
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Distance to City'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldMinutesToCity: TLabel
+            Tag = 12666
+            Left = 135
+            Top = 860
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Minutes To City'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldDistanceToAirport: TLabel
+            Tag = 10690
+            Left = 262
+            Top = 860
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Airport KM'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldMinutesToAirport: TLabel
+            Tag = 11504
+            Left = 389
+            Top = 860
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Duration to Airport'
+            EllipsisPosition = epEndEllipsis
+          end
+          object spnDistanceToCity: TRzSpinEdit
+            Left = 8
+            Top = 880
+            Width = 115
+            Height = 25
+            Max = 32767.000000000000000000
+            TabOrder = 38
+          end
+          object spnMinutesToCity: TRzSpinEdit
+            Left = 135
+            Top = 880
+            Width = 115
+            Height = 25
+            Max = 32767.000000000000000000
+            TabOrder = 39
+          end
+          object spnDistanceToAirport: TRzSpinEdit
+            Left = 262
+            Top = 880
+            Width = 115
+            Height = 25
+            Max = 32767.000000000000000000
+            TabOrder = 40
+          end
+          object spnMinutesToAirport: TRzSpinEdit
+            Left = 389
+            Top = 880
+            Width = 115
+            Height = 25
+            Max = 32767.000000000000000000
+            TabOrder = 41
+          end
+          object lblFieldDateFrom: TLabel
+            Tag = 12665
+            Left = 8
+            Top = 916
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'First Opened'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldDateTo: TLabel
+            Tag = 11823
+            Left = 135
+            Top = 916
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Close Date'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldDateRenovated: TLabel
+            Tag = 12664
+            Left = 262
+            Top = 916
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Last Renovated'
+            EllipsisPosition = epEndEllipsis
+          end
+          object dtpDateFrom: TDateTimePicker
+            Left = 8
+            Top = 936
+            Width = 115
+            Height = 25
+            Date = 46355.500000000000000000
+            Time = 46355.500000000000000000
+            ShowCheckbox = True
+            Checked = False
+            TabOrder = 42
+          end
+          object dtpDateTo: TDateTimePicker
+            Left = 135
+            Top = 936
+            Width = 115
+            Height = 25
+            Date = 46355.500000000000000000
+            Time = 46355.500000000000000000
+            ShowCheckbox = True
+            Checked = False
+            TabOrder = 43
+          end
+          object dtpDateRenovated: TDateTimePicker
+            Left = 262
+            Top = 936
+            Width = 115
+            Height = 25
+            Date = 46355.500000000000000000
+            Time = 46355.500000000000000000
+            ShowCheckbox = True
+            Checked = False
+            TabOrder = 44
+          end
+          object lblSectionOther: TLabel
+            Tag = 21948
+            Left = 8
+            Top = 984
+            Width = 496
+            Height = 17
+            AutoSize = False
+            Caption = 'Other'
+            Font.Charset = DEFAULT_CHARSET
+            Font.Color = clWindowText
+            Font.Height = -13
+            Font.Name = 'Segoe UI Semibold'
+            Font.Style = []
+            ParentFont = False
+          end
+          object bvlSectionOther: TBevel
+            Left = 8
+            Top = 1006
+            Width = 496
+            Height = 2
+            Shape = bsTopLine
+          end
+          object lblFieldCategory: TLabel
+            Tag = 10910
+            Left = 8
+            Top = 1016
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Category'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldLevel: TLabel
+            Tag = 10782
+            Left = 135
+            Top = 1016
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Level'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblFieldIconID: TLabel
+            Tag = 10835
+            Left = 262
+            Top = 1016
+            Width = 115
+            Height = 17
+            AutoSize = False
+            Caption = 'Icon ID'
+            EllipsisPosition = epEndEllipsis
+          end
+          object cmbCategory: TComboBox
+            Left = 8
+            Top = 1036
+            Width = 115
+            Height = 25
+            Style = csDropDownList
+            TabOrder = 45
+            OnChange = cmbCategoryChange
+          end
+          object spnLevel: TRzSpinEdit
+            Left = 135
+            Top = 1036
+            Width = 115
+            Height = 25
+            Max = 255.000000000000000000
+            Value = 1.000000000000000000
+            TabOrder = 46
+          end
+          object lkpIconID: TButtonedEdit
+            Tag = 774
+            Left = 262
+            Top = 1036
+            Width = 115
+            Height = 25
+            TabOrder = 47
+          end
+          object lblFieldFactsheet: TLabel
+            Tag = 23910
+            Left = 8
+            Top = 1072
+            Width = 496
+            Height = 17
+            AutoSize = False
+            Caption = 'Factsheet'
+            EllipsisPosition = epEndEllipsis
+          end
+          object edtFactsheet: TEdit
+            Left = 8
+            Top = 1092
+            Width = 496
+            Height = 25
+            MaxLength = 4000
+            Text = '{}'
+            TabOrder = 48
+          end
+          object edtDetails: TEdit
+            Left = 389
+            Top = 1016
+            Width = 115
+            Height = 25
+            TabStop = False
+            MaxLength = 4000
+            Text = '{}'
+            TabOrder = 49
+            Visible = False
+          end
+          object spnCategory: TRzSpinEdit
+            Left = 262
+            Top = 1016
+            Width = 115
+            Height = 25
+            TabStop = False
+            Max = 255.000000000000000000
+            Value = 1.000000000000000000
+            TabOrder = 50
+            Visible = False
+          end
         end
       end
       object tabDetails: TTabSheet
-        Tag = 10182
-        Caption = 'Details'
-        object lblFieldRateMin: TLabel
-          Tag = 11182
-          Left = 8
-          Top = 12
-          Width = 64
-          Height = 17
-          Caption = 'Min rate'
-        end
-        object lblFieldRateMax: TLabel
-          Tag = 11183
-          Left = 139
-          Top = 12
-          Width = 64
-          Height = 17
-          Caption = 'Max rate'
-        end
-        object lblFieldStayMin: TLabel
-          Tag = 14207
-          Left = 270
-          Top = 12
-          Width = 64
-          Height = 17
-          Caption = 'Min stay'
-        end
-        object lblFieldStayMax: TLabel
-          Tag = 14424
-          Left = 401
-          Top = 12
-          Width = 64
-          Height = 17
-          Caption = 'Max stay'
-        end
-        object numRateMin: TEdit
-          Left = 8
-          Top = 32
-          Width = 119
-          Height = 25
-          MaxLength = 24
-          Text = '0'
-          TabOrder = 27
-        end
-        object numRateMax: TEdit
-          Left = 139
-          Top = 32
-          Width = 119
-          Height = 25
-          MaxLength = 24
-          Text = '0'
-          TabOrder = 28
-        end
-        object spnStayMin: TRzSpinEdit
-          Left = 270
-          Top = 32
-          Width = 119
-          Height = 25
-          Max = 32767.000000000000000000
-          TabOrder = 29
-        end
-        object spnStayMax: TRzSpinEdit
-          Left = 401
-          Top = 32
-          Width = 119
-          Height = 25
-          Max = 32767.000000000000000000
-          TabOrder = 30
-        end
-        object lblFieldTotalRooms: TLabel
-          Left = 8
-          Top = 68
-          Width = 88
-          Height = 17
-          Caption = 'Total rooms'
-        end
-        object lblFieldTotalFloors: TLabel
-          Left = 139
-          Top = 68
-          Width = 96
-          Height = 17
-          Caption = 'Total floors'
-        end
-        object lblFieldTotalBlocks: TLabel
-          Left = 270
-          Top = 68
-          Width = 96
-          Height = 17
-          Caption = 'Total blocks'
-        end
-        object lblFieldPoints: TLabel
-          Tag = 19140
-          Left = 401
-          Top = 68
-          Width = 48
-          Height = 17
-          Caption = 'Points'
-        end
-        object spnTotalRooms: TRzSpinEdit
-          Left = 8
-          Top = 88
-          Width = 119
-          Height = 25
-          Max = 32767.000000000000000000
-          TabOrder = 31
-        end
-        object spnTotalFloors: TRzSpinEdit
-          Left = 139
-          Top = 88
-          Width = 119
-          Height = 25
-          Max = 32767.000000000000000000
-          TabOrder = 32
-        end
-        object spnTotalBlocks: TRzSpinEdit
-          Left = 270
-          Top = 88
-          Width = 119
-          Height = 25
-          Max = 32767.000000000000000000
-          TabOrder = 33
-        end
-        object numPoints: TEdit
-          Left = 401
-          Top = 88
-          Width = 119
-          Height = 25
-          MaxLength = 24
-          Text = '0'
-          TabOrder = 34
-        end
-        object lblFieldDistanceToCity: TLabel
-          Left = 8
-          Top = 124
-          Width = 119
-          Height = 17
-          Caption = 'Distance to city'
-        end
-        object lblFieldMinutesToCity: TLabel
-          Left = 139
-          Top = 124
-          Width = 119
-          Height = 17
-          Caption = 'Minutes to city'
-        end
-        object lblFieldDistanceToAirport: TLabel
-          Left = 270
-          Top = 124
-          Width = 119
-          Height = 17
-          Caption = 'Distance to airport'
-        end
-        object lblFieldMinutesToAirport: TLabel
-          Left = 401
-          Top = 124
-          Width = 119
-          Height = 17
-          Caption = 'Minutes to airport'
-        end
-        object spnDistanceToCity: TRzSpinEdit
-          Left = 8
-          Top = 144
-          Width = 119
-          Height = 25
-          Max = 32767.000000000000000000
-          TabOrder = 35
-        end
-        object spnMinutesToCity: TRzSpinEdit
-          Left = 139
-          Top = 144
-          Width = 119
-          Height = 25
-          Max = 32767.000000000000000000
-          TabOrder = 36
-        end
-        object spnDistanceToAirport: TRzSpinEdit
-          Left = 270
-          Top = 144
-          Width = 119
-          Height = 25
-          Max = 32767.000000000000000000
-          TabOrder = 37
-        end
-        object spnMinutesToAirport: TRzSpinEdit
-          Left = 401
-          Top = 144
-          Width = 119
-          Height = 25
-          Max = 32767.000000000000000000
-          TabOrder = 38
-        end
-        object lblFieldDateFrom: TLabel
-          Tag = 10747
-          Left = 8
-          Top = 180
-          Width = 72
-          Height = 17
-          Caption = 'Date from'
-        end
-        object lblFieldDateTo: TLabel
-          Tag = 10748
-          Left = 139
-          Top = 180
-          Width = 56
-          Height = 17
-          Caption = 'Date to'
-        end
-        object lblFieldDateRenovated: TLabel
-          Left = 270
-          Top = 180
-          Width = 112
-          Height = 17
-          Caption = 'Date renovated'
-        end
-        object lblFieldEInvoice: TLabel
-          Tag = 22987
-          Left = 401
-          Top = 180
-          Width = 72
-          Height = 17
-          Caption = 'E-Invoice'
-        end
-        object dtpDateFrom: TDateTimePicker
-          Left = 8
-          Top = 200
-          Width = 119
-          Height = 25
-          Date = 46355.500000000000000000
-          Time = 46355.500000000000000000
-          ShowCheckbox = True
-          Checked = False
-          TabOrder = 39
-        end
-        object dtpDateTo: TDateTimePicker
-          Left = 139
-          Top = 200
-          Width = 119
-          Height = 25
-          Date = 46355.500000000000000000
-          Time = 46355.500000000000000000
-          ShowCheckbox = True
-          Checked = False
-          TabOrder = 40
-        end
-        object dtpDateRenovated: TDateTimePicker
-          Left = 270
-          Top = 200
-          Width = 119
-          Height = 25
-          Date = 46355.500000000000000000
-          Time = 46355.500000000000000000
-          ShowCheckbox = True
-          Checked = False
-          TabOrder = 41
-        end
-        object edtEInvoice: TEdit
-          Left = 401
-          Top = 200
-          Width = 119
-          Height = 25
-          MaxLength = 2
-          TabOrder = 42
-        end
-        object lblFieldTruvaID: TLabel
-          Tag = 22038
-          Left = 8
-          Top = 236
-          Width = 64
-          Height = 17
-          Caption = 'Truva ID'
-        end
-        object lblFieldReferenceID: TLabel
-          Tag = 10906
-          Left = 139
-          Top = 236
-          Width = 72
-          Height = 17
-          Caption = 'Reference'
-        end
-        object lblFieldCategory: TLabel
-          Tag = 10910
-          Left = 270
-          Top = 236
-          Width = 64
-          Height = 17
-          Caption = 'Category'
-        end
-        object lblFieldLevel: TLabel
-          Tag = 10782
-          Left = 401
-          Top = 236
-          Width = 40
-          Height = 17
-          Caption = 'Level'
-        end
-        object spnTruvaID: TRzSpinEdit
-          Left = 8
-          Top = 256
-          Width = 119
-          Height = 25
-          Max = 2147483647.000000000000000000
-          TabOrder = 43
-        end
-        object lkpReferenceID: TButtonedEdit
-          Left = 139
-          Top = 256
-          Width = 119
-          Height = 25
-          TabOrder = 44
-        end
-        object spnCategory: TRzSpinEdit
-          Left = 270
-          Top = 256
-          Width = 119
-          Height = 25
-          Max = 255.000000000000000000
-          Value = 1.000000000000000000
-          TabOrder = 45
-        end
-        object spnLevel: TRzSpinEdit
-          Left = 401
-          Top = 256
-          Width = 119
-          Height = 25
-          Max = 255.000000000000000000
-          Value = 1.000000000000000000
-          TabOrder = 46
-        end
-        object lblFieldIconID: TLabel
-          Tag = 10835
-          Left = 8
-          Top = 292
-          Width = 56
-          Height = 17
-          Caption = 'Icon ID'
-        end
-        object lkpIconID: TButtonedEdit
-          Tag = 774
-          Left = 8
-          Top = 312
-          Width = 119
-          Height = 25
-          TabOrder = 47
-        end
-        object lblFieldDetails: TLabel
-          Tag = 10182
-          Left = 8
-          Top = 348
-          Width = 56
-          Height = 17
-          Caption = 'Details'
-        end
-        object edtDetails: TEdit
-          Left = 8
-          Top = 368
-          Width = 512
-          Height = 25
-          MaxLength = 4000
-          Text = '{}'
-          TabOrder = 48
-        end
-        object lblFieldFactsheet: TLabel
-          Left = 8
-          Top = 404
-          Width = 72
-          Height = 17
-          Caption = 'Factsheet'
-        end
-        object edtFactsheet: TEdit
-          Left = 8
-          Top = 424
-          Width = 512
-          Height = 25
-          MaxLength = 4000
-          Text = '{}'
-          TabOrder = 49
-        end
+        Tag = 15205
+        Caption = 'Operational'
       end
       object tabContact: TTabSheet
         Tag = 18553

@@ -133,6 +133,7 @@ uses
   fPermissions,
   fRegionCombinations,
   fRouteSettings,
+  fRouteTree,
   fTourDetails,
   fPickUpTimes,
   fGuideHotels,
@@ -410,6 +411,7 @@ begin
     ((FChild is TfrmNotificationSettings) and TfrmNotificationSettings(FChild).Busy) or
     ((FChild is TfrmMappingMatrix) and TfrmMappingMatrix(FChild).Busy) or
     ((FChild is TfrmRouteSettings) and TfrmRouteSettings(FChild).Busy) or
+    ((FChild is TfrmRouteTree) and TfrmRouteTree(FChild).Busy) or
     ((FChild is TfrmRegionCombinations) and TfrmRegionCombinations(FChild).Busy) or
     ((FChild is TfrmTourDetails) and TfrmTourDetails(FChild).Busy) or
     ((FChild is TfrmPickUpTimes) and TfrmPickUpTimes(FChild).Busy) or
@@ -530,6 +532,9 @@ begin
   else if TfrmRouteSettings.Supports(LItem.Def.Name, LItem.Def.TypeValue) then
     // Havaalanı Bölge Ayarları (routeregions, Type 103): havalimanı > bölge > alt bölge > otel tabloları
     FChild := TfrmRouteSettings.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title, LItem.Def.TypeValue)
+  else if TfrmRouteTree.Supports(LItem.Def.Name, LItem.Def.TypeValue) then
+    // Rota Ayarları (routeregions, Type 101): güzergah listesi, bölge > alt bölge ağacı, oteller
+    FChild := TfrmRouteTree.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
   else if TfrmRegionCombinations.Supports(LItem.Def.Name) then
     // Bölge Kombinasyonları (regions): şehir > bölge kombinasyonu > alt bölge kombinasyonu tabloları
     FChild := TfrmRegionCombinations.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)

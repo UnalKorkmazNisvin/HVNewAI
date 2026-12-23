@@ -620,6 +620,21 @@ begin
     TRzSpinEdit(LControl).OnChange := LookupSourceChange;
 end;
 
+// Kayıtlı değerin satırı. Bağlantı süzgeçliyse ve değer süzgecin dışındaysa (ör. zinciri kendisi olan otel) ad,
+// aynı tablonun süzgeçsiz listesi başka bir alan için okunmuşsa oradan bulunur; seçme listesi süzgeçli kalır.
+function TryLookupRow(const ALookup: TEntityLookup; AID: Integer; out ARow: TEntityLookupRow): Boolean;
+var
+  LLookup: TEntityLookup;
+begin
+  Result := TEntityLookups.TryRow(ALookup, AID, ARow);
+  if Result or (ALookup.FilterField = '') then
+    Exit;
+  LLookup             := ALookup;
+  LLookup.FilterField := '';
+  LLookup.FilterValue := 0;
+  Result              := TEntityLookups.TryRow(LLookup, AID, ARow);
+end;
+
 // Her arama alanını Tag değerindeki numaraya göre yeniden yazar.
 //   Alan kaydın türünde bir tanıma bağlıysa: kutu salt okunurdur ve kaydın adını gösterir, solda kaydın
 //   ikonu, sağda arama düğmesi durur. Ad önbellekten okunur (PreloadLookups ya da seçme formu doldurur);
@@ -650,7 +665,7 @@ begin
         LText      := '';
         if LEdit.Tag > 0 then
           LText := IntToStr(LEdit.Tag);
-        if LHasLookup and (LEdit.Tag > 0) and TEntityLookups.TryRow(LLookup, Integer(LEdit.Tag), LRow) then
+        if LHasLookup and (LEdit.Tag > 0) and TryLookupRow(LLookup, Integer(LEdit.Tag), LRow) then
         begin
           LIconID := LRow.IconID;
           if LRow.Name <> '' then

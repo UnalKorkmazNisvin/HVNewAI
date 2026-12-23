@@ -37,6 +37,7 @@
   "CommandPalette.Title": "Git",
   "Common.Saved": "Kaydedildi.",
   "EntityEdit.History": "Geçmiş",
+  "EntityEdit.InvalidDay": "\"%s\" geçerli bir gün değil. GG-AA biçiminde girin.",
   "EntityEdit.InvalidNumber": "\"%s\" geçerli bir sayı değil.",
   "EntityEdit.NameRequired": "İngilizce ad zorunludur.",
   "EntityEdit.NewRecord": "Yeni kayıt",

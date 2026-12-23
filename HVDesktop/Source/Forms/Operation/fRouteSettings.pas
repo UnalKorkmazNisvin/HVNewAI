@@ -14,7 +14,7 @@ uses
   Vcl.Grids;
 
 type
-  /// Ekranın dört tablosu: sol üstte havalimanları ya da güzergahlar (sahip), sol altta seçili sahibin bölgeleri,
+  /// Ekranın dört tablosu: sol üstte havalimanları (sahip), sol altta seçili havalimanının bölgeleri,
   /// sağ üstte seçili bölgenin alt bölgeleri, sağ altta seçili alt bölgenin otelleri.
   TRoutePaneKind = (pkOwners, pkRegions, pkSubRegions, pkHotels);
 
@@ -24,18 +24,18 @@ type
     IDs: TArray<Integer>;
     /// Alt tabloyu süzen ya da yeni kayıtta gönderilen numara: OwnerID / RegionID / SubRegionID / HotelID.
     Keys: TArray<Integer>;
-    /// Sahip listesinde havalimanının şehri (CityID; güzergahta güzergahın havalimanının şehri): bölge seçimi bu
-    /// şehrin bölgelerinden yapılır.
+    /// Sahip listesinde havalimanının şehri (CityID): bölge seçimi bu şehrin bölgelerinden yapılır.
     Cities: TArray<Integer>;
     Cells: TArray<TArray<string>>;
   end;
 
-  /// Havaalanı Bölge Ayarları (12260, Type 103; Sql\059) ve Rota Ayarları (10224, Type 101; Sql\060): eski ekranın
-  /// düzeni (kullanıcı kararı 06.12.2026). Transfer ayarları (RouteRegions / RouteSubRegions / RouteHotels) tek
-  /// ekranda, dört tabloda düzenlenir: havalimanı (101'de güzergah) > bölge > alt bölge > otel. Bir tabloda satır
+  /// Havaalanı Bölge Ayarları (12260, Type 103; Sql\059): eski ekranın düzeni (kullanıcı kararı 06.12.2026).
+  /// Rota Ayarları (10224, Type 101) 23.12.2026'dan beri ağaçlı TfrmRouteTree ekranındadır.
+  /// Transfer ayarları (RouteRegions / RouteSubRegions / RouteHotels) tek
+  /// ekranda, dört tabloda düzenlenir: havalimanı > bölge > alt bölge > otel. Bir tabloda satır
   /// seçilince alttaki tablolar o satıra göre yeniden okunur. Sıra, süre, kilometre, çarpan, ters sıralama ve zone
   /// hücrede değiştirilir; hücreden çıkınca yalnızca o alan kaydedilir (UPDATE gönderilmeyen alanları korur).
-  /// "Bölge Ekle" havalimanının (101'de güzergahın havalimanının) şehrindeki
+  /// "Bölge Ekle" havalimanının şehrindeki
   /// bölgelerden ("Farklı şehir" işaretliyse tüm operasyonel bölgelerden) seçtirir; sunucu bölgenin alt bölgelerini
   /// ve otellerini de ekler. "Alt Bölge Ekle" seçili bölgenin, "Otel Ekle" seçili alt bölgenin kayıtlarından seçtirir.
   /// "Listeden sil" seçili satırı (bölge ve alt bölgede altındaki kayıtlarla birlikte) siler. Tag = FormID.
@@ -81,7 +81,7 @@ type
     /// Tabloların sütunları: C_COLUMNS içindeki sıralar.
     FColumns: array[TRoutePaneKind] of TArray<Integer>;
     /// Alt tabloları süzen seçimler (0 = seçim yok).
-    /// Sahip: 103'te havalimanı, 101'de güzergah; şehri bölge seçiminin süzgecidir.
+    /// Sahip: havalimanı; şehri bölge seçiminin süzgecidir.
     FOwnerID: Integer;
     FOwnerCity: Integer;
     FRegionID: Integer;
@@ -103,7 +103,6 @@ type
     function FilterJson(AKind: TRoutePaneKind): string;
     function GridOf(AKind: TRoutePaneKind): TStringGrid;
     function HeaderText(AColumn: Integer): string;
-    function OwnerField: string;
     procedure LoadChildren(AKind: TRoutePaneKind; AEntry: Integer);
     procedure LoadPane(AKind: TRoutePaneKind; ASelectID: Integer);
     function PaneOf(AGrid: TObject): TRoutePaneKind;
@@ -122,7 +121,7 @@ type
     class destructor DestroyLive;
     class function IsLive(AForm: TfrmRouteSettings): Boolean; static;
   public
-    /// Sayfa bu ekranda açılıyor mu: routeregions tablosunun Type 103 (12260) ve Type 101 (10224) sayfaları.
+    /// Sayfa bu ekranda açılıyor mu: routeregions tablosunun Type 103 (12260) sayfası.
     class function Supports(const AEntity: string; ARecordType: Integer): Boolean; static;
     /// Ekranı AParent içine gömülü açar. Dönen formun sahibi AParent'tır; çağıran, Busy True iken formu serbest
     /// bırakmamalıdır.
@@ -179,7 +178,6 @@ type
 const
   C_ENTITY_ROUTE_SETTINGS = 'routeregions';
   C_TYPE_AIRPORT          = 103;
-  C_TYPE_ROUTE            = 101;
   C_PANES: array[TRoutePaneKind] of TPaneInfo = (
     (Entity: 'routeregions'; IDField: 'OwnerID'; KeyField: 'OwnerID'),
     (Entity: 'routeregions'; IDField: 'RouteRegionsID'; KeyField: 'RegionID'),
@@ -227,8 +225,6 @@ const
   C_FIELD_SUBREGION = 'SubRegionID';
   C_FIELD_UPPER     = 'UpperID';
   C_FIELD_CITY      = 'CityID';
-  C_FIELD_OWNER_NAME = 'OwnerName';
-  C_FIELD_UPPER_NAME = 'UpperName';
   C_FIELD_LEVEL     = 'Level';
   C_VIEW_OWNERS     = 1;
   C_NO_OWNER        = 0;
@@ -254,8 +250,6 @@ const
   C_CAP_INVALID_TIME   = 23725;   // Enter the duration as HH:MM.
   C_CAP_INVALID_DECIMAL = 23726;  // Enter a number (0 or more).
   C_CAP_SAVED          = 23727;   // Saved.
-  C_CAP_ROUTE          = 10541;   // Route
-  C_CAP_AIRPORT        = 10540;   // Airport
   C_MESSAGE_CONFIRM_DELETE = 20882;   // silme onayı (fBaseEdit ile aynı)
   C_CONFIRM_FOCUS_NO       = 2;
   C_ACTION_CREATE   = 0;
@@ -335,8 +329,7 @@ end;
 
 class function TfrmRouteSettings.Supports(const AEntity: string; ARecordType: Integer): Boolean;
 begin
-  Result := SameText(AEntity, C_ENTITY_ROUTE_SETTINGS) and
-    ((ARecordType = C_TYPE_AIRPORT) or (ARecordType = C_TYPE_ROUTE));
+  Result := SameText(AEntity, C_ENTITY_ROUTE_SETTINGS) and (ARecordType = C_TYPE_AIRPORT);
 end;
 
 class function TfrmRouteSettings.CreateEmbedded(AParent: TWinControl; AFormID: Integer; const ATitle: string;
@@ -410,29 +403,10 @@ begin
   end;
 end;
 
-// Alt tabloları süzen ve yeni kayıtta gönderilen sahip alanı: 101'de güzergah, 103'te havalimanı.
-function TfrmRouteSettings.OwnerField: string;
-begin
-  if FRecordType = C_TYPE_ROUTE then
-    Result := C_FIELD_ROUTE
-  else
-    Result := C_FIELD_AIRPORT;
-end;
-
-// C_COLUMNS[AColumn] sütununun başlığı; 101'de sahip listesi güzergahtır ve üst kaydı havalimanıdır.
+// C_COLUMNS[AColumn] sütununun başlığı.
 function TfrmRouteSettings.HeaderText(AColumn: Integer): string;
-var
-  LColumn: TPaneColumn;
-  LRoutes: Boolean;
 begin
-  LColumn := C_COLUMNS[AColumn];
-  LRoutes := (LColumn.Pane = pkOwners) and (FRecordType = C_TYPE_ROUTE);
-  if LRoutes and SameText(LColumn.Field, C_FIELD_OWNER_NAME) then
-    Result := TLocalizer.Caption(C_CAP_ROUTE, 'Route')
-  else if LRoutes and SameText(LColumn.Field, C_FIELD_UPPER_NAME) then
-    Result := TLocalizer.Caption(C_CAP_AIRPORT, 'Airport')
-  else
-    Result := TLocalizer.Caption(LColumn.CaptionID, LColumn.Caption);
+  Result := TLocalizer.Caption(C_COLUMNS[AColumn].CaptionID, C_COLUMNS[AColumn].Caption);
 end;
 
 // Grid satırının kayıt sırası; boş ya da başlık satırında C_NO_ENTRY.
@@ -552,15 +526,15 @@ begin
       pkOwners:
         LFilter.AddPair(C_FIELD_VIEW, TJSONNumber.Create(C_VIEW_OWNERS));
       pkRegions:
-        LFilter.AddPair(OwnerField, TJSONNumber.Create(FOwnerID));
+        LFilter.AddPair(C_FIELD_AIRPORT, TJSONNumber.Create(FOwnerID));
       pkSubRegions:
         begin
-          LFilter.AddPair(OwnerField, TJSONNumber.Create(FOwnerID));
+          LFilter.AddPair(C_FIELD_AIRPORT, TJSONNumber.Create(FOwnerID));
           LFilter.AddPair(C_FIELD_REGION, TJSONNumber.Create(FRegionID));
         end;
       pkHotels:
         begin
-          LFilter.AddPair(OwnerField, TJSONNumber.Create(FOwnerID));
+          LFilter.AddPair(C_FIELD_AIRPORT, TJSONNumber.Create(FOwnerID));
           LFilter.AddPair(C_FIELD_SUBREGION, TJSONNumber.Create(FSubRegionID));
         end;
     end;
@@ -942,17 +916,9 @@ begin
   LData := TJSONObject.Create;
   try
     LData.AddPair(C_FIELD_TYPE, TJSONNumber.Create(FRecordType));
-    // 103: havalimanı gönderilir, güzergah 0; 101: güzergah gönderilir, havalimanını sunucu güzergahtan yazar.
-    if FRecordType = C_TYPE_ROUTE then
-    begin
-      LData.AddPair(C_FIELD_AIRPORT, TJSONNumber.Create(C_NO_OWNER));
-      LData.AddPair(C_FIELD_ROUTE, TJSONNumber.Create(FOwnerID));
-    end
-    else
-    begin
-      LData.AddPair(C_FIELD_AIRPORT, TJSONNumber.Create(FOwnerID));
-      LData.AddPair(C_FIELD_ROUTE, TJSONNumber.Create(C_NO_OWNER));
-    end;
+    // Havalimanı gönderilir, güzergah 0'dır.
+    LData.AddPair(C_FIELD_AIRPORT, TJSONNumber.Create(FOwnerID));
+    LData.AddPair(C_FIELD_ROUTE, TJSONNumber.Create(C_NO_OWNER));
     LData.AddPair(C_PANES[AKind].KeyField, TJSONNumber.Create(LPickedID));
     LDataJson := LData.ToJSON;
   finally
