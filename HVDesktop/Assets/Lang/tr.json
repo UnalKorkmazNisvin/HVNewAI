@@ -143,6 +143,7 @@
   "frmCaptionEdit.lblReferenceId.Caption": "Referans no",
   "frmCaptionEdit.lblTruvaId.Caption": "Truva no",
   "frmCaptionEdit.lblType.Caption": "Tip",
+  "frmEntityList.btnExport.Caption": "Dışa aktar",
   "frmLogin.btnLogin.Caption": "Oturum aç",
   "frmLogin.chkRemember.Caption": "Oturumu açık tut",
   "frmLogin.edtPassword.TextHint": "Parolanız",

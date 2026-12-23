@@ -31,6 +31,22 @@ const
   C_WM_SYNC_RECORD = WM_APP + 1;
 
 type
+  /// Ek süzgecin (TfrmEntityEdit.ListFilters) seçim kutusu, seçim bağlantısı ve seçeneklerin değerleri (ilki 0 = All).
+  TExtraFilter = record
+    Field: string;
+    Box: TComboBox;
+    Lookup: TEntityLookup;
+    Values: TArray<Integer>;
+  end;
+
+  /// Araç çubuğundaki arama ya da süzgeç kutusu: solundaki etiketi (yoksa nil) ve genişlik sınırları (96 DPI).
+  TToolItem = record
+    TitleLabel: TLabel;
+    Control: TWinControl;
+    MinWidth: Integer;
+    MaxWidth: Integer;
+  end;
+
   /// Tanım tablolarının ortak liste ekranı. Hangi tabloyu, hangi sütunlarla göstereceği TEntityDef
   /// ile verilir; kayıtlar sunucudaki "entities/list" ucundan gelir. Satıra çift tıklamak ya da
   /// Details düğmesi kaydı AEditClass formunda açar; New boş kayıt açar.
@@ -46,6 +62,10 @@ type
   /// Çoklu seçim: Shift + tık / Shift + ok tuşları ardışık satırları seçer, menüdeki "Select all" görünen tüm
   /// satırları. Listede Status sütunu varsa ve kullanıcının Update yetkisi varsa menüden seçilenler toplu olarak
   /// aktif / pasif yapılır (POST entities/status, Sql\082).
+  /// Kayıt formu ek süzgeç bildiriyorsa (TfrmEntityEdit.ListFilters) araç çubuğuna durum (açılışta
+  /// aktifler) ve bildirilen alanlar eklenir. Süzme sunucudadır.
+  /// Araç çubuğu tek satırdır (web gibi): arama, süzgeçler, sağda düğmeler. Pencere daraldıkça kutular daralır,
+  /// yine sığmazsa düğmeler ikinci satıra iner (ArrangeTools).
   /// Kayıt formu isterse (TfrmEntityEdit.OpensBesideList) ve liste modüle gömülüyse kayıt pencere yerine listenin
   /// sağında açılır: çift tık, Enter ya da Details açar; açıkken listede başka satıra geçmek o kaydı yükler.
   /// Kaydedilmemiş değişiklik varsa önce sorulur. Aradaki çizgiyle genişlik değişir; ikisi birlikte sığmıyorsa
@@ -105,6 +125,11 @@ type
     /// Tanımda liste süzgeci varsa (TEntityDef.ListFilter) seçim kutusu ve seçeneklerin değerleri (ilki 0 = All).
     FFilterBox: TComboBox;
     FFilterValues: TArray<Integer>;
+    /// Kayıt formunun bildirdiği ek süzgeçler ve durum süzgeci (ek süzgeç yoksa nil).
+    FExtraFilters: TArray<TExtraFilter>;
+    FStatusBox: TComboBox;
+    /// Araç çubuğundaki arama ve süzgeç kutuları, soldan sağa.
+    FTools: TArray<TToolItem>;
     /// Sütun menüsü (grid'e sağ tık): önce her sütun için bir öğe (sütun sırasıyla), ardından "tümünü göster".
     FColumnsMenu: TPopupMenu;
     /// Sütunların gizli olup olmadığı ve gizlenmeden önceki genişlikleri (FDef.Columns sırasıyla).
@@ -158,6 +183,12 @@ type
     function NewDefaultsJson: string;
     procedure LoadFilterItems;
     procedure SetupListFilter;
+    function AddFilterBox(const ATitle: string; AMinWidth: Integer; AMaxWidth: Integer): TComboBox;
+    procedure AddTool(ALabel: TLabel; AControl: TWinControl; AMinWidth: Integer; AMaxWidth: Integer);
+    procedure ArrangeTools;
+    function ExtraValue(const AFilter: TExtraFilter): Integer;
+    procedure FillExtraFilters;
+    procedure SetupExtraFilters;
     procedure SideDrawItem(AControl: TWinControl; AIndex: Integer; ARect: TRect; AState: TOwnerDrawState);
     procedure StartLists;
     procedure DrawCellText(const ARect: TRect; const AText: string; ASelected: Boolean);
@@ -234,6 +265,8 @@ const
   C_NO_COLUMN      = -1;
   C_CAPTION_ALL    = 10155;   // All / Hepsi (liste süzgecinin ilk seçeneği)
   C_TEXT_ALL       = 'All';
+  C_CAPTION_STATUS = 10306;   // Status / Durum
+  C_TEXT_STATUS    = 'Status';
   // Çok dilli adı olmayan tabloda sıralamanın yapıldığı sütun: ikinci sütun kaydın adıdır.
   C_SORT_PLAIN_COLUMN = 1;
 
@@ -248,6 +281,24 @@ const
   C_COLOR_PASSIVE    = C_TOKEN_COLOR_STATUS_NEUTRAL;   // gri
   // Toplu durum menüsünün değerleri (öğenin Tag'i) ve bir istekteki en çok kayıt (sunucuyla aynı, Sql\082).
   C_STATUS_PASSIVE    = 0;
+  // Durum süzgecinin değerleri, kutudaki sırayla: Active, Passive, All (liste yordamında @Status < 0 = tümü).
+  C_STATUS_FILTER: array[0..2] of Integer = (C_STATUS_ACTIVE, C_STATUS_PASSIVE, -1);
+  C_FILTER_DROP_COUNT = 20;
+  // Araç çubuğu (96 DPI)
+  C_TOOL_MARGIN     = 24;
+  C_TOOL_TOP        = 12;
+  C_TOOL_BOTTOM     = 14;
+  C_TOOL_GAP        = 12;
+  C_TOOL_LABEL_GAP  = 6;
+  C_TOOL_BUTTON_GAP = 6;
+  C_TOOL_ROW_HEIGHT = 27;
+  C_TOOL_ROW_GAP    = 8;
+  C_SEARCH_MIN      = 140;
+  C_SEARCH_MAX      = 260;
+  C_FILTER_MIN      = 100;
+  C_FILTER_MAX      = 190;
+  C_STATUS_MIN      = 80;
+  C_STATUS_MAX      = 110;
   C_BULK_MAX          = 500;
   C_FIELD_UPDATED     = 'updated';
   // Gizli sütunun genişliği: VCL grid'i negatif genişlikteki sütunu (çizgisiyle birlikte) çizmez.
@@ -307,7 +358,14 @@ begin
   // Alt tanımda tür sabittir; tür kutusu yalnızca tablonun tamamı listelenirken görünür.
   lblType.Visible       := (FDef.TypeFilter <> '') and (FDef.TypeValue <= 0);
   spnType.Visible       := lblType.Visible;
+  AddTool(nil, edtSearch, C_SEARCH_MIN, C_SEARCH_MAX);
   SetupListFilter;
+  if lblType.Visible and (FFilterBox <> nil) then
+    AddTool(lblType, FFilterBox, C_FILTER_MIN, C_FILTER_MAX)
+  else if lblType.Visible then
+    AddTool(lblType, spnType, C_FILTER_MIN, C_FILTER_MIN);
+  SetupExtraFilters;
+  ArrangeTools;
   spnType.CheckRange    := True;
   spnType.AllowKeyEdit  := True;
   btnNew.Enabled        := TUserGrants.Can(FDef.FormID, gaCreate);
@@ -360,8 +418,8 @@ begin
     lstSide.ItemHeight := MulDiv(C_SIDE_ITEM_HEIGHT, CurrentPPI, C_BASE_PPI);
     lstSide.OnDrawItem := SideDrawItem;
   end;
-  // Seçim kutusunun seçenekleri bir tablodan geliyorsa önce onlar okunur; listeler ardından başlar.
-  if (FFilterBox <> nil) and (FDef.ListFilter.Entity <> '') then
+  // Seçim kutularının seçenekleri bir tablodan geliyorsa önce onlar okunur; listeler ardından başlar.
+  if ((FFilterBox <> nil) and (FDef.ListFilter.Entity <> '')) or (Length(FExtraFilters) > 0) then
     LoadFilterItems
   else
     StartLists;
@@ -610,6 +668,7 @@ end;
 procedure TfrmEntityList.Resize;
 begin
   inherited;
+  ArrangeTools;
   ArrangeEdit;
 end;
 
@@ -726,12 +785,18 @@ begin
 end;
 
 procedure TfrmEntityList.SetBusy(ABusy: Boolean);
+var
+  LFilter: TExtraFilter;
 begin
   FBusy              := ABusy;
   btnRefresh.Enabled := not ABusy;
   btnExport.Enabled  := not ABusy;
   if FFilterBox <> nil then
     FFilterBox.Enabled := not ABusy;
+  if FStatusBox <> nil then
+    FStatusBox.Enabled := not ABusy;
+  for LFilter in FExtraFilters do
+    LFilter.Box.Enabled := not ABusy;
   btnDetails.Enabled := not ABusy;
   btnClose.Enabled   := not ABusy;
   btnNew.Enabled     := not ABusy and TUserGrants.Can(FDef.FormID, gaCreate);
@@ -742,6 +807,7 @@ end;
 // Liste yordamına gidecek süzgeçler: kullanıcının dili, (varsa) tür ve yan listede seçilen kayıt.
 function TfrmEntityList.FilterJson: string;
 var
+  LFilter: TExtraFilter;
   LJson: TJSONObject;
 begin
   LJson := TJSONObject.Create;
@@ -758,6 +824,13 @@ begin
       LJson.AddPair(FDef.ListFilter.Field, TJSONNumber.Create(FFilterValues[FFilterBox.ItemIndex]));
     if HasSide and (FSideIndex >= 0) and (FSideIndex <= High(FSideIds)) and (FSideIds[FSideIndex] > 0) then
       LJson.AddPair(FDef.Side.FilterField, TJSONNumber.Create(FSideIds[FSideIndex]));
+    if (FStatusBox <> nil) and (FStatusBox.ItemIndex >= 0) then
+      LJson.AddPair(C_FIELD_STATUS, TJSONNumber.Create(C_STATUS_FILTER[FStatusBox.ItemIndex]));
+    for LFilter in FExtraFilters do
+    begin
+      if ExtraValue(LFilter) > 0 then
+        LJson.AddPair(LFilter.Field, TJSONNumber.Create(ExtraValue(LFilter)));
+    end;
     Result := LJson.ToJSON;
   finally
     LJson.Free;
@@ -879,13 +952,12 @@ begin
   end;
 end;
 
-// Tanımda liste süzgeci varsa arama kutusunun soluna (tür kutusunun yerine) bir seçim kutusu konur; yer açmak
-// için arama kutusu biraz sağa kayar ve daralır. İlk seçenek "All"dır; diğerleri seçim listesinden (LabelSet)
-// ya da tanımdaki sabit seçeneklerden gelir; seçenekler bir tablodan geliyorsa (ListFilter.Entity) açılışta
-// okunup sonradan eklenir (LoadFilterItems). Seçim değişince liste sunucudan yeniden okunur.
+// Tanımda liste süzgeci varsa tür kutusunun yerine bir seçim kutusu konur (yerini ArrangeTools verir). İlk seçenek
+// "All"dır; diğerleri seçim listesinden (LabelSet) ya da tanımdaki sabit seçeneklerden gelir; seçenekler bir tablodan
+// geliyorsa (ListFilter.Entity) açılışta okunup sonradan eklenir (LoadFilterItems). Seçim değişince liste sunucudan
+// yeniden okunur.
 procedure TfrmEntityList.SetupListFilter;
 var
-  LExtra: Integer;
   LIndex: Integer;
   LItem: TLabelItem;
 begin
@@ -894,13 +966,10 @@ begin
   lblType.Caption := TLocalizer.Caption(FDef.ListFilter.CaptionID, FDef.ListFilter.Title);
   lblType.Visible := True;
   spnType.Visible := False;
-  LExtra := spnType.Width div 2;
-  edtSearch.SetBounds(edtSearch.Left + LExtra, edtSearch.Top, edtSearch.Width - LExtra, edtSearch.Height);
   FFilterBox        := TComboBox.Create(Self);
   FFilterBox.Parent := pnlTools;
   FFilterBox.Style  := csDropDownList;
-  FFilterBox.SetBounds(spnType.Left, spnType.Top, spnType.Width + LExtra, spnType.Height);
-  FFilterBox.TabOrder := spnType.TabOrder;
+  FFilterBox.TabOrder := btnRefresh.TabOrder;
   FFilterBox.Items.Add(TLocalizer.Caption(C_CAPTION_ALL, C_TEXT_ALL));
   FFilterValues := [0];
   if FDef.ListFilter.LabelSet <> '' then
@@ -923,10 +992,201 @@ begin
   FFilterBox.OnChange  := FilterBoxChange;
 end;
 
+// Araç çubuğuna etiketiyle birlikte bir seçim kutusu ekler. Yerini ArrangeTools verir.
+function TfrmEntityList.AddFilterBox(const ATitle: string; AMinWidth: Integer; AMaxWidth: Integer): TComboBox;
+var
+  LLabel: TLabel;
+begin
+  LLabel               := TLabel.Create(Self);
+  LLabel.Parent        := pnlTools;
+  LLabel.ShowAccelChar := False;
+  LLabel.Caption       := ATitle;
+  Result               := TComboBox.Create(Self);
+  Result.Parent        := pnlTools;
+  Result.Style         := csDropDownList;
+  Result.DropDownCount := C_FILTER_DROP_COUNT;
+  // Sekme sırası: arama kutusundan sonra, düğmelerden önce.
+  Result.TabOrder      := btnRefresh.TabOrder;
+  AddTool(LLabel, Result, AMinWidth, AMaxWidth);
+end;
+
+procedure TfrmEntityList.AddTool(ALabel: TLabel; AControl: TWinControl; AMinWidth: Integer; AMaxWidth: Integer);
+var
+  LTool: TToolItem;
+begin
+  LTool.TitleLabel := ALabel;
+  LTool.Control    := AControl;
+  LTool.MinWidth   := AMinWidth;
+  LTool.MaxWidth   := AMaxWidth;
+  FTools           := FTools + [LTool];
+end;
+
+// Araç çubuğunu yerleştirir: solda arama ve süzgeçler, sağda düğmeler, hepsi aynı satırda. Yer azaldıkça kutular en
+// az genişliklerine kadar daralır; yine sığmıyorsa düğmeler, o da yetmezse süzgeçler alt satıra geçer.
+procedure TfrmEntityList.ArrangeTools;
+var
+  LAvailable: Integer;
+  LButton: TButton;
+  LButtons: TArray<TButton>;
+  LButtonsWidth: Integer;
+  LFixed: Integer;
+  LHeight: Integer;
+  LLabelWidth: Integer;
+  LLeft: Integer;
+  LMargin: Integer;
+  LMax: Integer;
+  LMin: Integer;
+  LRoom: Integer;
+  LRowHeight: Integer;
+  LTool: TToolItem;
+  LTop: Integer;
+  LWidth: Integer;
+  LWrap: Boolean;
+
+  function ScaledPx(AValue: Integer): Integer;
+  begin
+    Result := MulDiv(AValue, CurrentPPI, C_BASE_PPI);
+  end;
+
+begin
+  // Setup'tan önce (form oluşurken) kutular henüz belli değildir.
+  if Length(FTools) = 0 then
+    Exit;
+  LButtons := [btnRefresh, btnExport, btnNew, btnDetails];
+  if btnClose.Visible then
+    LButtons := LButtons + [btnClose];
+  LButtonsWidth := ScaledPx(C_TOOL_BUTTON_GAP) * High(LButtons);
+  for LButton in LButtons do
+    Inc(LButtonsWidth, LButton.Width);
+  LFixed := ScaledPx(C_TOOL_GAP) * High(FTools);
+  LMin   := 0;
+  LMax   := 0;
+  for LTool in FTools do
+  begin
+    if LTool.TitleLabel <> nil then
+      Inc(LFixed, LTool.TitleLabel.Width + ScaledPx(C_TOOL_LABEL_GAP));
+    Inc(LMin, ScaledPx(LTool.MinWidth));
+    Inc(LMax, ScaledPx(LTool.MaxWidth));
+  end;
+  LMargin    := ScaledPx(C_TOOL_MARGIN);
+  LAvailable := pnlTools.ClientWidth - 2 * LMargin;
+  LWrap      := LFixed + LMin + ScaledPx(C_TOOL_GAP) + LButtonsWidth > LAvailable;
+  LRoom      := LAvailable - LFixed;
+  if not LWrap then
+    Dec(LRoom, ScaledPx(C_TOOL_GAP) + LButtonsWidth);
+  LRoom      := EnsureRange(LRoom, LMin, LMax);
+  LRowHeight := ScaledPx(C_TOOL_ROW_HEIGHT);
+  LLeft      := LMargin;
+  LTop       := ScaledPx(C_TOOL_TOP);
+  for LTool in FTools do
+  begin
+    LWidth := ScaledPx(LTool.MinWidth) +
+      MulDiv(ScaledPx(LTool.MaxWidth) - ScaledPx(LTool.MinWidth), LRoom - LMin, Max(LMax - LMin, 1));
+    LLabelWidth := 0;
+    if LTool.TitleLabel <> nil then
+      LLabelWidth := LTool.TitleLabel.Width + ScaledPx(C_TOOL_LABEL_GAP);
+    if (LLeft > LMargin) and (LLeft + LLabelWidth + LWidth > LMargin + LAvailable) then
+    begin
+      LLeft := LMargin;
+      Inc(LTop, LRowHeight + ScaledPx(C_TOOL_ROW_GAP));
+    end;
+    if LTool.TitleLabel <> nil then
+      LTool.TitleLabel.SetBounds(LLeft, LTop + (LRowHeight - LTool.TitleLabel.Height) div 2, LTool.TitleLabel.Width,
+        LTool.TitleLabel.Height);
+    Inc(LLeft, LLabelWidth);
+    LTool.Control.SetBounds(LLeft, LTop + (LRowHeight - LTool.Control.Height) div 2, LWidth, LTool.Control.Height);
+    Inc(LLeft, LWidth + ScaledPx(C_TOOL_GAP));
+  end;
+  LLeft := LMargin;
+  if LWrap then
+    Inc(LTop, LRowHeight + ScaledPx(C_TOOL_ROW_GAP))
+  else
+    Inc(LLeft, LAvailable - LButtonsWidth);
+  for LButton in LButtons do
+  begin
+    LButton.SetBounds(LLeft, LTop + (LRowHeight - LButton.Height) div 2, LButton.Width, LButton.Height);
+    Inc(LLeft, LButton.Width + ScaledPx(C_TOOL_BUTTON_GAP));
+  end;
+  LHeight := LTop + LRowHeight + ScaledPx(C_TOOL_BOTTOM);
+  if pnlTools.Height <> LHeight then
+  begin
+    pnlTools.Height := LHeight;
+    if (FStatePanel <> nil) and FStatePanel.Visible then
+      FStatePanel.FitToHost;
+  end;
+end;
+
+// Kayıt formunun bildirdiği ek süzgeçler (web'deki otel ve operatör listeleriyle aynı): durum ve alan kutuları.
+// Alan kutularının seçenekleri LoadFilterItems ile okunup FillExtraFilters'ta eklenir.
+procedure TfrmEntityList.SetupExtraFilters;
+var
+  LField: TListFilterField;
+  LFields: TArray<TListFilterField>;
+  LFilter: TExtraFilter;
+begin
+  LFields := nil;
+  if FEditClass <> nil then
+    LFields := FEditClass.ListFilters;
+  if Length(LFields) = 0 then
+    Exit;
+  FStatusBox := AddFilterBox(TLocalizer.Caption(C_CAPTION_STATUS, C_TEXT_STATUS), C_STATUS_MIN, C_STATUS_MAX);
+  FStatusBox.Items.Add(TLocalizer.Caption(C_CAPTION_ACTIVE, 'Active'));
+  FStatusBox.Items.Add(TLocalizer.Caption(C_CAPTION_PASSIVE, 'Passive'));
+  FStatusBox.Items.Add(TLocalizer.Caption(C_CAPTION_ALL, C_TEXT_ALL));
+  FStatusBox.ItemIndex := 0;
+  FStatusBox.OnChange  := FilterBoxChange;
+  for LField in LFields do
+  begin
+    LFilter := Default(TExtraFilter);
+    if TEntityLookups.TryFind(FDef.Name, LField.Field, FDef.TypeValue, LFilter.Lookup) then
+    begin
+      LFilter.Field  := LField.Field;
+      LFilter.Values := [0];
+      LFilter.Box    := AddFilterBox(TLocalizer.Caption(LField.CaptionID, LField.Title), C_FILTER_MIN, C_FILTER_MAX);
+      LFilter.Box.Items.Add(TLocalizer.Caption(C_CAPTION_ALL, C_TEXT_ALL));
+      LFilter.Box.ItemIndex := 0;
+      LFilter.Box.OnChange  := FilterBoxChange;
+      FExtraFilters := FExtraFilters + [LFilter];
+    end;
+  end;
+end;
+
+// Ek süzgeçte seçili değer; "All" ise 0.
+function TfrmEntityList.ExtraValue(const AFilter: TExtraFilter): Integer;
+begin
+  Result := 0;
+  if (AFilter.Box.ItemIndex > 0) and (AFilter.Box.ItemIndex <= High(AFilter.Values)) then
+    Result := AFilter.Values[AFilter.Box.ItemIndex];
+end;
+
+// Okunan seçenekler ek süzgeç kutularına yazılır (pasif kayıtlar alınmaz). Okunamayan listede yalnızca "All" kalır.
+procedure TfrmEntityList.FillExtraFilters;
+var
+  LIndex: Integer;
+  LRow: TEntityLookupRow;
+  LRows: TArray<TEntityLookupRow>;
+begin
+  for LIndex := 0 to High(FExtraFilters) do
+  begin
+    if TEntityLookups.TryRows(FExtraFilters[LIndex].Lookup, LRows) then
+    begin
+      for LRow in LRows do
+      begin
+        if not LRow.Passive then
+        begin
+          FExtraFilters[LIndex].Box.Items.Add(LRow.Name);
+          FExtraFilters[LIndex].Values := FExtraFilters[LIndex].Values + [LRow.ID];
+        end;
+      end;
+    end;
+  end;
+end;
+
 // Yeni kayıt, listedeki seçimlerle açılır: seçim kutusundaki değer (ör. ürün, operatör tipi, otel / grup) ve
 // yan listede seçili kayıt (ör. modül) formdaki aynı adlı alanlara yazılır. Seçim yoksa ("All") boş döner.
 function TfrmEntityList.NewDefaultsJson: string;
 var
+  LFilter: TExtraFilter;
   LJson: TJSONObject;
 begin
   Result := '';
@@ -936,6 +1196,11 @@ begin
       LJson.AddPair(FDef.ListFilter.Field, TJSONNumber.Create(FFilterValues[FFilterBox.ItemIndex]));
     if HasSide and (FSideIndex >= 0) and (FSideIndex <= High(FSideIds)) and (FSideIds[FSideIndex] > 0) then
       LJson.AddPair(FDef.Side.FilterField, TJSONNumber.Create(FSideIds[FSideIndex]));
+    for LFilter in FExtraFilters do
+    begin
+      if ExtraValue(LFilter) > 0 then
+        LJson.AddPair(LFilter.Field, TJSONNumber.Create(ExtraValue(LFilter)));
+    end;
     if LJson.Count > 0 then
       Result := LJson.ToJSON;
   finally
@@ -1003,26 +1268,39 @@ begin
   Result.TargetType   := FDef.ListFilter.EntityType;
 end;
 
-// Seçim kutusunun seçeneklerini arka planda okur (önbellekteyse sunucuya gidilmez).
+// Seçim kutularının seçeneklerini arka planda okur (önbellekteyse sunucuya gidilmez). Bir liste okunamazsa
+// diğerleri yine okunur.
 procedure TfrmEntityList.LoadFilterItems;
 var
   LClient: THVApiClient;
-  LLookup: TEntityLookup;
+  LFilter: TExtraFilter;
+  LLookups: TArray<TEntityLookup>;
 begin
-  LClient := TAppContext.Client;
-  LLookup := FilterLookup;
+  LClient  := TAppContext.Client;
+  LLookups := nil;
+  if FDef.ListFilter.Entity <> '' then
+    LLookups := [FilterLookup];
+  for LFilter in FExtraFilters do
+    LLookups := LLookups + [LFilter.Lookup];
   SetBusy(True);
   TTask.Run(
     procedure
     var
       LError: string;
+      LLookup: TEntityLookup;
     begin
       LError := '';
-      try
-        TEntityLookups.Ensure(LClient, LLookup);
-      except
-        on E: Exception do
-          LError := E.Message;
+      for LLookup in LLookups do
+      begin
+        try
+          TEntityLookups.Ensure(LClient, LLookup);
+        except
+          on E: Exception do
+          begin
+            LError := E.Message;
+            TClientLog.Error('List filter options could not be loaded: ' + E.Message);
+          end;
+        end;
       end;
       TThread.Queue(nil,
         procedure
@@ -1043,8 +1321,9 @@ begin
   SetBusy(False);
   if AError <> '' then
     lblInfo.Caption := AError;
+  FillExtraFilters;
   LSelect := 0;
-  if TEntityLookups.TryRows(FilterLookup, LRows) then
+  if (FFilterBox <> nil) and (FDef.ListFilter.Entity <> '') and TEntityLookups.TryRows(FilterLookup, LRows) then
   begin
     for LRow in LRows do
     begin
@@ -1057,7 +1336,8 @@ begin
       end;
     end;
   end;
-  FFilterBox.ItemIndex := LSelect;
+  if FFilterBox <> nil then
+    FFilterBox.ItemIndex := LSelect;
   StartLists;
 end;
 

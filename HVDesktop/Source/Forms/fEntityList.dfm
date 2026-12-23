@@ -73,14 +73,15 @@ object frmEntityList: TfrmEntityList
       Width = 110
       Height = 25
       Max = 2147483647.000000000000000000
-      TabOrder = 0
+      TabOrder = 1
     end
     object edtSearch: TEdit
+      Tag = 19060
       Left = 146
       Top = 28
       Width = 260
       Height = 25
-      TabOrder = 1
+      TabOrder = 0
       TextHint = 'Search'
       OnChange = edtSearchChange
     end
@@ -109,18 +110,16 @@ object frmEntityList: TfrmEntityList
       Top = 27
       Width = 88
       Height = 27
-      Anchors = [akTop, akRight]
       Caption = 'New'
       TabOrder = 4
       OnClick = btnNewClick
     end
     object btnDetails: TButton
-      Tag = 10182
+      Tag = 19258
       Left = 694
       Top = 27
       Width = 88
       Height = 27
-      Anchors = [akTop, akRight]
       Caption = 'Details'
       TabOrder = 5
       OnClick = btnDetailsClick
@@ -131,7 +130,6 @@ object frmEntityList: TfrmEntityList
       Top = 27
       Width = 88
       Height = 27
-      Anchors = [akTop, akRight]
       Cancel = True
       Caption = 'Close'
       TabOrder = 6

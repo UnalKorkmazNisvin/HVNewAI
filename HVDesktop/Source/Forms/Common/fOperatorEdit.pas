@@ -148,6 +148,7 @@ type
     procedure CollectData; override;
   public
     class function OpensBesideList: Boolean; override;
+    class function ListFilters: TArray<TListFilterField>; override;
   end;
 
 implementation
@@ -169,6 +170,12 @@ end;
 class function TfrmOperatorEdit.OpensBesideList: Boolean;
 begin
   Result := True;
+end;
+
+// Operatör tipi süzgeci ekran tanımındadır (TEntityDef.ListFilter).
+class function TfrmOperatorEdit.ListFilters: TArray<TListFilterField>;
+begin
+  Result := [TListFilterField.Create('CountryID', 10664, 'Country')];
 end;
 
 // Kayıtla birlikte (arka planda) iletişim detaylarının ünvan listeleri de okunur.
