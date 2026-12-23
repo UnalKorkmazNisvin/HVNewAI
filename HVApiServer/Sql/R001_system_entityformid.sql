@@ -109,6 +109,10 @@ BEGIN
                      ('Geographics', 1122, 11212),
                      ('Geographics', 1123, 12044),
                      ('Geographics', 1124, 12261),
+                     ('HotelFactsheetFiles', 0, 10190),     -- FactSheet ve alt tabloları (Sql\091)
+                     ('HotelFactsheetItems', 0, 10190),
+                     ('HotelFactsheetRooms', 0, 10190),
+                     ('HotelFactsheets', 0, 10190),
                      ('HotelFiles', 0, 10183),              -- otel dosyaları (Sql\049)
                      ('Hotels', 0, 10183),                  -- Hotels (liste; 10181 dashboard)
                      ('Library', 0, 10463),

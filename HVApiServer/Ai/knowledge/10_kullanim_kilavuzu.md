@@ -412,7 +412,7 @@ Listenin süzgeç kutusunda **Otel** ya da **Otel Grubu** seçilir. Otel kodu ve
 
 #### Otel dosyaları (Documents sekmesi)
 
-- **Add File:** bilgisayarınızdan dosya ekler. Dosya başına en çok **10 MB**.
+- **Add File:** bilgisayarınızdan dosya ekler. Dosya başına en çok **30 MB**.
 - **Open** (ya da çift tıklama): dosyayı indirip ilgili programla açar.
 - **Save as:** dosyayı istediğiniz klasöre kaydeder.
 - **Delete:** dosyayı siler (onay sorulur).
@@ -462,7 +462,20 @@ Tur operatörlerinin kendi otel, oda ve pansiyon kodlarını HappyVerse kayıtla
 - Sütunlarda entegrasyonu açık ya da eşleşmesi olan aktif operatörler görünür. Pasif otel / odalar matriste yer almaz.
 - Arama kutusu satırları ad ve koda göre süzer. Hücreleri düzenlemek için ekle / güncelle yetkisi gerekir.
 
-> Not: Oteller modülündeki FactSheet ve Anadolu Turları (Roundtrips) ekranları henüz hazır değildir.
+#### FactSheet
+
+Otellerin gönderdiği, her biri farklı biçimdeki fact sheet belgelerini ortak alanlara işler. Belgenin kendisi (PDF) saklanır; genel bilgiler, odalar, yeme içme, havuz ve plaj, spa, çocuk ve aktivite bilgileri ayrı ayrı girilir. Otel kartına hiçbir şey yazılmaz.
+
+- Solda FactSheet listesi vardır: otel adı, kodu ya da konseptle arayın, duruma göre süzün (**Taslak**, **Onaylı**, **Arşivlendi**).
+- **Yeni:** oteli, sezonu ve geçerlilik dönemini seçip **Kaydet**'e basın. Sezon seçilince dönem sezonun tarihleriyle dolar; belgede farklıysa düzeltin. Otel sonradan değiştirilemez.
+- **Belgedeki Oda Sayısı** otel kartındakinden farklıysa kartın sayısı otel adının yanında gösterilir; kart kendiliğinden değişmez.
+- **Özellikler:** her satır bir olanaktır. Önce bölümü, sonra standart özelliği seçin; belgedeki adını, ücret durumunu, rezervasyon gereğini, saatini, dönemini ve koşulunu girin. Standart özelliği yoksa yalnızca belgedeki adı yazın. Boş bırakılan alan "belgede belirtilmemiş" demektir.
+- **Odalar:** belgedeki oda tipini girin ve otelin tanımlı odalarından karşılık gelenleri işaretleyin (birden çok olabilir).
+- **Evraklar:** PDF'i dilini seçerek ekleyin (en çok 30 MB). Tek belge birkaç oteli anlatıyorsa bir kez yükleyin, diğer otellerin FactSheet'inde **Dosya Bağla** ile aynı dosyayı seçin. **Bağlantıyı Kaldır** dosyayı silmez.
+- Üst alanlar, her olanak ve her oda kendi **Kaydet** düğmesiyle ayrı kaydedilir. Kaydedilmemiş değişiklik varken başka kayda geçerseniz sorulur.
+- **Onayla:** en az bir olanak ya da oda gerekir. Onaylı FactSheet değiştirilemez; önce **Taslağa Al**'a basın. Aynı otelin onaylı iki FactSheet'inin dönemi çakışamaz: eskisini **Arşivle** ile kapatın.
+
+> Not: Oteller modülündeki Anadolu Turları (Roundtrips) ekranı henüz hazır değildir. FactSheet'in yapay zekâ ile belgeden doldurulması ve acentelere çıktı alınması henüz yoktur.
 
 ### 6.5 Turlar (Excursions)
 
@@ -748,7 +761,7 @@ Pansiyon tipleri, oda tipleri, ülkeler, şehirler, bankalar, para birimleri gib
 3. Details: oda sayısını, havalimanına uzaklığı (km ve dakika) girin.
 4. Communication Details: adres, telefon, rezervasyon ve muhasebe e-postası, yetkililer (Satış Müdürü, Ön Büro Müdürü…).
 5. **Save**. Notes ve Documents sekmeleri açılır.
-6. Documents: **Add File** ile otelin fact sheet PDF'ini ekleyin (en çok 10 MB).
+6. Documents: **Add File** ile otelin fact sheet PDF'ini ekleyin (en çok 30 MB). Belgedeki bilgileri alan alan işlemek için **FactSheet** ekranını kullanın (bkz. 6.4).
 7. Odaları girmek için 7.6'ya geçin.
 
 ### 7.6 Otel odası
@@ -1000,7 +1013,7 @@ Antalya Havalimanı'ndan hizmet verilen yeni bir bölgenin transfer sürelerini 
 | This form is not available yet | Ekran henüz geliştirilmedi (bkz. bölüm 10). |
 | Kayıt değiştirilemez / bu alan değiştirilemez | Kaydın türü, odanın oteli, eşleştirmenin anahtarı gibi alanlar kayıttan sonra değişmez; gerekiyorsa yeni kayıt açın. |
 | Rehber kaydı salt okunur | Kayıt bir karttan (otel, operatör, kullanıcı…) geliyor. Kartın İletişim Detayları sekmesinden değiştirin. |
-| Dosya çok büyük | Otel dosyaları en çok 10 MB olabilir. |
+| Dosya çok büyük | Otel dosyaları en çok 30 MB olabilir. |
 | Alt işi olan iş silinemez | Önce alt işleri silin ya da başka işe bağlayın. |
 | Saat biçimi hatalı | Takvimde saati SS:DD biçiminde yazın (ör. 14:00). |
 
@@ -1031,5 +1044,5 @@ Aşağıdaki bölümler menüde görünür, ancak bu sürümde ekranları hazır
 - **Operasyon:** rezervasyon, tur ve transfer operasyonu, online işlemler (Operasyon > Turlar altındaki Kokteyl Saatleri hazırdır).
 - **Back Office:** hesaplaşma, fatura, ödeme ve muhasebe ekranları.
 - **Çalışma Alanı:** Paylaşılan Dosyalar.
-- **Tanımlamalar:** operatör kod eşleştirmeleri, operatör etiketleri, kokteyl bilgileri (operatör); FactSheet ve Anadolu Turları; uçuş planı ve uçuş kontenjanı; operatör API kullanıcıları.
+- **Tanımlamalar:** operatör kod eşleştirmeleri, operatör etiketleri, kokteyl bilgileri (operatör); Anadolu Turları; uçuş planı ve uçuş kontenjanı; operatör API kullanıcıları.
 - **Raporlar** ve **web / mobil** uygulamalar.

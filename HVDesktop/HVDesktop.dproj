@@ -175,13 +175,13 @@
         <AppDPIAwarenessMode>PerMonitorV2</AppDPIAwarenessMode>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_Locale>1033</VerInfo_Locale>
-        <VerInfo_Keys>CompanyName=Nisvin Software Technology AŞ;FileDescription=$(MSBuildProjectName);FileVersion=1.0.1.21;InternalName=Happyverse System for DMCs;LegalCopyright=© 2026 Happyverse System for DMCs, Nisvin Software Technology. All rights reserved.;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=Nisvin Software Technology AŞ;FileDescription=$(MSBuildProjectName);FileVersion=1.0.1.22;InternalName=Happyverse System for DMCs;LegalCopyright=© 2026 Happyverse System for DMCs, Nisvin Software Technology. All rights reserved.;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
         <Icon_MainIcon>HVDesktop_Icon.ico</Icon_MainIcon>
         <UWP_DelphiLogo44>Assets\hv-mark-64.png</UWP_DelphiLogo44>
         <UWP_DelphiLogo150>Assets\hv-mark-128.png</UWP_DelphiLogo150>
         <VerInfo_Release>1</VerInfo_Release>
         <VerInfo_AutoIncVersion>true</VerInfo_AutoIncVersion>
-        <VerInfo_Build>21</VerInfo_Build>
+        <VerInfo_Build>22</VerInfo_Build>
     </PropertyGroup>
     <ItemGroup>
         <DelphiCompile Include="$(MainSource)">
@@ -233,6 +233,8 @@
         <DCCReference Include="Source\Core\uViewState.pas"/>
         <DCCReference Include="Source\Core\uRouteTree.pas"/>
         <DCCReference Include="Source\Core\uStatePanel.pas"/>
+        <DCCReference Include="Source\Core\uFieldPanel.pas"/>
+        <DCCReference Include="Source\Core\uRecordGrid.pas"/>
         <DCCReference Include="Source\Forms\fCommandPalette.pas">
             <Form>frmCommandPalette</Form>
         </DCCReference>
@@ -381,6 +383,9 @@
         </DCCReference>
         <DCCReference Include="Source\Forms\Excursion\fCocktails.pas">
             <Form>frmCocktails</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Common\fHotelFactsheets.pas">
+            <Form>frmHotelFactsheets</Form>
         </DCCReference>
         <DCCReference Include="Source\Forms\Workspace\fChannelEdit.pas">
             <Form>frmChannelEdit</Form>

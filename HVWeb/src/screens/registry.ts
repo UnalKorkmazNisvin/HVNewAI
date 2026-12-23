@@ -8,6 +8,7 @@ import { ChatScreen } from './workspace/ChatScreen';
 import { MappingMatrixScreen } from './mapping/MappingMatrixScreen';
 import { SalesParametersScreen } from './excursion/SalesParametersScreen';
 import { CocktailsScreen } from './excursion/CocktailsScreen';
+import { HotelFactsheetsScreen } from './hotels/HotelFactsheetsScreen';
 import { PickUpTimesScreen, RegionCombinationsScreen, RouteSettingsScreen, TourDetailsScreen } from './routes/RouteScreens';
 import { GuideHotelsScreen } from './routes/GuideHotelsScreen';
 
@@ -28,6 +29,7 @@ const C_SCREENS: Record<string, ComponentType<CustomScreenProps>> = {
   excursiondetails: TourDetailsScreen,
   guidehotels: GuideHotelsScreen,
   cocktails: CocktailsScreen,
+  hotelfactsheets: HotelFactsheetsScreen,
 };
 
 export function customScreenOf(AEntity: string): ComponentType<CustomScreenProps> | undefined {

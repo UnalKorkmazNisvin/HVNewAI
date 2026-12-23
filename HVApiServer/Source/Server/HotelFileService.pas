@@ -13,7 +13,7 @@ type
   /// (entities/* ya da v1/entities/hotelfiles). Yetki yordamlardadır (Hotels formu: Read 10444, Create 10443).
   ///
   ///   POST hotelfiles/upload?HotelID=..&FileName=..&FileDetail=..&FileOrder=..
-  ///        gövde: dosya (en çok 10 MB) -> {"value": <FileID>}
+  ///        gövde: dosya (en çok 30 MB) -> {"value": <FileID>}
   ///   GET  hotelfiles/{FileID}/content
   ///        yanıt: dosya; Content-Disposition dosya adını, X-HV-Sha256 SHA-256 özetini (hex) verir.
   ///

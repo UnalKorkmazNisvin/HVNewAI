@@ -222,6 +222,7 @@ uses
   fGuideHotels,
   fSalesParameters,
   fCocktails,
+  fHotelFactsheets,
   fUserEdit,
   fEntityFormEdit,
   fScreenDefEdit,
@@ -823,7 +824,7 @@ begin
       TfrmRouteTree.Supports(LPage.Entity, LPage.RecordType) or TfrmRegionCombinations.Supports(LPage.Entity) or
       TfrmTourDetails.Supports(LPage.Entity) or TfrmPickUpTimes.Supports(LPage.Entity) or
       TfrmGuideHotels.Supports(LPage.Entity) or TfrmSalesParameters.Supports(LPage.Entity) or
-      TfrmCocktails.Supports(LPage.Entity) then
+      TfrmCocktails.Supports(LPage.Entity) or TfrmHotelFactsheets.Supports(LPage.Entity) then
     begin
       LDef             := Default(TEntityDef);
       LDef.Name        := LPage.Entity;

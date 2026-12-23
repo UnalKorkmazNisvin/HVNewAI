@@ -27,6 +27,10 @@ export const C_CODE_NETWORK = 'NetworkError';
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
+  /** İkili gövde (dosya yükleme); doluysa body yerine application/octet-stream gönderilir. */
+  rawBody?: Blob;
+  /** 'blob': yanıt dosyadır (dosya indirme); varsayılan JSON. */
+  responseType?: 'json' | 'blob';
   query?: Record<string, string | number | undefined>;
   /** Access token; verilirse Authorization: Bearer başlığı eklenir. */
   token?: string;
@@ -71,8 +75,9 @@ export async function request<T>(APath: string, AOptions: RequestOptions = {}): 
   const LTimer = setTimeout(() => LTimeout.abort(), AOptions.timeoutMs ?? apiConfig.timeoutMs);
   const LSignal = AOptions.signal ? AbortSignal.any([AOptions.signal, LTimeout.signal]) : LTimeout.signal;
 
-  const LHeaders: Record<string, string> = { Accept: 'application/json' };
-  if (AOptions.body !== undefined) LHeaders['Content-Type'] = 'application/json';
+  const LHeaders: Record<string, string> = { Accept: AOptions.responseType === 'blob' ? '*/*' : 'application/json' };
+  if (AOptions.rawBody) LHeaders['Content-Type'] = 'application/octet-stream';
+  else if (AOptions.body !== undefined) LHeaders['Content-Type'] = 'application/json';
   if (AOptions.token) LHeaders.Authorization = `Bearer ${AOptions.token}`;
 
   const LStarted = performance.now();
@@ -81,7 +86,7 @@ export async function request<T>(APath: string, AOptions: RequestOptions = {}): 
     LResponse = await fetch(LUrl, {
       method: LMethod,
       headers: LHeaders,
-      body: AOptions.body !== undefined ? JSON.stringify(AOptions.body) : undefined,
+      body: AOptions.rawBody ?? (AOptions.body !== undefined ? JSON.stringify(AOptions.body) : undefined),
       signal: LSignal,
     });
   } catch (E) {
@@ -107,6 +112,7 @@ export async function request<T>(APath: string, AOptions: RequestOptions = {}): 
   log.debug('api ok', { method: LMethod, path: APath, status: LResponse.status, ms: LElapsed });
 
   if (LResponse.status === 204) return undefined as T;
+  if (AOptions.responseType === 'blob') return (await LResponse.blob()) as T;
   const LText = await LResponse.text();
   return (LText ? JSON.parse(LText) : undefined) as T;
 }

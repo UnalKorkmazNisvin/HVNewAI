@@ -154,7 +154,7 @@ const
   C_CONNECT_TIMEOUT_MS   = 8000;
   C_RESPONSE_TIMEOUT_MS  = 30000;
   C_AI_TIMEOUT_MS        = 300000;
-  // Dosya yükleme / indirme (10 MB'a kadar) yavaş bağlantıda 30 sn'yi aşabilir.
+  // Dosya yükleme / indirme (30 MB'a kadar) yavaş bağlantıda 30 sn'yi aşabilir.
   C_FILE_TIMEOUT_MS      = 120000;
   C_HTTP_UNAUTHORIZED    = 401;
   C_REFRESH_MARGIN_SEC   = 30;

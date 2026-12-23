@@ -29,7 +29,7 @@ uses
 const
   C_SCHEMA = 'common';
 
-  C_ENTITIES: array[0..11] of TEntityInfo = (
+  C_ENTITIES: array[0..15] of TEntityInfo = (
     // Şirket / cari kartları (Sql\011_common_company.sql). Liste ve tek kayıt Read yetkisi ister.
     (Name: 'company'; Schema: C_SCHEMA; ListProc: 'GetCompanyList'; ItemProc: 'GetCompanyItem';
      CrudProc: 'CrudCompany'; KeyParam: 'CompanyID'),
@@ -72,7 +72,17 @@ const
      CrudProc: 'CrudMappsRoom'; KeyParam: 'MappsID'),
     // Pansiyon tiplerinin operatörlerdeki kodları (Sql\045_common_mappsboard.sql; Code Mappings).
     (Name: 'mappsboard'; Schema: C_SCHEMA; ListProc: 'GetMappsBoardMatrix'; ItemProc: '';
-     CrudProc: 'CrudMappsBoard'; KeyParam: 'MappsID'));
+     CrudProc: 'CrudMappsBoard'; KeyParam: 'MappsID'),
+    // Otel FactSheet'leri (Sql\091; form 10190). Olanak, oda ve dosya bağlantıları FactsheetID süzgeciyle okunur ve
+    // yalnızca taslakta değişir. @View = 1 seçim listelerini verir. PDF'in kendisi hotelfiles uçlarındadır.
+    (Name: 'hotelfactsheets'; Schema: C_SCHEMA; ListProc: 'GetHotelFactsheetsList'; ItemProc: 'GetHotelFactsheetsItem';
+     CrudProc: 'CrudHotelFactsheets'; KeyParam: 'FactsheetID'),
+    (Name: 'hotelfactsheetitems'; Schema: C_SCHEMA; ListProc: 'GetHotelFactsheetItemsList'; ItemProc: '';
+     CrudProc: 'CrudHotelFactsheetItems'; KeyParam: 'FactsheetItemID'),
+    (Name: 'hotelfactsheetrooms'; Schema: C_SCHEMA; ListProc: 'GetHotelFactsheetRoomsList'; ItemProc: '';
+     CrudProc: 'CrudHotelFactsheetRooms'; KeyParam: 'FactsheetRoomID'),
+    (Name: 'hotelfactsheetfiles'; Schema: C_SCHEMA; ListProc: 'GetHotelFactsheetFilesList'; ItemProc: '';
+     CrudProc: 'CrudHotelFactsheetFiles'; KeyParam: 'FactsheetFileID'));
 
 class function TCommonEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

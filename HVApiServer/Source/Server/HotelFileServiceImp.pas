@@ -41,7 +41,7 @@ const
   C_PROC_CRUD            = 'CrudHotelFiles';
   C_PROC_CONTENT         = 'GetHotelFileContent';
   C_REQUEST_CREATE       = 'CREATE';
-  C_MAX_BYTES            = 10485760;   // 10 MB; yordam da denetler (CrudHotelFiles)
+  C_MAX_BYTES            = 31457280;   // 30 MB; yordam da denetler (CrudHotelFiles)
   C_READ_CHUNK           = 65536;
   C_MAX_FILE_NAME        = 80;
   C_MAX_FILE_DETAIL      = 512;
@@ -69,7 +69,7 @@ begin
         if LRead > 0 then
           Result.WriteBuffer(LChunk[0], LRead);
         if Result.Size > C_MAX_BYTES then
-          raise EXDataHttpException.Create(C_HTTP_TOO_LARGE, 'The file is larger than 10 MB');
+          raise EXDataHttpException.Create(C_HTTP_TOO_LARGE, 'The file is larger than 30 MB');
       until LRead <= 0;
     end;
     if Result.Size = 0 then
@@ -133,7 +133,7 @@ begin
     [Result, HotelID, LSize, TApiRequestInfo.UsersID]));
 end;
 
-// Yanıt dosyanın kendisidir; XData dönen akışı kendisi serbest bırakır. Dosya en çok 10 MB olduğu için
+// Yanıt dosyanın kendisidir; XData dönen akışı kendisi serbest bırakır. Dosya en çok 30 MB olduğu için
 // bellekte tutulur.
 function THotelFileService.GetContent(FileID: Integer): TStream;
 var

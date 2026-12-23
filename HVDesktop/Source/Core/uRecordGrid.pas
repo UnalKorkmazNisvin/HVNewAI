@@ -1,0 +1,251 @@
+﻿unit uRecordGrid;
+
+interface
+
+uses
+  System.Classes,
+  System.Types,
+  Vcl.Grids;
+
+type
+  TRecordColumns = set of Byte;
+
+  /// Tablonun satırı: kaydın numarası ve hücre metinleri. ID 0 ise grup başlığıdır (seçilemez, ilk hücresi kalın).
+  TRecordRow = record
+    ID: Integer;
+    Cells: TArray<string>;
+    constructor Create(AID: Integer; const ACells: TArray<string>);
+  end;
+
+  /// Seçili kayıttan ayrılmadan önce sorulur; False ise satır değişmez.
+  TRecordLeaveEvent = function: Boolean of object;
+
+  /// Salt okunur kayıt tablosu: TDrawGrid'in çizimini ve satır seçimini üstlenir. Genişliği 0 olan kolon kalan yeri
+  /// doldurur. Bileşen tablonun formuna aittir; form boyut değiştirince SizeColumns çağrılır.
+  TRecordGrid = class(TComponent)
+  strict private
+    FCurrentID: Integer;
+    FGrid: TDrawGrid;
+    FOnLeave: TRecordLeaveEvent;
+    FOnSelect: TNotifyEvent;
+    FRightColumns: TRecordColumns;
+    FRows: TArray<TRecordRow>;
+    FTitles: TArray<string>;
+    FUpdating: Boolean;
+    FWidths: TArray<Integer>;
+    procedure GridClick(Sender: TObject);
+    procedure GridDrawCell(Sender: TObject; ACol, ARow: LongInt; ARect: TRect; AState: TGridDrawState);
+    function RowOf(AID: Integer): Integer;
+    procedure ShowCurrent;
+  protected
+    procedure Notification(AComponent: TComponent; AOperation: TOperation); override;
+  public
+    constructor CreateFor(AGrid: TDrawGrid; const ATitles: TArray<string>; const AWidths: TArray<Integer>;
+      ARightColumns: TRecordColumns);
+    destructor Destroy; override;
+    /// Satırları gösterir ve ASelectID'li kaydı (yoksa hiçbirini) seçili yapar; OnSelect çağrılmaz.
+    procedure SetRows(const ARows: TArray<TRecordRow>; ASelectID: Integer);
+    procedure ClearSelection;
+    procedure SizeColumns;
+    property CurrentID: Integer read FCurrentID;
+    property OnLeave: TRecordLeaveEvent read FOnLeave write FOnLeave;
+    /// Kullanıcı başka bir kayda geçti (fare ya da ok tuşları).
+    property OnSelect: TNotifyEvent read FOnSelect write FOnSelect;
+  end;
+
+implementation
+
+uses
+  Winapi.Windows,
+  System.Math,
+  Vcl.Graphics,
+  uNavPane;
+
+const
+  C_BASE_PPI   = 96;
+  C_FIXED_ROWS = 1;
+  C_NO_ID      = 0;
+  C_NO_ROW     = -1;
+  C_TEXT_PAD   = 6;
+  C_MIN_WIDTH  = 80;
+
+constructor TRecordRow.Create(AID: Integer; const ACells: TArray<string>);
+begin
+  ID    := AID;
+  Cells := ACells;
+end;
+
+{ TRecordGrid }
+
+constructor TRecordGrid.CreateFor(AGrid: TDrawGrid; const ATitles: TArray<string>; const AWidths: TArray<Integer>;
+  ARightColumns: TRecordColumns);
+begin
+  inherited Create(AGrid.Owner);
+  FGrid         := AGrid;
+  FTitles       := ATitles;
+  FWidths       := AWidths;
+  FRightColumns := ARightColumns;
+  FGrid.ColCount   := Length(ATitles);
+  FGrid.OnDrawCell := GridDrawCell;
+  FGrid.OnClick    := GridClick;
+  FGrid.FreeNotification(Self);
+  SetRows(nil, C_NO_ID);
+end;
+
+// Tablo bu bileşenden önce yok edilirse bağ bırakılır.
+procedure TRecordGrid.Notification(AComponent: TComponent; AOperation: TOperation);
+begin
+  inherited;
+  if (AOperation = opRemove) and (AComponent = FGrid) then
+    FGrid := nil;
+end;
+
+destructor TRecordGrid.Destroy;
+begin
+  if FGrid <> nil then
+  begin
+    FGrid.OnDrawCell := nil;
+    FGrid.OnClick    := nil;
+  end;
+  inherited;
+end;
+
+procedure TRecordGrid.SizeColumns;
+var
+  LCol: Integer;
+  LFill: Integer;
+  LRest: Integer;
+begin
+  LFill := C_NO_ROW;
+  LRest := FGrid.ClientWidth - FGrid.ColCount * FGrid.GridLineWidth;
+  for LCol := 0 to High(FWidths) do
+  begin
+    if FWidths[LCol] = 0 then
+      LFill := LCol
+    else
+    begin
+      FGrid.ColWidths[LCol] := MulDiv(FWidths[LCol], FGrid.CurrentPPI, C_BASE_PPI);
+      Dec(LRest, FGrid.ColWidths[LCol]);
+    end;
+  end;
+  if LFill <> C_NO_ROW then
+    FGrid.ColWidths[LFill] := Max(MulDiv(C_MIN_WIDTH, FGrid.CurrentPPI, C_BASE_PPI), LRest);
+end;
+
+function TRecordGrid.RowOf(AID: Integer): Integer;
+var
+  LIndex: Integer;
+begin
+  Result := C_NO_ROW;
+  for LIndex := 0 to High(FRows) do
+  begin
+    if (AID <> C_NO_ID) and (FRows[LIndex].ID = AID) then
+      Result := LIndex;
+  end;
+end;
+
+// Odak satırını seçili kayda getirir.
+procedure TRecordGrid.ShowCurrent;
+var
+  LRow: Integer;
+begin
+  LRow := RowOf(FCurrentID);
+  FUpdating := True;
+  try
+    if LRow <> C_NO_ROW then
+      FGrid.Row := LRow + C_FIXED_ROWS;
+  finally
+    FUpdating := False;
+  end;
+  FGrid.Invalidate;
+end;
+
+procedure TRecordGrid.SetRows(const ARows: TArray<TRecordRow>; ASelectID: Integer);
+begin
+  FUpdating := True;
+  try
+    FRows := ARows;
+    FGrid.RowCount := C_FIXED_ROWS + Max(1, Length(FRows));
+  finally
+    FUpdating := False;
+  end;
+  FCurrentID := C_NO_ID;
+  if RowOf(ASelectID) <> C_NO_ROW then
+    FCurrentID := ASelectID;
+  SizeColumns;
+  ShowCurrent;
+end;
+
+procedure TRecordGrid.ClearSelection;
+begin
+  FCurrentID := C_NO_ID;
+  FGrid.Invalidate;
+end;
+
+// OnClick fareyle ve ok tuşlarıyla satır değişince gelir; grup başlığı ve aynı kayıt sonuç doğurmaz.
+procedure TRecordGrid.GridClick(Sender: TObject);
+var
+  LID: Integer;
+  LRow: Integer;
+begin
+  LRow := FGrid.Row - C_FIXED_ROWS;
+  if FUpdating or (LRow < 0) or (LRow > High(FRows)) then
+    Exit;
+  LID := FRows[LRow].ID;
+  if (LID = C_NO_ID) or (LID = FCurrentID) then
+    Exit;
+  if Assigned(FOnLeave) and not FOnLeave() then
+    ShowCurrent
+  else
+  begin
+    FCurrentID := LID;
+    FGrid.Invalidate;
+    if Assigned(FOnSelect) then
+      FOnSelect(Self);
+  end;
+end;
+
+procedure TRecordGrid.GridDrawCell(Sender: TObject; ACol, ARow: LongInt; ARect: TRect; AState: TGridDrawState);
+var
+  LAlign: Cardinal;
+  LGroup: Boolean;
+  LRow: Integer;
+  LText: string;
+  LTextRect: TRect;
+begin
+  LRow   := ARow - C_FIXED_ROWS;
+  LGroup := (LRow >= 0) and (LRow <= High(FRows)) and (FRows[LRow].ID = C_NO_ID);
+  FGrid.Canvas.Brush.Style := bsSolid;
+  if (LRow < 0) or LGroup then
+    FGrid.Canvas.Brush.Color := C_NAV_COLOR_PANE
+  else if (LRow <= High(FRows)) and (FRows[LRow].ID = FCurrentID) then
+    FGrid.Canvas.Brush.Color := C_NAV_COLOR_SELECTED
+  else
+    FGrid.Canvas.Brush.Color := C_NAV_COLOR_CARD;
+  FGrid.Canvas.FillRect(ARect);
+  // DefaultDrawing kapalıyken tuval tablonun yazı tipini kendiliğinden almaz.
+  FGrid.Canvas.Font.Assign(FGrid.Font);
+  FGrid.Canvas.Font.Color := C_NAV_COLOR_TEXT;
+  if LGroup then
+    FGrid.Canvas.Font.Style := [fsBold];
+  LText := '';
+  if LRow < 0 then
+  begin
+    if ACol <= High(FTitles) then
+      LText := FTitles[ACol];
+  end
+  else if (LRow <= High(FRows)) and (ACol <= High(FRows[LRow].Cells)) then
+    LText := FRows[LRow].Cells[ACol];
+  if LText = '' then
+    Exit;
+  LAlign := DT_LEFT;
+  if ACol in FRightColumns then
+    LAlign := DT_RIGHT;
+  LTextRect := ARect;
+  LTextRect.Inflate(-MulDiv(C_TEXT_PAD, FGrid.CurrentPPI, C_BASE_PPI), 0);
+  FGrid.Canvas.Brush.Style := bsClear;
+  DrawText(FGrid.Canvas.Handle, PChar(LText), Length(LText), LTextRect,
+    DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX or LAlign);
+end;
+
+end.

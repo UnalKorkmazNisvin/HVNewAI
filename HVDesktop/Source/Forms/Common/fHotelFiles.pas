@@ -15,7 +15,7 @@ uses
 
 type
   /// Otel dosyaları ([common].[HotelFiles]; Sql\049, kullanıcı kararı 05.12.2026: dosya veritabanında, en çok
-  /// 10 MB). Otel giriş formunun Documents sekmesine gömülür. Tabloda dosyalar (ad, açıklama, boyut, tarih,
+  /// 30 MB). Otel giriş formunun Documents sekmesine gömülür. Tabloda dosyalar (ad, açıklama, boyut, tarih,
   /// ekleyen); Add File dosya seçip ekler, Open geçici klasöre indirip ilişkili programla açar, Save as
   /// seçilen yere kaydeder, Delete siler. Düğmeler giriş formunun Save'inden bağımsızdır, hemen yazar. Yeni
   /// (henüz kaydedilmemiş) otelde sayfa kapalıdır. Yetki: giriş formunun FormID'si (Hotels 10183).
@@ -102,7 +102,7 @@ const
   C_FIELD_USER       = 'CreatedByName';
   C_TIME_FORMAT      = 'dd.mm.yyyy hh:nn';
   C_NO_FILE          = -1;
-  C_MAX_BYTES        = 10 * 1024 * 1024;   // 10 MB (sunucu da denetler)
+  C_MAX_BYTES        = 30 * 1024 * 1024;   // 30 MB (sunucu da denetler)
   C_MAX_NAME         = 80;                 // [FilePath] varchar(80)
   C_TEMP_FOLDER      = 'HappyVerse';
   C_KB               = 1024;
@@ -366,7 +366,7 @@ begin
     raise Exception.Create(TLocalizer.Text('HotelFiles.Empty', 'The file could not be read.'));
 end;
 
-// Seçilen dosya olduğu gibi yüklenir (POST hotelfiles/upload); 10 MB'tan büyük dosya gönderilmez.
+// Seçilen dosya olduğu gibi yüklenir (POST hotelfiles/upload); 30 MB'tan büyük dosya gönderilmez.
 procedure TfrmHotelFiles.btnAddClick(Sender: TObject);
 var
   LBytes: TBytes;
@@ -379,7 +379,7 @@ begin
     if LDialog.Execute(Handle) then
     begin
       if TFile.GetSize(LDialog.FileName) > C_MAX_BYTES then
-        ShowInfo(TLocalizer.Text('HotelFiles.TooLarge', 'The file is larger than 10 MB.'))
+        ShowInfo(TLocalizer.Text('HotelFiles.TooLarge', 'The file is larger than 30 MB.'))
       else
       begin
         LBytes := TFile.ReadAllBytes(LDialog.FileName);

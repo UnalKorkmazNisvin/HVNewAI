@@ -138,7 +138,8 @@ uses
   fPickUpTimes,
   fGuideHotels,
   fSalesParameters,
-  fCocktails;
+  fCocktails,
+  fHotelFactsheets;
 
 const
   C_INDEX_DASHBOARD = -1;
@@ -260,7 +261,10 @@ end;
 
 function TfrmModuleMain.CanLeave: Boolean;
 begin
-  Result := not (FChild is TfrmEntityList) or TfrmEntityList(FChild).CanLeave;
+  if FChild is TfrmEntityList then
+    Result := TfrmEntityList(FChild).CanLeave
+  else
+    Result := not (FChild is TfrmHotelFactsheets) or TfrmHotelFactsheets(FChild).ConfirmLeave;
 end;
 
 // Yol metnini günceller ve ana forma bildirir. APage boşsa modülün kendisi (Dashboard) gösterilir.
@@ -418,6 +422,7 @@ begin
     ((FChild is TfrmGuideHotels) and TfrmGuideHotels(FChild).Busy) or
     ((FChild is TfrmSalesParameters) and TfrmSalesParameters(FChild).Busy) or
     ((FChild is TfrmCocktails) and TfrmCocktails(FChild).Busy) or
+    ((FChild is TfrmHotelFactsheets) and TfrmHotelFactsheets(FChild).Busy) or
     ((FChild is TfrmCalendar) and TfrmCalendar(FChild).Busy);
 end;
 
@@ -553,6 +558,9 @@ begin
   else if TfrmCocktails.Supports(LItem.Def.Name) then
     // Kokteyl Saatleri (cocktails; 10210 ve 10323): rehber + giriş tarihi, otellerin dil başına buluşma saatleri
     FChild := TfrmCocktails.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
+  else if TfrmHotelFactsheets.Supports(LItem.Def.Name) then
+    // FactSheet (hotelfactsheets; 10190): otelin belgeleri, olanakları ve belgedeki odalar
+    FChild := TfrmHotelFactsheets.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
   else if SameText(LItem.Def.Name, C_ENTITY_EVENTS) and (LItem.EditClass <> nil) then
     // Ajanda: takvim (ay / hafta); genel liste takvimin "List" görünümüdür.
     FChild := TfrmCalendar.CreateEmbedded(pnlHost, LItem.Def, LItem.EditClass)

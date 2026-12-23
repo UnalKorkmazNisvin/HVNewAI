@@ -145,7 +145,7 @@ BEGIN
 END
 GO
 
-/* CREATE: otel, dosya adı ve dosya (@FileData) zorunlu; dosya boş olamaz, 10 MB'ı geçemez. @FileData'yı
+/* CREATE: otel, dosya adı ve dosya (@FileData) zorunlu; dosya boş olamaz, 30 MB'ı geçemez. @FileData'yı
    yalnızca yükleme ucu verir (POST hotelfiles/upload); genel entity ucu onu her zaman NULL gönderir.
    UPDATE: yalnızca açıklama ([FileDetail]) ve sıra ([FileOrder]); NULL gelen değişmez. Otel ve dosya
    değişmez (422). DELETE: Active = 9 (içerik tabloda kalır). Sonuç: ItemID, RequestResult = 1. */
@@ -168,7 +168,7 @@ BEGIN
 
     DECLARE @GrantLevel int;
     DECLARE @FormID     int = [system].[EntityFormID]('HotelFiles', 0);
-    DECLARE @MaxBytes   bigint = 10485760;   -- 10 MB (kullanıcı kararı 05.12.2026)
+    DECLARE @MaxBytes   bigint = 31457280;   -- 30 MB (factsheet PDF'leri 25 MB'a çıkıyor; 23.12.2026)
     DECLARE @RowHotel   int;
 
     SET @GrantLevel = CASE @Request WHEN 'CREATE' THEN 10443   -- Create
@@ -192,7 +192,7 @@ BEGIN
             EXECUTE [system].[RaiseError] 400, 0, N'The file is empty. Upload it with POST hotelfiles/upload.';
 
         IF DATALENGTH(@FileData) > @MaxBytes
-            EXECUTE [system].[RaiseError] 400, 0, N'The file is larger than 10 MB.';
+            EXECUTE [system].[RaiseError] 400, 0, N'The file is larger than 30 MB.';
     END
     ELSE
     BEGIN
