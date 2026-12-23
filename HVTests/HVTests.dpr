@@ -52,6 +52,7 @@ uses
   uFormPages in '..\HVDesktop\Source\Core\uFormPages.pas',
   uEntityDefs in '..\HVDesktop\Source\Core\uEntityDefs.pas',
   uEntityLookups in '..\HVDesktop\Source\Core\uEntityLookups.pas',
+  uListFilters in '..\HVDesktop\Source\Core\uListFilters.pas',
   uScreenDefs in '..\HVDesktop\Source\Core\uScreenDefs.pas',
   uScreenDefsRepository in '..\HVApiServer\Source\Server\uScreenDefsRepository.pas',
   uMobileApiJson in '..\HVMobile\Source\Core\uMobileApiJson.pas',

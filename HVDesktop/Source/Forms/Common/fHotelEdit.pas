@@ -172,7 +172,6 @@ type
     procedure CollectData; override;
   public
     class function OpensBesideList: Boolean; override;
-    class function ListFilters: TArray<TListFilterField>; override;
   end;
 
 implementation
@@ -196,12 +195,6 @@ end;
 class function TfrmHotelEdit.OpensBesideList: Boolean;
 begin
   Result := True;
-end;
-
-class function TfrmHotelEdit.ListFilters: TArray<TListFilterField>;
-begin
-  Result := [TListFilterField.Create('ClassID', 10916, 'Class'),
-    TListFilterField.Create('SubRegionID', 10539, 'Sub Region')];
 end;
 
 // Kayıtla birlikte (arka planda) iletişim detaylarının ünvan listeleri de okunur.

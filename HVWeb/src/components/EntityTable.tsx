@@ -84,6 +84,9 @@ export function EntityTable({
     return () => clearTimeout(LTimer);
   }, [searchInput]);
 
+  // Süzgeç değişince ilk sayfaya dönülür; eski sayfa yeni sonuçta olmayabilir.
+  useEffect(() => setPage(1), [filtersKey]);
+
   useEffect(() => {
     const LAbort = new AbortController();
     api

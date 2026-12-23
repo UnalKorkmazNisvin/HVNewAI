@@ -31,7 +31,7 @@ const
   C_WM_SYNC_RECORD = WM_APP + 1;
 
 type
-  /// Ek süzgecin (TfrmEntityEdit.ListFilters) seçim kutusu, seçim bağlantısı ve seçeneklerin değerleri (ilki 0 = All).
+  /// Ek süzgecin (TListFilters) seçim kutusu, seçim bağlantısı ve seçeneklerin değerleri (ilki 0 = All).
   TExtraFilter = record
     Field: string;
     Box: TComboBox;
@@ -62,8 +62,8 @@ type
   /// Çoklu seçim: Shift + tık / Shift + ok tuşları ardışık satırları seçer, menüdeki "Select all" görünen tüm
   /// satırları. Listede Status sütunu varsa ve kullanıcının Update yetkisi varsa menüden seçilenler toplu olarak
   /// aktif / pasif yapılır (POST entities/status, Sql\082).
-  /// Kayıt formu ek süzgeç bildiriyorsa (TfrmEntityEdit.ListFilters) araç çubuğuna durum (açılışta
-  /// aktifler) ve bildirilen alanlar eklenir. Süzme sunucudadır.
+  /// Liste TListFilters tablosundaysa araç çubuğuna durum (açılışta aktifler) ve tablodaki alanlar eklenir. Süzme
+  /// sunucudadır.
   /// Araç çubuğu tek satırdır (web gibi): arama, süzgeçler, sağda düğmeler. Pencere daraldıkça kutular daralır,
   /// yine sığmazsa düğmeler ikinci satıra iner (ArrangeTools).
   /// Kayıt formu isterse (TfrmEntityEdit.OpensBesideList) ve liste modüle gömülüyse kayıt pencere yerine listenin
@@ -125,7 +125,7 @@ type
     /// Tanımda liste süzgeci varsa (TEntityDef.ListFilter) seçim kutusu ve seçeneklerin değerleri (ilki 0 = All).
     FFilterBox: TComboBox;
     FFilterValues: TArray<Integer>;
-    /// Kayıt formunun bildirdiği ek süzgeçler ve durum süzgeci (ek süzgeç yoksa nil).
+    /// Ek süzgeçler (TListFilters) ve durum süzgeci (liste tabloda yoksa nil).
     FExtraFilters: TArray<TExtraFilter>;
     FStatusBox: TComboBox;
     /// Araç çubuğundaki arama ve süzgeç kutuları, soldan sağa.
@@ -239,6 +239,7 @@ uses
   uJsonHelper,
   uLabelSets,
   uListExport,
+  uListFilters,
   uListLayouts,
   uLocalizer,
   uShortcuts,
@@ -1116,7 +1117,7 @@ begin
   end;
 end;
 
-// Kayıt formunun bildirdiği ek süzgeçler (web'deki otel ve operatör listeleriyle aynı): durum ve alan kutuları.
+// Listenin ek süzgeçleri (TListFilters; web ile aynı): durum ve alan kutuları.
 // Alan kutularının seçenekleri LoadFilterItems ile okunup FillExtraFilters'ta eklenir.
 procedure TfrmEntityList.SetupExtraFilters;
 var
@@ -1124,10 +1125,7 @@ var
   LFields: TArray<TListFilterField>;
   LFilter: TExtraFilter;
 begin
-  LFields := nil;
-  if FEditClass <> nil then
-    LFields := FEditClass.ListFilters;
-  if Length(LFields) = 0 then
+  if not TListFilters.TryFind(FDef.Name, FDef.TypeValue, LFields) then
     Exit;
   FStatusBox := AddFilterBox(TLocalizer.Caption(C_CAPTION_STATUS, C_TEXT_STATUS), C_STATUS_MIN, C_STATUS_MAX);
   FStatusBox.Items.Add(TLocalizer.Caption(C_CAPTION_ACTIVE, 'Active'));

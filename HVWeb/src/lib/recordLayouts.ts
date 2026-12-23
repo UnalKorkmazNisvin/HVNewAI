@@ -1,5 +1,5 @@
-// Kaydı listenin yanında açılan ekranların düzeni: alanların bölümleri, kayıt açıkken kalan sütunlar ve
-// listenin üstündeki süzgeçler. Düzeni olmayan ekranlar kaydı eskisi gibi sağdan açılan panelde gösterir.
+// Kaydı listenin yanında açılan ekranların düzeni: alanların bölümleri, kayıt açıkken kalan sütunlar.
+// Listenin süzgeçleri listFilters.ts'tedir. Düzeni olmayan ekranlar kaydı eskisi gibi sağdan açılan panelde gösterir.
 import type { ScreenDef, ScreenFilterOption } from './catalog';
 import type { FieldSpec } from './recordForm';
 
@@ -24,8 +24,6 @@ export interface RecordLayout {
   compactColumns: string[];
   /** Numarası listede gelen, adı seçim listesinden (ScreenLookups) bulunan sütunlar. */
   lookupColumns: Array<{ field: string; title: string; after: string }>;
-  /** Araç çubuğundaki seçim kutuları (liste yordamının süzgeç parametreleri). */
-  filterFields: Array<{ field: string; title: string }>;
 }
 
 /** Bölümlerde adı geçmeyen alanlar kaybolmasın diye bu bölümde toplanır. */
@@ -70,10 +68,6 @@ const C_LAYOUTS: Readonly<Record<string, RecordLayout>> = {
     lookupColumns: [
       { field: 'CategoryID', title: 'Type', after: 'NameUser' },
       { field: 'CountryID', title: 'Country', after: 'CategoryID' },
-    ],
-    filterFields: [
-      { field: 'CategoryID', title: 'Type' },
-      { field: 'CountryID', title: 'Country' },
     ],
   },
   // Bölümler masaüstü fHotelEdit.dfm ile aynıdır.
@@ -121,10 +115,6 @@ const C_LAYOUTS: Readonly<Record<string, RecordLayout>> = {
     lookupColumns: [
       { field: 'ClassID', title: 'Class', after: 'NameUser' },
       { field: 'SubRegionID', title: 'Sub Region', after: 'ClassID' },
-    ],
-    filterFields: [
-      { field: 'ClassID', title: 'Class' },
-      { field: 'SubRegionID', title: 'Sub Region' },
     ],
   },
 };

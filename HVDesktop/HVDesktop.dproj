@@ -175,13 +175,13 @@
         <AppDPIAwarenessMode>PerMonitorV2</AppDPIAwarenessMode>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_Locale>1033</VerInfo_Locale>
-        <VerInfo_Keys>CompanyName=Nisvin Software Technology AŞ;FileDescription=$(MSBuildProjectName);FileVersion=1.0.1.19;InternalName=Happyverse System for DMCs;LegalCopyright=© 2026 Happyverse System for DMCs, Nisvin Software Technology. All rights reserved.;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=Nisvin Software Technology AŞ;FileDescription=$(MSBuildProjectName);FileVersion=1.0.1.21;InternalName=Happyverse System for DMCs;LegalCopyright=© 2026 Happyverse System for DMCs, Nisvin Software Technology. All rights reserved.;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
         <Icon_MainIcon>HVDesktop_Icon.ico</Icon_MainIcon>
         <UWP_DelphiLogo44>Assets\hv-mark-64.png</UWP_DelphiLogo44>
         <UWP_DelphiLogo150>Assets\hv-mark-128.png</UWP_DelphiLogo150>
         <VerInfo_Release>1</VerInfo_Release>
         <VerInfo_AutoIncVersion>true</VerInfo_AutoIncVersion>
-        <VerInfo_Build>19</VerInfo_Build>
+        <VerInfo_Build>21</VerInfo_Build>
     </PropertyGroup>
     <ItemGroup>
         <DelphiCompile Include="$(MainSource)">
@@ -226,6 +226,7 @@
             <Form>frmIconPicker</Form>
         </DCCReference>
         <DCCReference Include="Source\Core\uEntityLookups.pas"/>
+        <DCCReference Include="Source\Core\uListFilters.pas"/>
         <DCCReference Include="Source\Core\uListExport.pas"/>
         <DCCReference Include="Source\Core\uListLayouts.pas"/>
         <DCCReference Include="Source\Core\uShortcuts.pas"/>

@@ -16,15 +16,6 @@ uses
   fBaseEdit;
 
 type
-  /// Liste ekranının ek süzgeci: Field hem liste yordamının parametresi hem kayıttaki alandır; seçenekler alanın
-  /// seçim bağlantısından (TEntityLookups) gelir.
-  TListFilterField = record
-    Field: string;
-    CaptionID: Integer;
-    Title: string;
-    constructor Create(const AField: string; ACaptionID: Integer; const ATitle: string);
-  end;
-
   /// Tanım tablolarının giriş formlarının ortak atası. Kayıt, sunucudaki genel "entities" uçlarıyla
   /// okunur, kaydedilir ve silinir; türetilen form yalnızca EntityName değerini verir ve alanlarını
   /// tasarımda yerleştirir.
@@ -136,9 +127,6 @@ type
     /// True: modülün listesinde (TfrmEntityList) kayıt pencere olarak değil, listenin sağında açılır.
     /// Varsayılan False; isteyen form ezer (ör. Operators).
     class function OpensBesideList: Boolean; virtual;
-    /// Kaydın listesindeki ek süzgeçler (web: recordLayouts.ts filterFields). Boş değilse durum süzgeci de görünür
-    /// ve liste aktif kayıtlarla açılır. Varsayılan boş; isteyen form ezer (ör. Hotels).
-    class function ListFilters: TArray<TListFilterField>; virtual;
     /// Formu AParent içine gömülü oluşturur (formun sahibi AParent'tır); parametreler EditRecord ile aynıdır.
     /// Kayıt ShowRecord ya da ShowNew ile yüklenir.
     class function CreateBeside(AParent: TWinControl; AFormID: Integer; const ATypeField: string;
@@ -255,18 +243,6 @@ end;
 class function TfrmEntityEdit.OpensBesideList: Boolean;
 begin
   Result := False;
-end;
-
-class function TfrmEntityEdit.ListFilters: TArray<TListFilterField>;
-begin
-  Result := nil;
-end;
-
-constructor TListFilterField.Create(const AField: string; ACaptionID: Integer; const ATitle: string);
-begin
-  Field     := AField;
-  CaptionID := ACaptionID;
-  Title     := ATitle;
 end;
 
 class function TfrmEntityEdit.CreateBeside(AParent: TWinControl; AFormID: Integer; const ATypeField: string;

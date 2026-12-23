@@ -8,6 +8,7 @@ import { Glyph } from './NavPane';
 import { useCatalog } from '../catalog/CatalogContext';
 import type { EntityRow, ListRequest } from '../api/entities';
 import { can, C_GLYPH_ADD, findLookup, type ScreenDef, type ScreenLookup } from '../lib/catalog';
+import { listFiltersOf } from '../lib/listFilters';
 import { neighborId, recordLayoutOf } from '../lib/recordLayouts';
 import { uiText } from '../lib/uiTexts';
 import { cellText, columnTitle, isStatusField } from '../lib/screenColumns';
@@ -47,6 +48,7 @@ export function ScreenList({ def, formId, title, listLanguage }: ScreenListProps
   const [reloadSignal, setReloadSignal] = useState(0);
 
   const layout = recordLayoutOf(def);
+  const extraFilters = listFiltersOf(def);
   const [status, setStatus] = useState(C_STATUS_ACTIVE);
   const [layoutFilters, setLayoutFilters] = useState<Record<string, number>>({});
   const [viewIds, setViewIds] = useState<number[]>([]);
@@ -57,9 +59,9 @@ export function ScreenList({ def, formId, title, listLanguage }: ScreenListProps
   const viewRef = useRef<RecordView>('form');
 
   const lookups = useMemo<ScreenLookup[]>(() => {
-    const LFields = new Set([...(layout?.lookupColumns ?? []), ...(layout?.filterFields ?? [])].map((F) => F.field));
+    const LFields = new Set([...(layout?.lookupColumns ?? []), ...(extraFilters ?? [])].map((F) => F.field));
     return [...LFields].map((F) => findLookup(catalog.screens, def.entity, def.typeValue, F)).filter((L) => L !== undefined);
-  }, [layout, catalog.screens, def]);
+  }, [layout, extraFilters, catalog.screens, def]);
   const lookupOptions = useLookupOptions(lookups, listLanguage);
 
   const columns = useMemo<ColumnDef[]>(
@@ -101,12 +103,12 @@ export function ScreenList({ def, formId, title, listLanguage }: ScreenListProps
     if (def.typeFilter && def.typeValue > 0) LBody[def.typeFilter] = def.typeValue;
     if (def.filter && filterValue > 0) LBody[def.filter.field] = filterValue;
     if (def.side && def.side.filterField && sideId > 0) LBody[def.side.filterField] = sideId;
-    if (layout) {
+    if (extraFilters) {
       LBody.Status = status;
       for (const [LField, LValue] of Object.entries(layoutFilters)) if (LValue > 0) LBody[LField] = LValue;
     }
     return LBody;
-  }, [def, listLanguage, filterValue, sideId, layout, status, layoutFilters]);
+  }, [def, listLanguage, filterValue, sideId, extraFilters, status, layoutFilters]);
 
   // Seçim kutusu yan listeyi de süzüyorsa (ör. ürün -> modüller) yan listeye de gider.
   const sideFilters = useMemo<ListRequest | undefined>(
@@ -155,7 +157,7 @@ export function ScreenList({ def, formId, title, listLanguage }: ScreenListProps
   const nextId = panel ? neighborId(viewIds, panel.recordId, 1) : 0;
 
   // Kayıt açıkken liste daralır: seçilmemiş süzgeçler gizlenir, etkin süzgeç görünür kalır.
-  const layoutTools = layout && (
+  const extraTools = extraFilters && (
     <>
       <div className="segment" role="group" aria-label="Status">
         {C_STATUS_CHOICES.map((C) => (
@@ -164,8 +166,9 @@ export function ScreenList({ def, formId, title, listLanguage }: ScreenListProps
           </button>
         ))}
       </div>
-      {layout.filterFields
-        .filter((F) => !panel || (layoutFilters[F.field] ?? 0) > 0)
+      {extraFilters
+        .filter((F) => lookupOptions[F.field] !== undefined || findLookup(catalog.screens, def.entity, def.typeValue, F.field) !== undefined)
+        .filter((F) => !layout || !panel || (layoutFilters[F.field] ?? 0) > 0)
         .map((F) => (
           <label key={F.field} className="inline-field">
             <span className="muted">{F.title}</span>
@@ -229,7 +232,7 @@ export function ScreenList({ def, formId, title, listLanguage }: ScreenListProps
           tools={
             <>
               {def.filter && <ListFilterSelect filter={def.filter} listLanguage={listLanguage} value={filterValue} onChange={changeFilter} />}
-              {layoutTools}
+              {extraTools}
             </>
           }
           clientPaging={layout !== undefined}

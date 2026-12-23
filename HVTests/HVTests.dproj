@@ -203,6 +203,7 @@
         <DCCReference Include="..\HVDesktop\Source\Core\uFormPages.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uEntityDefs.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uEntityLookups.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uListFilters.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uScreenDefs.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uScreenDefsRepository.pas"/>
         <DCCReference Include="Source\uTestPaths.pas"/>
