@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { CustomScreenProps } from '../types';
 import { CascadeScreen } from './CascadeScreen';
+import { RouteTreeScreen } from './RouteTreeScreen';
 import { C_TYPE_AIRPORT, C_TYPE_ROUTE, routeSettingsConfig } from './routeSettings';
 import { C_REGION_COMBINATIONS } from './regionCombinations';
 import { C_PICKUP_TIMES } from './pickupTimes';
@@ -10,7 +11,12 @@ import { C_TOUR_DETAILS } from './tourDetails';
 export function RouteSettingsScreen({ page, formId, listLanguage }: CustomScreenProps) {
   const LType = page.recordType === C_TYPE_AIRPORT ? C_TYPE_AIRPORT : C_TYPE_ROUTE;
   const config = useMemo(() => routeSettingsConfig(LType), [LType]);
-  return <CascadeScreen config={config} formId={formId} listLanguage={listLanguage} />;
+  // Rota Ayarları ağaç düzenindedir; Havaalanı Bölge Ayarları dört tablolu düzende kalır.
+  return LType === C_TYPE_ROUTE ? (
+    <RouteTreeScreen config={config} formId={formId} listLanguage={listLanguage} />
+  ) : (
+    <CascadeScreen config={config} formId={formId} listLanguage={listLanguage} />
+  );
 }
 
 /** regions: Bölge Kombinasyonları (12248). */

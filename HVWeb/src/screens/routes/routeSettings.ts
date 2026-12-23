@@ -13,10 +13,10 @@ import {
 export const C_TYPE_ROUTE = 101;
 export const C_TYPE_AIRPORT = 103;
 const C_VIEW_OWNERS = 1;
-const C_OWNERS = 0;
-const C_REGIONS = 1;
-const C_SUBREGIONS = 2;
-const C_HOTELS = 3;
+export const C_OWNERS = 0;
+export const C_REGIONS = 1;
+export const C_SUBREGIONS = 2;
+export const C_HOTELS = 3;
 
 /**
  * Rota Ayarları (10224, Type 101) ve Havaalanı Bölge Ayarları (12260, Type 103): havalimanı (101'de güzergah) >

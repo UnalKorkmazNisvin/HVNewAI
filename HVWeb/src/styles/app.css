@@ -575,3 +575,78 @@ body {
   .module-content:has(> .record-split) { overflow: visible; }
   .record-split { display: block; }
 }
+
+/* Rota Ayarları: rotalar, bölge ağacı, oteller. Yer daraldığında rota listesi seçim kutusuna döner; daha da
+   daralınca oteller ağacın yerini alır. */
+.module-content:has(> .route-split) { container: route-area / inline-size; display: flex; flex-direction: column; overflow: hidden; }
+.route-split { flex: 1; min-height: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--hv-space-xs) var(--hv-space-l); }
+.route-split.open { grid-template-columns: 232px minmax(520px, 1.2fr) minmax(400px, 1fr); }
+.route-split > .card { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; overflow: hidden; }
+.route-owner-search { padding: var(--hv-space-m); }
+.route-owner-search .search, .route-hotel-search .search { width: 100%; }
+.route-owner-list { flex: 1; margin: 0; padding: 0 var(--hv-space-xs) var(--hv-space-xs); overflow-y: auto; list-style: none; }
+.route-owner { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--hv-space-s); width: 100%; padding: var(--hv-space-s); font: inherit; color: inherit; text-align: left; background: transparent; border: 0; border-radius: var(--hv-radius-control); cursor: pointer; }
+.route-owner:hover { background: var(--hv-color-surface-hover); }
+.route-owner.active { background: var(--hv-color-accent-subtle); }
+.route-owner.active .route-owner-name { font-weight: var(--hv-font-weight-semibold); }
+.route-owner-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-xs) var(--hv-space-s); padding: var(--hv-space-m) var(--hv-space-l); }
+.route-head-title { min-width: 0; }
+.route-head .icon-btn { width: 32px; }
+.route-owner-select { display: none; min-width: 0; max-width: 160px; height: var(--hv-density-comfortable-control-height); padding: 0 var(--hv-space-s); font: inherit; color: inherit; background: var(--hv-color-surface-card); border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-control); }
+.route-hotel-search { padding: 0 var(--hv-space-l) var(--hv-space-m); }
+.route-split > .card > .alert { margin: 0 var(--hv-space-l) var(--hv-space-m); }
+.route-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-s); }
+.route-wrap { flex: 1; min-height: 0; overflow: auto; }
+.route-messages { grid-column: 1 / -1; min-height: 20px; }
+.route-grid { min-width: 470px; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.route-hotels .route-grid { min-width: 390px; }
+.route-col-num { width: 54px; }
+.route-col-wide { width: 64px; }
+.route-col-actions { width: 64px; }
+.route-col-action { width: 36px; }
+.route-grid :is(th, td) { padding: 0 var(--hv-space-xs); }
+.route-grid :is(th, td):first-child { padding-left: var(--hv-space-m); }
+.route-grid thead th { position: sticky; top: 0; z-index: 1; overflow: hidden; font-size: var(--hv-font-size-caption); font-weight: normal; line-height: 14px; color: var(--hv-color-text-secondary); text-align: left; text-overflow: ellipsis; white-space: normal; }
+.route-grid thead th.num, .route-grid td.num { text-align: right; }
+.route-grid tbody th { overflow: hidden; font-weight: normal; text-align: left; background: transparent; }
+.route-grid tbody tr { scroll-margin-top: var(--hv-density-comfortable-row-height); }
+.route-grid tr.route-region { background: var(--hv-color-surface-muted); }
+.route-grid tr.route-region:hover { background: var(--hv-color-surface-hover); }
+.route-grid tr.route-region .route-link { font-weight: var(--hv-font-weight-semibold); }
+.route-grid tr.row-selected, .route-grid tr.row-selected:hover { background: var(--hv-color-accent-subtle); }
+.route-grid tr.row-selected .route-link { font-weight: var(--hv-font-weight-semibold); }
+.route-zero { color: var(--hv-color-text-secondary); }
+.route-name { display: flex; align-items: center; gap: var(--hv-space-xs); }
+.route-indent { flex: none; width: 28px; }
+.route-link { display: block; min-width: 0; max-width: 100%; padding: 0; overflow: hidden; font: inherit; color: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; cursor: pointer; }
+.route-link:focus-visible, .route-owner:focus-visible { outline: 2px solid var(--hv-color-accent-default); outline-offset: -2px; }
+.route-row-btn { flex: none; width: 28px; height: 28px; }
+.route-toggle.closed .glyph { transform: rotate(-90deg); }
+.route-grid td.route-actions { padding: 0 var(--hv-space-xxs); text-align: right; }
+.route-grid td.route-cell { padding: 0 2px; }
+.route-input { width: 100%; min-width: 0; height: 28px; padding: 0 var(--hv-space-xs); font: inherit; color: inherit; text-align: right; background: var(--hv-color-surface-card); border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-control); }
+.route-input:focus { border-color: var(--hv-color-accent-default); outline: 1px solid var(--hv-color-accent-default); }
+.route-input[aria-invalid] { border-color: var(--hv-color-status-critical); outline-color: var(--hv-color-status-critical); }
+.route-hotel-sub { display: block; overflow: hidden; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
+@container route-area (max-width: 1220px) {
+  .route-split, .route-split.open { grid-template-columns: minmax(0, 1fr); }
+  .route-split.open { grid-template-columns: minmax(472px, 1.4fr) minmax(392px, 1fr); }
+  .route-split > .route-owners, .route-tree .route-head-title { display: none; }
+  .route-owner-select { display: block; }
+}
+@container route-area (max-width: 880px) {
+  .route-split.open { grid-template-columns: minmax(0, 1fr); }
+  .route-split.open > .route-tree { display: none; }
+}
+@media (max-width: 768px) {
+  .module-content:has(> .route-split) { overflow: visible; }
+  .route-split { display: block; }
+}
+@media (max-width: 640px) {
+  .route-grid, .route-hotels .route-grid, .route-grid tbody { display: block; min-width: 0; }
+  .route-owner-select { max-width: 100%; }
+  .route-grid tbody th { display: block; height: auto; padding: 0 var(--hv-space-l); border: 0; }
+  .route-grid td.num { align-items: center; padding: var(--hv-space-xxs) var(--hv-space-l); }
+  .route-grid .route-input { width: 96px; }
+}
