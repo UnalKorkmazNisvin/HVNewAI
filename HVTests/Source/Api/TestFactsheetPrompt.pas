@@ -17,6 +17,12 @@ type
     [Test]
     procedure Schema_ObjectsAreClosedAndRequireAllFields;
     [Test]
+    procedure Reading_WithoutItems_IsEmpty;
+    [Test]
+    procedure Reading_MostPagesWithoutRows_IsPartial;
+    [Test]
+    procedure Reading_CoveredPages_IsComplete;
+    [Test]
     procedure ParseStream_JoinsTextAndUsage;
     [Test]
     procedure ParseStream_Overloaded_RaisesBusy;
@@ -113,8 +119,8 @@ end;
 
 procedure TFactsheetPromptTests.Schema_ObjectsAreClosedAndRequireAllFields;
 const
-  C_OBJECTS: array[0..3] of string = ('', 'properties.document.', 'properties.rooms.items.',
-    'properties.items.items.');
+  C_OBJECTS: array[0..4] of string = ('', 'properties.pages.items.', 'properties.document.',
+    'properties.rooms.items.', 'properties.items.items.');
 var
   LPath: string;
   LSchema: TJSONObject;
@@ -131,6 +137,28 @@ begin
   finally
     LSchema.Free;
   end;
+end;
+
+procedure TFactsheetPromptTests.Reading_WithoutItems_IsEmpty;
+begin
+  Assert.AreEqual<TFactsheetReading>(frEmpty,
+    TFactsheetPrompt.Reading('{"pages":[],"rooms":[{"PageNo":"13"}],"items":[]}'));
+  Assert.AreEqual<TFactsheetReading>(frEmpty, TFactsheetPrompt.Reading('x'));
+end;
+
+procedure TFactsheetPromptTests.Reading_MostPagesWithoutRows_IsPartial;
+begin
+  Assert.AreEqual<TFactsheetReading>(frPartial, TFactsheetPrompt.Reading(
+    '{"pages":[{"PageNo":2,"HasRows":true},{"PageNo":3,"HasRows":true},{"PageNo":4,"HasRows":true}],' +
+    '"rooms":[],"items":[{"PageNo":"2"},{"PageNo":"2"}]}'));
+end;
+
+procedure TFactsheetPromptTests.Reading_CoveredPages_IsComplete;
+begin
+  // Kapak (HasRows = false) beklenmez; oda satırı da sayfayı karşılar.
+  Assert.AreEqual<TFactsheetReading>(frComplete, TFactsheetPrompt.Reading(
+    '{"pages":[{"PageNo":1,"HasRows":false},{"PageNo":2,"HasRows":true},{"PageNo":3,"HasRows":true}],' +
+    '"rooms":[{"PageNo":"3"}],"items":[{"PageNo":"2"}]}'));
 end;
 
 procedure TFactsheetPromptTests.ParseStream_JoinsTextAndUsage;

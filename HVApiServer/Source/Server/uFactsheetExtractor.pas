@@ -42,6 +42,8 @@ uses
 
 const
   C_MAX_RUNNING       = 2;
+  // Model bazen birkaç satırdan sonra yanıtı normal biçimde bitiriyor; böyle bir okuma bir kez yinelenir.
+  C_MAX_READS         = 2;
   // Akışta iki veri arasındaki en uzun bekleme; aiTimeoutSeconds sohbet soruları içindir.
   C_TIMEOUT_SECONDS   = 300;
   C_SCHEMA            = 'common';
@@ -160,6 +162,49 @@ begin
   end;
 end;
 
+// Belgeyi okutur. Yanıt boş ya da yarım kaldıysa bir kez daha okutur; token sayıları iki okumanın toplamıdır.
+// İkinci okuma da boşsa sonuç başarısızdır, yarımsa eldeki satırlar kullanılır.
+procedure ReadDocument(AJob: TExtractionJob; ABody: TStream; var AResult: TExtractionResult);
+var
+  LAttempt: Integer;
+  LInputTokens: Integer;
+  LOutputTokens: Integer;
+  LReading: TFactsheetReading;
+  LRepeat: Boolean;
+begin
+  LAttempt      := 0;
+  LInputTokens  := 0;
+  LOutputTokens := 0;
+  repeat
+    Inc(LAttempt);
+    LRepeat        := False;
+    AResult.Status := C_STATUS_FAILED;
+    AResult.Error  := C_ERROR_FAILED;
+    AResult.Response := TAiResponse.ParseStream(TClaudeApi.Send(AJob.ApiKey, ABody, C_TIMEOUT_SECONDS,
+      AJob.ServerFallback));
+    Inc(LInputTokens, AResult.Response.InputTokens);
+    Inc(LOutputTokens, AResult.Response.OutputTokens);
+    AResult.Response.InputTokens  := LInputTokens;
+    AResult.Response.OutputTokens := LOutputTokens;
+    CheckResponse(AResult);
+    if AResult.Status = C_STATUS_READY then
+    begin
+      LReading := TFactsheetPrompt.Reading(AResult.Response.Text);
+      if LReading <> frComplete then
+      begin
+        TApiLog.Warn(Format('Factsheet proposal %d: reading %d is not complete (%d characters)',
+          [AJob.ProposalID, LAttempt, Length(AResult.Response.Text)]));
+        LRepeat := LAttempt < C_MAX_READS;
+        if LReading = frEmpty then
+        begin
+          AResult.Status := C_STATUS_FAILED;
+          AResult.Error  := C_ERROR_FAILED;
+        end;
+      end;
+    end;
+  until not LRepeat;
+end;
+
 procedure RunJob(AJob: TExtractionJob);
 var
   LBody: TStream;
@@ -179,13 +224,11 @@ begin
       LPdf.Free;
     end;
     try
-      AJob.Pdf         := nil;
-      LResult.Response := TAiResponse.ParseStream(TClaudeApi.Send(AJob.ApiKey, LBody, C_TIMEOUT_SECONDS,
-        AJob.ServerFallback));
+      AJob.Pdf := nil;
+      ReadDocument(AJob, LBody, LResult);
     finally
       LBody.Free;
     end;
-    CheckResponse(LResult);
   except
     on E: EAiProviderBusy do
     begin

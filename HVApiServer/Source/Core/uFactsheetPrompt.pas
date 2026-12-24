@@ -22,8 +22,14 @@ type
     Views: TArray<TFactsheetTerm>;
   end;
 
+  /// Okumanın tamlığı. frEmpty: hiç olanak satırı yok. frPartial: modelin satır var dediği sayfaların yarısından
+  /// azından satır gelmiş.
+  TFactsheetReading = (frEmpty, frPartial, frComplete);
+
   /// Factsheet PDF'ini okutan Messages API isteği. Ağa ve veritabanına çıkmaz. Yanıt, şemadaki JSON'dur
-  /// (document, rooms, items); alan adları [common].[FactsheetProposal...] fonksiyonlarının okuduğu adlardır
+  /// (pages, document, rooms, items). pages belgenin sayfa dökümüdür: modele bütün sayfaları gezdirir ve yanıtın
+  /// yarıda kesildiğini (Reading) gösterir, kaydedilen satırlara girmez. Diğer alan adları
+  /// [common].[FactsheetProposal...] fonksiyonlarının okuduğu adlardır
   /// (Sql\092). Belgede bulunmayan alan boş metindir: modelin uydurmaması için her alan zorunlu ve metindir.
   TFactsheetPrompt = class
   strict private
@@ -33,6 +39,8 @@ type
     class function UserText(const AData: TFactsheetPromptData): string; static;
     /// output_config.format.schema
     class function SchemaJson: string; static;
+    /// Yanıt JSON'unun tamlığı; geçersiz JSON frEmpty'dir.
+    class function Reading(const AJson: string): TFactsheetReading; static;
     /// İstek gövdesi, UTF-8, başına sarılmış. APdf Base64 olarak akışa yazılır (30 MB'lık belge string'e
     /// çevrilmez). Dönen akışın sahibi çağırandır.
     class function BuildBody(const AModel: string; AServerFallback: Boolean; const AData: TFactsheetPromptData;
@@ -44,7 +52,8 @@ implementation
 uses
   System.SysUtils,
   System.JSON,
-  System.NetEncoding;
+  System.NetEncoding,
+  System.Generics.Collections;
 
 const
   C_MAX_TOKENS      = 100000;
@@ -52,6 +61,13 @@ const
   C_PDF_PLACEHOLDER = '@@PDF@@';
   C_TYPE_STRING     = 'string';
   C_TYPE_INTEGER    = 'integer';
+  C_TYPE_BOOLEAN    = 'boolean';
+  C_NODE_PAGES      = 'pages';
+  C_NODE_DOCUMENT   = 'document';
+  C_NODE_ROOMS      = 'rooms';
+  C_NODE_ITEMS      = 'items';
+  C_FIELD_PAGE      = 'PageNo';
+  C_FIELD_HAS_ROWS  = 'HasRows';
 
   C_DOCUMENT_FIELDS: array[0..7] of string = ('HotelName', 'Concept', 'TotalRooms', 'Season', 'SeasonKind',
     'SeasonYear', 'DateFrom', 'DateTo');
@@ -77,6 +93,12 @@ const
     'first one.' + sLineBreak +
     '- Quote is the shortest passage copied word for word that supports the row, at most 200 characters. PageNo ' +
     'is the page of the PDF file, counted from 1.' + sLineBreak + sLineBreak +
+    'pages' + sLineBreak +
+    '- First list every page of the PDF: PageNo, Content (its headings in a few words) and HasRows, true when the ' +
+    'page states facts that belong in rooms or items, false for a cover, photographs, a site plan, awards or ' +
+    'advertising.' + sLineBreak +
+    '- Then work through these pages one by one. The answer is finished only when every page with HasRows true ' +
+    'has given its rows. A long answer is expected; do not stop after the first rows.' + sLineBreak + sLineBreak +
     'document' + sLineBreak +
     '- HotelName as printed. Concept is the board or concept name (for example Ultra All Inclusive). TotalRooms ' +
     'is the total number of rooms. DateFrom and DateTo are the validity period or season dates printed in the ' +
@@ -218,10 +240,15 @@ class function TFactsheetPrompt.SchemaJson: string;
 var
   LDocument: TJSONObject;
   LItem: TJSONObject;
+  LPage: TJSONObject;
   LRoom: TJSONObject;
   LRoot: TJSONObject;
   LSchema: TJSONObject;
 begin
+  LPage := TJSONObject.Create;
+  LPage.AddPair(C_FIELD_PAGE, TypeNode(C_TYPE_INTEGER));
+  LPage.AddPair('Content', TypeNode(C_TYPE_STRING));
+  LPage.AddPair(C_FIELD_HAS_ROWS, TypeNode(C_TYPE_BOOLEAN));
   LDocument := TJSONObject.Create;
   AddStrings(LDocument, C_DOCUMENT_FIELDS);
   LRoom := TJSONObject.Create;
@@ -234,14 +261,75 @@ begin
   LItem.AddPair('Reservation', TypeNode(C_TYPE_INTEGER, 0, 2));
   AddStrings(LItem, C_ITEM_FIELDS);
   LRoot := TJSONObject.Create;
-  LRoot.AddPair('document', ObjectNode(LDocument));
-  LRoot.AddPair('rooms', ArrayNode(ObjectNode(LRoom)));
-  LRoot.AddPair('items', ArrayNode(ObjectNode(LItem)));
+  // Yanıt alanları bu sırayla yazılır; sayfa dökümü önce gelir.
+  LRoot.AddPair(C_NODE_PAGES, ArrayNode(ObjectNode(LPage)));
+  LRoot.AddPair(C_NODE_DOCUMENT, ObjectNode(LDocument));
+  LRoot.AddPair(C_NODE_ROOMS, ArrayNode(ObjectNode(LRoom)));
+  LRoot.AddPair(C_NODE_ITEMS, ArrayNode(ObjectNode(LItem)));
   LSchema := ObjectNode(LRoot);
   try
     Result := LSchema.ToJSON;
   finally
     LSchema.Free;
+  end;
+end;
+
+// Dizideki satırların sayfa numaraları (tekrarsız) APages'e eklenir. AOnlyWithRows: yalnızca HasRows = true olanlar.
+procedure CollectPages(ARoot: TJSONObject; const AName: string; AOnlyWithRows: Boolean; APages: TList<Integer>);
+var
+  LPage: Integer;
+  LRow: TJSONValue;
+  LRows: TJSONArray;
+begin
+  if ARoot.TryGetValue<TJSONArray>(AName, LRows) then
+    for LRow in LRows do
+    begin
+      LPage := StrToIntDef(Trim(LRow.GetValue<string>(C_FIELD_PAGE, '')), 0);
+      if (LPage > 0) and not APages.Contains(LPage) and
+        (not AOnlyWithRows or LRow.GetValue<Boolean>(C_FIELD_HAS_ROWS, False)) then
+        APages.Add(LPage);
+    end;
+end;
+
+class function TFactsheetPrompt.Reading(const AJson: string): TFactsheetReading;
+var
+  LCovered: Integer;
+  LExpected: TList<Integer>;
+  LFound: TList<Integer>;
+  LItems: TJSONArray;
+  LJson: TJSONValue;
+  LPage: Integer;
+begin
+  Result := frEmpty;
+  LJson  := TJSONObject.ParseJSONValue(AJson);
+  try
+    if (LJson is TJSONObject) and TJSONObject(LJson).TryGetValue<TJSONArray>(C_NODE_ITEMS, LItems) and
+      (LItems.Count > 0) then
+    begin
+      LExpected := TList<Integer>.Create;
+      try
+        LFound := TList<Integer>.Create;
+        try
+          CollectPages(TJSONObject(LJson), C_NODE_PAGES, True, LExpected);
+          CollectPages(TJSONObject(LJson), C_NODE_ROOMS, False, LFound);
+          CollectPages(TJSONObject(LJson), C_NODE_ITEMS, False, LFound);
+          LCovered := 0;
+          for LPage in LExpected do
+            if LFound.Contains(LPage) then
+              Inc(LCovered);
+          if LCovered * 2 < LExpected.Count then
+            Result := frPartial
+          else
+            Result := frComplete;
+        finally
+          LFound.Free;
+        end;
+      finally
+        LExpected.Free;
+      end;
+    end;
+  finally
+    LJson.Free;
   end;
 end;
 
