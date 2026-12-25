@@ -36,6 +36,7 @@ uses
   uWorkspaceEntities in '..\HVApiServer\Source\Workspace\uWorkspaceEntities.pas',
   uOperationEntities in '..\HVApiServer\Source\Operation\uOperationEntities.pas',
   uExcursionEntities in '..\HVApiServer\Source\Excursion\uExcursionEntities.pas',
+  uContractEntities in '..\HVApiServer\Source\Contract\uContractEntities.pas',
   uMcpSqlGuard in '..\HVMcpServer\Source\uMcpSqlGuard.pas',
   uClientPaths in '..\HVDesktop\Source\Core\uClientPaths.pas',
   uClientLog in '..\HVDesktop\Source\Core\uClientLog.pas',

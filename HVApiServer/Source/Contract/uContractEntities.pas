@@ -1,0 +1,66 @@
+﻿unit uContractEntities;
+
+interface
+
+uses
+  uEntityRepository;
+
+type
+  /// [contract] şemasındaki tabloların (kontratlar, revizyonlar, paylaşımlar, iptal koşulları) genel "entities"
+  /// uçlarına kaydı. Kalıp uExcursionEntities ile aynıdır: tabloya özel servis ya da SQL metni yoktur; yordamın
+  /// parametreleri veritabanından okunur. Yetki ve iş kuralları yordamların içindedir.
+  TContractEntities = class
+  public
+    /// Ad büyük/küçük harfe bakılmadan aranır; tablo bu listede yoksa False döner.
+    class function TryFind(const AName: string; out AInfo: TEntityInfo): Boolean; static;
+    /// Listedeki tüm tablolar (metadata ucu: GET v1/meta/entities).
+    class function All: TArray<TEntityInfo>; static;
+  end;
+
+implementation
+
+uses
+  System.SysUtils;
+
+const
+  C_SCHEMA = 'contract';
+
+  // Otel kontratları (Sql\093_contract_contracts.sql; form 10240, okumada 10239 da yeter). Alt tablolar @ContractID
+  // süzgeciyle okunur. Kontrat girişi eski sistemdeyken (SystemParameters 'ContractEntryOpen' = 0) kayıt 422 döner.
+  C_ENTITIES: array[0..3] of TEntityInfo = (
+    // Liste @View 1 ile seçim listelerini verir; CREATE ilk fiyatı ve varsayılan paylaşımları da ekler.
+    (Name: 'contracts'; Schema: C_SCHEMA; ListProc: 'GetContractsList';
+     ItemProc: 'GetContractsItem'; CrudProc: 'CrudContracts'; KeyParam: 'ContractID'),
+    (Name: 'contractrevisions'; Schema: C_SCHEMA; ListProc: 'GetContractRevisionsList';
+     ItemProc: ''; CrudProc: 'CrudContractRevisions'; KeyParam: 'RevisionID'),
+    (Name: 'contractshares'; Schema: C_SCHEMA; ListProc: 'GetContractSharesList';
+     ItemProc: ''; CrudProc: 'CrudContractShares'; KeyParam: 'ShareID'),
+    (Name: 'contractcancellations'; Schema: C_SCHEMA; ListProc: 'GetContractCancellationsList';
+     ItemProc: ''; CrudProc: 'CrudContractCancellations'; KeyParam: 'CancellationID'));
+
+class function TContractEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
+var
+  LIndex: Integer;
+begin
+  Result := False;
+  AInfo  := Default(TEntityInfo);
+  for LIndex := Low(C_ENTITIES) to High(C_ENTITIES) do
+  begin
+    if not Result and SameText(C_ENTITIES[LIndex].Name, Trim(AName)) then
+    begin
+      AInfo  := C_ENTITIES[LIndex];
+      Result := True;
+    end;
+  end;
+end;
+
+class function TContractEntities.All: TArray<TEntityInfo>;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, Length(C_ENTITIES));
+  for LIndex := Low(C_ENTITIES) to High(C_ENTITIES) do
+    Result[LIndex - Low(C_ENTITIES)] := C_ENTITIES[LIndex];
+end;
+
+end.

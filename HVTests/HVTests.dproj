@@ -187,6 +187,7 @@
         <DCCReference Include="..\HVApiServer\Source\Workspace\uWorkspaceEntities.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Operation\uOperationEntities.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Excursion\uExcursionEntities.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Contract\uContractEntities.pas"/>
         <DCCReference Include="..\HVMcpServer\Source\uMcpSqlGuard.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uClientPaths.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uClientLog.pas"/>

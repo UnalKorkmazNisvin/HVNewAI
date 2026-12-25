@@ -212,6 +212,7 @@
         <DCCReference Include="Source\Workspace\uWorkspaceEntities.pas"/>
         <DCCReference Include="Source\Operation\uOperationEntities.pas"/>
         <DCCReference Include="Source\Excursion\uExcursionEntities.pas"/>
+        <DCCReference Include="Source\Contract\uContractEntities.pas"/>
         <DCCReference Include="Source\Server\EntityService.pas"/>
         <DCCReference Include="Source\Server\EntityServiceImp.pas"/>
         <DCCReference Include="Source\Server\EntityV1Service.pas"/>

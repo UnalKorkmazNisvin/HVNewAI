@@ -109,6 +109,7 @@ uses
   uCommonEntities,
   uOperationEntities,
   uExcursionEntities,
+  uContractEntities,
   uWorkspaceEntities;
 
 const
@@ -237,8 +238,8 @@ begin
       Result := True;
     end;
   end;
-  // [system] listesinde yoksa sırasıyla [common], [workspace], [operation] ve [excursion] şemalarının listesine
-  // bakılır.
+  // [system] listesinde yoksa sırasıyla [common], [workspace], [operation], [excursion] ve [contract] şemalarının
+  // listesine bakılır.
   if not Result then
     Result := TCommonEntities.TryFind(AName, AInfo);
   if not Result then
@@ -247,6 +248,8 @@ begin
     Result := TOperationEntities.TryFind(AName, AInfo);
   if not Result then
     Result := TExcursionEntities.TryFind(AName, AInfo);
+  if not Result then
+    Result := TContractEntities.TryFind(AName, AInfo);
 end;
 
 class function TEntityRepository.AllEntities: TArray<TEntityInfo>;
@@ -257,7 +260,7 @@ begin
   for LIndex := Low(C_ENTITIES) to High(C_ENTITIES) do
     Result[LIndex - Low(C_ENTITIES)] := C_ENTITIES[LIndex];
   Result := Result + TCommonEntities.All + TWorkspaceEntities.All + TOperationEntities.All +
-    TExcursionEntities.All;
+    TExcursionEntities.All + TContractEntities.All;
 end;
 
 constructor TEntityRepository.Create(AConnection: TFDConnection);

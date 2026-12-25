@@ -29,6 +29,7 @@ uses
   uWorkspaceEntities in 'Source\Workspace\uWorkspaceEntities.pas',
   uOperationEntities in 'Source\Operation\uOperationEntities.pas',
   uExcursionEntities in 'Source\Excursion\uExcursionEntities.pas',
+  uContractEntities in 'Source\Contract\uContractEntities.pas',
   EntityService in 'Source\Server\EntityService.pas',
   EntityServiceImp in 'Source\Server\EntityServiceImp.pas',
   EntityV1Service in 'Source\Server\EntityV1Service.pas',

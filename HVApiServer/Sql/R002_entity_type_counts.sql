@@ -178,6 +178,9 @@ BEGIN
     ELSE IF @Entity = 'Hotels'
         SELECT CAST(0 AS int) AS [Type], COUNT_BIG(*) AS RecordCount
         FROM   [common].[Hotels] AS T WHERE T.[Active] = 1;
+    ELSE IF @Entity = 'Contracts'
+        SELECT CAST(0 AS int) AS [Type], COUNT_BIG(*) AS RecordCount
+        FROM   [contract].[Contracts] AS T WHERE T.[Active] = 1;
     ELSE IF @Entity = 'HotelFactsheets'
         SELECT CAST(0 AS int) AS [Type], COUNT_BIG(*) AS RecordCount
         FROM   [common].[HotelFactsheets] AS T WHERE T.[Active] = 1;

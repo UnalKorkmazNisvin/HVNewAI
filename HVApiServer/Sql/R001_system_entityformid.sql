@@ -72,6 +72,11 @@ BEGIN
                      ('Company', 7, 10209),
                      ('Contacts', 0, 10218),
                      ('Contacts', 1, 10219),
+                     ('ContractCancellations', 0, 10240),   -- kontratın alt tabloları (Sql\093)
+                     ('ContractRevisions', 0, 10240),
+                     ('Contracts', 0, 10240),               -- Contract Entry (Sql\093)
+                     ('Contracts', 1, 10239),               -- Contract Monitor: yalnızca okuma
+                     ('ContractShares', 0, 10240),
                      ('Defaults', 0, 12293),                -- Operation Defaults (Sql\058)
                      ('Events', 0, 10230),
                      ('Events', 1, 10212),
