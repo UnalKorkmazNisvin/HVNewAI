@@ -16,7 +16,8 @@ type
   end;
 
   TFactsheetPromptData = record
-    /// Factsheet'in oteli (İngilizce adı). Belge birkaç oteli anlatıyorsa yalnızca bu otel okunur.
+    /// Factsheet'in oteli (İngilizce adı). Belge birkaç oteli anlatıyorsa bu otelin
+    /// satırları, ortak tesisler ve diğer otellerin tesisleri (yeri Condition'da) okunur; onların odaları okunmaz.
     HotelName: string;
     Features: TArray<TFactsheetTerm>;
     Views: TArray<TFactsheetTerm>;
@@ -185,7 +186,12 @@ begin
     Terms('Room views (ViewID | name):', AData.Views) + sLineBreak +
     'Hotel: ' + AData.HotelName + sLineBreak + sLineBreak +
     'Read the attached fact sheet and return its rows. If the document describes several hotels, return only the ' +
-    'rows of the hotel named above and the rows that are stated for all hotels.';
+    'rows of the hotel named above and the rows that are stated for all hotels. In that case start the Condition ' +
+    'of a row whose number, size or facility belongs to all hotels together (pools counted for the whole resort, ' +
+    'one shared beach) with "Shared by all hotels". Also return the restaurants, bars, spa centres and other ' +
+    'facilities that stand in another hotel of the document, and start their Condition with "At" and the name of ' +
+    'that hotel. Leave out the rooms, room features, room service, opening and renovation years, buildings and ' +
+    'bed capacity of the other hotels.';
 end;
 
 // {"type": ATypeName [, "enum": [0..AMax]]}
