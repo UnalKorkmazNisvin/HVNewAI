@@ -10,7 +10,8 @@
               Active = 9 olur. Eski sisteme hiçbir şey yazılmaz.
    Kapsam   : aktarılmış kontratların odaları x kendi fiyatı olan dönemleri. Başka dönemin fiyatını kullanan dönemin
               eskide kalmış kendi satırları alınmaz (eski sistem de onları kullanmaz).
-   Fiyat    : oda fiyatı (RoomRates tip 100) eskide saklandığı gibi yazılır. Kombinasyon fiyatının (tip 101) yalnızca
+   Fiyat    : oda fiyatı (RoomRates tip 100) eskide saklandığı gibi yazılır; oda satırı eksikse birim fiyat
+              kombinasyon satırlarından alınır. Kombinasyon fiyatının (tip 101) yalnızca
               hesaptan ayrılanı yazılır: dönemde farklı olan çarpan ve elle yazılmış fiyat.
    Koruma   : 'ContractEntryOpen' = 1 ise çalışmaz (422); kapsamda hiç fiyat yoksa durur. Yalnızca eski numaralı
               kayıtlara dokunur.
@@ -101,6 +102,39 @@ BEGIN
         GROUP BY S.[ContractID], S.[RevisionID];
 
         DELETE FROM #Rates WHERE [No] > 1;
+
+        /* Oda satırı (tip 100) eskide hiç oluşmamış, kombinasyon satırları (tip 101) var: birim fiyat onlardan alınır.
+           Hücre, ilk kombinasyon satırının numarasını taşır. */
+        INSERT INTO #Rates ([RateID], [ContractRoomID], [PeriodID], [RevisionID], [RoomID], [ContractID],
+                            [ContractCode], [RoomFormula], [BaseRate], [UnitRate], [Formula], [OldFormula],
+                            [IsNegative], [No])
+        SELECT MIN(O.[RatesID]), S.[ContractRoomID], S.[PeriodID], S.[RevisionID], S.[RoomID], S.[ContractID],
+               S.[ContractCode], S.[RoomFormula], MAX(O.[UnitRate]), MAX(O.[UnitRate]), '', '', 0, 1
+        FROM   #Cells AS S
+               INNER JOIN [HAPPYCONTRACTS].[tscontract].[RoomRates] AS O
+                       ON  O.[ContractID] = S.[RevisionID]
+                       AND O.[RoomID] = S.[RoomID]
+                       AND O.[PeriodID] = S.[PeriodID]
+        WHERE  O.[Type] = 101
+        AND    O.[PromoID] = 0
+        AND    O.[Level] = 1
+        AND    O.[Status] = 1
+        AND    O.[IsActive] = 1
+        AND    NOT EXISTS (SELECT 1 FROM #Rates AS T
+                           WHERE T.[ContractRoomID] = S.[ContractRoomID] AND T.[PeriodID] = S.[PeriodID])
+        GROUP BY S.[ContractRoomID], S.[PeriodID], S.[RevisionID], S.[RoomID], S.[ContractID], S.[ContractCode],
+                 S.[RoomFormula]
+        HAVING MAX(O.[UnitRate]) > 0;
+
+        INSERT INTO @Warnings ([Kind], [ContractID], [Detail])
+        SELECT 'RoomPriceMissing', S.[ContractID],
+               CONCAT(N'Room ', S.[RoomID], N' (', S.[ContractCode], N') of revision ', S.[RevisionID], N': in ',
+                      COUNT(*), N' periods the room price was taken from its combinations.')
+        FROM   #Rates AS S
+               INNER JOIN [HAPPYCONTRACTS].[tscontract].[RoomRates] AS O
+                       ON O.[RatesID] = S.[RateID]
+        WHERE  O.[Type] = 101
+        GROUP BY S.[ContractID], S.[RevisionID], S.[RoomID], S.[ContractCode];
 
         CREATE UNIQUE CLUSTERED INDEX [IX_Rates] ON #Rates ([RevisionID], [RoomID], [PeriodID]);
         CREATE UNIQUE INDEX [IX_Rates_ID] ON #Rates ([RateID]);
