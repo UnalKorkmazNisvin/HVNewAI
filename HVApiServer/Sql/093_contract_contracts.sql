@@ -23,7 +23,7 @@
                tarihi değişince dönemler yeni tarihlere uyar; paylaşım değişince odaların operatörleri güncellenir.
    Kayıt   : kontrat girişi 5. aşamaya kadar eski sistemdedir (karar 25.12.2026). [system].[SystemParameters]
              'ContractEntryOpen' = 0 iken Crud yordamları 422 döner; 1 olunca aktarım (094) çalışmaz.
-   Yetki   : [contract].[RequireContractsGrant]; yazma 10240, okumada 10239, 10241, 10242, 10243 de yeter.
+   Yetki   : [contract].[RequireContractsGrant]; yazma 10240, okumada 10239 ve 10241 - 10245 de yeter.
    ============================================================================ */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -281,12 +281,48 @@ RETURN
                   ('HotelStatus', 1, 21931), ('HotelStatus', 2, 21932), ('HotelStatus', 3, 21933),
                   ('HotelStatus', 4, 21934),
                   -- Dönem değişiminde fiyat (Sql\096): ilk gün, günlük, son gün
-                  ('PeriodChange', 14312, 14312), ('PeriodChange', 14313, 14313), ('PeriodChange', 14314, 14314))
+                  ('PeriodChange', 14312, 14312), ('PeriodChange', 14313, 14313), ('PeriodChange', 14314, 14314),
+                  -- Aksiyonlar (Sql\102): tür, uygulama, tutar türü, etkilediği, alınışı, ilişki, seçenek, not, salon
+                  ('ActionCategory', 14106, 14106), ('ActionCategory', 14107, 14107),
+                  ('ActionCategory', 14108, 14108), ('ActionCategory', 14109, 14109),
+                  ('ActionCategory', 14110, 14110), ('ActionCategory', 14111, 14111),
+                  ('ActionCategory', 14112, 14112), ('ActionCategory', 14113, 14113),
+                  ('ActionCategory', 14114, 14114), ('ActionCategory', 14115, 14115),
+                  ('ActionCategory', 14116, 14116), ('ActionCategory', 14117, 14117),
+                  ('ActionCategory', 14118, 14118), ('ActionCategory', 14119, 14119),
+                  ('ActionCategory', 14120, 14120), ('ActionCategory', 14121, 14121),
+                  ('ActionCategory', 14122, 14122), ('ActionCategory', 14123, 14123),
+                  ('ActionCategory', 22317, 22317),
+                  ('ActionApplication', 14128, 14128), ('ActionApplication', 14129, 14129),
+                  ('ActionApplication', 14130, 14130), ('ActionApplication', 14131, 14131),
+                  ('ActionApplication', 14132, 14132),
+                  ('ActionAmount', 14040, 14040), ('ActionAmount', 14041, 14041),
+                  ('ActionAffecting', 13962, 13962), ('ActionAffecting', 13963, 13963),
+                  ('ActionAffecting', 13964, 13964), ('ActionAffecting', 13965, 13965),
+                  ('ActionAffecting', 13966, 13966), ('ActionAffecting', 13971, 13971),
+                  ('ActionAffecting', 13972, 13972), ('ActionAffecting', 13973, 13973),
+                  ('ActionAffecting', 13974, 13974), ('ActionAffecting', 13975, 13975),
+                  ('ActionAffecting', 13976, 13976),
+                  ('ActionTaken', 14308, 14308), ('ActionTaken', 14309, 14309), ('ActionTaken', 14310, 14310),
+                  ('ActionRelation', 13978, 13978), ('ActionRelation', 13979, 13979),
+                  ('ActionRelation', 13980, 13980), ('ActionRelation', 13981, 13981),
+                  ('ActionRelation', 13982, 13982), ('ActionRelation', 14050, 14050),
+                  ('ActionRelation', 14051, 14051), ('ActionRelation', 14052, 14052),
+                  ('ActionRelation', 14053, 14053), ('ActionRelation', 14054, 14054),
+                  ('ActionRelation', 14055, 14055),
+                  ('ActionOption', 14034, 14034), ('ActionOption', 14035, 14035), ('ActionOption', 14064, 14064),
+                  ('ActionOption', 14065, 14065), ('ActionOption', 14066, 14066),
+                  ('ActionNote', 22310, 22310), ('ActionNote', 22311, 22311), ('ActionNote', 22312, 22312),
+                  ('ActionNote', 22313, 22313), ('ActionNote', 22314, 22314), ('ActionNote', 22315, 22315),
+                  ('ActionNote', 22316, 22316), ('ActionNote', 22518, 22518), ('ActionNote', 22519, 22519),
+                  ('ActionPlace', 22657, 22657), ('ActionPlace', 22658, 22658),
+                  ('ActionStatus', 1, 21931), ('ActionStatus', 3, 21933))
            AS V ([Kind], [ID], [CaptionID]);
 GO
 
 /* Kontrat yetkisi: Contract Entry (10240). Okumada (10444) aynı ekranı açan Contract Monitor (10239), Contract
-   Rooms (10241), Contract Periods (10242) ve Contract Rates (10243) formlarından birinin yetkisi de yeter. */
+   Rooms (10241), Contract Periods (10242), Contract Rates (10243), Actions (10244) ve Special Offers (10245)
+   formlarından birinin yetkisi de yeter. */
 CREATE OR ALTER PROCEDURE [contract].[RequireContractsGrant]
 (
     @UserId int,
@@ -301,7 +337,7 @@ BEGIN
     IF @Level = 10444
         SELECT TOP (1) @FormID = G.[Form]
         FROM   [system].[UserGrantRows](@UserId) AS G
-               INNER JOIN (VALUES (0), (1), (2), (3), (4)) AS T ([EntityType])
+               INNER JOIN (VALUES (0), (1), (2), (3), (4), (5), (6)) AS T ([EntityType])
                        ON [system].[EntityFormID]('Contracts', T.[EntityType]) = G.[Form]
         WHERE  G.[Grants] BETWEEN 10439 AND @Level;
 

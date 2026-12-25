@@ -27,11 +27,13 @@ type
 
   TContractItems = TObjectList<TJSONObject>;
 
-  /// Otel kontratları (form 10239 Contract Monitor, 10240 Contract Entry, 10242 Contract Periods, 10241 Contract Rooms
-  /// ve 10243 Contract Rates; Sql\093, 096, 099). Üstte kontrat listesi: arama, sezon, operatör, kullanım ve durum
-  /// süzgeçleri, sunucuda sayfalama. Altta seçili kontratın bilgileri: General, Revisions, Periods, Rooms, Prices,
-  /// Contract Sharing ve Cancellation Terms sekmeleri; Periods, Rooms ve Rates formları ekranı kendi sekmesiyle açar.
-  /// Dönemler, odalar ve fiyatlar seçili revizyonun; kişi kombinasyonları ve operatör payları seçili odanındır.
+  /// Otel kontratları (form 10239 Contract Monitor, 10240 Contract Entry, 10242 Contract Periods, 10241 Contract Rooms,
+  /// 10243 Contract Rates, 10244 Actions ve 10245 Special Offers; Sql\093, 096, 099, 102). Üstte kontrat listesi:
+  /// arama, sezon, operatör, kullanım ve durum süzgeçleri, sunucuda sayfalama. Altta seçili kontratın bilgileri:
+  /// General, Revisions, Periods, Rooms, Prices, Actions, Contract Sharing ve Cancellation Terms sekmeleri; Periods,
+  /// Rooms, Rates ve Actions formları ekranı kendi sekmesiyle açar. Special Offers da Actions sekmesidir, yalnızca
+  /// SPO'ları listeler. Dönemler, odalar ve fiyatlar seçili revizyonun; kişi kombinasyonları ve operatör payları seçili
+  /// odanındır. Aksiyonlar revizyona değil kontrata bağlıdır.
   /// Ekran yalnızca görüntüler: kontrat girişi 5. aşamaya kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi
   /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
   TfrmContracts = class(TForm)
@@ -82,6 +84,15 @@ type
     grdRates: TDrawGrid;
     splRates: TSplitter;
     grdRatePaxes: TDrawGrid;
+    tabActions: TTabSheet;
+    grdActions: TDrawGrid;
+    splActions: TSplitter;
+    pnlAction: TPanel;
+    grdActionRooms: TDrawGrid;
+    splActionRooms: TSplitter;
+    grdActionOperators: TDrawGrid;
+    splActionCombos: TSplitter;
+    grdActionCombos: TDrawGrid;
     tabShares: TTabSheet;
     grdShares: TDrawGrid;
     tabCancellations: TTabSheet;
@@ -120,6 +131,11 @@ type
     /// Birim fiyatları okunan (ya da istenen) revizyon ve kombinasyon fiyatları okunan kontrat odası.
     FLoadedRatesID: Integer;
     FLoadedRatePaxesID: Integer;
+    /// Actions sekmesinin türü: Special Offers formunda 14116, diğerlerinde 0 (hepsi).
+    FActionCategoryID: Integer;
+    /// Aksiyonları okunan (ya da istenen) kontrat ve ayrıntısı okunan aksiyon.
+    FLoadedActionsID: Integer;
+    FLoadedActionID: Integer;
     FListGrid: TRecordGrid;
     FGeneralGrid: TRecordGrid;
     FRevisionGrid: TRecordGrid;
@@ -129,13 +145,22 @@ type
     FRoomShareGrid: TRecordGrid;
     FRateGrid: TRecordGrid;
     FRatePaxGrid: TRecordGrid;
+    FActionGrid: TRecordGrid;
+    FActionRoomGrid: TRecordGrid;
+    FActionOperatorGrid: TRecordGrid;
+    FActionComboGrid: TRecordGrid;
     FShareGrid: TRecordGrid;
     FCancellationGrid: TRecordGrid;
     FListState: TStatePanel;
+    procedure ActionSelected(Sender: TObject);
+    function ActionRuleText(ARow: TJSONObject): string;
+    procedure ApplyAction(const AJson: string);
+    procedure ApplyActions(const AJson: string; ASelectID: Integer);
     procedure ApplyRatePaxes(const AJson: string);
     procedure ApplyRates(const AJson: string);
     procedure ApplyRecord(const AJson: string);
     procedure ApplyRoom(const AJson: string);
+    procedure BuildActionGrids;
     procedure BuildGrids;
     procedure BuildRateGrids;
     procedure BuildRoomGrids;
@@ -148,6 +173,8 @@ type
     function HasFilter: Boolean;
     procedure ListLoaded(const AJson: string; const AError: string);
     procedure ListSelected(Sender: TObject);
+    procedure LoadAction;
+    procedure LoadActions;
     procedure LoadChoices;
     procedure LoadList;
     procedure LoadRatePaxes;
@@ -164,6 +191,7 @@ type
     procedure SelectRoom(AContractRoomID: Integer);
     procedure SetPending(ADelta: Integer);
     procedure Setup(AFormID: Integer; ARecordType: Integer; const ATitle: string);
+    procedure ShowActionOperators(ARoot: TJSONValue);
     procedure ShowCancellations(ARoot: TJSONValue);
     procedure ShowGeneral(ARecord: TJSONObject);
     procedure ShowInfo(const AText: string);
@@ -185,10 +213,10 @@ type
     class destructor DestroyLive;
     class function IsLive(AForm: TfrmContracts): Boolean; static;
   public
-    /// Sayfa bu ekranda açılıyor mu: contracts tablosunun sayfaları (10239 - 10243).
+    /// Sayfa bu ekranda açılıyor mu: contracts tablosunun sayfaları (10239 - 10245).
     class function Supports(const AEntity: string): Boolean; static;
-    /// Ekranı AParent içine gömülü açar; ARecordType sayfanın türüdür (2 = Periods, 3 = Rooms, 4 = Prices sekmesiyle).
-    /// Dönen formun sahibi AParent'tır; çağıran, Busy True iken formu serbest bırakmamalıdır.
+    /// Ekranı AParent içine gömülü açar; ARecordType sayfanın türüdür (2 = Periods, 3 = Rooms, 4 = Prices, 5 ve
+    /// 6 = Actions sekmesiyle). Dönen formun sahibi AParent'tır; çağıran, Busy True iken formu serbest bırakmamalıdır.
     class function CreateEmbedded(AParent: TWinControl; AFormID: Integer; ARecordType: Integer;
       const ATitle: string): TfrmContracts; static;
     procedure AfterConstruction; override;
@@ -224,10 +252,21 @@ const
   C_ENTITY_ROOM_SHARES   = 'contractroomshares';
   C_ENTITY_RATES         = 'contractrates';
   C_ENTITY_RATE_PAXES    = 'contractratepaxes';
+  C_ENTITY_ACTIONS         = 'contractactions';
+  C_ENTITY_ACTION_ROOMS    = 'contractactionrooms';
+  C_ENTITY_ACTION_OPERATORS = 'contractactionoperators';
+  C_ENTITY_ACTION_PAYMENTS = 'contractactionpayments';
+  C_ENTITY_ACTION_COMBOS   = 'contractactioncombos';
   // Sayfa türleri ([system].[EntityFormID]): ekranı bu sekmeyle açar.
   C_TYPE_PERIODS         = 2;
   C_TYPE_ROOMS           = 3;
   C_TYPE_RATES           = 4;
+  C_TYPE_ACTIONS         = 5;
+  C_TYPE_SPECIAL_OFFERS  = 6;
+  // Aksiyonun türü, tutar türü ve uzun konaklama kuralı (Commons numaraları; Sql\102, 104).
+  C_ACTION_SPECIAL_OFFER = 14116;
+  C_AMOUNT_PERCENT       = 14041;
+  C_RELATION_BETWEEN     = 13982;
   C_KEY_CONTRACT         = 'ContractID';
   C_VIEW_CHOICES         = 1;
   C_NO_ID                = 0;
@@ -251,6 +290,12 @@ const
   C_KIND_PAYMENT_DAY     = 'PaymentDay';
   C_KIND_SHARING         = 'Sharing';
   C_KIND_PERIOD_CHANGE   = 'PeriodChange';
+  C_KIND_ACTION_CATEGORY    = 'ActionCategory';
+  C_KIND_ACTION_APPLICATION = 'ActionApplication';
+  C_KIND_ACTION_AFFECTING   = 'ActionAffecting';
+  C_KIND_ACTION_RELATION    = 'ActionRelation';
+  C_KIND_ACTION_OPTION      = 'ActionOption';
+  C_KIND_ACTION_STATUS      = 'ActionStatus';
   C_FIELD_ITEMS          = 'items';
   C_FIELD_ITEM           = 'item';
   C_FIELD_TOTAL          = 'TotalCount';
@@ -265,6 +310,10 @@ const
   C_FIELD_CONTRACT_PAX   = 'ContractPaxID';
   C_FIELD_CHILD_RATE     = 'ChildRate';
   C_FIELD_CONTRACT_ROOM  = 'ContractRoomID';
+  C_FIELD_AMOUNT         = 'Amount';
+  C_FIELD_CHILD_AMOUNT   = 'ChildAmount';
+  C_FIELD_STAY_MAX       = 'DayAgeMax';
+  C_FIELD_IS_BUYING      = 'IsBuying';
   C_FIELD_ALLOTMENT      = 'Allotment';
   C_FIELD_GUARANTEED     = 'Guaranteed';
   C_FIELD_SINGLE_USE     = 'SingleUse';
@@ -281,6 +330,9 @@ const
   C_PART_PERIODS         = 'periods';
   C_PART_ROOMS           = 'rooms';
   C_PART_PAXES           = 'paxes';
+  C_PART_OPERATORS       = 'operators';
+  C_PART_PAYMENTS        = 'payments';
+  C_PART_COMBOS          = 'combos';
   // Fiyat tabloları: iki tablonun dönem kolonları alt alta gelsin diye genişlikler ortaktır.
   C_WIDTH_RATE_NAME      = 300;
   C_WIDTH_RATE_INFO      = 120;
@@ -346,6 +398,16 @@ const
   C_CAP_CHILD_MULTIPLY   = 22335;   // Child Multiply (Çocuk Çarpan)
   C_CAP_OPEN             = 12235;   // Open (Açık)
   C_CAP_VISIBLE          = 10651;   // Visible (Kullanılabilir)
+  C_CAP_CATEGORY         = 11923;   // Category (Kategori)
+  C_CAP_AFFECT           = 14557;   // Affect to Rate (Fiyat Etkileme)
+  C_CAP_AMOUNT           = 12105;   // Amount (Tutar)
+  C_CAP_CONDITION        = 23925;   // Condition (Koşul)
+  C_CAP_CALC_ORDER       = 14007;   // Calculation Order (Hesaplama Sırası)
+  C_CAP_ROOMS            = 19238;   // Rooms (Odalar)
+  C_CAP_CONFLICTS        = 23352;   // Conflicting Promos (Çakışan İndirimler)
+  C_CAP_BUYING           = 12386;   // Buying (Alış)
+  C_CAP_SELLING          = 12387;   // Selling (Satış)
+  C_CAP_PAYMENTS         = 14652;   // Payments (Ödemeler)
   C_CAP_PREVIOUS         = 10191;   // Previous (Önceki)
   C_CAP_NEXT             = 10189;   // Next (Sonraki)
   C_CAP_LOADING          = 23713;   // Loading... (035)
@@ -364,12 +426,17 @@ begin
   Value := AValue;
 end;
 
-function FlagText(ARow: TJSONObject; const AField: string): string;
+function YesNo(AValue: Boolean): string;
 begin
-  if TJsonHelper.Int(ARow, AField) = C_FLAG_ON then
+  if AValue then
     Result := TLocalizer.Caption(C_CAP_YES, 'Yes')
   else
     Result := TLocalizer.Caption(C_CAP_NO, 'No');
+end;
+
+function FlagText(ARow: TJSONObject; const AField: string): string;
+begin
+  Result := YesNo(TJsonHelper.Int(ARow, AField) = C_FLAG_ON);
 end;
 
 // 0 "belirtilmedi" demektir ve boş gösterilir.
@@ -400,6 +467,55 @@ function PriceText(ARow: TJSONObject; const AField: string): string;
 begin
   Result := FormatFloat(C_FORMAT_PRICE, StrToFloatDef(TJsonHelper.Str(ARow, AField), 0, TFormatSettings.Invariant),
     TFormatSettings.Invariant);
+end;
+
+// Aksiyonun tutarı: "15 %" ya da "7.50 + 3.50" (yetişkin + çocuk). Yönünü "Affect to Rate" söyler.
+function ActionAmountText(ARow: TJSONObject): string;
+begin
+  Result := PriceText(ARow, C_FIELD_AMOUNT);
+  if TJsonHelper.Int(ARow, 'AmountTypeID') = C_AMOUNT_PERCENT then
+    Result := Result + ' %'
+  else if StrToFloatDef(TJsonHelper.Str(ARow, C_FIELD_CHILD_AMOUNT), 0, TFormatSettings.Invariant) <> 0 then
+    Result := Result + ' + ' + PriceText(ARow, C_FIELD_CHILD_AMOUNT);
+end;
+
+// "7 kal 6 öde" satırları ([{"Stay":7,"Pay":6}]): "7/6, 14/12".
+function StayPayText(ARow: TJSONObject): string;
+var
+  LIndex: Integer;
+  LItem: TJSONValue;
+  LRoot: TJSONValue;
+begin
+  Result := '';
+  LRoot  := TJSONObject.ParseJSONValue(TJsonHelper.Str(ARow, 'StayPay'));
+  try
+    if LRoot is TJSONArray then
+    begin
+      for LIndex := 0 to TJSONArray(LRoot).Count - 1 do
+      begin
+        LItem := TJSONArray(LRoot).Items[LIndex];
+        if LItem is TJSONObject then
+          Result := JoinText(Result, ', ', TJsonHelper.Str(TJSONObject(LItem), 'Stay') + '/' +
+            TJsonHelper.Str(TJSONObject(LItem), 'Pay'));
+      end;
+    end;
+  finally
+    LRoot.Free;
+  end;
+end;
+
+// Operatörün EB ödemesi: "30 % | 2026-12-31". Yanıtta operatörün alış ve satış satırları ayrıdır.
+function PaymentText(APayments: TContractItems; AOperatorID: Integer; AIsBuying: Integer): string;
+var
+  LItem: TJSONObject;
+begin
+  Result := '';
+  for LItem in APayments do
+  begin
+    if (TJsonHelper.Int(LItem, 'OperatorID') = AOperatorID) and
+      (TJsonHelper.Int(LItem, C_FIELD_IS_BUYING) = AIsBuying) then
+      Result := JoinText(PriceText(LItem, 'PaymentRate') + ' %', ' | ', TJsonHelper.Str(LItem, 'PaymentDate'));
+  end;
 end;
 
 // Birim fiyat; dönemin kendi formülü varsa yanında gösterilir: "125.00 (*1.25)".
@@ -502,7 +618,7 @@ end;
 
 procedure TfrmContracts.Setup(AFormID: Integer; ARecordType: Integer; const ATitle: string);
 begin
-  // Tag = FormID (10239 - 10243): başlık bu numaradan gelir.
+  // Tag = FormID (10239 - 10245): başlık bu numaradan gelir.
   Tag   := AFormID;
   FPage := C_FIRST_PAGE;
   TAppTheme.ApplyTo(Self);
@@ -514,6 +630,7 @@ begin
   TNavPane.ColorPanel(pnlRoomRevision, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRoom, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRateRevision, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlAction, C_NAV_COLOR_CONTENT);
   lblTitle.Caption         := ATitle;
   lblInfo.Font.Color       := C_NAV_COLOR_SUBTLE;
   lblCount.Font.Color      := C_NAV_COLOR_SUBTLE;
@@ -538,10 +655,15 @@ begin
   else if ARecordType = C_TYPE_ROOMS then
     pgcDetails.ActivePage := tabRooms
   else if ARecordType = C_TYPE_RATES then
-    pgcDetails.ActivePage := tabRates;
+    pgcDetails.ActivePage := tabRates
+  else if ARecordType in [C_TYPE_ACTIONS, C_TYPE_SPECIAL_OFFERS] then
+    pgcDetails.ActivePage := tabActions;
+  if ARecordType = C_TYPE_SPECIAL_OFFERS then
+    FActionCategoryID := C_ACTION_SPECIAL_OFFER;
   BuildGrids;
   BuildRoomGrids;
   BuildRateGrids;
+  BuildActionGrids;
   FillFilter(cmbSeason, TLocalizer.Caption(C_CAP_SEASON, 'Season'), C_KIND_SEASON, FSeasonIDs);
   FillFilter(cmbOperator, TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator'), C_KIND_OPERATOR, FOperatorIDs);
   FillFilter(cmbUsage, TLocalizer.Caption(C_CAP_USAGE, 'Usage'), C_KIND_USAGE, FUsageIDs);
@@ -625,9 +747,37 @@ begin
     TLocalizer.Caption(C_CAP_OPEN, 'Open')], [C_WIDTH_RATE_NAME, C_WIDTH_RATE_INFO], []);
 end;
 
+procedure TfrmContracts.BuildActionGrids;
+begin
+  FActionGrid := TRecordGrid.CreateFor(grdActions, [TLocalizer.Caption(C_CAP_CATEGORY, 'Category'),
+    TLocalizer.Caption(C_CAP_STATUS, 'Status'), TLocalizer.Caption(C_CAP_DATE_FROM, 'Date From'),
+    TLocalizer.Caption(C_CAP_DATE_TO, 'Date To'), TLocalizer.Caption(C_CAP_SALES_FROM, 'Sales Start Date'),
+    TLocalizer.Caption(C_CAP_SALES_TO, 'Sales End Date'), TLocalizer.Caption(C_CAP_APPLICATION, 'Application'),
+    TLocalizer.Caption(C_CAP_AFFECT, 'Affect to Rate'), TLocalizer.Caption(C_CAP_AMOUNT, 'Amount'),
+    TLocalizer.Caption(C_CAP_CONDITION, 'Condition'), TLocalizer.Caption(C_CAP_CALC_ORDER, 'Calculation Order'),
+    TLocalizer.Caption(C_CAP_ROOMS, 'Rooms'), TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator'),
+    TLocalizer.Caption(C_CAP_CONFLICTS, 'Conflicting Promos'), TLocalizer.Caption(C_CAP_NOTES, 'Notes')],
+    [130, 80, 85, 85, 95, 95, 130, 170, 100, 170, 110, 60, 100, 120, 0], [8, 10, 11, 12, 13]);
+  FActionGrid.OnSelect := ActionSelected;
+  FActionRoomGrid := TRecordGrid.CreateFor(grdActionRooms, [TLocalizer.Caption(C_CAP_ROOM, 'Room'),
+    TLocalizer.Caption(C_CAP_CODE, 'Code')], [0, 70], []);
+  FActionOperatorGrid := TRecordGrid.CreateFor(grdActionOperators, [TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator'),
+    TLocalizer.Caption(C_CAP_BUYING, 'Buying'), TLocalizer.Caption(C_CAP_SELLING, 'Selling'),
+    TLocalizer.Caption(C_CAP_AMOUNT, 'Amount'), TLocalizer.Caption(C_CAP_DATE_FROM, 'Date From'),
+    TLocalizer.Caption(C_CAP_DATE_TO, 'Date To'), TLocalizer.Caption(C_CAP_SALES_FROM, 'Sales Start Date'),
+    TLocalizer.Caption(C_CAP_SALES_TO, 'Sales End Date'),
+    TLocalizer.Caption(C_CAP_PAYMENTS, 'Payments') + ' | ' + TLocalizer.Caption(C_CAP_BUYING, 'Buying'),
+    TLocalizer.Caption(C_CAP_PAYMENTS, 'Payments') + ' | ' + TLocalizer.Caption(C_CAP_SELLING, 'Selling')],
+    [0, 50, 50, 70, 85, 85, 95, 95, 130, 130], [3]);
+  FActionComboGrid := TRecordGrid.CreateFor(grdActionCombos, [TLocalizer.Caption(C_CAP_CATEGORY, 'Category'),
+    TLocalizer.Caption(C_CAP_AMOUNT, 'Amount'), TLocalizer.Caption(C_CAP_DATE_FROM, 'Date From'),
+    TLocalizer.Caption(C_CAP_DATE_TO, 'Date To'), TLocalizer.Text('Contracts.NotCombinable', 'Not Combinable'),
+    TLocalizer.Text('Contracts.Conflict', 'Conflict')], [0, 80, 85, 85, 110, 70], [1]);
+end;
+
 procedure TfrmContracts.SizeGrids;
 begin
-  if FRatePaxGrid = nil then
+  if FActionComboGrid = nil then
     Exit;
   FListGrid.SizeColumns;
   FGeneralGrid.SizeColumns;
@@ -638,6 +788,10 @@ begin
   FRoomShareGrid.SizeColumns;
   FRateGrid.SizeColumns;
   FRatePaxGrid.SizeColumns;
+  FActionGrid.SizeColumns;
+  FActionRoomGrid.SizeColumns;
+  FActionOperatorGrid.SizeColumns;
+  FActionComboGrid.SizeColumns;
   FShareGrid.SizeColumns;
   FCancellationGrid.SizeColumns;
   if (FListState <> nil) and FListState.Visible then
@@ -654,6 +808,7 @@ begin
   SizeGrids;
   LoadRoom;
   LoadRates;
+  LoadActions;
 end;
 
 procedure TfrmContracts.ShowInfo(const AText: string);
@@ -1045,6 +1200,8 @@ begin
   FLoadedRoomID      := C_NO_ID;
   FLoadedRatesID     := C_NO_ID;
   FLoadedRatePaxesID := C_NO_ID;
+  FLoadedActionsID   := C_NO_ID;
+  FLoadedActionID    := C_NO_ID;
   cmbPeriodRevision.Items.Clear;
   cmbRoomRevision.Items.Clear;
   cmbRateRevision.Items.Clear;
@@ -1061,6 +1218,10 @@ begin
   FRoomShareGrid.SetRows(nil, C_NO_ID);
   FRateGrid.SetRows(nil, C_NO_ID);
   FRatePaxGrid.SetRows(nil, C_NO_ID);
+  FActionGrid.SetRows(nil, C_NO_ID);
+  FActionRoomGrid.SetRows(nil, C_NO_ID);
+  FActionOperatorGrid.SetRows(nil, C_NO_ID);
+  FActionComboGrid.SetRows(nil, C_NO_ID);
   FShareGrid.SetRows(nil, C_NO_ID);
   FCancellationGrid.SetRows(nil, C_NO_ID);
 end;
@@ -1126,9 +1287,11 @@ begin
       FLoadedRoomID      := C_NO_ID;
       FLoadedRatesID     := C_NO_ID;
       FLoadedRatePaxesID := C_NO_ID;
+      FLoadedActionsID   := C_NO_ID;
       ShowRevisions(LRoot);
       ShowShares(LRoot);
       ShowCancellations(LRoot);
+      LoadActions;
       pgcDetails.Visible := True;
       SizeGrids;
     end;
@@ -1652,6 +1815,235 @@ begin
   end;
   AGrid.SetColumns(LTitles, LWidths, LRight);
   AGrid.SetRows(LRows, ASelectID);
+end;
+
+{ Aksiyonlar }
+
+procedure TfrmContracts.ActionSelected(Sender: TObject);
+begin
+  LoadAction;
+end;
+
+// Kontratın aksiyonları; yalnızca Actions sekmesi açıkken okunur. Aksiyon revizyona değil kontrata bağlıdır.
+procedure TfrmContracts.LoadActions;
+var
+  LClient: THVApiClient;
+  LFilterJson: string;
+  LID: Integer;
+  LSelectID: Integer;
+  LSelf: TfrmContracts;
+begin
+  LID := FRecordID;
+  if (pgcDetails.ActivePage <> tabActions) or (LID = FLoadedActionsID) then
+    Exit;
+  FLoadedActionsID := LID;
+  // Önceki kontratın aksiyonları yeni kontratın altında görünmesin.
+  LSelectID := FActionGrid.CurrentID;
+  FActionGrid.SetRows(nil, C_NO_ID);
+  LoadAction;
+  if LID = C_NO_ID then
+    Exit;
+  LFilterJson := Format('{"Language":"%s","ContractID":%d,"CategoryID":%d}', [TLocalizer.Language, LID,
+    FActionCategoryID]);
+  LClient     := TAppContext.Client;
+  LSelf       := Self;
+  RunRequest(
+    function: string
+    begin
+      Result := LClient.EntityList(C_ENTITY_ACTIONS, LFilterJson);
+    end,
+    procedure(AJson: string; AError: string)
+    begin
+      // Beklerken başka kontrata geçildiyse yanıt atılır.
+      if LSelf.FLoadedActionsID = LID then
+      begin
+        if AError <> '' then
+        begin
+          LSelf.FLoadedActionsID := C_NO_ID;
+          LSelf.ShowInfo(AError);
+        end
+        else
+          LSelf.ApplyActions(AJson, LSelectID);
+      end;
+    end);
+end;
+
+// Aksiyonun koşulu: kuralı, pansiyonu, seçeneği, gece (Senior'da yaş) sınırı ve "7/6" satırları.
+function TfrmContracts.ActionRuleText(ARow: TJSONObject): string;
+var
+  LLimit: string;
+begin
+  LLimit := NumberText(ARow, C_FIELD_STAY_MAX);
+  if LLimit <> '' then
+  begin
+    if TJsonHelper.Int(ARow, 'RelationID') = C_RELATION_BETWEEN then
+      LLimit := TJsonHelper.Str(ARow, 'DayAgeMin') + ' - ' + LLimit
+    else
+      LLimit := '>= ' + LLimit;
+  end;
+  Result := ChoiceName(C_KIND_ACTION_RELATION, TJsonHelper.Int(ARow, 'RelationID'));
+  Result := JoinText(Result, ' | ', ChoiceName(C_KIND_BOARD, TJsonHelper.Int(ARow, 'BoardID')));
+  Result := JoinText(Result, ' | ', ChoiceName(C_KIND_ACTION_OPTION, TJsonHelper.Int(ARow, 'OptionID')));
+  Result := JoinText(Result, ' | ', LLimit);
+  Result := JoinText(Result, ' | ', StayPayText(ARow));
+end;
+
+procedure TfrmContracts.ApplyActions(const AJson: string; ASelectID: Integer);
+var
+  LItem: TJSONObject;
+  LItems: TContractItems;
+  LRoot: TJSONValue;
+  LRows: TArray<TRecordRow>;
+  LSelectID: Integer;
+begin
+  LSelectID := C_NO_ID;
+  LRows     := nil;
+  LRoot     := TJSONObject.ParseJSONValue(AJson);
+  try
+    LItems := ReadItems(LRoot, '');
+    try
+      for LItem in LItems do
+      begin
+        // Yenilemede aynı aksiyon seçili kalır; kontratta yoksa ilk aksiyon seçilir.
+        if (LSelectID = C_NO_ID) or (TJsonHelper.Int(LItem, 'ActionID') = ASelectID) then
+          LSelectID := TJsonHelper.Int(LItem, 'ActionID');
+        LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'ActionID'),
+          [ChoiceName(C_KIND_ACTION_CATEGORY, TJsonHelper.Int(LItem, 'CategoryID')),
+          ChoiceName(C_KIND_ACTION_STATUS, TJsonHelper.Int(LItem, 'Status')), TJsonHelper.Str(LItem, C_FIELD_DATE_FROM),
+          TJsonHelper.Str(LItem, C_FIELD_DATE_TO), TJsonHelper.Str(LItem, C_FIELD_SALES_FROM),
+          TJsonHelper.Str(LItem, C_FIELD_SALES_TO),
+          ChoiceName(C_KIND_ACTION_APPLICATION, TJsonHelper.Int(LItem, 'ApplicationID')),
+          ChoiceName(C_KIND_ACTION_AFFECTING, TJsonHelper.Int(LItem, 'AffectingID')), ActionAmountText(LItem),
+          ActionRuleText(LItem), TJsonHelper.Str(LItem, 'Calculation'), TJsonHelper.Str(LItem, 'RoomCount'),
+          TJsonHelper.Str(LItem, 'OperatorCount'), NumberText(LItem, 'ConflictCount'),
+          TJsonHelper.Str(LItem, 'Notes')])];
+      end;
+    finally
+      LItems.Free;
+    end;
+  finally
+    LRoot.Free;
+  end;
+  FActionGrid.SetRows(LRows, LSelectID);
+  LoadAction;
+end;
+
+// Seçili aksiyonun odaları, operatörleri, EB ödemeleri ve birleşemediği ya da çakıştığı aksiyonlar.
+procedure TfrmContracts.LoadAction;
+var
+  LClient: THVApiClient;
+  LFilterJson: string;
+  LID: Integer;
+  LSelf: TfrmContracts;
+begin
+  LID := FActionGrid.CurrentID;
+  if (LID <> C_NO_ID) and (LID = FLoadedActionID) then
+    Exit;
+  FLoadedActionID := LID;
+  FActionRoomGrid.SetRows(nil, C_NO_ID);
+  FActionOperatorGrid.SetRows(nil, C_NO_ID);
+  FActionComboGrid.SetRows(nil, C_NO_ID);
+  if LID = C_NO_ID then
+    Exit;
+  LFilterJson := Format('{"Language":"%s","ActionID":%d}', [TLocalizer.Language, LID]);
+  LClient     := TAppContext.Client;
+  LSelf       := Self;
+  RunRequest(
+    function: string
+    begin
+      Result := '{"' + C_PART_ROOMS + '":' + LClient.EntityList(C_ENTITY_ACTION_ROOMS, LFilterJson) +
+        ',"' + C_PART_OPERATORS + '":' + LClient.EntityList(C_ENTITY_ACTION_OPERATORS, LFilterJson) +
+        ',"' + C_PART_PAYMENTS + '":' + LClient.EntityList(C_ENTITY_ACTION_PAYMENTS, LFilterJson) +
+        ',"' + C_PART_COMBOS + '":' + LClient.EntityList(C_ENTITY_ACTION_COMBOS, LFilterJson) + '}';
+    end,
+    procedure(AJson: string; AError: string)
+    begin
+      // Beklerken başka aksiyona geçildiyse yanıt atılır.
+      if LSelf.FLoadedActionID = LID then
+      begin
+        if AError <> '' then
+        begin
+          LSelf.FLoadedActionID := C_NO_ID;
+          LSelf.ShowInfo(AError);
+        end
+        else
+          LSelf.ApplyAction(AJson);
+      end;
+    end);
+end;
+
+procedure TfrmContracts.ApplyAction(const AJson: string);
+var
+  LItem: TJSONObject;
+  LItems: TContractItems;
+  LRoot: TJSONValue;
+  LRows: TArray<TRecordRow>;
+begin
+  LRoot := TJSONObject.ParseJSONValue(AJson);
+  try
+    // Sunucu kontratın bütün odalarını verir; aksiyona dahil olmayanlar listelenmez.
+    LRows  := nil;
+    LItems := ReadItems(LRoot, C_PART_ROOMS);
+    try
+      for LItem in LItems do
+      begin
+        if TJsonHelper.Int(LItem, 'IsApplied') = C_FLAG_ON then
+          LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, C_FIELD_ROOM_ID),
+            [TJsonHelper.Str(LItem, 'RoomName'), TJsonHelper.Str(LItem, 'ContractCode')])];
+      end;
+    finally
+      LItems.Free;
+    end;
+    FActionRoomGrid.SetRows(LRows, C_NO_ID);
+    ShowActionOperators(LRoot);
+    LRows  := nil;
+    LItems := ReadItems(LRoot, C_PART_COMBOS);
+    try
+      for LItem in LItems do
+        LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'OtherActionID'),
+          [ChoiceName(C_KIND_ACTION_CATEGORY, TJsonHelper.Int(LItem, 'CategoryID')), ActionAmountText(LItem),
+          TJsonHelper.Str(LItem, C_FIELD_DATE_FROM), TJsonHelper.Str(LItem, C_FIELD_DATE_TO),
+          YesNo(TJsonHelper.Int(LItem, 'ActionComboID') <> C_NO_ID), FlagText(LItem, 'IsConflict')])];
+    finally
+      LItems.Free;
+    end;
+    FActionComboGrid.SetRows(LRows, C_NO_ID);
+  finally
+    LRoot.Free;
+  end;
+end;
+
+// Aksiyona dahil olan operatörler; tutar ve tarihler operatör için geçerli olanlardır.
+procedure TfrmContracts.ShowActionOperators(ARoot: TJSONValue);
+var
+  LItem: TJSONObject;
+  LItems: TContractItems;
+  LOperatorID: Integer;
+  LPayments: TContractItems;
+  LRows: TArray<TRecordRow>;
+begin
+  LRows  := nil;
+  LItems := ReadItems(ARoot, C_PART_OPERATORS);
+  try
+    LPayments := ReadItems(ARoot, C_PART_PAYMENTS);
+    try
+      for LItem in LItems do
+      begin
+        LOperatorID := TJsonHelper.Int(LItem, 'OperatorID');
+        if TJsonHelper.Int(LItem, 'ActionOperatorID') <> C_NO_ID then
+          LRows := LRows + [TRecordRow.Create(LOperatorID, [TJsonHelper.Str(LItem, C_FIELD_OPERATOR_NAME),
+            FlagText(LItem, C_FIELD_IS_BUYING), FlagText(LItem, 'IsSelling'), PriceText(LItem, C_FIELD_AMOUNT),
+            TJsonHelper.Str(LItem, C_FIELD_DATE_FROM), TJsonHelper.Str(LItem, C_FIELD_DATE_TO),
+            TJsonHelper.Str(LItem, C_FIELD_SALES_FROM), TJsonHelper.Str(LItem, C_FIELD_SALES_TO),
+            PaymentText(LPayments, LOperatorID, 1), PaymentText(LPayments, LOperatorID, 0)])];
+      end;
+    finally
+      LPayments.Free;
+    end;
+  finally
+    LItems.Free;
+  end;
+  FActionOperatorGrid.SetRows(LRows, C_NO_ID);
 end;
 
 // Seçili revizyonun açıklaması (en çok 3.200 karakter) tablonun altında durur.

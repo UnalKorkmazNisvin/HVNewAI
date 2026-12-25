@@ -7,8 +7,8 @@ uses
 
 type
   /// [contract] şemasındaki tabloların (kontratlar, revizyonlar, paylaşımlar, iptal koşulları, dönemler,
-  /// odalar) genel "entities" uçlarına kaydı. Kalıp uExcursionEntities ile aynıdır: tabloya özel servis ya da SQL metni
-  /// yoktur; yordamın parametreleri veritabanından okunur. Yetki ve iş kuralları yordamların içindedir.
+  /// odalar, fiyatlar, aksiyonlar) genel "entities" uçlarına kaydı. Kalıp uExcursionEntities ile aynıdır: tabloya
+  /// özel servis ya da SQL metni yoktur; yordamın parametreleri veritabanından okunur. Yetki ve iş kuralları yordamların içindedir.
   TContractEntities = class
   public
     /// Ad büyük/küçük harfe bakılmadan aranır; tablo bu listede yoksa False döner.
@@ -27,7 +27,7 @@ const
 
   // Otel kontratları (Sql\093_contract_contracts.sql; form 10240, okumada 10239 da yeter). Alt tablolar @ContractID
   // süzgeciyle okunur. Kontrat girişi eski sistemdeyken (SystemParameters 'ContractEntryOpen' = 0) kayıt 422 döner.
-  C_ENTITIES: array[0..9] of TEntityInfo = (
+  C_ENTITIES: array[0..14] of TEntityInfo = (
     // Liste @View 1 ile seçim listelerini verir; CREATE ilk fiyatı ve varsayılan paylaşımları da ekler.
     (Name: 'contracts'; Schema: C_SCHEMA; ListProc: 'GetContractsList';
      ItemProc: 'GetContractsItem'; CrudProc: 'CrudContracts'; KeyParam: 'ContractID'),
@@ -48,11 +48,24 @@ const
     (Name: 'contractroomshares'; Schema: C_SCHEMA; ListProc: 'GetContractRoomSharesList';
      ItemProc: ''; CrudProc: 'CrudContractRoomShares'; KeyParam: 'RoomShareID'),
     // Fiyatlar (form 10243; Sql\099_contract_rates.sql). contractrates oda x dönem birim fiyatıdır; contractratepaxes
-    // seçili odanın kombinasyon x dönem fiyatlarını hesaplayıp verir, kayıt yalnızca istisnayı (çarpan, elle fiyat) yazar.
+    // seçili odanın kombinasyon x dönem fiyatlarını hesaplayıp verir, kayıt yalnızca istisnayı
+    // (çarpan, elle fiyat) yazar.
     (Name: 'contractrates'; Schema: C_SCHEMA; ListProc: 'GetContractRatesList';
      ItemProc: ''; CrudProc: 'CrudContractRates'; KeyParam: 'RateID'),
     (Name: 'contractratepaxes'; Schema: C_SCHEMA; ListProc: 'GetContractRatePaxesList';
-     ItemProc: ''; CrudProc: 'CrudContractRatePaxes'; KeyParam: 'RatePaxID'));
+     ItemProc: ''; CrudProc: 'CrudContractRatePaxes'; KeyParam: 'RatePaxID'),
+    // Aksiyonlar (form 10244, Special Offer için 10245; Sql\102_contract_actions.sql). Alt tablolar @ActionID ile
+    // okunur; oda ve operatör listeleri kontratın bütün satırlarını verir, dahil olmayanın numarası 0'dır.
+    (Name: 'contractactions'; Schema: C_SCHEMA; ListProc: 'GetContractActionsList';
+     ItemProc: ''; CrudProc: 'CrudContractActions'; KeyParam: 'ActionID'),
+    (Name: 'contractactionrooms'; Schema: C_SCHEMA; ListProc: 'GetContractActionRoomsList';
+     ItemProc: ''; CrudProc: 'CrudContractActionRooms'; KeyParam: 'ActionRoomID'),
+    (Name: 'contractactionoperators'; Schema: C_SCHEMA; ListProc: 'GetContractActionOperatorsList';
+     ItemProc: ''; CrudProc: 'CrudContractActionOperators'; KeyParam: 'ActionOperatorID'),
+    (Name: 'contractactionpayments'; Schema: C_SCHEMA; ListProc: 'GetContractActionPaymentsList';
+     ItemProc: ''; CrudProc: 'CrudContractActionPayments'; KeyParam: 'ActionPaymentID'),
+    (Name: 'contractactioncombos'; Schema: C_SCHEMA; ListProc: 'GetContractActionCombosList';
+     ItemProc: ''; CrudProc: 'CrudContractActionCombos'; KeyParam: 'ActionComboID'));
 
 class function TContractEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

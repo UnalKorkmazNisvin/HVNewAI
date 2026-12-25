@@ -72,6 +72,12 @@ BEGIN
                      ('Company', 7, 10209),
                      ('Contacts', 0, 10218),
                      ('Contacts', 1, 10219),
+                     ('ContractActionCombos', 0, 10244),    -- kontratın aksiyonları (Sql\102)
+                     ('ContractActionOperators', 0, 10244),
+                     ('ContractActionPayments', 0, 10244),
+                     ('ContractActionRooms', 0, 10244),
+                     ('ContractActions', 0, 10244),
+                     ('ContractActions', 1, 10245),         -- Special Offers
                      ('ContractCancellations', 0, 10240),   -- kontratın alt tabloları (Sql\093)
                      ('ContractPeriods', 0, 10242),         -- kontratın dönemleri (Sql\096)
                      ('ContractRatePaxes', 0, 10243),       -- kombinasyon fiyatları (Sql\099)
@@ -85,6 +91,8 @@ BEGIN
                      ('Contracts', 2, 10242),               -- aynı ekran, Periods sekmesiyle
                      ('Contracts', 3, 10241),               -- aynı ekran, Rooms sekmesiyle
                      ('Contracts', 4, 10243),               -- aynı ekran, Rates sekmesiyle
+                     ('Contracts', 5, 10244),               -- aynı ekran, Actions sekmesiyle (Sql\102)
+                     ('Contracts', 6, 10245),               -- aynı sekme, yalnızca Special Offer
                      ('ContractShares', 0, 10240),
                      ('Defaults', 0, 12293),                -- Operation Defaults (Sql\058)
                      ('Events', 0, 10230),

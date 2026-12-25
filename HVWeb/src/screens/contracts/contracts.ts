@@ -1,6 +1,6 @@
 import type { EntityRow, ListRequest } from '../../api/entities';
 
-/** Otel kontratları (form 10239 - 10243; Sql 093, 096 ve 099; masaüstü TfrmContracts). */
+/** Otel kontratları (form 10239 - 10245; Sql 093, 096, 099 ve 102; masaüstü TfrmContracts). */
 export const C_ENTITY_CONTRACTS = 'contracts';
 export const C_ENTITY_REVISIONS = 'contractrevisions';
 export const C_ENTITY_SHARES = 'contractshares';
@@ -11,10 +11,21 @@ export const C_ENTITY_ROOM_PAXES = 'contractroompaxes';
 export const C_ENTITY_ROOM_SHARES = 'contractroomshares';
 export const C_ENTITY_RATES = 'contractrates';
 export const C_ENTITY_RATE_PAXES = 'contractratepaxes';
+export const C_ENTITY_ACTIONS = 'contractactions';
+export const C_ENTITY_ACTION_ROOMS = 'contractactionrooms';
+export const C_ENTITY_ACTION_OPERATORS = 'contractactionoperators';
+export const C_ENTITY_ACTION_PAYMENTS = 'contractactionpayments';
+export const C_ENTITY_ACTION_COMBOS = 'contractactioncombos';
 /** Sayfa türleri ([system].[EntityFormID]): menüden açılan form ekranı kendi sekmesiyle açar. */
 export const C_TYPE_PERIODS = 2;
 export const C_TYPE_ROOMS = 3;
 export const C_TYPE_RATES = 4;
+export const C_TYPE_ACTIONS = 5;
+export const C_TYPE_SPECIAL_OFFERS = 6;
+/** Aksiyonun türü, tutar türü ve uzun konaklama kuralı (Commons numaraları; Sql 102 ve 104). */
+export const C_ACTION_SPECIAL_OFFER = 14116;
+const C_AMOUNT_PERCENT = 14041;
+const C_RELATION_BETWEEN = 13982;
 export const C_VIEW_CHOICES = 1;
 export const C_PAGE_SIZE = 100;
 
@@ -119,6 +130,43 @@ export function ratePaxText(ARow: EntityRow): string {
   if (Number(ARow.IsManual ?? 0) === 1) LMark = ' !';
   else if (Number(ARow.IsOwnMultiply ?? 0) === 1) LMark = ' *';
   return `${priceText(ARow.TotalRate)}${LParts}${LMark}`;
+}
+
+/** Aksiyonun tutarı: "15.00 %" ya da "7.50 + 3.50" (yetişkin + çocuk). Yönünü "Affect to Rate" söyler. */
+export function actionAmountText(ARow: EntityRow): string {
+  const LAmount = priceText(ARow.Amount);
+  if (Number(ARow.AmountTypeID) === C_AMOUNT_PERCENT) return `${LAmount} %`;
+  return Number(ARow.ChildAmount ?? 0) === 0 ? LAmount : `${LAmount} + ${priceText(ARow.ChildAmount)}`;
+}
+
+/** "7 kal 6 öde" satırları ([{"Stay":7,"Pay":6}]): "7/6, 14/12". */
+export function stayPayText(AValue: unknown): string {
+  try {
+    const LRows: unknown = JSON.parse(text(AValue) || '[]');
+    return Array.isArray(LRows) ? LRows.map((R: { Stay?: number; Pay?: number }) => `${R.Stay ?? ''}/${R.Pay ?? ''}`).join(', ') : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Aksiyonun koşulu: kuralı, pansiyonu, seçeneği, gece (Senior'da yaş) sınırı ve "7/6" satırları. */
+export function actionRuleText(ARow: EntityRow, AChoices: ContractChoices): string {
+  let LLimit = numberText(ARow.DayAgeMax);
+  if (LLimit !== '') LLimit = Number(ARow.RelationID) === C_RELATION_BETWEEN ? `${text(ARow.DayAgeMin)} - ${LLimit}` : `>= ${LLimit}`;
+  return joined(
+    ' | ',
+    choiceName(AChoices, 'ActionRelation', ARow.RelationID),
+    choiceName(AChoices, 'Board', ARow.BoardID),
+    choiceName(AChoices, 'ActionOption', ARow.OptionID),
+    LLimit,
+    stayPayText(ARow.StayPay),
+  );
+}
+
+/** Operatörün EB ödemesi: "30.00 % | 2026-12-31". Yanıtta operatörün alış ve satış satırları ayrıdır. */
+export function paymentText(APayments: EntityRow[], AOperatorId: unknown, AIsBuying: number): string {
+  const LRow = APayments.find((P) => Number(P.OperatorID) === Number(AOperatorId) && Number(P.IsBuying) === AIsBuying);
+  return LRow ? joined(' | ', `${priceText(LRow.PaymentRate)} %`, text(LRow.PaymentDate)) : '';
 }
 
 export interface PriceTable {

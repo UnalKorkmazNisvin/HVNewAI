@@ -7,6 +7,7 @@ import { C_GLYPH_REFRESH } from '../../lib/catalog';
 import { uiText } from '../../lib/uiTexts';
 import { Glyph } from '../../components/NavPane';
 import {
+  C_ACTION_SPECIAL_OFFER,
   C_ENTITY_CANCELLATIONS,
   C_ENTITY_CONTRACTS,
   C_ENTITY_PERIODS,
@@ -15,9 +16,11 @@ import {
   C_ENTITY_SHARES,
   C_NO_FILTER,
   C_PAGE_SIZE,
+  C_TYPE_ACTIONS,
   C_TYPE_PERIODS,
   C_TYPE_RATES,
   C_TYPE_ROOMS,
+  C_TYPE_SPECIAL_OFFERS,
   C_VIEW_CHOICES,
   choiceName,
   contractFields,
@@ -30,6 +33,7 @@ import {
   type ContractChoices,
   type ContractFilter,
 } from './contracts';
+import { ContractActions } from './ContractActions';
 import { ContractRates } from './ContractRates';
 import { ContractPeriods, ContractRooms } from './ContractRooms';
 import type { CustomScreenProps } from '../types';
@@ -42,11 +46,18 @@ const C_TABS = [
   { id: 'periods', text: 'Periods' },
   { id: 'rooms', text: 'Rooms' },
   { id: 'prices', text: 'Prices' },
+  { id: 'actions', text: 'Actions' },
   { id: 'shares', text: 'Contract Sharing' },
   { id: 'cancellations', text: 'Cancellation Terms' },
 ] as const;
 type TabId = (typeof C_TABS)[number]['id'];
-const C_TYPE_TABS: Readonly<Record<number, TabId>> = { [C_TYPE_PERIODS]: 'periods', [C_TYPE_ROOMS]: 'rooms', [C_TYPE_RATES]: 'prices' };
+const C_TYPE_TABS: Readonly<Record<number, TabId>> = {
+  [C_TYPE_PERIODS]: 'periods',
+  [C_TYPE_ROOMS]: 'rooms',
+  [C_TYPE_RATES]: 'prices',
+  [C_TYPE_ACTIONS]: 'actions',
+  [C_TYPE_SPECIAL_OFFERS]: 'actions',
+};
 
 interface ContractDetail {
   record: EntityRow;
@@ -62,8 +73,9 @@ const statusClass = (AStatus: unknown) => `badge ${Number(AStatus) === C_STATUS_
 
 /**
  * Otel kontratları (masaüstü TfrmContracts): üstte sunucuda sayfalanan kontrat listesi, altta seçili kontratın
- * bilgileri, revizyonları, dönemleri, odaları, fiyatları, paylaşımları ve iptal koşulları. Contract Periods, Contract
- * Rooms ve Contract Rates formları aynı ekranı kendi sekmesiyle açar. Kontrat girişi 5. aşamaya kadar eski sistemdedir; ekran yalnızca
+ * bilgileri, revizyonları, dönemleri, odaları, fiyatları, aksiyonları, paylaşımları ve iptal koşulları. Contract
+ * Periods, Contract Rooms, Contract Rates ve Actions formları aynı ekranı kendi sekmesiyle açar; Special Offers da
+ * Actions sekmesidir, yalnızca SPO'ları listeler. Kontrat girişi 5. aşamaya kadar eski sistemdedir; ekran yalnızca
  * görüntüler.
  */
 export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenProps) {
@@ -349,6 +361,10 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
               {revisionSelect}
               <ContractRates key={selectedId} contractId={selectedId} revisionId={revisionId} version={detail} roomId={roomId} onSelect={setRoomId} listLanguage={listLanguage} />
             </>
+          )}
+          {tab === 'actions' && (
+            <ContractActions key={selectedId} contractId={selectedId} categoryId={formPage.recordType === C_TYPE_SPECIAL_OFFERS ? C_ACTION_SPECIAL_OFFER : 0}
+              version={detail} choices={choices} listLanguage={listLanguage} />
           )}
           {tab === 'shares' && (
             <div className="table-wrap">

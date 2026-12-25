@@ -487,6 +487,99 @@ object frmContracts: TfrmContracts
           TabOrder = 2
         end
       end
+      object tabActions: TTabSheet
+        Tag = 14330
+        Caption = 'Actions'
+        object grdActions: TDrawGrid
+          Left = 0
+          Top = 0
+          Width = 1192
+          Height = 159
+          Align = alClient
+          BorderStyle = bsNone
+          ColCount = 15
+          DefaultDrawing = False
+          DefaultRowHeight = 26
+          FixedCols = 0
+          Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+          TabOrder = 0
+        end
+        object splActions: TSplitter
+          Cursor = crVSplit
+          Left = 0
+          Top = 159
+          Width = 1192
+          Height = 5
+          Align = alBottom
+          OnMoved = FormResize
+        end
+        object pnlAction: TPanel
+          Left = 0
+          Top = 164
+          Width = 1192
+          Height = 160
+          Align = alBottom
+          BevelOuter = bvNone
+          TabOrder = 1
+          object grdActionRooms: TDrawGrid
+            Left = 0
+            Top = 0
+            Width = 220
+            Height = 160
+            Align = alLeft
+            BorderStyle = bsNone
+            ColCount = 2
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 0
+            Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+            TabOrder = 0
+          end
+          object splActionRooms: TSplitter
+            Left = 220
+            Top = 0
+            Width = 5
+            Height = 160
+            OnMoved = FormResize
+          end
+          object grdActionOperators: TDrawGrid
+            Left = 225
+            Top = 0
+            Width = 502
+            Height = 160
+            Align = alClient
+            BorderStyle = bsNone
+            ColCount = 10
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 0
+            Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+            TabOrder = 1
+          end
+          object splActionCombos: TSplitter
+            Left = 727
+            Top = 0
+            Width = 5
+            Height = 160
+            Align = alRight
+            OnMoved = FormResize
+          end
+          object grdActionCombos: TDrawGrid
+            Left = 732
+            Top = 0
+            Width = 460
+            Height = 160
+            Align = alRight
+            BorderStyle = bsNone
+            ColCount = 6
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 0
+            Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+            TabOrder = 2
+          end
+        end
+      end
       object tabShares: TTabSheet
         Tag = 14484
         Caption = 'Contract Sharing'

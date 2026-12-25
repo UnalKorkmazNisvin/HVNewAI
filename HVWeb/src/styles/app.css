@@ -701,6 +701,7 @@ select.factsheets-select { max-width: 280px; }
 .contracts-rooms { max-height: 300px; overflow: auto; }
 .contracts-room { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: var(--hv-space-m); align-items: start; }
 .contracts-room > section { min-width: 0; }
+.contracts-action > .wide { grid-column: 1 / -1; }
 .contracts-revision .factsheets-select { max-width: 100%; }
 .contracts-room .contracts-title { padding: var(--hv-space-m) var(--hv-space-m) var(--hv-space-s); }
 .contracts-room .table-wrap { max-height: 320px; overflow: auto; }

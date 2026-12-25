@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { C_NO_FILTER, choiceName, comboText, contractFields, contractsRequest, limitText, parseChoices, priceTable, priceText, rangeText, ratePaxText, rateText, roomOf } from './contracts';
+import { C_NO_FILTER, actionAmountText, actionRuleText, choiceName, comboText, contractFields, contractsRequest, limitText, parseChoices, paymentText, priceTable, priceText, rangeText, ratePaxText, rateText, roomOf } from './contracts';
 
 const C_CHOICES = parseChoices([
   { Kind: 'Usage', ID: 13806, Name: 'Buying' },
@@ -60,6 +60,23 @@ describe('contracts', () => {
     expect([priceText(120), priceText(63.125), priceText(null)]).toEqual(['120.00', '63.125', '0.00']);
     expect(rateText({ UnitRate: 125, BaseFormula: '*1.25', IsOwnFormula: 1 })).toBe('125.00 (*1.25)');
     expect(rateText({ UnitRate: 125, BaseFormula: '*1.25', IsOwnFormula: 0 })).toBe('125.00');
+  });
+
+  it('writes the amount and the condition of an action', () => {
+    const LChoices = parseChoices([{ Kind: 'ActionRelation', ID: 13982, Name: 'Between' }, { Kind: 'Board', ID: 100502, Name: 'UAI' }]);
+    expect(actionAmountText({ AmountTypeID: 14041, Amount: 15, ChildAmount: 0 })).toBe('15.00 %');
+    expect(actionAmountText({ AmountTypeID: 14040, Amount: 7.5, ChildAmount: 3.5 })).toBe('7.50 + 3.50');
+    expect(actionRuleText({ RelationID: 13982, DayAgeMin: 7, DayAgeMax: 10 }, LChoices)).toBe('Between | 7 - 10');
+    expect(actionRuleText({ BoardID: 100502, DayAgeMax: 5 }, LChoices)).toBe('UAI | >= 5');
+    expect(actionRuleText({ StayPay: '[{"Stay":7,"Pay":6},{"Stay":14,"Pay":12}]' }, LChoices)).toBe('7/6, 14/12');
+    expect(actionRuleText({ StayPay: 'x' }, LChoices)).toBe('');
+  });
+
+  it('writes the payment of the operator for its side', () => {
+    const LPayments = [{ OperatorID: 5, IsBuying: 1, PaymentRate: 30, PaymentDate: '2026-12-31' }, { OperatorID: 5, IsBuying: 0, PaymentRate: 100, PaymentDate: '' }];
+    expect(paymentText(LPayments, 5, 1)).toBe('30.00 % | 2026-12-31');
+    expect(paymentText(LPayments, 5, 0)).toBe('100.00 %');
+    expect(paymentText(LPayments, 6, 0)).toBe('');
   });
 
   it('marks own multipliers and typed prices', () => {
