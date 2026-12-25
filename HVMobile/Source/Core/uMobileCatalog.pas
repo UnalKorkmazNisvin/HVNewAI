@@ -154,10 +154,10 @@ uses
 const
   C_STATUS_ACTIVE = 1;
   // Kendi özel ekranı olan tablolar (masaüstü TfrmMain.FormItem, web C_CUSTOM_SCREEN_ENTITIES).
-  C_CUSTOM_SCREEN_ENTITIES: array[0..14] of string = (
+  C_CUSTOM_SCREEN_ENTITIES: array[0..15] of string = (
     'usersgrants', 'captions', 'channels', 'notifications', 'notificationsettings',
     'mappshotel', 'mappsroom', 'mappsboard', 'routeregions', 'regions', 'excursiondetails',
-    'pickuptimes', 'guidehotels', 'stops', 'cocktails');
+    'pickuptimes', 'guidehotels', 'stops', 'cocktails', 'contracts');
 
 function ArrayOf(AObject: TJSONObject; const AName: string): TJSONArray;
 var

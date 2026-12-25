@@ -133,6 +133,9 @@ available on the web yet" gösterir. Her ekran `src/screens/<ad>/` altında: saf
   21 günlük tur x gün tablosudur: güne tıklamak satışı durdurur / açar, haftanın günleri seçili tur için kaydedilir.
   Cocktail hours (`cocktails`, Type 0 ve 1) rehber + giriş tarihi, rehberin otelleri ve otelin dil başına buluşma
   yeri / info tarihi / saat tablosudur. Masaüstündeki "Hotel passengers" tablosu taşınmadı (masaüstünde de Faz 4).
+- **Otel kontratları** (`contracts`; 10239 Contract Monitor, 10240 Contract Entry; masaüstü TfrmContracts): sunucuda
+  sayfalanan liste (arama, sezon, operatör, kullanım, durum) ve seçili kontratın bilgileri, revizyonları,
+  paylaşımları, iptal koşulları. Kontrat girişi eski sistemde olduğu sürece ekran yalnızca görüntüler.
 - **Anlık bildirim** (`src/realtime/`): oturum açılınca `realtime/ticket` ile bilet alınır ve
   `realtime/ws?ticket=` WebSocket'ine bağlanılır (30 sn ping, kopunca 2-5-10-30-60 sn ile yeniden). Bağlantı yoksa
   ekranlar 30-60 sn'de bir kendiliğinden yeniler. Sunucu Origin başlığını `corsOrigins` ile denetler: üretimde web

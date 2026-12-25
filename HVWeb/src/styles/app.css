@@ -684,3 +684,15 @@ select.factsheets-select { max-width: 280px; }
   .route-grid td.num { align-items: center; padding: var(--hv-space-xxs) var(--hv-space-l); }
   .route-grid .route-input { width: 96px; }
 }
+
+/* Otel kontratları: üstte liste, altta seçili kontrat. */
+.contracts { display: flex; flex-direction: column; gap: var(--hv-space-m); }
+.contracts > .cascade-pane { flex: 0 0 46vh; min-height: 300px; }
+.contracts .cascade-grid :is(th, td) { padding: 0 var(--hv-space-s); }
+.contracts-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-s); padding: var(--hv-space-m) var(--hv-space-m) 0; }
+.contracts-title { margin: 0; font-size: var(--hv-font-size-body); font-weight: var(--hv-font-weight-semibold); }
+.contracts-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--hv-space-s) var(--hv-space-l); margin: 0; padding: var(--hv-space-m); }
+.contracts-fields dt { color: var(--hv-color-text-secondary); font-size: var(--hv-font-size-caption); }
+.contracts-fields dd { margin: 0; min-height: 20px; }
+.contracts-fields .wide { grid-column: 1 / -1; }
+.contracts-remarks { margin: 0; padding: var(--hv-space-s) var(--hv-space-m); white-space: pre-wrap; border-top: 1px solid var(--hv-color-border-default); }
