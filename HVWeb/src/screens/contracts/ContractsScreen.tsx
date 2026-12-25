@@ -9,10 +9,14 @@ import { Glyph } from '../../components/NavPane';
 import {
   C_ENTITY_CANCELLATIONS,
   C_ENTITY_CONTRACTS,
+  C_ENTITY_PERIODS,
   C_ENTITY_REVISIONS,
+  C_ENTITY_ROOMS,
   C_ENTITY_SHARES,
   C_NO_FILTER,
   C_PAGE_SIZE,
+  C_TYPE_PERIODS,
+  C_TYPE_ROOMS,
   C_VIEW_CHOICES,
   choiceName,
   contractFields,
@@ -25,6 +29,7 @@ import {
   type ContractChoices,
   type ContractFilter,
 } from './contracts';
+import { ContractPeriods, ContractRooms } from './ContractRooms';
 import type { CustomScreenProps } from '../types';
 
 const C_SEARCH_DELAY_MS = 400;
@@ -32,16 +37,21 @@ const C_STATUS_PUBLISHED = 1;
 const C_TABS = [
   { id: 'general', text: 'General' },
   { id: 'revisions', text: 'Revisions' },
+  { id: 'periods', text: 'Periods' },
+  { id: 'rooms', text: 'Rooms' },
   { id: 'shares', text: 'Contract Sharing' },
   { id: 'cancellations', text: 'Cancellation Terms' },
 ] as const;
 type TabId = (typeof C_TABS)[number]['id'];
+const C_TYPE_TABS: Readonly<Record<number, TabId>> = { [C_TYPE_PERIODS]: 'periods', [C_TYPE_ROOMS]: 'rooms' };
 
 interface ContractDetail {
   record: EntityRow;
   revisions: EntityRow[];
   shares: EntityRow[];
   cancellations: EntityRow[];
+  periods: EntityRow[];
+  rooms: EntityRow[];
 }
 
 const errorText = (E: unknown, AFallback: string) => (E instanceof ApiError ? E.message : AFallback);
@@ -49,10 +59,11 @@ const statusClass = (AStatus: unknown) => `badge ${Number(AStatus) === C_STATUS_
 
 /**
  * Otel kontratları (masaüstü TfrmContracts): üstte sunucuda sayfalanan kontrat listesi, altta seçili kontratın
- * bilgileri, revizyonları, paylaşımları ve iptal koşulları. Kontrat girişi 5. aşamaya kadar eski sistemdedir; ekran
- * yalnızca görüntüler.
+ * bilgileri, revizyonları, dönemleri, odaları, paylaşımları ve iptal koşulları. Contract Periods ve Contract Rooms
+ * formları aynı ekranı kendi sekmesiyle açar. Kontrat girişi 5. aşamaya kadar eski sistemdedir; ekran yalnızca
+ * görüntüler.
  */
-export function ContractsScreen({ listLanguage }: CustomScreenProps) {
+export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenProps) {
   const { authorizedRequest } = useAuth();
   const catalog = useCatalog();
   const api = useMemo(() => entitiesApi(authorizedRequest), [authorizedRequest]);
@@ -67,7 +78,8 @@ export function ContractsScreen({ listLanguage }: CustomScreenProps) {
   const [selectedId, setSelectedId] = useState(0);
   const [detail, setDetail] = useState<ContractDetail | null>(null);
   const [revisionId, setRevisionId] = useState(0);
-  const [tab, setTab] = useState<TabId>('general');
+  const [roomId, setRoomId] = useState(0);
+  const [tab, setTab] = useState<TabId>(C_TYPE_TABS[formPage.recordType] ?? 'general');
   const [listError, setListError] = useState('');
   const [error, setError] = useState('');
 
@@ -128,10 +140,19 @@ export function ContractsScreen({ listLanguage }: CustomScreenProps) {
       api.list(C_ENTITY_REVISIONS, LChild, LAbort.signal),
       api.list(C_ENTITY_SHARES, LChild, LAbort.signal),
       api.list(C_ENTITY_CANCELLATIONS, LChild, LAbort.signal),
+      api.list(C_ENTITY_PERIODS, LChild, LAbort.signal),
+      api.list(C_ENTITY_ROOMS, LChild, LAbort.signal),
     ])
-      .then(([record, LRevisions, LShares, LCancellations]) => {
+      .then(([record, LRevisions, LShares, LCancellations, LPeriods, LRooms]) => {
         if (LAbort.signal.aborted) return;
-        setDetail({ record, revisions: LRevisions.items, shares: LShares.items, cancellations: LCancellations.items });
+        setDetail({
+          record,
+          revisions: LRevisions.items,
+          shares: LShares.items,
+          cancellations: LCancellations.items,
+          periods: LPeriods.items,
+          rooms: LRooms.items,
+        });
         setRevisionId((I) => (LRevisions.items.some((R) => Number(R.RevisionID) === I) ? I : Number(LRevisions.items[0]?.RevisionID ?? 0)));
       })
       .catch((E) => {
@@ -155,6 +176,21 @@ export function ContractsScreen({ listLanguage }: CustomScreenProps) {
         ))}
       </select>
     </label>
+  );
+  const revisionText = (AItem: EntityRow) => (Number(AItem.RevisionNo) === 0 ? uiText(catalog.uiTexts, 'First Price') : text(AItem.RevisionNo));
+  // Dönemler ve odalar revizyona bağlıdır; seçim Revisions sekmesiyle ortaktır.
+  const revisionRows = (ARows: EntityRow[]) => ARows.filter((R) => Number(R.RevisionID) === revisionId);
+  const revisionSelect = detail && (
+    <div className="contracts-revision">
+      <label className="inline-field">
+        <span>Revision</span>
+        <select className="factsheets-select" value={revisionId} onChange={(E) => setRevisionId(Number(E.target.value))}>
+          {detail.revisions.map((R) => (
+            <option key={Number(R.RevisionID)} value={Number(R.RevisionID)} translate="no">{`${revisionText(R)} | ${text(R.DateFrom)} - ${text(R.DateTo)}`}</option>
+          ))}
+        </select>
+      </label>
+    </div>
   );
   const revision = detail?.revisions.find((R) => Number(R.RevisionID) === revisionId);
 
@@ -275,7 +311,7 @@ export function ContractsScreen({ listLanguage }: CustomScreenProps) {
                       return (
                         <tr key={LId} className={`row-link${LId === revisionId ? ' selected' : ''}`} tabIndex={0} aria-selected={LId === revisionId} translate="no"
                           onClick={() => setRevisionId(LId)} onKeyDown={(E) => E.key === 'Enter' && setRevisionId(LId)}>
-                          <td>{Number(R.RevisionNo) === 0 ? uiText(catalog.uiTexts, 'First Price') : text(R.RevisionNo)}</td>
+                          <td>{revisionText(R)}</td>
                           <td>{text(R.DateFrom)}</td>
                           <td>{text(R.DateTo)}</td>
                           <td>{text(R.SalesFrom)}</td>
@@ -291,6 +327,18 @@ export function ContractsScreen({ listLanguage }: CustomScreenProps) {
                 </table>
               </div>
               {text(revision?.Remarks) !== '' && <p className="contracts-remarks" translate="no">{text(revision?.Remarks)}</p>}
+            </>
+          )}
+          {tab === 'periods' && (
+            <>
+              {revisionSelect}
+              <ContractPeriods rows={revisionRows(detail.periods)} choices={choices} />
+            </>
+          )}
+          {tab === 'rooms' && (
+            <>
+              {revisionSelect}
+              <ContractRooms key={selectedId} contractId={selectedId} rooms={revisionRows(detail.rooms)} roomId={roomId} onSelect={setRoomId} listLanguage={listLanguage} />
             </>
           )}
           {tab === 'shares' && (

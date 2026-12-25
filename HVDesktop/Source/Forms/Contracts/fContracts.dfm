@@ -151,7 +151,7 @@ object frmContracts: TfrmContracts
     Left = 0
     Top = 99
     Width = 1200
-    Height = 286
+    Height = 206
     Align = alClient
     BorderStyle = bsNone
     ColCount = 13
@@ -164,7 +164,7 @@ object frmContracts: TfrmContracts
   object splMain: TSplitter
     Cursor = crVSplit
     Left = 0
-    Top = 385
+    Top = 305
     Width = 1200
     Height = 5
     Align = alBottom
@@ -172,9 +172,9 @@ object frmContracts: TfrmContracts
   end
   object pnlDetail: TPanel
     Left = 0
-    Top = 390
+    Top = 310
     Width = 1200
-    Height = 310
+    Height = 390
     Align = alBottom
     BevelOuter = bvNone
     TabOrder = 3
@@ -207,7 +207,7 @@ object frmContracts: TfrmContracts
       Left = 0
       Top = 34
       Width = 1200
-      Height = 276
+      Height = 356
       ActivePage = tabGeneral
       Anchors = [akLeft, akTop, akRight, akBottom]
       TabOrder = 0
@@ -219,7 +219,7 @@ object frmContracts: TfrmContracts
           Left = 0
           Top = 0
           Width = 1192
-          Height = 192
+          Height = 272
           Align = alClient
           BorderStyle = bsNone
           ColCount = 4
@@ -231,7 +231,7 @@ object frmContracts: TfrmContracts
         end
         object mmoCountries: TMemo
           Left = 0
-          Top = 192
+          Top = 272
           Width = 1192
           Height = 52
           Align = alBottom
@@ -247,7 +247,7 @@ object frmContracts: TfrmContracts
           Left = 0
           Top = 0
           Width = 1192
-          Height = 192
+          Height = 272
           Align = alClient
           BorderStyle = bsNone
           ColCount = 9
@@ -259,7 +259,7 @@ object frmContracts: TfrmContracts
         end
         object mmoRemarks: TMemo
           Left = 0
-          Top = 192
+          Top = 272
           Width = 1192
           Height = 52
           Align = alBottom
@@ -269,6 +269,147 @@ object frmContracts: TfrmContracts
           TabOrder = 1
         end
       end
+      object tabPeriods: TTabSheet
+        Tag = 13855
+        Caption = 'Periods'
+        object pnlPeriodRevision: TPanel
+          Left = 0
+          Top = 0
+          Width = 1192
+          Height = 37
+          Align = alTop
+          BevelOuter = bvNone
+          TabOrder = 0
+          object lblPeriodRevision: TLabel
+            Left = 8
+            Top = 9
+            Width = 90
+            Height = 17
+            AutoSize = False
+            Caption = 'Revision'
+          end
+          object cmbPeriodRevision: TComboBox
+            Left = 104
+            Top = 6
+            Width = 280
+            Height = 25
+            Style = csDropDownList
+            TabOrder = 0
+            OnChange = cmbRevisionChange
+          end
+        end
+        object grdPeriods: TDrawGrid
+          Left = 0
+          Top = 37
+          Width = 1192
+          Height = 287
+          Align = alClient
+          BorderStyle = bsNone
+          ColCount = 7
+          DefaultDrawing = False
+          DefaultRowHeight = 26
+          FixedCols = 0
+          Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+          TabOrder = 1
+        end
+      end
+      object tabRooms: TTabSheet
+        Tag = 19238
+        Caption = 'Rooms'
+        object pnlRoomRevision: TPanel
+          Left = 0
+          Top = 0
+          Width = 1192
+          Height = 37
+          Align = alTop
+          BevelOuter = bvNone
+          TabOrder = 0
+          object lblRoomRevision: TLabel
+            Left = 8
+            Top = 9
+            Width = 90
+            Height = 17
+            AutoSize = False
+            Caption = 'Revision'
+          end
+          object cmbRoomRevision: TComboBox
+            Left = 104
+            Top = 6
+            Width = 280
+            Height = 25
+            Style = csDropDownList
+            TabOrder = 0
+            OnChange = cmbRevisionChange
+          end
+        end
+        object grdRooms: TDrawGrid
+          Left = 0
+          Top = 37
+          Width = 1192
+          Height = 142
+          Align = alClient
+          BorderStyle = bsNone
+          ColCount = 14
+          DefaultDrawing = False
+          DefaultRowHeight = 26
+          FixedCols = 0
+          Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+          TabOrder = 1
+        end
+        object splRooms: TSplitter
+          Cursor = crVSplit
+          Left = 0
+          Top = 179
+          Width = 1192
+          Height = 5
+          Align = alBottom
+          OnMoved = FormResize
+        end
+        object pnlRoom: TPanel
+          Left = 0
+          Top = 184
+          Width = 1192
+          Height = 140
+          Align = alBottom
+          BevelOuter = bvNone
+          TabOrder = 2
+          object grdPaxes: TDrawGrid
+            Left = 0
+            Top = 0
+            Width = 620
+            Height = 140
+            Align = alLeft
+            BorderStyle = bsNone
+            ColCount = 7
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 0
+            Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+            TabOrder = 0
+          end
+          object splRoom: TSplitter
+            Left = 620
+            Top = 0
+            Width = 5
+            Height = 140
+            OnMoved = FormResize
+          end
+          object grdRoomShares: TDrawGrid
+            Left = 625
+            Top = 0
+            Width = 567
+            Height = 140
+            Align = alClient
+            BorderStyle = bsNone
+            ColCount = 8
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 0
+            Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+            TabOrder = 1
+          end
+        end
+      end
       object tabShares: TTabSheet
         Tag = 14484
         Caption = 'Contract Sharing'
@@ -276,7 +417,7 @@ object frmContracts: TfrmContracts
           Left = 0
           Top = 0
           Width = 1192
-          Height = 244
+          Height = 324
           Align = alClient
           BorderStyle = bsNone
           ColCount = 8
@@ -293,7 +434,7 @@ object frmContracts: TfrmContracts
           Left = 0
           Top = 0
           Width = 1192
-          Height = 244
+          Height = 324
           Align = alClient
           BorderStyle = bsNone
           ColCount = 3

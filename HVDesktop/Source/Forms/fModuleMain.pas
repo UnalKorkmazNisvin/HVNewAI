@@ -564,8 +564,9 @@ begin
     // FactSheet (hotelfactsheets; 10190): otelin belgeleri, olanakları ve belgedeki odalar
     FChild := TfrmHotelFactsheets.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
   else if TfrmContracts.Supports(LItem.Def.Name) then
-    // Otel kontratları (contracts; 10239 Contract Monitor, 10240 Contract Entry): liste ve seçili kontratın bilgileri
-    FChild := TfrmContracts.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
+    // Otel kontratları (contracts; 10239 Contract Monitor, 10240 Contract Entry, 10242 Contract Periods, 10241 Contract
+    // Rooms): liste ve seçili kontratın bilgileri; tür, açılacak sekmeyi belirler
+    FChild := TfrmContracts.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.TypeValue, LItem.Def.Title)
   else if SameText(LItem.Def.Name, C_ENTITY_EVENTS) and (LItem.EditClass <> nil) then
     // Ajanda: takvim (ay / hafta); genel liste takvimin "List" görünümüdür.
     FChild := TfrmCalendar.CreateEmbedded(pnlHost, LItem.Def, LItem.EditClass)

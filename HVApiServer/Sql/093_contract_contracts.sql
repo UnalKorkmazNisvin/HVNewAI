@@ -19,9 +19,11 @@
              - Revizyonun konaklama tarihleri ilk fiyatın tarihleri içinde kalır; yayındaki revizyonların satış
                tarihleri birbiriyle çakışamaz (ilk fiyat bu karşılaştırmaya girmez).
              - Kaydedilen kontratın oteli değişmez. Satış kontratı bağlı olan alış kontratı silinemez.
+             - Dönemler ve odalar 096'dadır: yeni revizyon bir önceki revizyonun dönem ve odalarıyla başlar; revizyonun
+               tarihi değişince dönemler yeni tarihlere uyar; paylaşım değişince odaların operatörleri güncellenir.
    Kayıt   : kontrat girişi 5. aşamaya kadar eski sistemdedir (karar 25.12.2026). [system].[SystemParameters]
              'ContractEntryOpen' = 0 iken Crud yordamları 422 döner; 1 olunca aktarım (094) çalışmaz.
-   Yetki   : [contract].[RequireContractsGrant]; yazma 10240, okuma 10240 ya da 10239.
+   Yetki   : [contract].[RequireContractsGrant]; yazma 10240, okumada 10239, 10241, 10242 de yeter.
    ============================================================================ */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -277,11 +279,14 @@ RETURN
                   ('Sharing', 14319, 14319), ('Sharing', 14321, 14321),
                   ('Status', 1, 13895), ('Status', 2, 13896), ('Status', 3, 13897),
                   ('HotelStatus', 1, 21931), ('HotelStatus', 2, 21932), ('HotelStatus', 3, 21933),
-                  ('HotelStatus', 4, 21934))
+                  ('HotelStatus', 4, 21934),
+                  -- Dönem değişiminde fiyat (Sql\096): ilk gün, günlük, son gün
+                  ('PeriodChange', 14312, 14312), ('PeriodChange', 14313, 14313), ('PeriodChange', 14314, 14314))
            AS V ([Kind], [ID], [CaptionID]);
 GO
 
-/* Kontrat yetkisi: Contract Entry (10240). Okumada (10444) Contract Monitor (10239) yetkisi de yeter. */
+/* Kontrat yetkisi: Contract Entry (10240). Okumada (10444) aynı ekranı açan Contract Monitor (10239), Contract
+   Periods (10242) ve Contract Rooms (10241) formlarından birinin yetkisi de yeter. */
 CREATE OR ALTER PROCEDURE [contract].[RequireContractsGrant]
 (
     @UserId int,
@@ -291,13 +296,14 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    DECLARE @FormID  int = [system].[EntityFormID]('Contracts', 0);   -- 10240
-    DECLARE @OtherID int = [system].[EntityFormID]('Contracts', 1);   -- 10239
+    DECLARE @FormID int = [system].[EntityFormID]('Contracts', 0);   -- 10240
 
     IF @Level = 10444
-       AND EXISTS (SELECT 1 FROM [system].[UserGrantRows](@UserId) AS G
-                   WHERE G.[Form] = @OtherID AND G.[Grants] BETWEEN 10439 AND @Level)
-        SET @FormID = @OtherID;
+        SELECT TOP (1) @FormID = G.[Form]
+        FROM   [system].[UserGrantRows](@UserId) AS G
+               INNER JOIN (VALUES (0), (1), (2), (3)) AS T ([EntityType])
+                       ON [system].[EntityFormID]('Contracts', T.[EntityType]) = G.[Form]
+        WHERE  G.[Grants] BETWEEN 10439 AND @Level;
 
     EXECUTE [system].[RequireGrant] @UserId, @FormID, @Level;
 END
@@ -1026,6 +1032,8 @@ BEGIN
                        [UpdatedTerminal] = @UserTerminal,
                        [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [ContractID] = @ContractID;
+
+                EXECUTE [contract].[FitContractRoomShares] @ContractID, @UserId, @UserTerminal;
             END;
         END;
 
@@ -1188,6 +1196,8 @@ BEGIN
             VALUES (@RevisionID, @ContractID, @RowNo, @DateFrom, @DateTo, @SalesFrom, @SalesTo, @Signed,
                     ISNULL(@Status, 3), ISNULL(@HotelStatus, 3), ISNULL(@Notes, N''), ISNULL(@Remarks, N''), @UserId,
                     @UserTerminal);
+
+            EXECUTE [contract].[CopyRevisionRows] @RevisionID, @UserId, @UserTerminal;
         END
         ELSE
         BEGIN
@@ -1238,6 +1248,8 @@ BEGIN
                        [UpdatedTerminal] = @UserTerminal,
                        [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [RevisionID] = @RevisionID;
+
+                EXECUTE [contract].[FitContractPeriods] @RevisionID, @UserId, @UserTerminal;
             END;
         END;
 
@@ -1432,6 +1444,9 @@ BEGIN
 
         IF @Request = 'CREATE'
             EXECUTE [contract].[RequireValidContract] @ContractID;
+
+        IF @Request <> 'UPDATE'
+            EXECUTE [contract].[FitContractRoomShares] @ContractID, @UserId, @UserTerminal;
 
         COMMIT TRANSACTION;
 

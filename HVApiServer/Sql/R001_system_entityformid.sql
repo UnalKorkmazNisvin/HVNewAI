@@ -73,9 +73,15 @@ BEGIN
                      ('Contacts', 0, 10218),
                      ('Contacts', 1, 10219),
                      ('ContractCancellations', 0, 10240),   -- kontratın alt tabloları (Sql\093)
+                     ('ContractPeriods', 0, 10242),         -- kontratın dönemleri (Sql\096)
                      ('ContractRevisions', 0, 10240),
+                     ('ContractRoomPaxes', 0, 10241),       -- kontrat odalarının kombinasyonları
+                     ('ContractRooms', 0, 10241),           -- kontratın odaları (Sql\096)
+                     ('ContractRoomShares', 0, 10241),      -- odaların operatör payları
                      ('Contracts', 0, 10240),               -- Contract Entry (Sql\093)
                      ('Contracts', 1, 10239),               -- Contract Monitor: yalnızca okuma
+                     ('Contracts', 2, 10242),               -- aynı ekran, Periods sekmesiyle
+                     ('Contracts', 3, 10241),               -- aynı ekran, Rooms sekmesiyle
                      ('ContractShares', 0, 10240),
                      ('Defaults', 0, 12293),                -- Operation Defaults (Sql\058)
                      ('Events', 0, 10230),

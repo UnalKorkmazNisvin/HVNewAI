@@ -27,9 +27,11 @@ type
 
   TContractItems = TObjectList<TJSONObject>;
 
-  /// Otel kontratları (form 10239 Contract Monitor ve 10240 Contract Entry; Sql\093). Üstte kontrat listesi: arama,
-  /// sezon, operatör, kullanım ve durum süzgeçleri, sunucuda sayfalama. Altta seçili kontratın bilgileri: General,
-  /// Revisions, Contract Sharing ve Cancellation Terms sekmeleri. Ekran yalnızca görüntüler: kontrat girişi
+  /// Otel kontratları (form 10239 Contract Monitor, 10240 Contract Entry, 10242 Contract Periods ve 10241 Contract
+  /// Rooms; Sql\093, 096). Üstte kontrat listesi: arama, sezon, operatör, kullanım ve durum süzgeçleri, sunucuda
+  /// sayfalama. Altta seçili kontratın bilgileri: General, Revisions, Periods, Rooms, Contract Sharing ve Cancellation
+  /// Terms sekmeleri; Periods ve Rooms formları ekranı kendi sekmesiyle açar. Dönemler ve odalar seçili revizyonun,
+  /// kişi kombinasyonları ve operatör payları seçili odanındır. Ekran yalnızca görüntüler: kontrat girişi
   /// 5. aşamaya kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi 'ContractEntryOpen' ile kapalı tutar.
   /// Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
   TfrmContracts = class(TForm)
@@ -57,6 +59,21 @@ type
     tabRevisions: TTabSheet;
     grdRevisions: TDrawGrid;
     mmoRemarks: TMemo;
+    tabPeriods: TTabSheet;
+    pnlPeriodRevision: TPanel;
+    lblPeriodRevision: TLabel;
+    cmbPeriodRevision: TComboBox;
+    grdPeriods: TDrawGrid;
+    tabRooms: TTabSheet;
+    pnlRoomRevision: TPanel;
+    lblRoomRevision: TLabel;
+    cmbRoomRevision: TComboBox;
+    grdRooms: TDrawGrid;
+    splRooms: TSplitter;
+    pnlRoom: TPanel;
+    grdPaxes: TDrawGrid;
+    splRoom: TSplitter;
+    grdRoomShares: TDrawGrid;
     tabShares: TTabSheet;
     grdShares: TDrawGrid;
     tabCancellations: TTabSheet;
@@ -66,6 +83,7 @@ type
     procedure btnNextClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
+    procedure cmbRevisionChange(Sender: TObject);
     procedure edtSearchChange(Sender: TObject);
     procedure FormResize(Sender: TObject);
     procedure pgcDetailsChange(Sender: TObject);
@@ -85,14 +103,26 @@ type
     FTotal: Integer;
     FRecordID: Integer;
     FRevisions: TContractItems;
+    FPeriods: TContractItems;
+    FRooms: TContractItems;
+    /// Son seçilen oda (RoomID): revizyon değişince aynı oda seçili kalır.
+    FRoomID: Integer;
+    /// Kombinasyonları ve payları okunan (ya da istenen) kontrat odası (ContractRoomID).
+    FLoadedRoomID: Integer;
     FListGrid: TRecordGrid;
     FGeneralGrid: TRecordGrid;
     FRevisionGrid: TRecordGrid;
+    FPeriodGrid: TRecordGrid;
+    FRoomGrid: TRecordGrid;
+    FPaxGrid: TRecordGrid;
+    FRoomShareGrid: TRecordGrid;
     FShareGrid: TRecordGrid;
     FCancellationGrid: TRecordGrid;
     FListState: TStatePanel;
     procedure ApplyRecord(const AJson: string);
+    procedure ApplyRoom(const AJson: string);
     procedure BuildGrids;
+    procedure BuildRoomGrids;
     function CanLeave: Boolean;
     function ChoiceName(const AKind: string; AID: Integer): string;
     procedure ChoicesLoaded(const AJson: string; const AError: string);
@@ -105,18 +135,23 @@ type
     procedure LoadChoices;
     procedure LoadList;
     procedure LoadRecord(AID: Integer);
+    procedure LoadRoom;
     function ReadItems(ARoot: TJSONValue; const AName: string): TContractItems;
     procedure RetryList(Sender: TObject);
     procedure RevisionSelected(Sender: TObject);
+    procedure RoomSelected(Sender: TObject);
     procedure RunRequest(const AWork: TFunc<string>; const ADone: TProc<string, string>);
     function SelectedID(ABox: TComboBox; const AIDs: TArray<Integer>): Integer;
     procedure SetPending(ADelta: Integer);
-    procedure Setup(AFormID: Integer; const ATitle: string);
+    procedure Setup(AFormID: Integer; ARecordType: Integer; const ATitle: string);
     procedure ShowCancellations(ARoot: TJSONValue);
     procedure ShowGeneral(ARecord: TJSONObject);
     procedure ShowInfo(const AText: string);
+    procedure ShowPeriods;
     procedure ShowRemarks;
+    procedure ShowRevision;
     procedure ShowRevisions(ARoot: TJSONValue);
+    procedure ShowRooms;
     procedure ShowShares(ARoot: TJSONValue);
     procedure SizeGrids;
     procedure UpdateButtons;
@@ -127,11 +162,12 @@ type
     class destructor DestroyLive;
     class function IsLive(AForm: TfrmContracts): Boolean; static;
   public
-    /// Sayfa bu ekranda açılıyor mu: contracts tablosunun sayfaları (10239 ve 10240).
+    /// Sayfa bu ekranda açılıyor mu: contracts tablosunun sayfaları (10239 - 10242).
     class function Supports(const AEntity: string): Boolean; static;
-    /// Ekranı AParent içine gömülü açar. Dönen formun sahibi AParent'tır; çağıran, Busy True iken formu serbest
-    /// bırakmamalıdır.
-    class function CreateEmbedded(AParent: TWinControl; AFormID: Integer; const ATitle: string): TfrmContracts; static;
+    /// Ekranı AParent içine gömülü açar; ARecordType sayfanın türüdür (2 = Periods, 3 = Rooms sekmesiyle). Dönen formun
+    /// sahibi AParent'tır; çağıran, Busy True iken formu serbest bırakmamalıdır.
+    class function CreateEmbedded(AParent: TWinControl; AFormID: Integer; ARecordType: Integer;
+      const ATitle: string): TfrmContracts; static;
     procedure AfterConstruction; override;
     destructor Destroy; override;
     /// Sunucudan yanıt bekleniyor.
@@ -159,6 +195,13 @@ const
   C_ENTITY_REVISIONS     = 'contractrevisions';
   C_ENTITY_SHARES        = 'contractshares';
   C_ENTITY_CANCELLATIONS = 'contractcancellations';
+  C_ENTITY_PERIODS       = 'contractperiods';
+  C_ENTITY_ROOMS         = 'contractrooms';
+  C_ENTITY_ROOM_PAXES    = 'contractroompaxes';
+  C_ENTITY_ROOM_SHARES   = 'contractroomshares';
+  // Sayfa türleri ([system].[EntityFormID]): ekranı bu sekmeyle açar.
+  C_TYPE_PERIODS         = 2;
+  C_TYPE_ROOMS           = 3;
   C_KEY_CONTRACT         = 'ContractID';
   C_VIEW_CHOICES         = 1;
   C_NO_ID                = 0;
@@ -181,6 +224,7 @@ const
   C_KIND_PAYMENT         = 'Payment';
   C_KIND_PAYMENT_DAY     = 'PaymentDay';
   C_KIND_SHARING         = 'Sharing';
+  C_KIND_PERIOD_CHANGE   = 'PeriodChange';
   C_FIELD_ITEMS          = 'items';
   C_FIELD_ITEM           = 'item';
   C_FIELD_TOTAL          = 'TotalCount';
@@ -189,6 +233,12 @@ const
   C_FIELD_SALES_FROM     = 'SalesFrom';
   C_FIELD_SALES_TO       = 'SalesTo';
   C_FIELD_REVISION_NO    = 'RevisionNo';
+  C_FIELD_REVISION_ID    = 'RevisionID';
+  C_FIELD_ROOM_ID        = 'RoomID';
+  C_FIELD_CONTRACT_ROOM  = 'ContractRoomID';
+  C_FIELD_ALLOTMENT      = 'Allotment';
+  C_FIELD_GUARANTEED     = 'Guaranteed';
+  C_FIELD_SINGLE_USE     = 'SingleUse';
   C_FIELD_HOTEL_NAME     = 'HotelName';
   C_FIELD_OPERATOR_NAME  = 'OperatorName';
   C_FIELD_OPERATOR_CODE  = 'OperatorCode';
@@ -199,6 +249,9 @@ const
   C_PART_REVISIONS       = 'revisions';
   C_PART_SHARES          = 'shares';
   C_PART_CANCELLATIONS   = 'cancellations';
+  C_PART_PERIODS         = 'periods';
+  C_PART_ROOMS           = 'rooms';
+  C_PART_PAXES           = 'paxes';
 
   C_CAP_ALL              = 10155;   // All (Hepsi)
   C_CAP_YES              = 10002;   // Yes (Evet)
@@ -237,6 +290,26 @@ const
   C_CAP_MIN_ROOMS        = 22040;   // Min Rooms (Min Oda)
   C_CAP_MIN_STAY         = 14207;   // Minimum Stay (Minimum Konaklama)
   C_CAP_LINE             = 12179;   // Line (Satır)
+  C_CAP_CODE             = 10615;   // Code (Kodu)
+  C_CAP_DAYS             = 15014;   // Days (Gün Sayısı)
+  C_CAP_RELEASE_DAYS     = 14382;   // Release Days (Opsiyon Günleri)
+  C_CAP_PERIOD_CHANGE    = 14311;   // Pricing on Season Change (Sezon Değişiminde Fiyatlandırma)
+  C_CAP_ROOM             = 10691;   // Room (Oda)
+  C_CAP_ROOM_CODE        = 12085;   // Room Code (Oda Kodu)
+  C_CAP_BASE_ROOM        = 10607;   // Base Room (Baz Oda)
+  C_CAP_FORMULA          = 22235;   // Formula (Formül)
+  C_CAP_ADULT            = 12275;   // Adult (Yetişkin)
+  C_CAP_CHILD            = 10675;   // Child (Çocuk)
+  C_CAP_INFANT           = 10676;   // Infant (Bebek)
+  C_CAP_EXTRA_INFANT     = 22420;   // Extra Infant (İlave Bebek)
+  C_CAP_COMBINATIONS     = 14075;   // Combinations (Kombinasyonlar)
+  C_CAP_ALLOTMENT        = 13934;   // Allotment (Kontenjan)
+  C_CAP_SINGLE_USE       = 12086;   // Single Use (Single Kullanım)
+  C_CAP_AGES             = 12049;   // Child and Infant Ages
+  C_CAP_ADULT_MULTIPLY   = 22334;   // Adult Multiply (Yetişkin Çarpan)
+  C_CAP_CHILD_MULTIPLY   = 22335;   // Child Multiply (Çocuk Çarpan)
+  C_CAP_OPEN             = 12235;   // Open (Açık)
+  C_CAP_VISIBLE          = 10651;   // Visible (Kullanılabilir)
   C_CAP_PREVIOUS         = 10191;   // Previous (Önceki)
   C_CAP_NEXT             = 10189;   // Next (Sonraki)
   C_CAP_LOADING          = 23713;   // Loading... (035)
@@ -277,6 +350,14 @@ begin
   if (ALeft <> '') and (ARight <> '') then
     Result := Result + ASeparator;
   Result := Result + ARight;
+end;
+
+// Kapasite sınırları: "1 - 3"; ikisi aynıysa tek sayı.
+function LimitText(ARow: TJSONObject; const AName: string): string;
+begin
+  Result := TJsonHelper.Str(ARow, AName + 'Max');
+  if TJsonHelper.Str(ARow, AName + 'Min') <> Result then
+    Result := TJsonHelper.Str(ARow, AName + 'Min') + ' - ' + Result;
 end;
 
 // Revizyon 0 kontratın ilk fiyatıdır.
@@ -325,6 +406,8 @@ begin
   if pgcDetails <> nil then
     pgcDetails.OnChange := nil;
   FRevisions.Free;
+  FPeriods.Free;
+  FRooms.Free;
   inherited;
 end;
 
@@ -333,7 +416,7 @@ begin
   Result := SameText(AEntity, C_ENTITY_CONTRACTS);
 end;
 
-class function TfrmContracts.CreateEmbedded(AParent: TWinControl; AFormID: Integer;
+class function TfrmContracts.CreateEmbedded(AParent: TWinControl; AFormID: Integer; ARecordType: Integer;
   const ATitle: string): TfrmContracts;
 begin
   Result := TfrmContracts.Create(AParent);
@@ -341,7 +424,7 @@ begin
     Result.BorderStyle := bsNone;
     Result.Parent      := AParent;
     Result.Align       := alClient;
-    Result.Setup(AFormID, ATitle);
+    Result.Setup(AFormID, ARecordType, ATitle);
     Result.Visible := True;
   except
     Result.Free;
@@ -354,9 +437,9 @@ begin
   Result := FPending > 0;
 end;
 
-procedure TfrmContracts.Setup(AFormID: Integer; const ATitle: string);
+procedure TfrmContracts.Setup(AFormID: Integer; ARecordType: Integer; const ATitle: string);
 begin
-  // Tag = FormID (10239 ya da 10240): başlık bu numaradan gelir.
+  // Tag = FormID (10239 - 10242): başlık bu numaradan gelir.
   Tag   := AFormID;
   FPage := C_FIRST_PAGE;
   TAppTheme.ApplyTo(Self);
@@ -364,6 +447,9 @@ begin
   TNavPane.ColorPanel(pnlHeader, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlFilter, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlDetail, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlPeriodRevision, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlRoomRevision, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlRoom, C_NAV_COLOR_CONTENT);
   lblTitle.Caption         := ATitle;
   lblInfo.Font.Color       := C_NAV_COLOR_SUBTLE;
   lblCount.Font.Color      := C_NAV_COLOR_SUBTLE;
@@ -372,10 +458,19 @@ begin
     'Contracts are still entered in the old system. This screen is view only.');
   tabRevisions.Caption     := TLocalizer.Text('Contracts.Revisions', 'Revisions');
   tabCancellations.Caption := TLocalizer.Text('Contracts.CancellationTerms', 'Cancellation Terms');
+  lblPeriodRevision.Caption := TLocalizer.Text('Contracts.Revision', 'Revision');
+  lblRoomRevision.Caption   := lblPeriodRevision.Caption;
   btnPrevious.Hint         := TLocalizer.Caption(C_CAP_PREVIOUS, 'Previous');
   btnNext.Hint             := TLocalizer.Caption(C_CAP_NEXT, 'Next');
   FRevisions := TContractItems.Create(True);
+  FPeriods   := TContractItems.Create(True);
+  FRooms     := TContractItems.Create(True);
+  if ARecordType = C_TYPE_PERIODS then
+    pgcDetails.ActivePage := tabPeriods
+  else if ARecordType = C_TYPE_ROOMS then
+    pgcDetails.ActivePage := tabRooms;
   BuildGrids;
+  BuildRoomGrids;
   FillFilter(cmbSeason, TLocalizer.Caption(C_CAP_SEASON, 'Season'), C_KIND_SEASON, FSeasonIDs);
   FillFilter(cmbOperator, TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator'), C_KIND_OPERATOR, FOperatorIDs);
   FillFilter(cmbUsage, TLocalizer.Caption(C_CAP_USAGE, 'Usage'), C_KIND_USAGE, FUsageIDs);
@@ -420,13 +515,46 @@ begin
   FListState := TStatePanel.CreateOver(grdList, RetryList);
 end;
 
+procedure TfrmContracts.BuildRoomGrids;
+begin
+  FPeriodGrid := TRecordGrid.CreateFor(grdPeriods, [TLocalizer.Caption(C_CAP_CODE, 'Code'),
+    TLocalizer.Caption(C_CAP_DATE_FROM, 'Date From'), TLocalizer.Caption(C_CAP_DATE_TO, 'Date To'),
+    TLocalizer.Caption(C_CAP_DAYS, 'Days'), TLocalizer.Caption(C_CAP_MIN_STAY, 'Minimum Stay'),
+    TLocalizer.Caption(C_CAP_RELEASE_DAYS, 'Release Days'),
+    TLocalizer.Caption(C_CAP_PERIOD_CHANGE, 'Pricing on Season Change')], [80, 110, 110, 90, 150, 130, 0], [3, 4, 5]);
+  FRoomGrid := TRecordGrid.CreateFor(grdRooms, [TLocalizer.Caption(C_CAP_ROOM, 'Room'),
+    TLocalizer.Caption(C_CAP_CODE, 'Code'), TLocalizer.Caption(C_CAP_BASE_ROOM, 'Base Room'),
+    TLocalizer.Caption(C_CAP_FORMULA, 'Formula'), TLocalizer.Text('Contracts.SellingRoom', 'Selling Room'),
+    TLocalizer.Caption(C_CAP_ADULT, 'Adult'), TLocalizer.Caption(C_CAP_CHILD, 'Child'),
+    TLocalizer.Caption(C_CAP_INFANT, 'Infant'), TLocalizer.Text('Contracts.MaxPax', 'Max Pax'),
+    TLocalizer.Caption(C_CAP_EXTRA_INFANT, 'Extra Infant'), TLocalizer.Caption(C_CAP_COMBINATIONS, 'Combinations'),
+    TLocalizer.Caption(C_CAP_ALLOTMENT, 'Allotment'), TLocalizer.Text('Contracts.Guaranteed', 'Guaranteed'),
+    TLocalizer.Caption(C_CAP_SINGLE_USE, 'Single Use')],
+    [0, 70, 75, 80, 95, 65, 60, 60, 65, 85, 110, 80, 80, 105], [8, 10, 11, 12, 13]);
+  FRoomGrid.OnSelect := RoomSelected;
+  FPaxGrid := TRecordGrid.CreateFor(grdPaxes, [TLocalizer.Caption(C_CAP_ADULT, 'Adult'),
+    TLocalizer.Caption(C_CAP_CHILD, 'Child'), TLocalizer.Caption(C_CAP_AGES, 'Child and Infant Ages'),
+    TLocalizer.Caption(C_CAP_ADULT_MULTIPLY, 'Adult Multiply'),
+    TLocalizer.Caption(C_CAP_CHILD_MULTIPLY, 'Child Multiply'), TLocalizer.Caption(C_CAP_OPEN, 'Open'),
+    TLocalizer.Caption(C_CAP_VISIBLE, 'Visible')], [60, 55, 0, 105, 100, 50, 90], [0, 1, 3, 4]);
+  FRoomShareGrid := TRecordGrid.CreateFor(grdRoomShares, [TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator'),
+    TLocalizer.Caption(C_CAP_ROOM_CODE, 'Room Code'), TLocalizer.Caption(C_CAP_OPEN, 'Open'),
+    TLocalizer.Caption(C_CAP_EXPORTABLE, 'Exportable'), TLocalizer.Caption(C_CAP_ALLOTMENT, 'Allotment'),
+    TLocalizer.Text('Contracts.Guaranteed', 'Guaranteed'), TLocalizer.Caption(C_CAP_SINGLE_USE, 'Single Use'),
+    TLocalizer.Text('Contracts.AllotmentPool', 'Allotment Pool')], [0, 80, 50, 110, 80, 80, 105, 125], [4, 5, 6]);
+end;
+
 procedure TfrmContracts.SizeGrids;
 begin
-  if FListGrid = nil then
+  if FRoomShareGrid = nil then
     Exit;
   FListGrid.SizeColumns;
   FGeneralGrid.SizeColumns;
   FRevisionGrid.SizeColumns;
+  FPeriodGrid.SizeColumns;
+  FRoomGrid.SizeColumns;
+  FPaxGrid.SizeColumns;
+  FRoomShareGrid.SizeColumns;
   FShareGrid.SizeColumns;
   FCancellationGrid.SizeColumns;
   if (FListState <> nil) and FListState.Visible then
@@ -441,6 +569,7 @@ end;
 procedure TfrmContracts.pgcDetailsChange(Sender: TObject);
 begin
   SizeGrids;
+  LoadRoom;
 end;
 
 procedure TfrmContracts.ShowInfo(const AText: string);
@@ -827,6 +956,11 @@ procedure TfrmContracts.ClearRecord;
 begin
   FRecordID := C_NO_ID;
   FRevisions.Clear;
+  FPeriods.Clear;
+  FRooms.Clear;
+  FLoadedRoomID := C_NO_ID;
+  cmbPeriodRevision.Items.Clear;
+  cmbRoomRevision.Items.Clear;
   lblContract.Caption  := TLocalizer.Text('Contracts.Select', 'Select a contract.');
   lblViewOnly.Visible  := False;
   pgcDetails.Visible   := False;
@@ -834,6 +968,10 @@ begin
   mmoRemarks.Text      := '';
   FGeneralGrid.SetRows(nil, C_NO_ID);
   FRevisionGrid.SetRows(nil, C_NO_ID);
+  FPeriodGrid.SetRows(nil, C_NO_ID);
+  FRoomGrid.SetRows(nil, C_NO_ID);
+  FPaxGrid.SetRows(nil, C_NO_ID);
+  FRoomShareGrid.SetRows(nil, C_NO_ID);
   FShareGrid.SetRows(nil, C_NO_ID);
   FCancellationGrid.SetRows(nil, C_NO_ID);
 end;
@@ -857,7 +995,9 @@ begin
       Result := '{"' + C_PART_RECORD + '":' + LClient.EntityItem(C_ENTITY_CONTRACTS, AID, LLanguage) +
         ',"' + C_PART_REVISIONS + '":' + LClient.EntityList(C_ENTITY_REVISIONS, LChildFilter) +
         ',"' + C_PART_SHARES + '":' + LClient.EntityList(C_ENTITY_SHARES, LChildFilter) +
-        ',"' + C_PART_CANCELLATIONS + '":' + LClient.EntityList(C_ENTITY_CANCELLATIONS, LChildFilter) + '}';
+        ',"' + C_PART_CANCELLATIONS + '":' + LClient.EntityList(C_ENTITY_CANCELLATIONS, LChildFilter) +
+        ',"' + C_PART_PERIODS + '":' + LClient.EntityList(C_ENTITY_PERIODS, LChildFilter) +
+        ',"' + C_PART_ROOMS + '":' + LClient.EntityList(C_ENTITY_ROOMS, LChildFilter) + '}';
     end,
     procedure(AJson: string; AError: string)
     begin
@@ -890,6 +1030,11 @@ begin
     if LItem is TJSONObject then
     begin
       ShowGeneral(TJSONObject(LItem));
+      FreeAndNil(FPeriods);
+      FPeriods := ReadItems(LRoot, C_PART_PERIODS);
+      FreeAndNil(FRooms);
+      FRooms := ReadItems(LRoot, C_PART_ROOMS);
+      FLoadedRoomID := C_NO_ID;
       ShowRevisions(LRoot);
       ShowShares(LRoot);
       ShowCancellations(LRoot);
@@ -995,7 +1140,7 @@ begin
   FRevisions := ReadItems(ARoot, C_PART_REVISIONS);
   LRows := nil;
   for LItem in FRevisions do
-    LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'RevisionID'),
+    LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, C_FIELD_REVISION_ID),
       [RevisionText(TJsonHelper.Int(LItem, C_FIELD_REVISION_NO)), TJsonHelper.Str(LItem, C_FIELD_DATE_FROM),
       TJsonHelper.Str(LItem, C_FIELD_DATE_TO), TJsonHelper.Str(LItem, C_FIELD_SALES_FROM),
       TJsonHelper.Str(LItem, C_FIELD_SALES_TO), TJsonHelper.Str(LItem, C_FIELD_SIGNED),
@@ -1004,12 +1149,200 @@ begin
   if (LSelectID = C_NO_ID) and (Length(LRows) > 0) then
     LSelectID := LRows[0].ID;
   FRevisionGrid.SetRows(LRows, LSelectID);
-  ShowRemarks;
+  cmbPeriodRevision.Items.BeginUpdate;
+  try
+    cmbPeriodRevision.Items.Clear;
+    for LItem in FRevisions do
+      cmbPeriodRevision.Items.Add(Format('%s | %s - %s', [RevisionText(TJsonHelper.Int(LItem, C_FIELD_REVISION_NO)),
+        TJsonHelper.Str(LItem, C_FIELD_DATE_FROM), TJsonHelper.Str(LItem, C_FIELD_DATE_TO)]));
+  finally
+    cmbPeriodRevision.Items.EndUpdate;
+  end;
+  cmbRoomRevision.Items.Assign(cmbPeriodRevision.Items);
+  ShowRevision;
 end;
 
 procedure TfrmContracts.RevisionSelected(Sender: TObject);
 begin
+  ShowRevision;
+end;
+
+// Kutuların satırları FRevisions ile aynı sıradadır. Revizyon seçimi üç sekmede ortaktır (FRevisionGrid.CurrentID).
+procedure TfrmContracts.cmbRevisionChange(Sender: TObject);
+var
+  LIndex: Integer;
+begin
+  LIndex := TComboBox(Sender).ItemIndex;
+  if (LIndex < 0) or (LIndex >= FRevisions.Count) then
+    Exit;
+  FRevisionGrid.SelectID(TJsonHelper.Int(FRevisions[LIndex], C_FIELD_REVISION_ID));
+  ShowRevision;
+end;
+
+procedure TfrmContracts.ShowRevision;
+var
+  LIndex: Integer;
+begin
+  for LIndex := 0 to FRevisions.Count - 1 do
+  begin
+    if TJsonHelper.Int(FRevisions[LIndex], C_FIELD_REVISION_ID) = FRevisionGrid.CurrentID then
+    begin
+      cmbPeriodRevision.ItemIndex := LIndex;
+      cmbRoomRevision.ItemIndex   := LIndex;
+    end;
+  end;
   ShowRemarks;
+  ShowPeriods;
+  ShowRooms;
+end;
+
+// Seçili revizyonun dönemleri. Aynı kodu taşıyan dönemlerin fiyatı ortaktır.
+procedure TfrmContracts.ShowPeriods;
+var
+  LItem: TJSONObject;
+  LRows: TArray<TRecordRow>;
+begin
+  LRows := nil;
+  for LItem in FPeriods do
+  begin
+    if TJsonHelper.Int(LItem, C_FIELD_REVISION_ID) = FRevisionGrid.CurrentID then
+      LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'PeriodID'),
+        [TJsonHelper.Str(LItem, 'Code'), TJsonHelper.Str(LItem, C_FIELD_DATE_FROM),
+        TJsonHelper.Str(LItem, C_FIELD_DATE_TO), TJsonHelper.Str(LItem, 'Days'), NumberText(LItem, 'MinStay'),
+        NumberText(LItem, 'ReleaseDays'), ChoiceName(C_KIND_PERIOD_CHANGE, TJsonHelper.Int(LItem, 'ChangeID'))])];
+  end;
+  FPeriodGrid.SetRows(LRows, C_NO_ID);
+end;
+
+// Seçili revizyonun odaları. Son seçilen oda bu revizyonda da varsa seçili kalır, yoksa ilk oda seçilir.
+procedure TfrmContracts.ShowRooms;
+var
+  LID: Integer;
+  LItem: TJSONObject;
+  LRows: TArray<TRecordRow>;
+  LSelectID: Integer;
+begin
+  LSelectID := C_NO_ID;
+  LRows     := nil;
+  for LItem in FRooms do
+  begin
+    if TJsonHelper.Int(LItem, C_FIELD_REVISION_ID) = FRevisionGrid.CurrentID then
+    begin
+      LID := TJsonHelper.Int(LItem, C_FIELD_CONTRACT_ROOM);
+      if (LSelectID = C_NO_ID) or (TJsonHelper.Int(LItem, C_FIELD_ROOM_ID) = FRoomID) then
+        LSelectID := LID;
+      LRows := LRows + [TRecordRow.Create(LID, [TJsonHelper.Str(LItem, 'RoomName'),
+        TJsonHelper.Str(LItem, 'ContractCode'), TJsonHelper.Str(LItem, 'BaseCode'),
+        TJsonHelper.Str(LItem, 'BaseFormula'), TJsonHelper.Str(LItem, 'SellingCode'), LimitText(LItem, 'Adult'),
+        LimitText(LItem, 'Child'), LimitText(LItem, 'Infant'), NumberText(LItem, 'MaxPax'),
+        FlagText(LItem, 'ExtraInfant'), NumberText(LItem, 'PaxCount'), NumberText(LItem, C_FIELD_ALLOTMENT),
+        NumberText(LItem, C_FIELD_GUARANTEED), NumberText(LItem, C_FIELD_SINGLE_USE)])];
+    end;
+  end;
+  FRoomGrid.SetRows(LRows, LSelectID);
+  LoadRoom;
+end;
+
+procedure TfrmContracts.RoomSelected(Sender: TObject);
+var
+  LItem: TJSONObject;
+begin
+  for LItem in FRooms do
+  begin
+    if TJsonHelper.Int(LItem, C_FIELD_CONTRACT_ROOM) = FRoomGrid.CurrentID then
+      FRoomID := TJsonHelper.Int(LItem, C_FIELD_ROOM_ID);
+  end;
+  LoadRoom;
+end;
+
+// Seçili odanın kombinasyonları ve operatör payları; yalnızca Rooms sekmesi açıkken okunur.
+procedure TfrmContracts.LoadRoom;
+var
+  LClient: THVApiClient;
+  LID: Integer;
+  LItem: TJSONObject;
+  LPaxFilter: string;
+  LRoomID: Integer;
+  LSelf: TfrmContracts;
+  LShareFilter: string;
+begin
+  LID := FRoomGrid.CurrentID;
+  if (pgcDetails.ActivePage <> tabRooms) or (LID = FLoadedRoomID) then
+    Exit;
+  FLoadedRoomID := LID;
+  FPaxGrid.SetRows(nil, C_NO_ID);
+  FRoomShareGrid.SetRows(nil, C_NO_ID);
+  if LID = C_NO_ID then
+    Exit;
+  LRoomID := C_NO_ID;
+  for LItem in FRooms do
+  begin
+    if TJsonHelper.Int(LItem, C_FIELD_CONTRACT_ROOM) = LID then
+      LRoomID := TJsonHelper.Int(LItem, C_FIELD_ROOM_ID);
+  end;
+  LPaxFilter   := Format('{"Language":"%s","ContractRoomID":%d}', [TLocalizer.Language, LID]);
+  LShareFilter := Format('{"Language":"%s","ContractID":%d,"RoomID":%d}', [TLocalizer.Language, FRecordID, LRoomID]);
+  LClient      := TAppContext.Client;
+  LSelf        := Self;
+  RunRequest(
+    function: string
+    begin
+      Result := '{"' + C_PART_PAXES + '":' + LClient.EntityList(C_ENTITY_ROOM_PAXES, LPaxFilter) +
+        ',"' + C_PART_SHARES + '":' + LClient.EntityList(C_ENTITY_ROOM_SHARES, LShareFilter) + '}';
+    end,
+    procedure(AJson: string; AError: string)
+    begin
+      // Beklerken başka odaya geçildiyse yanıt atılır.
+      if LSelf.FLoadedRoomID = LID then
+      begin
+        if AError <> '' then
+        begin
+          LSelf.FLoadedRoomID := C_NO_ID;
+          LSelf.ShowInfo(AError);
+        end
+        else
+          LSelf.ApplyRoom(AJson);
+      end;
+    end);
+end;
+
+procedure TfrmContracts.ApplyRoom(const AJson: string);
+var
+  LItem: TJSONObject;
+  LItems: TContractItems;
+  LRoot: TJSONValue;
+  LRows: TArray<TRecordRow>;
+begin
+  LRoot := TJSONObject.ParseJSONValue(AJson);
+  try
+    LRows  := nil;
+    LItems := ReadItems(LRoot, C_PART_PAXES);
+    try
+      for LItem in LItems do
+        LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'ContractPaxID'),
+          [TJsonHelper.Str(LItem, 'Adult'), NumberText(LItem, 'Child'), TJsonHelper.Str(LItem, 'ChildText'),
+          TJsonHelper.Str(LItem, 'AdultMultiply'), TJsonHelper.Str(LItem, 'ChildMultiply'),
+          FlagText(LItem, 'IsOpen'), FlagText(LItem, 'IsVisible')])];
+    finally
+      LItems.Free;
+    end;
+    FPaxGrid.SetRows(LRows, C_NO_ID);
+    LRows  := nil;
+    LItems := ReadItems(LRoot, C_PART_SHARES);
+    try
+      for LItem in LItems do
+        LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'RoomShareID'),
+          [TJsonHelper.Str(LItem, C_FIELD_OPERATOR_NAME), TJsonHelper.Str(LItem, 'RoomCode'),
+          FlagText(LItem, 'IsOpen'), FlagText(LItem, 'IsExporting'), NumberText(LItem, C_FIELD_ALLOTMENT),
+          NumberText(LItem, C_FIELD_GUARANTEED), NumberText(LItem, C_FIELD_SINGLE_USE),
+          TJsonHelper.Str(LItem, 'PoolCode')])];
+    finally
+      LItems.Free;
+    end;
+    FRoomShareGrid.SetRows(LRows, C_NO_ID);
+  finally
+    LRoot.Free;
+  end;
 end;
 
 // Seçili revizyonun açıklaması (en çok 3.200 karakter) tablonun altında durur.
@@ -1021,7 +1354,8 @@ begin
   LText := '';
   for LItem in FRevisions do
   begin
-    if (FRevisionGrid.CurrentID <> C_NO_ID) and (TJsonHelper.Int(LItem, 'RevisionID') = FRevisionGrid.CurrentID) then
+    if (FRevisionGrid.CurrentID <> C_NO_ID) and
+      (TJsonHelper.Int(LItem, C_FIELD_REVISION_ID) = FRevisionGrid.CurrentID) then
       LText := TJsonHelper.Str(LItem, C_FIELD_REMARKS);
   end;
   mmoRemarks.Text := AdjustLineBreaks(LText);

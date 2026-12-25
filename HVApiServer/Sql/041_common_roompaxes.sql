@@ -4,6 +4,7 @@
    CrudRooms'u değiştirmez, oda kaydından sonra üreticiyi CrudRooms çağırır (039'daki çağrı).
 
    Yordamlar:
+     BuildRoomPaxes    : üretim kuralları (iç yordam; kontrat odaları da kullanır, Sql\096).
      SetRoomPaxes      : kombinasyon üreticisi (eski [tscommon].[tspSetRoomPaxes], set-based). İç yordam; yetki
                          denetimi yapmaz (CrudRooms ve bakım script'leri çağırır). @Preview = 1: hiçbir kayda
                          yazmaz, sonucu [common].[RoomPaxesGenerated] tablosuna koyar (aktarılan veriyle
@@ -78,85 +79,23 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE [common].[SetRoomPaxes]
-(
-    @RoomID       int = 0,
-    @HotelID      int = 0,
-    @UserId       int,
-    @UserTerminal nvarchar(60),
-    @Preview      bit = 0
-)
+/* Kombinasyon üreticisinin çekirdeği: çağıranın doldurduğu #Rooms'tan #AdultsOld, #Adults ve #Paxes tablolarını
+   doldurur; hiçbir kayda yazmaz. Dört tabloyu çağıran açar (SetRoomPaxes ve [contract].[SetContractRoomPaxes], 096).
+   #Rooms.[RoomID] yalnızca anahtardır: otel odasında RoomID, kontrat odasında ContractRoomID. */
+CREATE OR ALTER PROCEDURE [common].[BuildRoomPaxes]
 AS
 BEGIN
     SET NOCOUNT ON;
-    SET XACT_ABORT ON;
 
     DECLARE @CalcAscending int = 21923;   -- ChildCalculation: Age Ascending
     DECLARE @CalcEntered   int = 21924;   -- ChildCalculation: Entered Order
-    DECLARE @PaxIconID     int = 1465;
-
-    CREATE TABLE #Rooms
-    (
-        [RoomID]      int           NOT NULL PRIMARY KEY,
-        [HotelID]     int           NOT NULL,
-        [Order]       smallint      NOT NULL,
-        [ChildrenID]  int           NOT NULL,
-        [RoomCode]    nvarchar(10)  NOT NULL,
-        [AlterCode]   varchar(10)   NOT NULL,
-        [BaseCode]    varchar(10)   NOT NULL,
-        [BaseValues]  varchar(20)   NOT NULL,
-        [StdBed]      smallint      NOT NULL,
-        [AdultMin]    smallint      NOT NULL,
-        [AdultMax]    smallint      NOT NULL,
-        [ChildMax]    smallint      NOT NULL,
-        [MaxPax]      smallint      NOT NULL,
-        [InfantAge]   numeric(6, 2) NOT NULL,
-        [AdultOnly]   bit           NOT NULL,
-        [Details]     varchar(max)  NOT NULL
-    );
-
-    INSERT INTO #Rooms
-    SELECT R.[RoomID], R.[HotelID], R.[Order], ISNULL(R.[ChildrenID], 0), LEFT(R.[RoomCode], 10),
-           LEFT(R.[AlterCode], 10), LEFT(R.[BaseCode], 10), R.[BaseValues],
-           IIF(R.[StandartBed] > 0, R.[StandartBed], R.[AdultMin]), R.[AdultMin], R.[AdultMax],
-           IIF(R.[ChildMax] > 5, 5, R.[ChildMax]),
-           IIF(R.[MaxPax] > 0, R.[MaxPax], R.[AdultMax] + R.[ChildMax]), R.[InfantAge],
-           IIF(ISNULL(TRY_CONVERT(int, JSON_VALUE(IIF(ISJSON(H.[Details]) = 1, H.[Details], '{}'),
-                                                  '$.Operationals.AdultOnly')), 0) = 1, 1, 0),
-           IIF(ISJSON(R.[Details]) = 1, R.[Details], '{}')
-    FROM   [common].[Rooms] AS R
-           INNER JOIN [common].[Hotels] AS H
-                   ON H.[HotelID] = R.[HotelID]
-                  AND H.[Active] = 1
-    WHERE  R.[Active] = 1
-    AND    (ISNULL(@RoomID, 0) <= 0 OR R.[RoomID] = @RoomID)
-    AND    (ISNULL(@HotelID, 0) <= 0 OR R.[HotelID] = @HotelID);
-
-    IF NOT EXISTS (SELECT 1 FROM #Rooms)
-        RETURN;
 
     /* Yetişkin çarpanları: kayıttaki liste ve odanın aralığı. */
-    CREATE TABLE #AdultsOld
-    (
-        [RoomID] int           NOT NULL,
-        [Adult]  smallint      NOT NULL,
-        [Multi]  numeric(8, 3) NOT NULL,
-        [Ord]    int           NOT NULL
-    );
-
     INSERT INTO #AdultsOld
     SELECT R.[RoomID], ISNULL(A.[Adult], 0), ISNULL(A.[Multi], 0), CAST(J.[key] AS int)
     FROM   #Rooms AS R
            CROSS APPLY OPENJSON(R.[Details], N'$.Adults') AS J
            CROSS APPLY OPENJSON(J.[value]) WITH ([Adult] smallint, [Multi] numeric(8, 3)) AS A;
-
-    CREATE TABLE #Adults
-    (
-        [RoomID] int           NOT NULL,
-        [Adult]  smallint      NOT NULL,
-        [Multi]  numeric(8, 3) NOT NULL,
-        PRIMARY KEY ([RoomID], [Adult])
-    );
 
     WITH Numbers AS
     (
@@ -178,32 +117,6 @@ BEGIN
     FROM   #Rooms AS R
            INNER JOIN Numbers AS N
                    ON N.[N] BETWEEN R.[AdultMin] AND R.[AdultMax];
-
-    -- Liste aralığı birebir karşılamıyorsa (sayı, aralık dışı satır, eksik yetişkin) kayda yazılır.
-    UPDATE C
-    SET    C.[Details]         = JSON_MODIFY(R.[Details], N'$.Adults',
-                                             JSON_QUERY((SELECT A.[Adult] AS [Adult], A.[Multi] AS [Multi]
-                                                         FROM   #Adults AS A
-                                                         WHERE  A.[RoomID] = R.[RoomID]
-                                                         ORDER BY A.[Adult]
-                                                         FOR JSON PATH))),
-           C.[UpdatedBy]       = @UserId,
-           C.[UpdatedTerminal] = @UserTerminal,
-           C.[UpdatedAt]       = SYSUTCDATETIME()
-    FROM   [common].[Rooms] AS C
-           INNER JOIN #Rooms AS R
-                   ON R.[RoomID] = C.[RoomID]
-    WHERE  @Preview = 0
-    AND    R.[AdultMax] >= R.[AdultMin]
-    AND    ((SELECT COUNT(*) FROM #AdultsOld AS O WHERE O.[RoomID] = R.[RoomID]) <> R.[AdultMax] - R.[AdultMin] + 1
-            OR EXISTS (SELECT 1
-                       FROM   #AdultsOld AS O
-                       WHERE  O.[RoomID] = R.[RoomID]
-                       AND    (O.[Adult] < R.[AdultMin] OR O.[Adult] > R.[AdultMax]))
-            OR (SELECT COUNT(DISTINCT O.[Adult])
-                FROM   #AdultsOld AS O
-                WHERE  O.[RoomID] = R.[RoomID]
-                AND    O.[Adult] BETWEEN R.[AdultMin] AND R.[AdultMax]) <> R.[AdultMax] - R.[AdultMin] + 1);
 
     /* Çocuk yaş bantları: Ord = çocuk x 10 + bant (N0 bandın başı, N1..N5 bant sonları). */
     CREATE TABLE #Ages
@@ -333,23 +246,6 @@ BEGIN
     OPTION (MAXRECURSION 10);
 
     /* Kopya silme ve sıra numarası. Kopya anahtarı: çocukların bantları sıralı (sıra farkı yok sayılır). */
-    CREATE TABLE #Paxes
-    (
-        [RoomID]   int           NOT NULL,
-        [PaxOrder] smallint      NOT NULL,
-        [Adult]    smallint      NOT NULL,
-        [Child]    smallint      NOT NULL,
-        [Multi]    numeric(8, 3) NOT NULL,
-        [ChdMulti] numeric(7, 3) NOT NULL,
-        [Infant]   bit           NOT NULL,
-        [C10] smallint NOT NULL, [C11] numeric(6, 2) NOT NULL, [C12] numeric(6, 2) NOT NULL,
-        [C20] smallint NOT NULL, [C21] numeric(6, 2) NOT NULL, [C22] numeric(6, 2) NOT NULL,
-        [C30] smallint NOT NULL, [C31] numeric(6, 2) NOT NULL, [C32] numeric(6, 2) NOT NULL,
-        [C40] smallint NOT NULL, [C41] numeric(6, 2) NOT NULL, [C42] numeric(6, 2) NOT NULL,
-        [C50] smallint NOT NULL, [C51] numeric(6, 2) NOT NULL, [C52] numeric(6, 2) NOT NULL,
-        PRIMARY KEY ([RoomID], [PaxOrder])
-    );
-
     WITH Keyed AS
     (
         SELECT C.*, R.[ChildrenID], R.[InfantAge],
@@ -394,6 +290,125 @@ BEGIN
            K.[C40], K.[C41], K.[C42], K.[C50], K.[C51], K.[C52]
     FROM   Ranked AS K
     WHERE  K.[Copy] = 1;
+END
+GO
+
+CREATE OR ALTER PROCEDURE [common].[SetRoomPaxes]
+(
+    @RoomID       int = 0,
+    @HotelID      int = 0,
+    @UserId       int,
+    @UserTerminal nvarchar(60),
+    @Preview      bit = 0
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @PaxIconID int = 1465;
+
+    CREATE TABLE #Rooms
+    (
+        [RoomID]      int           NOT NULL PRIMARY KEY,
+        [HotelID]     int           NOT NULL,
+        [Order]       smallint      NOT NULL,
+        [ChildrenID]  int           NOT NULL,
+        [RoomCode]    nvarchar(10)  NOT NULL,
+        [AlterCode]   varchar(10)   NOT NULL,
+        [BaseCode]    varchar(10)   NOT NULL,
+        [BaseValues]  varchar(20)   NOT NULL,
+        [StdBed]      smallint      NOT NULL,
+        [AdultMin]    smallint      NOT NULL,
+        [AdultMax]    smallint      NOT NULL,
+        [ChildMax]    smallint      NOT NULL,
+        [MaxPax]      smallint      NOT NULL,
+        [InfantAge]   numeric(6, 2) NOT NULL,
+        [AdultOnly]   bit           NOT NULL,
+        [Details]     varchar(max)  NOT NULL
+    );
+
+    INSERT INTO #Rooms
+    SELECT R.[RoomID], R.[HotelID], R.[Order], ISNULL(R.[ChildrenID], 0), LEFT(R.[RoomCode], 10),
+           LEFT(R.[AlterCode], 10), LEFT(R.[BaseCode], 10), R.[BaseValues],
+           IIF(R.[StandartBed] > 0, R.[StandartBed], R.[AdultMin]), R.[AdultMin], R.[AdultMax],
+           IIF(R.[ChildMax] > 5, 5, R.[ChildMax]),
+           IIF(R.[MaxPax] > 0, R.[MaxPax], R.[AdultMax] + R.[ChildMax]), R.[InfantAge],
+           IIF(ISNULL(TRY_CONVERT(int, JSON_VALUE(IIF(ISJSON(H.[Details]) = 1, H.[Details], '{}'),
+                                                  '$.Operationals.AdultOnly')), 0) = 1, 1, 0),
+           IIF(ISJSON(R.[Details]) = 1, R.[Details], '{}')
+    FROM   [common].[Rooms] AS R
+           INNER JOIN [common].[Hotels] AS H
+                   ON H.[HotelID] = R.[HotelID]
+                  AND H.[Active] = 1
+    WHERE  R.[Active] = 1
+    AND    (ISNULL(@RoomID, 0) <= 0 OR R.[RoomID] = @RoomID)
+    AND    (ISNULL(@HotelID, 0) <= 0 OR R.[HotelID] = @HotelID);
+
+    IF NOT EXISTS (SELECT 1 FROM #Rooms)
+        RETURN;
+
+    /* Yetişkin çarpanları (#AdultsOld: kayıttaki liste, #Adults: odanın aralığı) ve kombinasyonlar. */
+    CREATE TABLE #AdultsOld
+    (
+        [RoomID] int           NOT NULL,
+        [Adult]  smallint      NOT NULL,
+        [Multi]  numeric(8, 3) NOT NULL,
+        [Ord]    int           NOT NULL
+    );
+
+    CREATE TABLE #Adults
+    (
+        [RoomID] int           NOT NULL,
+        [Adult]  smallint      NOT NULL,
+        [Multi]  numeric(8, 3) NOT NULL,
+        PRIMARY KEY ([RoomID], [Adult])
+    );
+
+    CREATE TABLE #Paxes
+    (
+        [RoomID]   int           NOT NULL,
+        [PaxOrder] smallint      NOT NULL,
+        [Adult]    smallint      NOT NULL,
+        [Child]    smallint      NOT NULL,
+        [Multi]    numeric(8, 3) NOT NULL,
+        [ChdMulti] numeric(7, 3) NOT NULL,
+        [Infant]   bit           NOT NULL,
+        [C10] smallint NOT NULL, [C11] numeric(6, 2) NOT NULL, [C12] numeric(6, 2) NOT NULL,
+        [C20] smallint NOT NULL, [C21] numeric(6, 2) NOT NULL, [C22] numeric(6, 2) NOT NULL,
+        [C30] smallint NOT NULL, [C31] numeric(6, 2) NOT NULL, [C32] numeric(6, 2) NOT NULL,
+        [C40] smallint NOT NULL, [C41] numeric(6, 2) NOT NULL, [C42] numeric(6, 2) NOT NULL,
+        [C50] smallint NOT NULL, [C51] numeric(6, 2) NOT NULL, [C52] numeric(6, 2) NOT NULL,
+        PRIMARY KEY ([RoomID], [PaxOrder])
+    );
+
+    EXECUTE [common].[BuildRoomPaxes];
+
+    -- Liste aralığı birebir karşılamıyorsa (sayı, aralık dışı satır, eksik yetişkin) kayda yazılır.
+    UPDATE C
+    SET    C.[Details]         = JSON_MODIFY(R.[Details], N'$.Adults',
+                                             JSON_QUERY((SELECT A.[Adult] AS [Adult], A.[Multi] AS [Multi]
+                                                         FROM   #Adults AS A
+                                                         WHERE  A.[RoomID] = R.[RoomID]
+                                                         ORDER BY A.[Adult]
+                                                         FOR JSON PATH))),
+           C.[UpdatedBy]       = @UserId,
+           C.[UpdatedTerminal] = @UserTerminal,
+           C.[UpdatedAt]       = SYSUTCDATETIME()
+    FROM   [common].[Rooms] AS C
+           INNER JOIN #Rooms AS R
+                   ON R.[RoomID] = C.[RoomID]
+    WHERE  @Preview = 0
+    AND    R.[AdultMax] >= R.[AdultMin]
+    AND    ((SELECT COUNT(*) FROM #AdultsOld AS O WHERE O.[RoomID] = R.[RoomID]) <> R.[AdultMax] - R.[AdultMin] + 1
+            OR EXISTS (SELECT 1
+                       FROM   #AdultsOld AS O
+                       WHERE  O.[RoomID] = R.[RoomID]
+                       AND    (O.[Adult] < R.[AdultMin] OR O.[Adult] > R.[AdultMax]))
+            OR (SELECT COUNT(DISTINCT O.[Adult])
+                FROM   #AdultsOld AS O
+                WHERE  O.[RoomID] = R.[RoomID]
+                AND    O.[Adult] BETWEEN R.[AdultMin] AND R.[AdultMax]) <> R.[AdultMax] - R.[AdultMin] + 1);
 
     /* Deneme: sonuç yalnızca [common].[RoomPaxesGenerated]'a yazılır (odaların önceki deneme satırları silinir). */
     IF @Preview = 1

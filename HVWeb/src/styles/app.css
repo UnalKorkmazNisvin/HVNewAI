@@ -696,3 +696,11 @@ select.factsheets-select { max-width: 280px; }
 .contracts-fields dd { margin: 0; min-height: 20px; }
 .contracts-fields .wide { grid-column: 1 / -1; }
 .contracts-remarks { margin: 0; padding: var(--hv-space-s) var(--hv-space-m); white-space: pre-wrap; border-top: 1px solid var(--hv-color-border-default); }
+.contracts .panel-tabs { overflow-x: auto; }
+.contracts-revision { padding: var(--hv-space-s) var(--hv-space-m); }
+.contracts-rooms { max-height: 300px; overflow: auto; }
+.contracts-room { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: var(--hv-space-m); align-items: start; }
+.contracts-room > section { min-width: 0; }
+.contracts-revision .factsheets-select { max-width: 100%; }
+.contracts-room .contracts-title { padding: var(--hv-space-m) var(--hv-space-m) var(--hv-space-s); }
+.contracts-room .table-wrap { max-height: 320px; overflow: auto; }

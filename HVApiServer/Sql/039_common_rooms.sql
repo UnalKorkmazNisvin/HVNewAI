@@ -23,8 +23,9 @@
              - Single oda (AdultMax = 1): Details.Adults içindeki tek yetişkin çarpanı 1 ise 1,5 yazılır.
              - Güncellemede Category / View / Building 0 ya da NULL gelirse kayıttaki değer korunur.
              - Oda yazıldıktan sonra kişi kombinasyonları üretilir ([common].[SetRoomPaxes], 041).
-             Taşınmayanlar (ayrı adım): çocuk yaş bantlarının onarımı, kontratta / rezervasyonda kullanılan
-             odanın silinmemesi (kontrat ve rezervasyon tabloları yeni sistemde henüz yok).
+             - Bir kontratta açık olan oda silinemez (409; [contract].[ContractRooms], Sql\096).
+             Taşınmayanlar (ayrı adım): çocuk yaş bantlarının onarımı, rezervasyonda kullanılan odanın
+             silinmemesi (rezervasyon tabloları yeni sistemde henüz yok).
    ============================================================================ */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -379,6 +380,19 @@ BEGIN
 
             IF @Request = 'UPDATE' AND ISNULL(NULLIF(@HotelIn, 0), @RowHotel) <> @RowHotel
                 EXECUTE [system].[RaiseError] 422, 0, N'The hotel of a room cannot be changed.';
+
+            IF @Request = 'DELETE'
+               AND EXISTS (SELECT 1
+                           FROM   [contract].[ContractRooms] AS X WITH (UPDLOCK, HOLDLOCK)
+                                  INNER JOIN [contract].[ContractRevisions] AS V
+                                          ON  V.[RevisionID] = X.[RevisionID]
+                                          AND V.[Active] = 1
+                                  INNER JOIN [contract].[Contracts] AS K
+                                          ON  K.[ContractID] = V.[ContractID]
+                                          AND K.[Active] = 1
+                           WHERE  X.[RoomID] = @RoomID
+                           AND    X.[Active] = 1)
+                EXECUTE [system].[RaiseError] 409, 0, N'The room is used by a contract and cannot be deleted.';
 
             SET @HotelID = @RowHotel;
 

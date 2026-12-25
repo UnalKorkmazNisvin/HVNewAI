@@ -6,9 +6,9 @@ uses
   uEntityRepository;
 
 type
-  /// [contract] şemasındaki tabloların (kontratlar, revizyonlar, paylaşımlar, iptal koşulları) genel "entities"
-  /// uçlarına kaydı. Kalıp uExcursionEntities ile aynıdır: tabloya özel servis ya da SQL metni yoktur; yordamın
-  /// parametreleri veritabanından okunur. Yetki ve iş kuralları yordamların içindedir.
+  /// [contract] şemasındaki tabloların (kontratlar, revizyonlar, paylaşımlar, iptal koşulları, dönemler,
+  /// odalar) genel "entities" uçlarına kaydı. Kalıp uExcursionEntities ile aynıdır: tabloya özel servis ya da SQL metni
+  /// yoktur; yordamın parametreleri veritabanından okunur. Yetki ve iş kuralları yordamların içindedir.
   TContractEntities = class
   public
     /// Ad büyük/küçük harfe bakılmadan aranır; tablo bu listede yoksa False döner.
@@ -27,7 +27,7 @@ const
 
   // Otel kontratları (Sql\093_contract_contracts.sql; form 10240, okumada 10239 da yeter). Alt tablolar @ContractID
   // süzgeciyle okunur. Kontrat girişi eski sistemdeyken (SystemParameters 'ContractEntryOpen' = 0) kayıt 422 döner.
-  C_ENTITIES: array[0..3] of TEntityInfo = (
+  C_ENTITIES: array[0..7] of TEntityInfo = (
     // Liste @View 1 ile seçim listelerini verir; CREATE ilk fiyatı ve varsayılan paylaşımları da ekler.
     (Name: 'contracts'; Schema: C_SCHEMA; ListProc: 'GetContractsList';
      ItemProc: 'GetContractsItem'; CrudProc: 'CrudContracts'; KeyParam: 'ContractID'),
@@ -36,7 +36,17 @@ const
     (Name: 'contractshares'; Schema: C_SCHEMA; ListProc: 'GetContractSharesList';
      ItemProc: ''; CrudProc: 'CrudContractShares'; KeyParam: 'ShareID'),
     (Name: 'contractcancellations'; Schema: C_SCHEMA; ListProc: 'GetContractCancellationsList';
-     ItemProc: ''; CrudProc: 'CrudContractCancellations'; KeyParam: 'CancellationID'));
+     ItemProc: ''; CrudProc: 'CrudContractCancellations'; KeyParam: 'CancellationID'),
+    // Dönemler (form 10242) ve odalar (form 10241); Sql\096_contract_rooms.sql. Kombinasyonlar @ContractRoomID
+    // ile okunur; kombinasyonların ve operatör paylarının satırları sunucuda oluşur, istemciden yalnızca UPDATE edilir.
+    (Name: 'contractperiods'; Schema: C_SCHEMA; ListProc: 'GetContractPeriodsList';
+     ItemProc: ''; CrudProc: 'CrudContractPeriods'; KeyParam: 'PeriodID'),
+    (Name: 'contractrooms'; Schema: C_SCHEMA; ListProc: 'GetContractRoomsList';
+     ItemProc: ''; CrudProc: 'CrudContractRooms'; KeyParam: 'ContractRoomID'),
+    (Name: 'contractroompaxes'; Schema: C_SCHEMA; ListProc: 'GetContractRoomPaxesList';
+     ItemProc: ''; CrudProc: 'CrudContractRoomPaxes'; KeyParam: 'ContractPaxID'),
+    (Name: 'contractroomshares'; Schema: C_SCHEMA; ListProc: 'GetContractRoomSharesList';
+     ItemProc: ''; CrudProc: 'CrudContractRoomShares'; KeyParam: 'RoomShareID'));
 
 class function TContractEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

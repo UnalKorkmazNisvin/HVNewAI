@@ -1,10 +1,17 @@
 import type { EntityRow, ListRequest } from '../../api/entities';
 
-/** Otel kontratları (form 10239 / 10240; Sql 093; masaüstü TfrmContracts). */
+/** Otel kontratları (form 10239 / 10240 / 10241 / 10242; Sql 093 ve 096; masaüstü TfrmContracts). */
 export const C_ENTITY_CONTRACTS = 'contracts';
 export const C_ENTITY_REVISIONS = 'contractrevisions';
 export const C_ENTITY_SHARES = 'contractshares';
 export const C_ENTITY_CANCELLATIONS = 'contractcancellations';
+export const C_ENTITY_PERIODS = 'contractperiods';
+export const C_ENTITY_ROOMS = 'contractrooms';
+export const C_ENTITY_ROOM_PAXES = 'contractroompaxes';
+export const C_ENTITY_ROOM_SHARES = 'contractroomshares';
+/** Sayfa türleri ([system].[EntityFormID]): menüden açılan form ekranı kendi sekmesiyle açar. */
+export const C_TYPE_PERIODS = 2;
+export const C_TYPE_ROOMS = 3;
 export const C_VIEW_CHOICES = 1;
 export const C_PAGE_SIZE = 100;
 
@@ -70,6 +77,18 @@ export function contractsRequest(ALanguage: string, AFilter: ContractFilter, APa
     Page: APage,
     PageSize: C_PAGE_SIZE,
   };
+}
+
+/** "1 - 3"; iki sınır aynıysa tek sayı. */
+export function limitText(AMin: unknown, AMax: unknown): string {
+  const LMin = Number(AMin ?? 0);
+  const LMax = Number(AMax ?? 0);
+  return LMin === LMax ? String(LMax) : `${LMin} - ${LMax}`;
+}
+
+/** Seçilen oda; revizyonda yoksa ilk oda. Oda RoomID ile izlenir: revizyon değişince aynı oda seçili kalır. */
+export function roomOf(ARooms: EntityRow[], ARoomId: number): EntityRow | undefined {
+  return ARooms.find((R) => Number(R.RoomID) === ARoomId) ?? ARooms[0];
 }
 
 /** "101 - 200 / 2764"; kayıt yoksa "0". */

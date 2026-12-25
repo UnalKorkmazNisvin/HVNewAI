@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { C_NO_FILTER, choiceName, contractFields, contractsRequest, parseChoices, rangeText } from './contracts';
+import { C_NO_FILTER, choiceName, contractFields, contractsRequest, limitText, parseChoices, rangeText, roomOf } from './contracts';
 
 const C_CHOICES = parseChoices([
   { Kind: 'Usage', ID: 13806, Name: 'Buying' },
@@ -29,6 +29,19 @@ describe('contracts', () => {
     expect(rangeText(2, 100, 2764)).toBe('101 - 200 / 2764');
     expect(rangeText(28, 64, 2764)).toBe('2701 - 2764 / 2764');
     expect(rangeText(1, 0, 0)).toBe('0');
+  });
+
+  it('writes the capacity limits', () => {
+    expect(limitText(1, 3)).toBe('1 - 3');
+    expect(limitText(0, 0)).toBe('0');
+    expect(limitText(2, 2)).toBe('2');
+  });
+
+  it('keeps the same room when the revision changes', () => {
+    const LRooms = [{ ContractRoomID: 10, RoomID: 1 }, { ContractRoomID: 11, RoomID: 2 }];
+    expect(roomOf(LRooms, 2)?.ContractRoomID).toBe(11);
+    expect(roomOf(LRooms, 9)?.ContractRoomID).toBe(10);
+    expect(roomOf([], 2)).toBeUndefined();
   });
 
   it('builds the contract fields; zero means not specified', () => {

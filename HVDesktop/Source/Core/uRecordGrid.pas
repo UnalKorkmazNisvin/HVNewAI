@@ -46,6 +46,8 @@ type
     /// Satırları gösterir ve ASelectID'li kaydı (yoksa hiçbirini) seçili yapar; OnSelect çağrılmaz.
     procedure SetRows(const ARows: TArray<TRecordRow>; ASelectID: Integer);
     procedure ClearSelection;
+    /// Kaydı seçili yapar (tabloda yoksa seçim değişmez); OnLeave ve OnSelect çağrılmaz.
+    procedure SelectID(AID: Integer);
     procedure SizeColumns;
     property CurrentID: Integer read FCurrentID;
     property OnLeave: TRecordLeaveEvent read FOnLeave write FOnLeave;
@@ -180,6 +182,14 @@ procedure TRecordGrid.ClearSelection;
 begin
   FCurrentID := C_NO_ID;
   FGrid.Invalidate;
+end;
+
+procedure TRecordGrid.SelectID(AID: Integer);
+begin
+  if RowOf(AID) = C_NO_ROW then
+    Exit;
+  FCurrentID := AID;
+  ShowCurrent;
 end;
 
 // OnClick fareyle ve ok tuşlarıyla satır değişince gelir; grup başlığı ve aynı kayıt sonuç doğurmaz.
