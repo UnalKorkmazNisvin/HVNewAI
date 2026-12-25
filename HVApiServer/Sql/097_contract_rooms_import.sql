@@ -150,6 +150,7 @@ BEGIN
                CONVERT(varchar(4000), CONCAT('{"childAges":', ISNULL(JSON_QUERY(J.[Json], '$.childAges'), '[]'),
                                              ',"Adults":', ISNULL(JSON_QUERY(J.[Json], '$.Adults'), '[]'), '}'))
                    COLLATE DATABASE_DEFAULT AS [Details],
+               ISNULL(K.[AlterCode], '') COLLATE DATABASE_DEFAULT AS [CardCode],
                R.[ContractID], IIF(K.[Active] = 1, 1, 0) AS [CardActive],
                IIF(O.[PricingID] <> 13950 OR O.[DurationID] <> R.[DurationID] OR O.[ChildrenID] <> R.[ChildrenID],
                    1, 0) AS [TypesDiffer],
@@ -187,7 +188,8 @@ BEGIN
         FROM   #Rooms AS S
         WHERE  S.[Reason] IS NOT NULL;
 
-        -- Eskide fiyatın türediği oda koduyla yazılıdır: aynı revizyonda o kodu taşıyan ilk oda.
+        -- Eskide fiyatın türediği oda koduyla yazılıdır: aynı revizyonda o kodu taşıyan oda;
+        -- yoksa oda kartında o kodu taşıyan oda (kontratta odaya başka kod verilmiş, baz kodu karttaki gibi kalmıştır).
         UPDATE S
         SET    [BaseRoomID]    = NULLIF(B.[RoomID], S.[RoomID]),
                [SellingRoomID] = (SELECT X.[RoomID] FROM #Rooms AS X
@@ -197,9 +199,11 @@ BEGIN
                OUTER APPLY (SELECT TOP (1) X.[RoomID]
                             FROM   #Rooms AS X
                             WHERE  X.[RevisionID] = S.[RevisionID]
-                            AND    X.[ContractCode] = S.[BaseCode]
+                            AND    S.[BaseCode] IN (X.[ContractCode], X.[CardCode])
+                            AND    S.[BaseCode] <> ''
                             AND    X.[Reason] IS NULL
-                            ORDER BY IIF(X.[ContractRoomID] = S.[ContractRoomID], 0, 1), X.[Order],
+                            ORDER BY IIF(X.[ContractCode] = S.[BaseCode], 0, 1),
+                                     IIF(X.[ContractRoomID] = S.[ContractRoomID], 0, 1), X.[Order],
                                      X.[ContractRoomID]) AS B
         WHERE  S.[Reason] IS NULL;
 
@@ -545,7 +549,7 @@ BEGIN
         WHERE  S.[Reason] IS NULL
         AND    S.[BaseCode] <> ''
         AND    S.[BaseRoomID] IS NULL
-        AND    S.[BaseCode] <> S.[ContractCode]
+        AND    S.[BaseCode] NOT IN (S.[ContractCode], S.[CardCode])
         UNION ALL
         SELECT 'FormulaUnusual', S.[ContractID],
                CONCAT(N'Room ', S.[RoomID], N' (', S.[ContractCode], N'): ', S.[BaseFormula])
