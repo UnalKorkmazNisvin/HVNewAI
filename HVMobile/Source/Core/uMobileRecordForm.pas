@@ -439,8 +439,9 @@ end;
 
 class function TMobileUiTexts.NormalizeKey(const AText: string): string;
 begin
-  // Büyük / küçük harf, kısayol işareti (&) ve fazla boşluk eşlemeyi bozmaz.
-  Result := string.Join(' ', AText.Replace('&', '').Split([' '], TStringSplitOptions.ExcludeEmpty)).ToLower;
+  // Büyük / küçük harf, kısayol işareti (&) ve fazla boşluk eşlemeyi bozmaz. Anahtarlar İngilizcedir; ToLower
+  // Türkçe cihazda "Is" -> "ıs" yapar, eşleme bulunmaz.
+  Result := string.Join(' ', AText.Replace('&', '').Split([' '], TStringSplitOptions.ExcludeEmpty)).ToLowerInvariant;
 end;
 
 class function TMobileUiTexts.CellText(ARow: TJSONArray; AIndex: Integer): string;

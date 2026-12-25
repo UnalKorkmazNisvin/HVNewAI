@@ -6,6 +6,7 @@
      2. [system].[GeographicTimeZone](@GeographicID): kaydın dilimi, boşsa üst kayıtlardaki ilk dolu dilim.
      3. GetGeographicList / GetGeographicItem / CrudGeographics 007'den buraya taşındı (yordam kolondan sonra
         tanımlanmalıdır; nesne tek script'te tanımlıdır). Item EffectiveTimeZoneID de döndürür.
+        GetGeographicList 25.12.2026'da 090'a taşındı (@Status süzgeci).
    Tekrar çalıştırılabilir.
    ============================================================================ */
 SET ANSI_NULLS ON;
@@ -57,37 +58,9 @@ GO
    [system].[Geographics] - coğrafi tanımlar
    ============================================================================ */
 
-/* Aktif kayıtlar. Süzgeçler: @GeographicType <= 0: tümü, @UpperID < 0: tümü. Metinler İngilizce ve @Language dilinde gelir. */
-CREATE OR ALTER PROCEDURE [system].[GetGeographicList]
-(
-    @GeographicType            smallint = 0,
-    @UpperID                   int = -1,
-    @Language                  varchar(3)
-)
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    SELECT T.[GeographicID], T.[GeographicType], T.[GeographicCode], T.[Details], T.[UpperID], T.[ReferID],
-           T.[AlterID], T.[IsoAlpha2Code],
-           T.[IsoAlpha3Code],
-           T.[IsoNumericCode], T.[TruvaID], T.[ReferenceID],
-           T.[ReferenceCode], T.[GroupCode], T.[AlterCode], T.[Latitude], T.[Longitude], T.[DistanceToCityCenter],
-           T.[DistanceToAirport], T.[MinutesToCityCenter], T.[MinutesToAirport], T.[TransferOrder],
-           T.[ReturnTransferOrder], T.[LatestRecordedPopulation], T.[FloatFrom], T.[FloatTo], T.[IntegerFrom],
-           T.[IntegerTo], T.[Category], T.[Level], T.[Status], CAST(IIF(T.[IsCommon] = 1, 1, 0) AS bit) AS [IsCommon],
-           CAST(IIF(T.[IsDefault] = 1, 1, 0) AS bit) AS [IsDefault],
-           CAST(IIF(T.[IsSpecial] = 1, 1, 0) AS bit) AS [IsSpecial], T.[IconID], T.[TimeZoneID], N.TextEN AS NameEN,
-           N.TextUser AS NameUser, H.TextEN AS HintEN, H.TextUser AS HintUser
-    FROM   [system].[Geographics] AS T
-    CROSS APPLY [system].[CaptionTexts](T.[GeographicName], @Language) AS N
-    CROSS APPLY [system].[CaptionTexts](T.[GeographicHint], @Language) AS H
-    WHERE  T.[Active] = 1
-    AND    (ISNULL(@GeographicType, 0) <= 0 OR T.[GeographicType] = @GeographicType)
-    AND    (ISNULL(@UpperID, -1) < 0 OR T.[UpperID] = @UpperID)
-    ORDER BY T.[GeographicType], T.[UpperID], T.[GeographicID]
-    OPTION (RECOMPILE);
-END
+/* [system].[GetGeographicList]: tanımı 090_system_list_status_filter.sql'dedir. Bir nesne tek numaralı script'te tanımlanır
+   (TestSqlScriptsContract); eski tanım @Status süzgeci eklenince kaldırıldı (25.12.2026). */
+PRINT N'[system].[GetGeographicList]: see 090';
 GO
 
 /* Tek kaydın tüm alanları (giriş formu). Kayıt yoksa ya da silinmişse satır dönmez.

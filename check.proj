@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- check.bat tarafından kullanılır: projeleri aynı anda, IDE çıktılarından ayrı bir klasöre derler.
+     BRCC_OutputDir sürüm kaynağını da oraya yazar; depodaki *.res dosyaları değişmez.
+     DCC_ForceExecute: kitaplık yolu uzun olduğundan parametreler yanıt dosyasıyla geçer (yoksa MSB6003).
+     VerInfo_AutoIncVersion=false: açık kalırsa derleme HVDesktop.dproj dosyasındaki sürüm numarasını artırıp dosyayı yeniden yazar. -->
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemDefinitionGroup>
+    <HVProject>
+      <AdditionalProperties>DCC_ExeOutput=$(CheckOut)\%(Filename);DCC_DcuOutput=$(CheckOut)\%(Filename)\dcu\;BRCC_OutputDir=$(CheckOut)\%(Filename)\res\</AdditionalProperties>
+    </HVProject>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <HVProject Include="HVDesktop\HVDesktop.dproj"/>
+    <HVProject Include="HVApiServer\HVApiService.dproj"/>
+    <HVProject Include="HVApiServer\HVApiManager.dproj"/>
+    <HVProject Include="HVTests\HVTests.dproj"/>
+  </ItemGroup>
+  <Target Name="Build">
+    <MakeDir Directories="$(CheckOut)\%(HVProject.Filename)\dcu;$(CheckOut)\%(HVProject.Filename)\res"/>
+    <MSBuild Projects="@(HVProject)" Targets="Build" Properties="Config=Debug;Platform=Win64;DCC_ForceExecute=true;VerInfo_AutoIncVersion=false" BuildInParallel="true"/>
+  </Target>
+</Project>

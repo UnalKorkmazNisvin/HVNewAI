@@ -147,7 +147,8 @@ begin
   LValue := AInput.FindValue(AName);
   if (LValue = nil) or (LValue is TJSONNull) then
     Exit;
-  if not (LValue is TJSONString) then
+  // TJSONNumber, TJSONString'den türer; sayı da ayrıca elenir.
+  if not (LValue is TJSONString) or (LValue is TJSONNumber) then
     raise EAiToolInput.CreateFmt('"%s" must be a string.', [AName]);
   Result := Trim(TJSONString(LValue).Value);
   if Length(Result) > AMaxLength then

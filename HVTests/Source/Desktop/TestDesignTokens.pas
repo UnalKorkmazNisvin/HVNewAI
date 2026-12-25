@@ -108,10 +108,10 @@ begin
   end;
 end;
 
-// TColor $00BBGGRR'dır: #0067C0 -> $00C06700.
+// TColor $00BBGGRR'dır: #1668E3 -> $00E36816.
 procedure TDesignTokensTests.ColorConstant_IsBgrOfHex;
 begin
-  Assert.AreEqual<Integer>(Integer($00C06700), Integer(C_TOKEN_COLOR_ACCENT_DEFAULT));
+  Assert.AreEqual<Integer>(Integer($00E36816), Integer(C_TOKEN_COLOR_ACCENT_DEFAULT));
   Assert.AreEqual<Integer>(Integer($003C3CDC), Integer(C_TOKEN_COLOR_STATUS_STOPPED));
 end;
 
