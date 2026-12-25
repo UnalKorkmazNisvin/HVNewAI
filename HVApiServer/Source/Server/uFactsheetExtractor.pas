@@ -163,7 +163,8 @@ begin
 end;
 
 // Belgenin bir bölüm grubunu okutur. Yanıt boş ya da yarım kaldıysa bir kez daha okutur; token sayıları önceki
-// okumaların üstüne eklenir. İkinci okuma da boşsa sonuç başarısızdır, yarımsa eldeki satırlar kullanılır.
+// okumaların üstüne eklenir (önbelleğe yazılan ve önbellekten okunanlar da girdidir). İkinci okuma da boşsa sonuç
+// başarısızdır, yarımsa eldeki satırlar kullanılır.
 procedure ReadPart(AJob: TExtractionJob; APart: Integer; var AResult: TExtractionResult);
 var
   LAttempt: Integer;
@@ -191,11 +192,13 @@ begin
       AResult.Error  := C_ERROR_FAILED;
       AResult.Response := TAiResponse.ParseStream(TClaudeApi.Send(AJob.ApiKey, LBody, C_TIMEOUT_SECONDS,
         AJob.ServerFallback));
-      Inc(LInputTokens, AResult.Response.InputTokens);
+      Inc(LInputTokens, AResult.Response.InputTokens + AResult.Response.CacheReadTokens +
+        AResult.Response.CacheWriteTokens);
       Inc(LOutputTokens, AResult.Response.OutputTokens);
-      TApiLog.Info(Format('Factsheet proposal %d: part %d/%d, reading %d, tokens in %d / out %d',
+      TApiLog.Info(Format('Factsheet proposal %d: part %d/%d, reading %d, tokens in %d / cache write %d / ' +
+        'cache read %d / out %d',
         [AJob.ProposalID, APart + 1, C_FACTSHEET_PART_COUNT, LAttempt, AResult.Response.InputTokens,
-        AResult.Response.OutputTokens]));
+        AResult.Response.CacheWriteTokens, AResult.Response.CacheReadTokens, AResult.Response.OutputTokens]));
       AResult.Response.InputTokens  := LInputTokens;
       AResult.Response.OutputTokens := LOutputTokens;
       CheckResponse(AResult);

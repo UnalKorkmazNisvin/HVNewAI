@@ -37,7 +37,8 @@ type
   /// [common].[FactsheetProposal...] fonksiyonlarının okuduğu adlardır
   /// (Sql\092). Belgede bulunmayan alan boş metindir: modelin uydurmaması için her alan zorunlu ve metindir.
   /// APart (0..C_FACTSHEET_PART_COUNT - 1) isteğin bölümlerini seçer; genel bilgi ve odalar ilk istekte gelir.
-  /// Kısa yanıtlarda küçük modeller satır atlamaz.
+  /// Kısa yanıtlarda küçük modeller satır atlamaz. Belge ve ondan önceki her şey bütün isteklerde aynıdır ve
+  /// önbelleğe alınır: isteğe göre değişen metin belgeden sonra gelir.
   TFactsheetPrompt = class
   strict private
     class function Terms(const ATitle: string; const ATerms: TArray<TFactsheetTerm>): string; static;
@@ -72,6 +73,7 @@ const
   C_TYPE_STRING     = 'string';
   C_TYPE_INTEGER    = 'integer';
   C_TYPE_BOOLEAN    = 'boolean';
+  C_CACHE_TYPE      = 'ephemeral';
   C_NODE_PAGES      = 'pages';
   C_NODE_DOCUMENT   = 'document';
   C_NODE_ROOMS      = 'rooms';
@@ -108,7 +110,8 @@ const
     'year is not clear from its season or validity period.' + sLineBreak +
     '- ItemName, RoomName, Beds, Notes, Condition and Quote stay in the language of the document. If the document ' +
     'repeats the same content in several languages, use one language only: English if present, otherwise the ' +
-    'first one.' + sLineBreak +
+    'first one. Every section uses this language, your own wording in Condition and Notes included: a Turkish ' +
+    'document gives Turkish text for pools and spa too. Add no translation in brackets.' + sLineBreak +
     '- Quote is the shortest passage copied word for word that supports the row, at most 200 characters. PageNo ' +
     'is the page of the PDF file, counted from 1.' + sLineBreak + sLineBreak +
     'pages' + sLineBreak +
@@ -137,14 +140,20 @@ const
     'for the whole season).' + sLineBreak +
     '- DateFrom and DateTo of a row are only for a period printed for that row. Never repeat the season or the ' +
     'validity period of the whole document in the rows; leave both empty.' + sLineBreak +
-    '- Give a row only the hours printed for that facility itself, never those of a similar one.' + sLineBreak +
+    '- A period printed for a row as day and month takes its year from the season of the document: 1 May - ' +
+    '31 October in a document for Summer 2026 is 2026-05-01 and 2026-10-31.' + sLineBreak +
+    '- Give a row only the hours and details printed for that facility itself, never those of a similar one or ' +
+    'of the same service in another hotel.' + sLineBreak +
     '- Go through every line of a list or table, notes under it included. Do not merge different facilities, ' +
     'services or activities into one row and do not skip the small ones: each activity of an entertainment ' +
     'programme for guests and each room amenity has its row.' + sLineBreak +
     '- Read the notes under a table and at the end of the document sentence by sentence: each service, rule or ' +
     'serving time in them is its own row of the section it belongs to (vegan or gluten-free food, dress code, ' +
-    'meals for babies, age limit for alcohol, lifeguards, smoking, wristbands). A note about one facility also ' +
+    'meals for babies, age limit for alcohol, lifeguards, smoking, wristbands, free a la carte visits for ' +
+    'certain room types). A note about one facility also ' +
     'goes into the Condition of its row, and a stay that earns a free visit makes its FeeType 3.' + sLineBreak +
+    '- A table of drinks by type of bar (imported, local) is one restaurants and bars row, Beverage concept; a ' +
+    'special corner in it, such as a healthy beverage corner, has its own row.' + sLineBreak +
     '- The parts of one facility are not rows. Name them all in the Condition of its row: the programme of a ' +
     'kids club or teens club, the slides of an aquapark (one row for adult slides, one for children''s slides), ' +
     'what a cabana includes or serves, the equipment for babies, the drinks or products of one list.' + sLineBreak +
@@ -157,16 +166,21 @@ const
     sLineBreak +
     '- FeeType: 0 not stated, 1 free of charge, 2 extra charge, 3 depends on a condition (explain it in ' +
     'Condition). Use 1 or 2 only when the document says so for this row (free, complimentary, included, paid, ' +
-    'at an additional charge, a mark in a Chargeable column) ' +
+    'at an additional charge, a mark in a Chargeable column, a tick in the column of the all-inclusive ' +
+    'concept, which means 1) ' +
     'or its list heading does; an all-inclusive concept alone is not enough, use 0. ' +
-    'Reservation: 0 not stated, 1 not needed, 2 required.' + sLineBreak +
+    'Reservation: 0 not stated, 1 not needed, 2 required. A dash in a Reservation column is 1; rows of a table ' +
+    'without such a column, usually the bars, stay 0.' + sLineBreak +
     '- Quantity is the number of units printed in the document, empty when none is printed; the lanes of a ' +
     'slide are not units. Area is in ' +
     'square metres, only when the document prints that unit; a number without a unit (outdoor area 48) goes to ' +
     'Condition as printed. DepthFrom and DepthTo are in metres, Capacity is the number of ' +
     'persons (for a meeting room the largest layout, with every layout in Condition), ' +
     'AgeFrom and AgeTo are the age limits in years.' + sLineBreak +
-    '- Condition holds the remaining facts and restrictions in a few words.' + sLineBreak +
+    '- Condition holds the remaining facts and restrictions in a few words. Never write there what the document ' +
+    'does not say or what you left out.' + sLineBreak +
+    '- An amount of money goes into no field. Where the document prints 10 EUR per person, set FeeType 2 and ' +
+    'write only the period or the persons it applies to.' + sLineBreak +
     '- In a table with one column for each room type, read every column. Name the room types exactly as printed; ' +
     'do not replace them with a group name such as suites or villas unless every type of that group is marked.' +
     sLineBreak +
@@ -230,12 +244,16 @@ begin
     'Read the attached fact sheet and return its rows. If the document describes several hotels, return only the ' +
     'rows of the hotel named above and the rows that are stated for all hotels. In that case start the Condition ' +
     'of a row whose number, size or facility belongs to all hotels together (pools counted for the whole resort, ' +
-    'one shared beach) with "Shared by all hotels". Also return the restaurants, bars, spa centres and other ' +
+    'one shared beach) with "Shared by all hotels". Also return the restaurants, bars, spa centres, ' +
+    'meeting rooms and other ' +
     'facilities that stand in another hotel of the document, and start their Condition with "At" and the name of ' +
-    'that hotel. Leave out the rooms, room features, room service, opening and renovation years, buildings and ' +
+    'that hotel; the rest of the Condition stays in the language of the document. A facility printed on the ' +
+    'pages of several hotels (one heated pool all of them use) is one row, taken from the pages of the hotel ' +
+    'named above. Leave out the rooms, room features, room service, opening and renovation years, buildings and ' +
     'bed capacity of the other hotels.' + sLineBreak + sLineBreak +
     'The work is divided over several requests. In this request return only the items of the sections ' +
-    C_PART_TEXTS[APart] + ', all of them; set HasRows for these rows only. ';
+    C_PART_TEXTS[APart] + ', all of them; set HasRows for these rows only. They can stand on any page: the ' +
+    'fitness centre among the activities, paid water sports on the beach page. ';
   if APart = 0 then
     Result := Result + 'Return document and rooms as well.'
   else
@@ -439,6 +457,7 @@ function BodyTemplate(const AModel: string; AServerFallback: Boolean; const ADat
 var
   LBlock: TJSONObject;
   LBody: TJSONObject;
+  LCache: TJSONObject;
   LContent: TJSONArray;
   LFormat: TJSONObject;
   LMessage: TJSONObject;
@@ -477,6 +496,10 @@ begin
     LSource.AddPair('type', 'base64');
     LSource.AddPair('media_type', 'application/pdf');
     LSource.AddPair('data', C_PDF_PLACEHOLDER);
+    // Sonraki bölümler talimatı, şemayı ve belgeyi önbellekten okur (5 dakika; her okuma süreyi yeniler).
+    LCache := TJSONObject.Create;
+    LBlock.AddPair('cache_control', LCache);
+    LCache.AddPair('type', C_CACHE_TYPE);
     LBlock := TJSONObject.Create;
     LContent.AddElement(LBlock);
     LBlock.AddPair('type', 'text');

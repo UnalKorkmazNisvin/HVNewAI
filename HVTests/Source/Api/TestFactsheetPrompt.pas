@@ -13,6 +13,8 @@ type
     [Test]
     procedure Body_IsValidJsonWithPdfBeforeText;
     [Test]
+    procedure Body_PartsShareTheCachedPrefix;
+    [Test]
     procedure Body_WithoutFallback_HasNoFallbacks;
     [Test]
     procedure Schema_ObjectsAreClosedAndRequireAllFields;
@@ -58,7 +60,7 @@ const
     '"message":"Overloaded"}}'#10#10;
 
 // Yanıtın gövdesi çözülmüş JSON olarak; sahibi çağırandır.
-function BuildBody(const APdf: TBytes; AServerFallback: Boolean): TJSONObject;
+function BuildBody(const APdf: TBytes; AServerFallback: Boolean; APart: Integer = 0): TJSONObject;
 var
   LBody: TStream;
   LBytes: TBytes;
@@ -71,7 +73,7 @@ begin
   LData.Views     := [TFactsheetTerm.Create(8, 0, 'Sea')];
   LPdf := TBytesStream.Create(APdf);
   try
-    LBody := TFactsheetPrompt.BuildBody('claude-opus-5-5', AServerFallback, LData, 0, LPdf);
+    LBody := TFactsheetPrompt.BuildBody('claude-opus-5-5', AServerFallback, LData, APart, LPdf);
     try
       SetLength(LBytes, LBody.Size);
       LBody.ReadBuffer(LBytes[0], Length(LBytes));
@@ -108,6 +110,32 @@ begin
     Assert.Contains(LBody.GetValue<string>('messages[0].content[1].text'), 'Hotel: Sea "Hotel" @@PDF@@');
   finally
     LBody.Free;
+  end;
+end;
+
+procedure TFactsheetPromptTests.Body_PartsShareTheCachedPrefix;
+const
+  C_SHARED: array[0..3] of string = ('model', 'output_config', 'system', 'messages[0].content[0]');
+var
+  LFirst: TJSONObject;
+  LOther: TJSONObject;
+  LPath: string;
+begin
+  // Önbellek ancak belge bloğu ve ondan önceki her şey aynıysa okunur; bölüme göre değişen metin sonda gelir.
+  LFirst := BuildBody(TEncoding.ASCII.GetBytes('%PDF'), True, 0);
+  try
+    LOther := BuildBody(TEncoding.ASCII.GetBytes('%PDF'), True, 1);
+    try
+      Assert.AreEqual<string>('ephemeral', LFirst.GetValue<string>('messages[0].content[0].cache_control.type'));
+      for LPath in C_SHARED do
+        Assert.AreEqual<string>(LFirst.FindValue(LPath).ToJSON, LOther.FindValue(LPath).ToJSON, LPath);
+      Assert.AreNotEqual<string>(LFirst.GetValue<string>('messages[0].content[1].text'),
+        LOther.GetValue<string>('messages[0].content[1].text'));
+    finally
+      LOther.Free;
+    end;
+  finally
+    LFirst.Free;
   end;
 end;
 
