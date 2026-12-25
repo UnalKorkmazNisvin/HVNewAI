@@ -45,6 +45,7 @@ type
     FRealtimeMaxConnections: Integer;
     FAiApiKey: string;
     FAiModel: string;
+    FAiFactsheetModel: string;
     FAiEffort: string;
     FAiTimeoutSeconds: Integer;
     FAiMaxToolRounds: Integer;
@@ -123,6 +124,9 @@ type
     property AiApiKey: string read FAiApiKey write FAiApiKey;
     /// Model adı (ör. claude-opus-5-5). settings.json: "aiModel".
     property AiModel: string read FAiModel write FAiModel;
+    /// FactSheet belgelerini okuyan model; uzun çıktı ücreti belirlediği için asistanınkinden ayrıdır.
+    /// settings.json: "aiFactsheetModel".
+    property AiFactsheetModel: string read FAiFactsheetModel write FAiFactsheetModel;
     /// Düşünme derinliği: low, medium, high, xhigh, max. settings.json: "aiEffort".
     property AiEffort: string read FAiEffort write FAiEffort;
     /// Tek model çağrısının zaman aşımı. settings.json: "aiTimeoutSeconds".
@@ -171,6 +175,7 @@ const
   // http.sys sunucusu Windows iş parçacığı havuzunu kullanır (işlem başına en çok ~512 thread); REST'e yer kalsın.
   C_REALTIME_MAX_CONNECTIONS_LIMIT = 400;
   C_AI_MODEL                  = 'claude-opus-5-5';
+  C_AI_FACTSHEET_MODEL        = 'claude-haiku-5-5';
   C_AI_EFFORT                 = 'low';
   C_AI_TIMEOUT_SECONDS        = 90;
   C_AI_TIMEOUT_MIN            = 10;
@@ -210,6 +215,7 @@ begin
   FRealtimeEnabled         := True;
   FRealtimeMaxConnections  := C_REALTIME_MAX_CONNECTIONS;
   FAiModel                 := C_AI_MODEL;
+  FAiFactsheetModel        := C_AI_FACTSHEET_MODEL;
   FAiEffort                := C_AI_EFFORT;
   FAiTimeoutSeconds        := C_AI_TIMEOUT_SECONDS;
   FAiMaxToolRounds         := C_AI_MAX_TOOL_ROUNDS;
@@ -255,6 +261,7 @@ begin
   FRealtimeMaxConnections  := AJson.GetValue<Integer>('realtimeMaxConnections', FRealtimeMaxConnections);
   FAiApiKey                := TApiDpapi.Unprotect(AJson.GetValue<string>('aiApiKey', ''));
   FAiModel                 := AJson.GetValue<string>('aiModel', FAiModel);
+  FAiFactsheetModel        := AJson.GetValue<string>('aiFactsheetModel', FAiFactsheetModel);
   FAiEffort                := AJson.GetValue<string>('aiEffort', FAiEffort);
   FAiTimeoutSeconds        := AJson.GetValue<Integer>('aiTimeoutSeconds', FAiTimeoutSeconds);
   FAiMaxToolRounds         := AJson.GetValue<Integer>('aiMaxToolRounds', FAiMaxToolRounds);
@@ -302,6 +309,7 @@ begin
   Result.AddPair('realtimeMaxConnections', TJSONNumber.Create(FRealtimeMaxConnections));
   Result.AddPair('aiApiKey', TApiDpapi.Protect(FAiApiKey));
   Result.AddPair('aiModel', FAiModel);
+  Result.AddPair('aiFactsheetModel', FAiFactsheetModel);
   Result.AddPair('aiEffort', FAiEffort);
   Result.AddPair('aiTimeoutSeconds', TJSONNumber.Create(FAiTimeoutSeconds));
   Result.AddPair('aiMaxToolRounds', TJSONNumber.Create(FAiMaxToolRounds));
@@ -397,6 +405,8 @@ begin
     Exit;
   if Trim(FAiModel) = '' then
     raise EApiSettings.Create('AI model is empty');
+  if Trim(FAiFactsheetModel) = '' then
+    raise EApiSettings.Create('AI FactSheet model is empty');
   if IndexText(Trim(FAiEffort), ['low', 'medium', 'high', 'xhigh', 'max']) < 0 then
     raise EApiSettings.Create('AI effort must be one of: low, medium, high, xhigh, max');
   if (FAiTimeoutSeconds < C_AI_TIMEOUT_MIN) or (FAiTimeoutSeconds > C_AI_TIMEOUT_MAX) then

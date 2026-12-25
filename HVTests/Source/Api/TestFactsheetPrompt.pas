@@ -23,6 +23,12 @@ type
     [Test]
     procedure Reading_CoveredPages_IsComplete;
     [Test]
+    procedure Reading_NoPageForTheSections_IsNothing;
+    [Test]
+    procedure UserText_NamesTheSectionsOfThePart;
+    [Test]
+    procedure Merge_KeepsRowsOfOwnSections;
+    [Test]
     procedure ParseStream_JoinsTextAndUsage;
     [Test]
     procedure ParseStream_Overloaded_RaisesBusy;
@@ -65,7 +71,7 @@ begin
   LData.Views     := [TFactsheetTerm.Create(8, 0, 'Sea')];
   LPdf := TBytesStream.Create(APdf);
   try
-    LBody := TFactsheetPrompt.BuildBody('claude-opus-5-5', AServerFallback, LData, LPdf);
+    LBody := TFactsheetPrompt.BuildBody('claude-opus-5-5', AServerFallback, LData, 0, LPdf);
     try
       SetLength(LBytes, LBody.Size);
       LBody.ReadBuffer(LBytes[0], Length(LBytes));
@@ -159,6 +165,44 @@ begin
   Assert.AreEqual<TFactsheetReading>(frComplete, TFactsheetPrompt.Reading(
     '{"pages":[{"PageNo":1,"HasRows":false},{"PageNo":2,"HasRows":true},{"PageNo":3,"HasRows":true}],' +
     '"rooms":[{"PageNo":"3"}],"items":[{"PageNo":"2"}]}'));
+end;
+
+procedure TFactsheetPromptTests.Reading_NoPageForTheSections_IsNothing;
+begin
+  Assert.AreEqual<TFactsheetReading>(frNothing, TFactsheetPrompt.Reading(
+    '{"pages":[{"PageNo":1,"HasRows":false}],"rooms":[],"items":[]}'));
+  Assert.AreEqual<TFactsheetReading>(frEmpty, TFactsheetPrompt.Reading(
+    '{"pages":[{"PageNo":1,"HasRows":true}],"rooms":[],"items":[]}'));
+end;
+
+procedure TFactsheetPromptTests.UserText_NamesTheSectionsOfThePart;
+var
+  LData: TFactsheetPromptData;
+begin
+  LData := Default(TFactsheetPromptData);
+  Assert.Contains(TFactsheetPrompt.UserText(LData, 0), 'Return document and rooms as well.');
+  Assert.Contains(TFactsheetPrompt.UserText(LData, 1), '3 (food and beverage)');
+  Assert.Contains(TFactsheetPrompt.UserText(LData, 1), 'rooms an empty array');
+end;
+
+procedure TFactsheetPromptTests.Merge_KeepsRowsOfOwnSections;
+var
+  LJson: TJSONObject;
+begin
+  // Genel bilgi ve odalar ilk yanıttan; ikinci yanıtın 4. bölüm satırı alınmaz (o bölüm üçüncü istekte okunur).
+  LJson := TJSONObject.ParseJSONValue(TFactsheetPrompt.Merge([
+    '{"pages":[{"PageNo":1,"HasRows":true}],"document":{"HotelName":"A"},"rooms":[{"PageNo":"1"}],' +
+    '"items":[{"Section":1,"PageNo":"1"}]}',
+    '{"pages":[],"document":{"HotelName":""},"rooms":[],"items":[{"Section":3,"PageNo":"1"},' +
+    '{"Section":4,"PageNo":"1"}]}'])) as TJSONObject;
+  try
+    Assert.AreEqual<string>('A', LJson.GetValue<string>('document.HotelName'));
+    Assert.AreEqual<Integer>(1, Integer(LJson.GetValue<TJSONArray>('rooms').Count));
+    Assert.AreEqual<Integer>(2, Integer(LJson.GetValue<TJSONArray>('items').Count));
+    Assert.AreEqual<Integer>(3, LJson.GetValue<Integer>('items[1].Section'));
+  finally
+    LJson.Free;
+  end;
 end;
 
 procedure TFactsheetPromptTests.ParseStream_JoinsTextAndUsage;

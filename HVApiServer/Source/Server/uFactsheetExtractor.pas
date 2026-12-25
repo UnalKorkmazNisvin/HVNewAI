@@ -42,7 +42,7 @@ uses
 
 const
   C_MAX_RUNNING       = 2;
-  // Model bazen birkaç satırdan sonra yanıtı normal biçimde bitiriyor; böyle bir okuma bir kez yinelenir.
+  // Model bazen birkaç satırdan sonra yanıtı normal biçimde bitiriyor; böyle bir bölüm okuması bir kez yinelenir.
   C_MAX_READS         = 2;
   // Akışta iki veri arasındaki en uzun bekleme; aiTimeoutSeconds sohbet soruları içindir.
   C_TIMEOUT_SECONDS   = 300;
@@ -162,53 +162,89 @@ begin
   end;
 end;
 
-// Belgeyi okutur. Yanıt boş ya da yarım kaldıysa bir kez daha okutur; token sayıları iki okumanın toplamıdır.
-// İkinci okuma da boşsa sonuç başarısızdır, yarımsa eldeki satırlar kullanılır.
-procedure ReadDocument(AJob: TExtractionJob; ABody: TStream; var AResult: TExtractionResult);
+// Belgenin bir bölüm grubunu okutur. Yanıt boş ya da yarım kaldıysa bir kez daha okutur; token sayıları önceki
+// okumaların üstüne eklenir. İkinci okuma da boşsa sonuç başarısızdır, yarımsa eldeki satırlar kullanılır.
+procedure ReadPart(AJob: TExtractionJob; APart: Integer; var AResult: TExtractionResult);
 var
   LAttempt: Integer;
+  LBody: TStream;
   LInputTokens: Integer;
   LOutputTokens: Integer;
+  LPdf: TBytesStream;
   LReading: TFactsheetReading;
   LRepeat: Boolean;
 begin
   LAttempt      := 0;
-  LInputTokens  := 0;
-  LOutputTokens := 0;
-  repeat
-    Inc(LAttempt);
-    LRepeat        := False;
-    AResult.Status := C_STATUS_FAILED;
-    AResult.Error  := C_ERROR_FAILED;
-    AResult.Response := TAiResponse.ParseStream(TClaudeApi.Send(AJob.ApiKey, ABody, C_TIMEOUT_SECONDS,
-      AJob.ServerFallback));
-    Inc(LInputTokens, AResult.Response.InputTokens);
-    Inc(LOutputTokens, AResult.Response.OutputTokens);
-    AResult.Response.InputTokens  := LInputTokens;
-    AResult.Response.OutputTokens := LOutputTokens;
-    CheckResponse(AResult);
-    if AResult.Status = C_STATUS_READY then
-    begin
-      LReading := TFactsheetPrompt.Reading(AResult.Response.Text);
-      if LReading <> frComplete then
+  LInputTokens  := AResult.Response.InputTokens;
+  LOutputTokens := AResult.Response.OutputTokens;
+  LPdf := TBytesStream.Create(AJob.Pdf);
+  try
+    LBody := TFactsheetPrompt.BuildBody(AJob.Model, AJob.ServerFallback, AJob.Data, APart, LPdf);
+  finally
+    LPdf.Free;
+  end;
+  try
+    repeat
+      Inc(LAttempt);
+      LRepeat        := False;
+      AResult.Status := C_STATUS_FAILED;
+      AResult.Error  := C_ERROR_FAILED;
+      AResult.Response := TAiResponse.ParseStream(TClaudeApi.Send(AJob.ApiKey, LBody, C_TIMEOUT_SECONDS,
+        AJob.ServerFallback));
+      Inc(LInputTokens, AResult.Response.InputTokens);
+      Inc(LOutputTokens, AResult.Response.OutputTokens);
+      TApiLog.Info(Format('Factsheet proposal %d: part %d/%d, reading %d, tokens in %d / out %d',
+        [AJob.ProposalID, APart + 1, C_FACTSHEET_PART_COUNT, LAttempt, AResult.Response.InputTokens,
+        AResult.Response.OutputTokens]));
+      AResult.Response.InputTokens  := LInputTokens;
+      AResult.Response.OutputTokens := LOutputTokens;
+      CheckResponse(AResult);
+      if AResult.Status = C_STATUS_READY then
       begin
-        TApiLog.Warn(Format('Factsheet proposal %d: reading %d is not complete (%d characters)',
-          [AJob.ProposalID, LAttempt, Length(AResult.Response.Text)]));
-        LRepeat := LAttempt < C_MAX_READS;
-        if LReading = frEmpty then
+        LReading := TFactsheetPrompt.Reading(AResult.Response.Text);
+        if LReading in [frEmpty, frPartial] then
         begin
-          AResult.Status := C_STATUS_FAILED;
-          AResult.Error  := C_ERROR_FAILED;
+          TApiLog.Warn(Format('Factsheet proposal %d: part %d, reading %d is not complete (%d characters)',
+            [AJob.ProposalID, APart + 1, LAttempt, Length(AResult.Response.Text)]));
+          LRepeat := LAttempt < C_MAX_READS;
+          if LReading = frEmpty then
+          begin
+            AResult.Status := C_STATUS_FAILED;
+            AResult.Error  := C_ERROR_FAILED;
+          end;
         end;
       end;
+    until not LRepeat;
+  finally
+    LBody.Free;
+  end;
+end;
+
+// Belgeyi bölüm bölüm okutur ve yanıtları birleştirir. Bir bölüm okunamazsa eksik satırla devam edilmez.
+procedure ReadDocument(AJob: TExtractionJob; var AResult: TExtractionResult);
+var
+  LPart: Integer;
+  LParts: TArray<string>;
+begin
+  LPart := 0;
+  repeat
+    ReadPart(AJob, LPart, AResult);
+    LParts := LParts + [AResult.Response.Text];
+    Inc(LPart);
+  until (LPart = C_FACTSHEET_PART_COUNT) or (AResult.Status <> C_STATUS_READY);
+  if AResult.Status = C_STATUS_READY then
+  begin
+    AResult.Response.Text := TFactsheetPrompt.Merge(LParts);
+    if TFactsheetPrompt.Reading(AResult.Response.Text) in [frEmpty, frNothing] then
+    begin
+      AResult.Status := C_STATUS_FAILED;
+      AResult.Error  := C_ERROR_FAILED;
     end;
-  until not LRepeat;
+  end;
 end;
 
 procedure RunJob(AJob: TExtractionJob);
 var
-  LBody: TStream;
-  LPdf: TBytesStream;
   LResult: TExtractionResult;
   LWatch: TStopwatch;
 begin
@@ -217,18 +253,7 @@ begin
   LResult.Status := C_STATUS_FAILED;
   LResult.Error  := C_ERROR_FAILED;
   try
-    LPdf := TBytesStream.Create(AJob.Pdf);
-    try
-      LBody := TFactsheetPrompt.BuildBody(AJob.Model, AJob.ServerFallback, AJob.Data, LPdf);
-    finally
-      LPdf.Free;
-    end;
-    try
-      AJob.Pdf := nil;
-      ReadDocument(AJob, LBody, LResult);
-    finally
-      LBody.Free;
-    end;
+    ReadDocument(AJob, LResult);
   except
     on E: EAiProviderBusy do
     begin
@@ -241,7 +266,12 @@ begin
       TApiLog.Error(Format('Factsheet proposal %d: %s', [AJob.ProposalID, E.Message]));
     end;
     on E: Exception do
+    begin
+      // Önceki bölümden "hazır" kalmış olabilir.
+      LResult.Status := C_STATUS_FAILED;
+      LResult.Error  := C_ERROR_FAILED;
       TApiLog.Error(Format('Factsheet proposal %d: %s: %s', [AJob.ProposalID, E.ClassName, E.Message]));
+    end;
   end;
   LResult.DurationMs := Integer(LWatch.ElapsedMilliseconds);
   try
@@ -276,7 +306,7 @@ begin
   LJob := TExtractionJob.Create;
   try
     LJob.ApiKey         := ASettings.AiApiKey;
-    LJob.Model          := ASettings.AiModel;
+    LJob.Model          := ASettings.AiFactsheetModel;
     LJob.ServerFallback := ASettings.AiServerFallback;
     LConnection := TApiDatabase.NewConnection;
     try

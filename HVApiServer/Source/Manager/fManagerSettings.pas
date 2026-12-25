@@ -64,6 +64,7 @@ type
     lblAiState: TLabel;
     edtAiKey: TLabeledEdit;
     edtAiModel: TLabeledEdit;
+    edtAiFactsheetModel: TLabeledEdit;
     cbxAiEffort: TComboBox;
     edtAiTimeout: TLabeledEdit;
     edtAiToolRounds: TLabeledEdit;
@@ -170,6 +171,7 @@ begin
   edtTranslateTimeout.Text   := IntToStr(FSettings.TranslateTimeoutSeconds);
   edtAiKey.Text              := '';
   edtAiModel.Text            := FSettings.AiModel;
+  edtAiFactsheetModel.Text   := FSettings.AiFactsheetModel;
   cbxAiEffort.ItemIndex      := cbxAiEffort.Items.IndexOf(LowerCase(FSettings.AiEffort));
   edtAiTimeout.Text          := IntToStr(FSettings.AiTimeoutSeconds);
   edtAiToolRounds.Text       := IntToStr(FSettings.AiMaxToolRounds);
@@ -228,6 +230,7 @@ begin
   if Trim(edtAiKey.Text) <> '' then
     FSettings.AiApiKey := Trim(edtAiKey.Text);
   FSettings.AiModel             := Trim(edtAiModel.Text);
+  FSettings.AiFactsheetModel    := Trim(edtAiFactsheetModel.Text);
   FSettings.AiEffort            := cbxAiEffort.Text;
   FSettings.AiTimeoutSeconds    := ReadInt(edtAiTimeout, 10, 600);
   FSettings.AiMaxToolRounds     := ReadInt(edtAiToolRounds, 1, 12);

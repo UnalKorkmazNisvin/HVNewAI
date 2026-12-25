@@ -436,7 +436,7 @@ object frmManagerSettings: TfrmManagerSettings
         Caption = 'Claude API (Anthropic). Leave the key empty to disable the assistant.'
       end
       object lblAiEffort: TLabel
-        Left = 232
+        Left = 168
         Top = 90
         Width = 33
         Height = 15
@@ -465,7 +465,7 @@ object frmManagerSettings: TfrmManagerSettings
       object edtAiModel: TLabeledEdit
         Left = 16
         Top = 108
-        Width = 200
+        Width = 136
         Height = 23
         EditLabel.Width = 34
         EditLabel.Height = 15
@@ -474,9 +474,9 @@ object frmManagerSettings: TfrmManagerSettings
         Text = ''
       end
       object cbxAiEffort: TComboBox
-        Left = 232
+        Left = 168
         Top = 108
-        Width = 120
+        Width = 104
         Height = 23
         Style = csDropDownList
         TabOrder = 2
@@ -487,6 +487,17 @@ object frmManagerSettings: TfrmManagerSettings
           'xhigh'
           'max')
       end
+      object edtAiFactsheetModel: TLabeledEdit
+        Left = 288
+        Top = 108
+        Width = 156
+        Height = 23
+        EditLabel.Width = 90
+        EditLabel.Height = 15
+        EditLabel.Caption = 'FactSheet model'
+        TabOrder = 3
+        Text = ''
+      end
       object edtAiTimeout: TLabeledEdit
         Left = 16
         Top = 156
@@ -495,7 +506,7 @@ object frmManagerSettings: TfrmManagerSettings
         EditLabel.Width = 96
         EditLabel.Height = 15
         EditLabel.Caption = 'Timeout (seconds)'
-        TabOrder = 3
+        TabOrder = 4
         Text = ''
       end
       object edtAiToolRounds: TLabeledEdit
@@ -506,7 +517,7 @@ object frmManagerSettings: TfrmManagerSettings
         EditLabel.Width = 98
         EditLabel.Height = 15
         EditLabel.Caption = 'Max tool rounds'
-        TabOrder = 4
+        TabOrder = 5
         Text = ''
       end
       object edtAiPerMinute: TLabeledEdit
@@ -517,7 +528,7 @@ object frmManagerSettings: TfrmManagerSettings
         EditLabel.Width = 128
         EditLabel.Height = 15
         EditLabel.Caption = 'Questions per minute'
-        TabOrder = 5
+        TabOrder = 6
         Text = ''
       end
       object edtAiKnowledgeFolder: TLabeledEdit
@@ -528,7 +539,7 @@ object frmManagerSettings: TfrmManagerSettings
         EditLabel.Width = 260
         EditLabel.Height = 15
         EditLabel.Caption = 'Knowledge folder (empty = default folder)'
-        TabOrder = 6
+        TabOrder = 7
         Text = ''
       end
       object chkAiFallback: TCheckBox
@@ -537,7 +548,7 @@ object frmManagerSettings: TfrmManagerSettings
         Width = 428
         Height = 17
         Caption = 'Retry declined requests on the recommended fallback model'
-        TabOrder = 7
+        TabOrder = 8
       end
       object btnTestAi: TButton
         Left = 16
@@ -545,7 +556,7 @@ object frmManagerSettings: TfrmManagerSettings
         Width = 160
         Height = 27
         Caption = 'Test AI'
-        TabOrder = 8
+        TabOrder = 9
         OnClick = btnTestAiClick
       end
       object btnClearAiKey: TButton
@@ -554,7 +565,7 @@ object frmManagerSettings: TfrmManagerSettings
         Width = 120
         Height = 27
         Caption = 'Clear key'
-        TabOrder = 9
+        TabOrder = 10
         OnClick = btnClearAiKeyClick
       end
     end

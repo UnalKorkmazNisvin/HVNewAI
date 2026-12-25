@@ -5,6 +5,10 @@ interface
 uses
   System.Classes;
 
+const
+  /// Belge bu kadar istekle okunur; her istek belgenin tamamını görür, yalnızca kendi bölümlerinin satırlarını döner.
+  C_FACTSHEET_PART_COUNT = 4;
+
 type
   /// Tanım listesinden modele verilen satır (standart özellik ya da oda manzarası).
   TFactsheetTerm = record
@@ -24,28 +28,33 @@ type
   end;
 
   /// Okumanın tamlığı. frEmpty: hiç olanak satırı yok. frPartial: modelin satır var dediği sayfaların yarısından
-  /// azından satır gelmiş.
-  TFactsheetReading = (frEmpty, frPartial, frComplete);
+  /// azından satır gelmiş. frNothing: model belgeyi gezmiş, istenen bölümlerle ilgili sayfa bulmamış.
+  TFactsheetReading = (frEmpty, frPartial, frComplete, frNothing);
 
   /// Factsheet PDF'ini okutan Messages API isteği. Ağa ve veritabanına çıkmaz. Yanıt, şemadaki JSON'dur
   /// (pages, document, rooms, items). pages belgenin sayfa dökümüdür: modele bütün sayfaları gezdirir ve yanıtın
   /// yarıda kesildiğini (Reading) gösterir, kaydedilen satırlara girmez. Diğer alan adları
   /// [common].[FactsheetProposal...] fonksiyonlarının okuduğu adlardır
   /// (Sql\092). Belgede bulunmayan alan boş metindir: modelin uydurmaması için her alan zorunlu ve metindir.
+  /// APart (0..C_FACTSHEET_PART_COUNT - 1) isteğin bölümlerini seçer; genel bilgi ve odalar ilk istekte gelir.
+  /// Kısa yanıtlarda küçük modeller satır atlamaz.
   TFactsheetPrompt = class
   strict private
     class function Terms(const ATitle: string; const ATerms: TArray<TFactsheetTerm>): string; static;
   public
     class function SystemPrompt: string; static;
-    class function UserText(const AData: TFactsheetPromptData): string; static;
+    class function UserText(const AData: TFactsheetPromptData; APart: Integer): string; static;
     /// output_config.format.schema
     class function SchemaJson: string; static;
     /// Yanıt JSON'unun tamlığı; geçersiz JSON frEmpty'dir.
     class function Reading(const AJson: string): TFactsheetReading; static;
+    /// Bölüm yanıtlarını (istek sırasıyla) tek yanıtta birleştirir. İsteğin bölümü dışındaki satır alınmaz: o
+    /// bölümü okuyan istekte de gelir.
+    class function Merge(const AParts: TArray<string>): string; static;
     /// İstek gövdesi, UTF-8, başına sarılmış. APdf Base64 olarak akışa yazılır (30 MB'lık belge string'e
     /// çevrilmez). Dönen akışın sahibi çağırandır.
     class function BuildBody(const AModel: string; AServerFallback: Boolean; const AData: TFactsheetPromptData;
-      APdf: TStream): TStream; static;
+      APart: Integer; APdf: TStream): TStream; static;
   end;
 
 implementation
@@ -57,7 +66,7 @@ uses
   System.Generics.Collections;
 
 const
-  C_MAX_TOKENS      = 100000;
+  C_MAX_TOKENS      = 128000;
   C_EFFORT          = 'medium';
   C_PDF_PLACEHOLDER = '@@PDF@@';
   C_TYPE_STRING     = 'string';
@@ -69,6 +78,7 @@ const
   C_NODE_ITEMS      = 'items';
   C_FIELD_PAGE      = 'PageNo';
   C_FIELD_HAS_ROWS  = 'HasRows';
+  C_FIELD_SECTION   = 'Section';
 
   C_DOCUMENT_FIELDS: array[0..7] of string = ('HotelName', 'Concept', 'TotalRooms', 'Season', 'SeasonKind',
     'SeasonYear', 'DateFrom', 'DateTo');
@@ -76,6 +86,13 @@ const
     'Quote');
   C_ITEM_FIELDS: array[0..14] of string = ('ItemName', 'Quantity', 'TimeFrom', 'TimeTo', 'DateFrom', 'DateTo',
     'Area', 'DepthFrom', 'DepthTo', 'Capacity', 'AgeFrom', 'AgeTo', 'Condition', 'PageNo', 'Quote');
+
+  // Yalnızca ilk istekten alınan düğümler.
+  C_FIRST_PART_NODES: array[0..2] of string = (C_NODE_PAGES, C_NODE_DOCUMENT, C_NODE_ROOMS);
+  // Her isteğin bölümleri (items.Section).
+  C_PART_SECTIONS: array[0..C_FACTSHEET_PART_COUNT - 1] of set of 1..7 = ([1, 2], [3], [4, 5], [6, 7]);
+  C_PART_TEXTS: array[0..C_FACTSHEET_PART_COUNT - 1] of string = ('1 (general) and 2 (room features)',
+    '3 (food and beverage)', '4 (pools and beach) and 5 (spa and wellness)', '6 (children) and 7 (activities)');
 
   C_SYSTEM_PROMPT =
     'You read hotel fact sheets (PDF) for a tour operator and turn them into structured rows. A person reviews ' +
@@ -96,8 +113,8 @@ const
     'is the page of the PDF file, counted from 1.' + sLineBreak + sLineBreak +
     'pages' + sLineBreak +
     '- First list every page of the PDF: PageNo, Content (its headings in a few words) and HasRows, true when the ' +
-    'page states facts that belong in rooms or items, false for a cover, photographs, a site plan, awards or ' +
-    'advertising.' + sLineBreak +
+    'page states facts that belong in rooms or items, false for a cover, photographs, a site plan, awards, ' +
+    'advertising or the rooms of another hotel.' + sLineBreak +
     '- Then work through these pages one by one. The answer is finished only when every page with HasRows true ' +
     'has given its rows. A long answer is expected; do not stop after the first rows.' + sLineBreak + sLineBreak +
     'document' + sLineBreak +
@@ -114,18 +131,42 @@ const
     'matches.' + sLineBreak + sLineBreak +
     'items' + sLineBreak +
     '- One row for each facility or service: each restaurant, bar, pool, slide group, court, club and service is ' +
-    'its own row. When one facility has different hours or prices for different meals or age groups, write one ' +
-    'row for each.' + sLineBreak +
+    'its own row. When one facility has different hours or prices for different meals, age groups or periods of ' +
+    'the year, write one row for each, named after the facility (Main Restaurant - Breakfast), a period with its ' +
+    'DateFrom and DateTo (13:30-16:00 in April and 10:00-18:00 from May to October are two rows, never one row ' +
+    'for the whole season).' + sLineBreak +
+    '- DateFrom and DateTo of a row are only for a period printed for that row. Never repeat the season or the ' +
+    'validity period of the whole document in the rows; leave both empty.' + sLineBreak +
+    '- Give a row only the hours printed for that facility itself, never those of a similar one.' + sLineBreak +
+    '- Go through every line of a list or table, notes under it included. Do not merge different facilities, ' +
+    'services or activities into one row and do not skip the small ones: each activity of an entertainment ' +
+    'programme for guests and each room amenity has its row.' + sLineBreak +
+    '- Read the notes under a table and at the end of the document sentence by sentence: each service, rule or ' +
+    'serving time in them is its own row of the section it belongs to (vegan or gluten-free food, dress code, ' +
+    'meals for babies, age limit for alcohol, lifeguards, smoking, wristbands). A note about one facility also ' +
+    'goes into the Condition of its row, and a stay that earns a free visit makes its FeeType 3.' + sLineBreak +
+    '- The parts of one facility are not rows. Name them all in the Condition of its row: the programme of a ' +
+    'kids club or teens club, the slides of an aquapark (one row for adult slides, one for children''s slides), ' +
+    'what a cabana includes or serves, the equipment for babies, the drinks or products of one list.' + sLineBreak +
     '- Section: 1 general, 2 room features, 3 food and beverage, 4 pools and beach, 5 spa and wellness, ' +
-    '6 children, 7 activities.' + sLineBreak +
+    '6 children, 7 activities. Meeting rooms, shops and guest services are 1; minibar and room service 2; ' +
+    'restaurants, bars, disco bars and drinks 3; children''s pools, aquapark and cabanas 4; fitness and ' +
+    'hairdresser 5; playgrounds, teens club and services for babies 6; sports, shows and entertainment 7.' +
+    sLineBreak +
     '- FeatureID is the matching standard feature from the list, 0 if none matches. Do not force a match.' +
     sLineBreak +
     '- FeeType: 0 not stated, 1 free of charge, 2 extra charge, 3 depends on a condition (explain it in ' +
-    'Condition). Reservation: 0 not stated, 1 not needed, 2 required.' + sLineBreak +
-    '- Quantity is the number of units, Area is in square metres, DepthFrom and DepthTo are in metres, Capacity ' +
-    'is the number of persons, AgeFrom and AgeTo are the age limits in years.' + sLineBreak +
-    '- Condition holds the remaining facts and restrictions in a few words. Put the drinks or products of one ' +
-    'list in a single row instead of one row for each product.' + sLineBreak +
+    'Condition). Use 1 or 2 only when the document says so for this row (free, complimentary, included, paid, ' +
+    'at an additional charge, a mark in a Chargeable column) ' +
+    'or its list heading does; an all-inclusive concept alone is not enough, use 0. ' +
+    'Reservation: 0 not stated, 1 not needed, 2 required.' + sLineBreak +
+    '- Quantity is the number of units printed in the document, empty when none is printed; the lanes of a ' +
+    'slide are not units. Area is in ' +
+    'square metres, only when the document prints that unit; a number without a unit (outdoor area 48) goes to ' +
+    'Condition as printed. DepthFrom and DepthTo are in metres, Capacity is the number of ' +
+    'persons (for a meeting room the largest layout, with every layout in Condition), ' +
+    'AgeFrom and AgeTo are the age limits in years.' + sLineBreak +
+    '- Condition holds the remaining facts and restrictions in a few words.' + sLineBreak +
     '- In a table with one column for each room type, read every column. Name the room types exactly as printed; ' +
     'do not replace them with a group name such as suites or villas unless every type of that group is marked.' +
     sLineBreak +
@@ -137,7 +178,8 @@ const
     'beds, the opening year and the renovation years. Put the distance or year in Condition.' + sLineBreak +
     '- Packages for guests such as honeymoon, anniversary or birthday are services, not advertising: one row of ' +
     'section 1 for each, with everything it includes in Condition.' + sLineBreak +
-    '- TimeFrom and TimeTo are opening or serving hours. Other hours, such as the time a minibar is refilled, go ' +
+    '- TimeFrom and TimeTo are opening or serving hours; check-in is a TimeFrom, check-out a TimeTo. Other ' +
+    'hours, such as the time a minibar is refilled, go ' +
     'to Condition. State a seasonal closure in Condition, for a room type in Notes.' + sLineBreak + sLineBreak +
     'Leave out' + sLineBreak +
     '- Awards, certificates and advertising text, prices, names, phone numbers and e-mail addresses of persons, ' +
@@ -180,7 +222,7 @@ begin
   end;
 end;
 
-class function TFactsheetPrompt.UserText(const AData: TFactsheetPromptData): string;
+class function TFactsheetPrompt.UserText(const AData: TFactsheetPromptData; APart: Integer): string;
 begin
   Result := Terms('Standard features (FeatureID | usual Section | name):', AData.Features) + sLineBreak +
     Terms('Room views (ViewID | name):', AData.Views) + sLineBreak +
@@ -191,7 +233,13 @@ begin
     'one shared beach) with "Shared by all hotels". Also return the restaurants, bars, spa centres and other ' +
     'facilities that stand in another hotel of the document, and start their Condition with "At" and the name of ' +
     'that hotel. Leave out the rooms, room features, room service, opening and renovation years, buildings and ' +
-    'bed capacity of the other hotels.';
+    'bed capacity of the other hotels.' + sLineBreak + sLineBreak +
+    'The work is divided over several requests. In this request return only the items of the sections ' +
+    C_PART_TEXTS[APart] + ', all of them; set HasRows for these rows only. ';
+  if APart = 0 then
+    Result := Result + 'Return document and rooms as well.'
+  else
+    Result := Result + 'Leave every field of document empty and rooms an empty array; another request returns them.';
 end;
 
 // {"type": ATypeName [, "enum": [0..AMax]]}
@@ -261,7 +309,7 @@ begin
   AddStrings(LRoom, C_ROOM_FIELDS);
   LRoom.AddPair('ViewID', TypeNode(C_TYPE_INTEGER));
   LItem := TJSONObject.Create;
-  LItem.AddPair('Section', TypeNode(C_TYPE_INTEGER, 1, 7));
+  LItem.AddPair(C_FIELD_SECTION, TypeNode(C_TYPE_INTEGER, 1, 7));
   LItem.AddPair('FeatureID', TypeNode(C_TYPE_INTEGER));
   LItem.AddPair('FeeType', TypeNode(C_TYPE_INTEGER, 0, 3));
   LItem.AddPair('Reservation', TypeNode(C_TYPE_INTEGER, 0, 2));
@@ -303,6 +351,7 @@ var
   LExpected: TList<Integer>;
   LFound: TList<Integer>;
   LItems: TJSONArray;
+  LPages: TJSONArray;
   LJson: TJSONValue;
   LPage: Integer;
 begin
@@ -310,7 +359,7 @@ begin
   LJson  := TJSONObject.ParseJSONValue(AJson);
   try
     if (LJson is TJSONObject) and TJSONObject(LJson).TryGetValue<TJSONArray>(C_NODE_ITEMS, LItems) and
-      (LItems.Count > 0) then
+      TJSONObject(LJson).TryGetValue<TJSONArray>(C_NODE_PAGES, LPages) then
     begin
       LExpected := TList<Integer>.Create;
       try
@@ -323,7 +372,12 @@ begin
           for LPage in LExpected do
             if LFound.Contains(LPage) then
               Inc(LCovered);
-          if LCovered * 2 < LExpected.Count then
+          if LItems.Count = 0 then
+          begin
+            if (LPages.Count > 0) and (LExpected.Count = 0) then
+              Result := frNothing;
+          end
+          else if LCovered * 2 < LExpected.Count then
             Result := frPartial
           else
             Result := frComplete;
@@ -339,8 +393,49 @@ begin
   end;
 end;
 
+class function TFactsheetPrompt.Merge(const AParts: TArray<string>): string;
+var
+  LItems: TJSONArray;
+  LJson: TJSONValue;
+  LName: string;
+  LPart: Integer;
+  LResult: TJSONObject;
+  LRow: TJSONValue;
+  LRows: TJSONArray;
+  LValue: TJSONValue;
+begin
+  LResult := TJSONObject.Create;
+  try
+    LItems := TJSONArray.Create;
+    LResult.AddPair(C_NODE_ITEMS, LItems);
+    for LPart := 0 to High(AParts) do
+    begin
+      LJson := TJSONObject.ParseJSONValue(AParts[LPart]);
+      try
+        if LJson is TJSONObject then
+        begin
+          if LPart = 0 then
+            for LName in C_FIRST_PART_NODES do
+              if TJSONObject(LJson).TryGetValue<TJSONValue>(LName, LValue) then
+                LResult.AddPair(LName, LValue.Clone as TJSONValue);
+          if TJSONObject(LJson).TryGetValue<TJSONArray>(C_NODE_ITEMS, LRows) then
+            for LRow in LRows do
+              if LRow.GetValue<Integer>(C_FIELD_SECTION, 0) in C_PART_SECTIONS[LPart] then
+                LItems.AddElement(LRow.Clone as TJSONValue);
+        end;
+      finally
+        LJson.Free;
+      end;
+    end;
+    Result := LResult.ToJSON;
+  finally
+    LResult.Free;
+  end;
+end;
+
 // PDF yerine yer tutucu taşıyan gövde.
-function BodyTemplate(const AModel: string; AServerFallback: Boolean; const AData: TFactsheetPromptData): string;
+function BodyTemplate(const AModel: string; AServerFallback: Boolean; const AData: TFactsheetPromptData;
+  APart: Integer): string;
 var
   LBlock: TJSONObject;
   LBody: TJSONObject;
@@ -385,7 +480,7 @@ begin
     LBlock := TJSONObject.Create;
     LContent.AddElement(LBlock);
     LBlock.AddPair('type', 'text');
-    LBlock.AddPair('text', TFactsheetPrompt.UserText(AData));
+    LBlock.AddPair('text', TFactsheetPrompt.UserText(AData, APart));
     Result := LBody.ToJSON;
   finally
     LBody.Free;
@@ -402,13 +497,13 @@ begin
 end;
 
 class function TFactsheetPrompt.BuildBody(const AModel: string; AServerFallback: Boolean;
-  const AData: TFactsheetPromptData; APdf: TStream): TStream;
+  const AData: TFactsheetPromptData; APart: Integer; APdf: TStream): TStream;
 var
   LEncoding: TBase64Encoding;
   LPos: Integer;
   LTemplate: string;
 begin
-  LTemplate := BodyTemplate(AModel, AServerFallback, AData);
+  LTemplate := BodyTemplate(AModel, AServerFallback, AData, APart);
   // Belge bloğu metin bloğundan önce gelir: ilk eşleşme yer tutucunun kendisidir.
   LPos   := Pos(C_PDF_PLACEHOLDER, LTemplate);
   Result := TMemoryStream.Create;
