@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { C_NO_FILTER, choiceName, contractFields, contractsRequest, limitText, parseChoices, rangeText, roomOf } from './contracts';
+import { C_NO_FILTER, choiceName, comboText, contractFields, contractsRequest, limitText, parseChoices, priceTable, priceText, rangeText, ratePaxText, rateText, roomOf } from './contracts';
 
 const C_CHOICES = parseChoices([
   { Kind: 'Usage', ID: 13806, Name: 'Buying' },
@@ -54,5 +54,28 @@ describe('contracts', () => {
     expect(value('Minimum Stay')).toBe('');
     expect(value('Exportable')).toBe('Yes');
     expect(value('Shareable')).toBe('No');
+  });
+
+  it('writes prices with two decimals, the third only when it is needed', () => {
+    expect([priceText(120), priceText(63.125), priceText(null)]).toEqual(['120.00', '63.125', '0.00']);
+    expect(rateText({ UnitRate: 125, BaseFormula: '*1.25', IsOwnFormula: 1 })).toBe('125.00 (*1.25)');
+    expect(rateText({ UnitRate: 125, BaseFormula: '*1.25', IsOwnFormula: 0 })).toBe('125.00');
+  });
+
+  it('marks own multipliers and typed prices', () => {
+    const LRow = { TotalRate: 225, AdultRate: 150, ChildRate: 75, IsOwnMultiply: 1, IsManual: 0 };
+    expect(ratePaxText(LRow)).toBe('225.00 (150.00 + 75.00) *');
+    expect(ratePaxText({ ...LRow, IsManual: 1 })).toBe('225.00 (150.00 + 75.00) !');
+    expect(comboText({ Adult: 2, Child: 1, ChildText: '0-6.99 %50' })).toBe('2 + 1 | 0-6.99 %50');
+    expect(comboText({ Adult: 1, Child: 0, ChildText: '' })).toBe('1');
+    expect(ratePaxText({ TotalRate: 150, AdultRate: 150, ChildRate: 0 })).toBe('150.00');
+  });
+
+  it('turns the price rows into rooms x periods', () => {
+    const row = (AContractRoomID: number, APeriodID: number) => ({ ContractRoomID: AContractRoomID, PeriodID: APeriodID, Code: 'A', DateFrom: '2026-04-01', DateTo: '2026-04-30' });
+    const LTable = priceTable([row(7, 1), row(7, 2), row(3, 1)], 'ContractRoomID');
+    expect(LTable.periods.map((P) => P.id)).toEqual([1, 2]);
+    expect(LTable.periods[0]?.title).toBe('A | 2026-04-01 - 2026-04-30');
+    expect(LTable.rows.map((R) => [R.id, R.cells.size])).toEqual([[7, 2], [3, 1]]);
   });
 });

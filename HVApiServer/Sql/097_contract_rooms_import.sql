@@ -18,6 +18,24 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
+/* Eski fiyat formülü. Eski hesap (tspBaseValues) işaretsiz sayının yalnızca ilk rakamını ekler ('97' = +9);
+   burada aynı sonucu veren formül yazılır. Hesabın tanımadığı metin ('SAP', '+') boş sayılır. */
+CREATE OR ALTER FUNCTION [contract].[OldFormula]
+(
+    @Formula varchar(30)
+)
+RETURNS TABLE
+AS
+RETURN
+    SELECT CASE
+               WHEN F.[IsValid] = 1 THEN F.[Clean]
+               WHEN F.[Clean] LIKE '[1-9]%' AND F.[Clean] NOT LIKE '%[^0-9.]%' THEN '+' + LEFT(F.[Clean], 1)
+               ELSE ''
+           END AS [Formula],
+           F.[Clean] AS [Text]
+    FROM   [contract].[FormulaParts](@Formula) AS F;
+GO
+
 CREATE OR ALTER PROCEDURE [contract].[ImportOldContractRooms]
 (
     @Apply bit = 0
@@ -137,9 +155,8 @@ BEGIN
                    AS [ContractCode],
                LTRIM(RTRIM(ISNULL(O.[BaseCode], ''))) COLLATE DATABASE_DEFAULT AS [BaseCode],
                CONVERT(int, NULL) AS [BaseRoomID],
-               -- Eski hesap (tspBaseValues) boşluğu atlar, virgülü nokta, x'i çarpma sayar.
-               CONVERT(varchar(20), REPLACE(REPLACE(REPLACE(UPPER(ISNULL(O.[BaseValues], '')), ' ', ''), ',', '.'),
-                                            'X', '*')) COLLATE DATABASE_DEFAULT AS [BaseFormula],
+               CONVERT(varchar(20), B.[Formula]) COLLATE DATABASE_DEFAULT AS [BaseFormula],
+               B.[Text] COLLATE DATABASE_DEFAULT AS [OldFormula],
                NULLIF(NULLIF(O.[SellingID], 0), O.[RoomID]) AS [SellingRoomID], O.[Allotment],
                O.[Guarantied] AS [Guaranteed], O.[SingleUse], O.[StandartBed] AS [StandardBeds], O.[AdultMin],
                O.[AdultMax], IIF(O.[ChildMin] > O.[ChildMax], O.[ChildMax], O.[ChildMin]) AS [ChildMin], O.[ChildMax],
@@ -171,6 +188,7 @@ BEGIN
                LEFT JOIN [common].[Rooms] AS K
                       ON K.[RoomID] = O.[RoomID]
                CROSS APPLY (SELECT IIF(ISJSON(O.[Details]) = 1, O.[Details], '{}') AS [Json]) AS J
+               CROSS APPLY [contract].[OldFormula](O.[BaseValues]) AS B
         WHERE  O.[IsActive] = 1
         AND    O.[Status] = 1
         AND    O.[PromoID] = 0;
@@ -552,10 +570,11 @@ BEGIN
         AND    S.[BaseCode] NOT IN (S.[ContractCode], S.[CardCode])
         UNION ALL
         SELECT 'FormulaUnusual', S.[ContractID],
-               CONCAT(N'Room ', S.[RoomID], N' (', S.[ContractCode], N'): ', S.[BaseFormula])
+               CONCAT(N'Room ', S.[RoomID], N' (', S.[ContractCode], N'): "', S.[OldFormula],
+                      N'" was imported as "', S.[BaseFormula], N'".')
         FROM   #Rooms AS S
         WHERE  S.[Reason] IS NULL
-        AND    S.[BaseFormula] LIKE '%[^0-9.*+-]%'
+        AND    S.[OldFormula] <> S.[BaseFormula]
         UNION ALL
         SELECT 'RoomTypesDropped', S.[ContractID],
                CONCAT(N'Room ', S.[RoomID], N' (', S.[ContractCode],

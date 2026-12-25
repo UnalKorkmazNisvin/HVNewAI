@@ -2,7 +2,7 @@
    HappyVerse - Otel kontratları, 2. aşama: dönemler, odalar, kişi kombinasyonları, odaların operatör payları
    (form 10242 Contract Periods, 10241 Contract Rooms; 25.12.2026)
    Tekrar çalıştırılabilir. Önce 039, 041, 093 (bu aşamayla değişen halleri) ve 095 çalışmış olmalıdır; ardından
-   R001 yeniden çalışır.
+   099 ve R001 çalışır (dönem ve oda yordamları 099'daki fiyat yordamlarını çağırır).
 
    Tablolar: [contract].[ContractPeriods]    revizyonun fiyat dönemleri
              [contract].[ContractRooms]      revizyonda satılan odalar; oda kartından farklı olabilen kapasite
@@ -19,12 +19,12 @@
                otel kartından silinemez (039).
              - [ContractCode] oda eklenirken oda kartından alınır; kart sonradan değişse de kontratta kalır.
                [BaseRoomID] NULL ise fiyatı başka odadan türemez, [SellingRoomID] NULL ise kontenjanı kendinindir.
-             - [BaseFormula] fiyatın [BaseRoomID] odasından nasıl türediğidir (*1.25, +5 ...); 3. aşamada hesaplanır.
+             - [BaseFormula] fiyatın [BaseRoomID] odasından nasıl türediğidir (*1.25, +5 ...); 099 hesaplar.
              - Yayındaki revizyonun kontenjanı oda ekranından değişmez (422).
              - Kombinasyonlar oda kartıyla aynı kurallarla üretilir ([common].[BuildRoomPaxes], 041); kapasite, yaş
                bandı ya da çarpan değişince yenilenir. Aynı kalan kombinasyon numarasını ve işaretlerini korur.
    Kayıt   : 'ContractEntryOpen' = 0 iken Crud yordamları 422 döner (093).
-   Yetki   : [contract].[RequireContractRowGrant]; yazma 10242 ya da 10241, okuma dört kontrat formundan biri.
+   Yetki   : [contract].[RequireContractRowGrant]; yazma 10242 ya da 10241, okuma kontrat formlarından biri.
    ============================================================================ */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -229,7 +229,7 @@ IF OBJECT_ID(N'[contract].[ContractRoomShares]', N'U') IS NULL
 GO
 
 /* Dönem ve oda satırlarının yetkisi. @Entity: ContractPeriods (10242) ya da ContractRooms (10241). Okumada (10444)
-   kontrat ekranını açan dört formdan (093 RequireContractsGrant) birinin yetkisi yeter: ekran hepsini birlikte okur. */
+   kontrat ekranını açan formlardan (093 RequireContractsGrant) birinin yetkisi yeter: ekran hepsini birlikte okur. */
 CREATE OR ALTER PROCEDURE [contract].[RequireContractRowGrant]
 (
     @UserId int,
@@ -247,6 +247,37 @@ BEGIN
     ELSE
         EXECUTE [system].[RequireGrant] @UserId, @FormID, @Level;
 END
+GO
+
+/* Fiyat formülünü çözer: bir ya da iki işlem, işaret ve sayı (*1.25, +5, *1.5+10). Boşluk atlanır, virgül nokta,
+   x çarpma sayılır. [Clean] formülün saklanan biçimidir; formül yoksa ('' ya da 0) boştur. [IsValid] = 0 ise metin
+   formül değildir. Sayılar en çok iki ondalıklıdır; fazlası hesapta yuvarlanır (eski sistemdeki gibi). */
+CREATE OR ALTER FUNCTION [contract].[FormulaParts]
+(
+    @Formula varchar(30)
+)
+RETURNS TABLE
+AS
+RETURN
+    SELECT IIF(T.[Text] = '0', '', T.[Text]) AS [Clean],
+           LEFT(T.[Text], 1) AS [Sign1], N.[Number1], O.[Sign2], N.[Number2],
+           CONVERT(bit, CASE
+               WHEN T.[Text] IN ('', '0') THEN 1
+               WHEN LEFT(T.[Text], 1) NOT IN ('+', '-', '*') OR N.[Number1] IS NULL THEN 0
+               WHEN O.[Sign2] <> '' AND N.[Number2] IS NULL THEN 0
+               WHEN V.[Text1] LIKE '%[^0-9.]%' OR V.[Text2] LIKE '%[^0-9.]%' THEN 0
+               ELSE 1
+           END) AS [IsValid],
+           CONVERT(bit, IIF(V.[Text1] LIKE '%.[0-9][0-9][0-9]%' OR V.[Text2] LIKE '%.[0-9][0-9][0-9]%', 1, 0))
+               AS [IsLong]
+    FROM   (SELECT REPLACE(REPLACE(REPLACE(UPPER(ISNULL(@Formula, '')), ' ', ''), ',', '.'), 'X', '*') AS [Text]) AS T
+           CROSS APPLY (SELECT PATINDEX('%[-+*]%', SUBSTRING(T.[Text], 2, 30)) AS [At]) AS P
+           CROSS APPLY (SELECT IIF(P.[At] = 0, SUBSTRING(T.[Text], 2, 30), SUBSTRING(T.[Text], 2, P.[At] - 1))
+                                   AS [Text1],
+                               IIF(P.[At] = 0, '', SUBSTRING(T.[Text], P.[At] + 2, 30)) AS [Text2]) AS V
+           CROSS APPLY (SELECT IIF(P.[At] = 0, '', SUBSTRING(T.[Text], P.[At] + 1, 1)) AS [Sign2]) AS O
+           CROSS APPLY (SELECT TRY_CONVERT(numeric(15, 2), NULLIF(V.[Text1], '')) AS [Number1],
+                               TRY_CONVERT(numeric(15, 2), NULLIF(V.[Text2], '')) AS [Number2]) AS N;
 GO
 
 /* Kontratın dönem kodları: kendi fiyatı olan dönemler tarih sırasıyla A, B ... Z, AA ...; başka dönemin fiyatını
@@ -609,7 +640,7 @@ BEGIN
 END
 GO
 
-/* Yeni revizyon, kontratın kendinden önceki son revizyonunun dönemleri ve odalarıyla başlar. Yeni tarihlerin dışında
+/* Yeni revizyon, kontratın kendinden önceki son revizyonunun dönemleri, odaları ve fiyatlarıyla başlar. Yeni tarihlerin dışında
    kalan dönem alınmaz; fiyatı alınan dönem dışarıda kaldıysa onu kullanan ilk dönem yerine geçer. İç yordam. */
 CREATE OR ALTER PROCEDURE [contract].[CopyRevisionRows]
 (
@@ -704,6 +735,8 @@ BEGIN
                    AND P.[Active] = 1
     WHERE  X.[RevisionID] = @SourceID
     AND    X.[Active] = 1;
+
+    EXECUTE [contract].[CopyRevisionRates] @SourceID, @RevisionID, @UserId, @UserTerminal;   -- #Periods, 099
 END
 GO
 
@@ -739,7 +772,7 @@ GO
 
 /* @Request: CREATE | UPDATE | DELETE. NULL gelen alan değişmez; @MainPeriodID 0 ise dönemin kendi fiyatı olur.
    CREATE: @DateFrom gününü içeren dönemi böler ve o dönemin sonuna kadar sürer (@DateTo verilmez); verilmeyen alanlar
-     bölünen dönemden alınır. Revizyonun ilk dönemi bütün tarihleri kaplar.
+     bölünen dönemden, fiyatlar onun kullandığı dönemden alınır. Revizyonun ilk dönemi bütün tarihleri kaplar.
    UPDATE: @DateFrom önceki dönemin sonunu, @DateTo sonraki dönemin başını da değiştirir; komşu dönem yutulamaz.
    DELETE: günler önceki döneme (ilk dönemse sonrakine) geçer. Fiyatı başka dönemde kullanılan dönem silinemez. */
 CREATE OR ALTER PROCEDURE [contract].[CrudContractPeriods]
@@ -771,6 +804,8 @@ BEGIN
     DECLARE @PrevFrom   date;
     DECLARE @NextID     int = NULL;
     DECLARE @NextTo     date;
+    DECLARE @RowMain    int = NULL;
+    DECLARE @PriceID    int = NULL;   -- fiyatı kopyalanacak dönem
 
     SET @GrantLevel = CASE @Request WHEN 'CREATE' THEN 10443   -- Create
                                     WHEN 'UPDATE' THEN 10442   -- Update
@@ -828,6 +863,7 @@ BEGIN
             ELSE
             BEGIN
                 SELECT @PrevID      = P.[PeriodID],
+                       @PriceID     = ISNULL(P.[MainPeriodID], P.[PeriodID]),
                        @RowTo       = P.[DateTo],
                        @MinStay     = ISNULL(@MinStay, P.[MinStay]),
                        @ReleaseDays = ISNULL(@ReleaseDays, P.[ReleaseDays]),
@@ -861,6 +897,7 @@ BEGIN
             SELECT @RowVer   = CONVERT(bigint, P.[Version]),
                    @RowFrom  = P.[DateFrom],
                    @RowTo    = P.[DateTo],
+                   @RowMain  = P.[MainPeriodID],
                    @DateFrom = ISNULL(@DateFrom, P.[DateFrom]),
                    @DateTo   = ISNULL(@DateTo, P.[DateTo])
             FROM   [contract].[ContractPeriods] AS P WITH (UPDLOCK, HOLDLOCK)
@@ -961,6 +998,14 @@ BEGIN
                        AND    (M.[RevisionID] <> P.[RevisionID] OR M.[Active] <> 1 OR M.[MainPeriodID] IS NOT NULL))
             EXECUTE [system].[RaiseError] 400, 0, N'The period whose prices are used must have its own prices.';
 
+        -- Kendi fiyatına geçen dönem, o güne kadar kullandığı fiyatlarla başlar (099).
+        IF @Request = 'UPDATE'
+            SET @PriceID = @RowMain;
+        IF @PriceID IS NOT NULL
+           AND EXISTS (SELECT 1 FROM [contract].[ContractPeriods] AS P
+                       WHERE P.[PeriodID] = @PeriodID AND P.[MainPeriodID] IS NULL AND P.[Active] = 1)
+            EXECUTE [contract].[CopyPeriodRates] @PriceID, @PeriodID, @UserId, @UserTerminal;
+
         COMMIT TRANSACTION;
 
         SELECT @PeriodID AS ItemID, 1 AS RequestResult;
@@ -1039,7 +1084,8 @@ GO
    @ContractCode boş ise oda kartının kodu yazılır.
    CREATE: @ContractID + @RoomID; oda kontratın bütün revizyonlarına oda kartındaki kapasiteyle eklenir. ItemID ilk
      fiyattaki satırdır. Diğer alanlar CREATE'te kullanılmaz; sonradan UPDATE edilir.
-   UPDATE: yalnızca o revizyonun satırı.
+   UPDATE: yalnızca o revizyonun satırı. Yeni formül bütün dönemlere uygulanır, yeni baz odayla fiyat o odadan
+     yeniden hesaplanır; ikisi de bu odadan türeyen fiyatları değiştirir (099).
    DELETE: oda bütün revizyonlardan çıkar. Fiyatı ya da kontenjanı başka odada kullanılan oda silinemez (409). */
 CREATE OR ALTER PROCEDURE [contract].[CrudContractRooms]
 (
@@ -1084,6 +1130,11 @@ BEGIN
     DECLARE @RowAllot   smallint;
     DECLARE @CardCode   varchar(20);
     DECLARE @Changed    bit = 0;
+    DECLARE @RowFormula varchar(20);
+    DECLARE @RowBase    int;
+    DECLARE @NewFormula bit;
+    DECLARE @NewBase    bit;
+    DECLARE @Cycle      bit;
 
     SET @GrantLevel = CASE @Request WHEN 'CREATE' THEN 10443   -- Create
                                     WHEN 'UPDATE' THEN 10442   -- Update
@@ -1172,6 +1223,8 @@ BEGIN
                    @RowVer   = CONVERT(bigint, X.[Version]),
                    @RowAllot = X.[Allotment],
                    @CardCode = ISNULL(K.[AlterCode], ''),
+                   @RowFormula = X.[BaseFormula],
+                   @RowBase  = X.[BaseRoomID],
                    @Changed  = IIF(X.[StandardBeds] <> ISNULL(@StandardBeds, X.[StandardBeds])
                                    OR X.[AdultMin] <> ISNULL(@AdultMin, X.[AdultMin])
                                    OR X.[AdultMax] <> ISNULL(@AdultMax, X.[AdultMax])
@@ -1207,9 +1260,11 @@ BEGIN
                 EXECUTE [system].[RaiseError] 400, 0, N'The room details are not valid JSON.';
 
             -- Formül: işaret ve sayı, isteğe bağlı ikinci işlem (*1.25, +5, *1.5+10).
-            SET @BaseFormula = REPLACE(REPLACE(@BaseFormula, ' ', ''), ',', '.');
-            IF @BaseFormula LIKE '%[^0-9.*+-]%' OR (@BaseFormula <> '' AND @BaseFormula NOT LIKE '%[0-9]%')
+            IF EXISTS (SELECT 1 FROM [contract].[FormulaParts](@BaseFormula) AS F
+                       WHERE F.[IsValid] = 0 OR F.[IsLong] = 1)
                 EXECUTE [system].[RaiseError] 400, 0, N'The price formula is not valid. Example: *1.25 or +5';
+            IF @BaseFormula IS NOT NULL
+                SET @BaseFormula = (SELECT F.[Clean] FROM [contract].[FormulaParts](@BaseFormula) AS F);
 
             IF EXISTS (SELECT 1
                        FROM  (VALUES (@BaseRoomID), (@SellingRoomID)) AS V ([RoomID])
@@ -1219,6 +1274,35 @@ BEGIN
                                               WHERE X.[RevisionID] = @RevisionID AND X.[RoomID] = V.[RoomID]
                                               AND   X.[Active] = 1)))
                 EXECUTE [system].[RaiseError] 400, 0, N'The base room must be another room of the same contract.';
+
+            -- Fiyat zinciri kendine dönemez: yeni baz odanın bazları arasında bu oda olamaz.
+            IF @BaseRoomID > 0
+            BEGIN
+                WITH Bases AS
+                (
+                    SELECT X.[RoomID], X.[BaseRoomID], 1 AS [Depth]
+                    FROM   [contract].[ContractRooms] AS X
+                    WHERE  X.[RevisionID] = @RevisionID
+                    AND    X.[RoomID] = @BaseRoomID
+                    AND    X.[Active] = 1
+                    UNION ALL
+                    SELECT X.[RoomID], X.[BaseRoomID], B.[Depth] + 1
+                    FROM   Bases AS B
+                           INNER JOIN [contract].[ContractRooms] AS X
+                                   ON  X.[RevisionID] = @RevisionID
+                                   AND X.[RoomID] = B.[BaseRoomID]
+                                   AND X.[Active] = 1
+                    WHERE  B.[BaseRoomID] <> @RowRoom
+                    AND    B.[Depth] < 50
+                )
+                SELECT @Cycle = MAX(IIF(B.[BaseRoomID] = @RowRoom OR B.[Depth] = 50, 1, 0))
+                FROM   Bases AS B;
+                IF @Cycle = 1
+                    EXECUTE [system].[RaiseError] 400, 0, N'The price of the base room already depends on this room.';
+            END;
+
+            SET @NewFormula = IIF(@BaseFormula <> @RowFormula, 1, 0);
+            SET @NewBase    = IIF(@BaseRoomID > 0 AND @BaseRoomID <> ISNULL(@RowBase, 0), 1, 0);
 
             UPDATE [contract].[ContractRooms]
             SET    [Order]           = ISNULL(@Order, [Order]),
@@ -1257,6 +1341,9 @@ BEGIN
                        WHERE  X.[ContractRoomID] = @ContractRoomID
                        AND    @ContractCode IS NOT NULL)
                 EXECUTE [system].[RaiseError] 409, 0, N'Another room of the contract has the same code.';
+
+            IF @NewFormula = 1 OR @NewBase = 1
+                EXECUTE [contract].[SetRoomFormula] @ContractRoomID, @NewFormula, @NewBase, @UserId, @UserTerminal;
         END
         ELSE IF @Request = 'DELETE'
         BEGIN

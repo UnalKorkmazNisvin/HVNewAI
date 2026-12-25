@@ -5,6 +5,7 @@ interface
 uses
   System.Classes,
   System.Types,
+  Vcl.Controls,
   Vcl.Grids;
 
 type
@@ -21,7 +22,8 @@ type
   TRecordLeaveEvent = function: Boolean of object;
 
   /// Salt okunur kayıt tablosu: TDrawGrid'in çizimini ve satır seçimini üstlenir. Genişliği 0 olan kolon kalan yeri
-  /// doldurur. Bileşen tablonun formuna aittir; form boyut değiştirince SizeColumns çağrılır.
+  /// doldurur. Bileşen tablonun formuna aittir; form boyut değiştirince SizeColumns çağrılır. Sabit kolonlu tabloda
+  /// (FixedCols > 0; ör. fiyat tablosu) kayıt, sabit kolona tıklanarak da seçilir.
   TRecordGrid = class(TComponent)
   strict private
     FCurrentID: Integer;
@@ -33,7 +35,9 @@ type
     FTitles: TArray<string>;
     FUpdating: Boolean;
     FWidths: TArray<Integer>;
+    procedure ChooseRow(ARow: Integer);
     procedure GridClick(Sender: TObject);
+    procedure GridMouseDown(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; AX, AY: Integer);
     procedure GridDrawCell(Sender: TObject; ACol, ARow: LongInt; ARect: TRect; AState: TGridDrawState);
     function RowOf(AID: Integer): Integer;
     procedure ShowCurrent;
@@ -43,6 +47,9 @@ type
     constructor CreateFor(AGrid: TDrawGrid; const ATitles: TArray<string>; const AWidths: TArray<Integer>;
       ARightColumns: TRecordColumns);
     destructor Destroy; override;
+    /// Kolonları değiştirir ve satırları boşaltır (ör. her dönem için bir kolon). Tablonun sabit kolon sayısından en az
+    /// bir fazla başlık verilmelidir.
+    procedure SetColumns(const ATitles: TArray<string>; const AWidths: TArray<Integer>; ARightColumns: TRecordColumns);
     /// Satırları gösterir ve ASelectID'li kaydı (yoksa hiçbirini) seçili yapar; OnSelect çağrılmaz.
     procedure SetRows(const ARows: TArray<TRecordRow>; ASelectID: Integer);
     procedure ClearSelection;
@@ -83,14 +90,27 @@ constructor TRecordGrid.CreateFor(AGrid: TDrawGrid; const ATitles: TArray<string
   ARightColumns: TRecordColumns);
 begin
   inherited Create(AGrid.Owner);
-  FGrid         := AGrid;
+  FGrid            := AGrid;
+  FGrid.OnDrawCell := GridDrawCell;
+  FGrid.OnClick    := GridClick;
+  if FGrid.FixedCols > 0 then
+    FGrid.OnMouseDown := GridMouseDown;
+  FGrid.FreeNotification(Self);
+  SetColumns(ATitles, AWidths, ARightColumns);
+end;
+
+procedure TRecordGrid.SetColumns(const ATitles: TArray<string>; const AWidths: TArray<Integer>;
+  ARightColumns: TRecordColumns);
+begin
   FTitles       := ATitles;
   FWidths       := AWidths;
   FRightColumns := ARightColumns;
-  FGrid.ColCount   := Length(ATitles);
-  FGrid.OnDrawCell := GridDrawCell;
-  FGrid.OnClick    := GridClick;
-  FGrid.FreeNotification(Self);
+  FUpdating     := True;
+  try
+    FGrid.ColCount := Length(ATitles);
+  finally
+    FUpdating := False;
+  end;
   SetRows(nil, C_NO_ID);
 end;
 
@@ -108,6 +128,8 @@ begin
   begin
     FGrid.OnDrawCell := nil;
     FGrid.OnClick    := nil;
+    if FGrid.FixedCols > 0 then
+      FGrid.OnMouseDown := nil;
   end;
   inherited;
 end;
@@ -192,16 +214,34 @@ begin
   ShowCurrent;
 end;
 
-// OnClick fareyle ve ok tuşlarıyla satır değişince gelir; grup başlığı ve aynı kayıt sonuç doğurmaz.
+// OnClick fareyle ve ok tuşlarıyla satır değişince gelir.
 procedure TRecordGrid.GridClick(Sender: TObject);
+begin
+  if not FUpdating then
+    ChooseRow(FGrid.Row - C_FIXED_ROWS);
+end;
+
+// Sabit kolona tıklamak tablonun etkin satırını değiştirmez: satır burada seçilir.
+procedure TRecordGrid.GridMouseDown(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; AX, AY: Integer);
 var
-  LID: Integer;
+  LCol: Integer;
   LRow: Integer;
 begin
-  LRow := FGrid.Row - C_FIXED_ROWS;
-  if FUpdating or (LRow < 0) or (LRow > High(FRows)) then
+  FGrid.MouseToCell(AX, AY, LCol, LRow);
+  if (AButton <> TMouseButton.mbLeft) or (LCol < 0) or (LCol >= FGrid.FixedCols) or (LRow < C_FIXED_ROWS) then
     Exit;
-  LID := FRows[LRow].ID;
+  ChooseRow(LRow - C_FIXED_ROWS);
+  ShowCurrent;
+end;
+
+// Grup başlığı ve aynı kayıt sonuç doğurmaz.
+procedure TRecordGrid.ChooseRow(ARow: Integer);
+var
+  LID: Integer;
+begin
+  if (ARow < 0) or (ARow > High(FRows)) then
+    Exit;
+  LID := FRows[ARow].ID;
   if (LID = C_NO_ID) or (LID = FCurrentID) then
     Exit;
   if Assigned(FOnLeave) and not FOnLeave() then

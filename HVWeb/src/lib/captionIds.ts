@@ -683,6 +683,7 @@ export const C_CAPTION_IDS: Readonly<Record<string, number>> = {
   "post code": 11305,
   "previous": 10191,
   "previous company": 17724,
+  "prices": 14548,
   "pricing": 12092,
   "pricing on season change": 14311,
   "print additional info": 12890,

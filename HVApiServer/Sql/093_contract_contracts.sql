@@ -23,7 +23,7 @@
                tarihi değişince dönemler yeni tarihlere uyar; paylaşım değişince odaların operatörleri güncellenir.
    Kayıt   : kontrat girişi 5. aşamaya kadar eski sistemdedir (karar 25.12.2026). [system].[SystemParameters]
              'ContractEntryOpen' = 0 iken Crud yordamları 422 döner; 1 olunca aktarım (094) çalışmaz.
-   Yetki   : [contract].[RequireContractsGrant]; yazma 10240, okumada 10239, 10241, 10242 de yeter.
+   Yetki   : [contract].[RequireContractsGrant]; yazma 10240, okumada 10239, 10241, 10242, 10243 de yeter.
    ============================================================================ */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -286,7 +286,7 @@ RETURN
 GO
 
 /* Kontrat yetkisi: Contract Entry (10240). Okumada (10444) aynı ekranı açan Contract Monitor (10239), Contract
-   Periods (10242) ve Contract Rooms (10241) formlarından birinin yetkisi de yeter. */
+   Rooms (10241), Contract Periods (10242) ve Contract Rates (10243) formlarından birinin yetkisi de yeter. */
 CREATE OR ALTER PROCEDURE [contract].[RequireContractsGrant]
 (
     @UserId int,
@@ -301,7 +301,7 @@ BEGIN
     IF @Level = 10444
         SELECT TOP (1) @FormID = G.[Form]
         FROM   [system].[UserGrantRows](@UserId) AS G
-               INNER JOIN (VALUES (0), (1), (2), (3)) AS T ([EntityType])
+               INNER JOIN (VALUES (0), (1), (2), (3), (4)) AS T ([EntityType])
                        ON [system].[EntityFormID]('Contracts', T.[EntityType]) = G.[Form]
         WHERE  G.[Grants] BETWEEN 10439 AND @Level;
 

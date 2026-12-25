@@ -135,8 +135,8 @@ available on the web yet" gösterir. Her ekran `src/screens/<ad>/` altında: saf
   yeri / info tarihi / saat tablosudur. Masaüstündeki "Hotel passengers" tablosu taşınmadı (masaüstünde de Faz 4).
 - **Otel kontratları** (`contracts`; 10239 Contract Monitor, 10240 Contract Entry; masaüstü TfrmContracts): sunucuda
   sayfalanan liste (arama, sezon, operatör, kullanım, durum) ve seçili kontratın bilgileri, revizyonları, dönemleri,
-  odaları (kişi kombinasyonları ve operatör paylarıyla), paylaşımları, iptal koşulları. 10242 Contract Periods ve
-  10241 Contract Rooms aynı ekranı kendi sekmesiyle açar. Kontrat girişi eski sistemde olduğu sürece ekran yalnızca görüntüler.
+  odaları (kişi kombinasyonları ve operatör paylarıyla), fiyatları (oda x dönem, kombinasyon x dönem), paylaşımları,
+  iptal koşulları. 10242 Contract Periods, 10241 Contract Rooms ve 10243 Contract Rates aynı ekranı kendi sekmesiyle açar. Kontrat girişi eski sistemde olduğu sürece ekran yalnızca görüntüler.
 - **Anlık bildirim** (`src/realtime/`): oturum açılınca `realtime/ticket` ile bilet alınır ve
   `realtime/ws?ticket=` WebSocket'ine bağlanılır (30 sn ping, kopunca 2-5-10-30-60 sn ile yeniden). Bağlantı yoksa
   ekranlar 30-60 sn'de bir kendiliğinden yeniler. Sunucu Origin başlığını `corsOrigins` ile denetler: üretimde web

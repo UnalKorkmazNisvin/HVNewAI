@@ -12,7 +12,7 @@ type
   end;
 
 const
-  C_CAPTION_ALIASES: array[0..851] of TCaptionAlias = (
+  C_CAPTION_ALIASES: array[0..852] of TCaptionAlias = (
     (Key: 'account code'; CaptionID: 10768),
     (Key: 'accounting'; CaptionID: 17392),
     (Key: 'accounting e-mail'; CaptionID: 11028),
@@ -695,6 +695,7 @@ const
     (Key: 'post code'; CaptionID: 11305),
     (Key: 'previous'; CaptionID: 10191),
     (Key: 'previous company'; CaptionID: 17724),
+    (Key: 'prices'; CaptionID: 14548),
     (Key: 'pricing'; CaptionID: 12092),
     (Key: 'pricing on season change'; CaptionID: 14311),
     (Key: 'print additional info'; CaptionID: 12890),

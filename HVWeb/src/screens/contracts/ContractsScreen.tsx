@@ -16,6 +16,7 @@ import {
   C_NO_FILTER,
   C_PAGE_SIZE,
   C_TYPE_PERIODS,
+  C_TYPE_RATES,
   C_TYPE_ROOMS,
   C_VIEW_CHOICES,
   choiceName,
@@ -29,6 +30,7 @@ import {
   type ContractChoices,
   type ContractFilter,
 } from './contracts';
+import { ContractRates } from './ContractRates';
 import { ContractPeriods, ContractRooms } from './ContractRooms';
 import type { CustomScreenProps } from '../types';
 
@@ -39,11 +41,12 @@ const C_TABS = [
   { id: 'revisions', text: 'Revisions' },
   { id: 'periods', text: 'Periods' },
   { id: 'rooms', text: 'Rooms' },
+  { id: 'prices', text: 'Prices' },
   { id: 'shares', text: 'Contract Sharing' },
   { id: 'cancellations', text: 'Cancellation Terms' },
 ] as const;
 type TabId = (typeof C_TABS)[number]['id'];
-const C_TYPE_TABS: Readonly<Record<number, TabId>> = { [C_TYPE_PERIODS]: 'periods', [C_TYPE_ROOMS]: 'rooms' };
+const C_TYPE_TABS: Readonly<Record<number, TabId>> = { [C_TYPE_PERIODS]: 'periods', [C_TYPE_ROOMS]: 'rooms', [C_TYPE_RATES]: 'prices' };
 
 interface ContractDetail {
   record: EntityRow;
@@ -59,8 +62,8 @@ const statusClass = (AStatus: unknown) => `badge ${Number(AStatus) === C_STATUS_
 
 /**
  * Otel kontratları (masaüstü TfrmContracts): üstte sunucuda sayfalanan kontrat listesi, altta seçili kontratın
- * bilgileri, revizyonları, dönemleri, odaları, paylaşımları ve iptal koşulları. Contract Periods ve Contract Rooms
- * formları aynı ekranı kendi sekmesiyle açar. Kontrat girişi 5. aşamaya kadar eski sistemdedir; ekran yalnızca
+ * bilgileri, revizyonları, dönemleri, odaları, fiyatları, paylaşımları ve iptal koşulları. Contract Periods, Contract
+ * Rooms ve Contract Rates formları aynı ekranı kendi sekmesiyle açar. Kontrat girişi 5. aşamaya kadar eski sistemdedir; ekran yalnızca
  * görüntüler.
  */
 export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenProps) {
@@ -339,6 +342,12 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
             <>
               {revisionSelect}
               <ContractRooms key={selectedId} contractId={selectedId} rooms={revisionRows(detail.rooms)} roomId={roomId} onSelect={setRoomId} listLanguage={listLanguage} />
+            </>
+          )}
+          {tab === 'prices' && (
+            <>
+              {revisionSelect}
+              <ContractRates key={selectedId} contractId={selectedId} revisionId={revisionId} version={detail} roomId={roomId} onSelect={setRoomId} listLanguage={listLanguage} />
             </>
           )}
           {tab === 'shares' && (

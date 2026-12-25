@@ -44,6 +44,7 @@
   "Contracts.HotelSignedBy": "Otel Adına İmzalayan",
   "Contracts.MaxPax": "Max Kişi",
   "Contracts.PenaltyNights": "Ceza Gecesi",
+  "Contracts.PriceLegend": "* döneme özel çarpan, ! elle yazılan fiyat",
   "Contracts.Revision": "Revizyon",
   "Contracts.Revisions": "Revizyonlar",
   "Contracts.Select": "Bir kontrat seçin.",

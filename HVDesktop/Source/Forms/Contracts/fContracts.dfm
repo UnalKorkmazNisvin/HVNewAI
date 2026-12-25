@@ -410,6 +410,83 @@ object frmContracts: TfrmContracts
           end
         end
       end
+      object tabRates: TTabSheet
+        Tag = 14548
+        Caption = 'Prices'
+        object pnlRateRevision: TPanel
+          Left = 0
+          Top = 0
+          Width = 1192
+          Height = 37
+          Align = alTop
+          BevelOuter = bvNone
+          TabOrder = 0
+          object lblRateRevision: TLabel
+            Left = 8
+            Top = 9
+            Width = 90
+            Height = 17
+            AutoSize = False
+            Caption = 'Revision'
+          end
+          object lblRateLegend: TLabel
+            Left = 400
+            Top = 9
+            Width = 780
+            Height = 17
+            Anchors = [akLeft, akTop, akRight]
+            AutoSize = False
+            Caption = '* multiplier of the period, ! price typed by hand'
+            EllipsisPosition = epEndEllipsis
+          end
+          object cmbRateRevision: TComboBox
+            Left = 104
+            Top = 6
+            Width = 280
+            Height = 25
+            Style = csDropDownList
+            TabOrder = 0
+            OnChange = cmbRevisionChange
+          end
+        end
+        object grdRates: TDrawGrid
+          Left = 0
+          Top = 37
+          Width = 1192
+          Height = 122
+          Align = alClient
+          BorderStyle = bsNone
+          ColCount = 2
+          DefaultDrawing = False
+          DefaultRowHeight = 26
+          FixedCols = 1
+          Options = [goFixedHorzLine, goHorzLine, goThumbTracking]
+          TabOrder = 1
+        end
+        object splRates: TSplitter
+          Cursor = crVSplit
+          Left = 0
+          Top = 159
+          Width = 1192
+          Height = 5
+          Align = alBottom
+          OnMoved = FormResize
+        end
+        object grdRatePaxes: TDrawGrid
+          Left = 0
+          Top = 164
+          Width = 1192
+          Height = 160
+          Align = alBottom
+          BorderStyle = bsNone
+          ColCount = 2
+          DefaultDrawing = False
+          DefaultRowHeight = 26
+          FixedCols = 1
+          Options = [goFixedHorzLine, goHorzLine, goThumbTracking]
+          TabOrder = 2
+        end
+      end
       object tabShares: TTabSheet
         Tag = 14484
         Caption = 'Contract Sharing'

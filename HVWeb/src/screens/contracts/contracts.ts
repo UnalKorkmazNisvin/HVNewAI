@@ -1,6 +1,6 @@
 import type { EntityRow, ListRequest } from '../../api/entities';
 
-/** Otel kontratları (form 10239 / 10240 / 10241 / 10242; Sql 093 ve 096; masaüstü TfrmContracts). */
+/** Otel kontratları (form 10239 - 10243; Sql 093, 096 ve 099; masaüstü TfrmContracts). */
 export const C_ENTITY_CONTRACTS = 'contracts';
 export const C_ENTITY_REVISIONS = 'contractrevisions';
 export const C_ENTITY_SHARES = 'contractshares';
@@ -9,9 +9,12 @@ export const C_ENTITY_PERIODS = 'contractperiods';
 export const C_ENTITY_ROOMS = 'contractrooms';
 export const C_ENTITY_ROOM_PAXES = 'contractroompaxes';
 export const C_ENTITY_ROOM_SHARES = 'contractroomshares';
+export const C_ENTITY_RATES = 'contractrates';
+export const C_ENTITY_RATE_PAXES = 'contractratepaxes';
 /** Sayfa türleri ([system].[EntityFormID]): menüden açılan form ekranı kendi sekmesiyle açar. */
 export const C_TYPE_PERIODS = 2;
 export const C_TYPE_ROOMS = 3;
+export const C_TYPE_RATES = 4;
 export const C_VIEW_CHOICES = 1;
 export const C_PAGE_SIZE = 100;
 
@@ -47,6 +50,8 @@ export const text = (AValue: unknown) => (AValue === null || AValue === undefine
 export const numberText = (AValue: unknown) => (Number(AValue ?? 0) === 0 ? '' : String(AValue));
 
 export const flagText = (AValue: unknown) => (Number(AValue ?? 0) === 1 ? 'Yes' : 'No');
+
+const joined = (ASeparator: string, ...AParts: string[]) => AParts.filter((P) => P !== '').join(ASeparator);
 
 export function parseChoices(AItems: EntityRow[]): ContractChoices {
   const LResult = new Map<string, Choice[]>();
@@ -91,14 +96,60 @@ export function roomOf(ARooms: EntityRow[], ARoomId: number): EntityRow | undefi
   return ARooms.find((R) => Number(R.RoomID) === ARoomId) ?? ARooms[0];
 }
 
+/** Kişi kombinasyonu: "2 + 1 | 0-6.99 %50". */
+export function comboText(ARow: EntityRow): string {
+  return joined(' | ', joined(' + ', text(ARow.Adult), numberText(ARow.Child)), text(ARow.ChildText));
+}
+
+/** Fiyat: en az iki, en çok üç ondalık. */
+export function priceText(AValue: unknown): string {
+  return Number(AValue ?? 0).toFixed(3).replace(/0$/, '');
+}
+
+/** Birim fiyat; dönemin kendi formülü varsa yanında: "125.00 (*1.25)". */
+export function rateText(ARow: EntityRow): string {
+  const LPrice = priceText(ARow.UnitRate);
+  return Number(ARow.IsOwnFormula ?? 0) === 1 ? `${LPrice} (${text(ARow.BaseFormula)})` : LPrice;
+}
+
+/** Kombinasyon fiyatı: "225.00 (150.00 + 75.00)". Sonundaki ! elle yazılan fiyat, * döneme özel çarpandır. */
+export function ratePaxText(ARow: EntityRow): string {
+  const LParts = Number(ARow.ChildRate ?? 0) === 0 ? '' : ` (${priceText(ARow.AdultRate)} + ${priceText(ARow.ChildRate)})`;
+  let LMark = '';
+  if (Number(ARow.IsManual ?? 0) === 1) LMark = ' !';
+  else if (Number(ARow.IsOwnMultiply ?? 0) === 1) LMark = ' *';
+  return `${priceText(ARow.TotalRate)}${LParts}${LMark}`;
+}
+
+export interface PriceTable {
+  periods: { id: number; title: string }[];
+  rows: { id: number; item: EntityRow; cells: ReadonlyMap<number, EntityRow> }[];
+}
+
+/** Fiyat satırlarını AKeyField'e, kolonlarını döneme göre toplar; sıra sunucunun sırasıdır. */
+export function priceTable(AItems: EntityRow[], AKeyField: string): PriceTable {
+  const LPeriods = new Map<number, string>();
+  const LRows = new Map<number, { item: EntityRow; cells: Map<number, EntityRow> }>();
+  for (const LItem of AItems) {
+    const LPeriodId = Number(LItem.PeriodID);
+    if (!LPeriods.has(LPeriodId)) LPeriods.set(LPeriodId, `${text(LItem.Code)} | ${text(LItem.DateFrom)} - ${text(LItem.DateTo)}`);
+    const LId = Number(LItem[AKeyField]);
+    const LRow = LRows.get(LId) ?? { item: LItem, cells: new Map<number, EntityRow>() };
+    LRow.cells.set(LPeriodId, LItem);
+    LRows.set(LId, LRow);
+  }
+  return {
+    periods: [...LPeriods].map(([id, title]) => ({ id, title })),
+    rows: [...LRows].map(([id, R]) => ({ id, ...R })),
+  };
+}
+
 /** "101 - 200 / 2764"; kayıt yoksa "0". */
 export function rangeText(APage: number, ARowCount: number, ATotal: number): string {
   if (ARowCount === 0) return '0';
   const LFirst = (APage - 1) * C_PAGE_SIZE;
   return `${LFirst + 1} - ${LFirst + ARowCount} / ${ATotal}`;
 }
-
-const joined = (ASeparator: string, ...AParts: string[]) => AParts.filter((P) => P !== '').join(ASeparator);
 
 /** Kontrat kartının alanları, masaüstündeki sırayla. */
 export function contractFields(ARecord: EntityRow, AChoices: ContractChoices): ContractField[] {
