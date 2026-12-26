@@ -23,6 +23,7 @@ uses
   System.DateUtils,
   System.JSON,
   System.Generics.Collections,
+  FireDAC.Stan.Param,
   FireDAC.Comp.Client,
   XData.Sys.Exceptions,
   uApiDatabase,
