@@ -1,6 +1,8 @@
 ﻿program HVApiService;
 
 uses
+  // İlk sırada kalmalıdır (bellek yöneticisi).
+  uApiHeap in 'Source\Core\uApiHeap.pas',
   Vcl.SvcMgr,
   System.SysUtils,
   uApiConsts in 'Source\Core\uApiConsts.pas',

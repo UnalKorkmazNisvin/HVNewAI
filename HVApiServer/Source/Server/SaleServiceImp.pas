@@ -139,16 +139,15 @@ begin
 end;
 
 /// Akışı XData serbest bırakır.
-function ToStream(const AText: string): TStream;
+function ToStream(const ABytes: TBytes): TStream;
 begin
-  Result := TStringStream.Create(AText, TEncoding.UTF8);
-  Result.Position := 0;
+  Result := TBytesStream.Create(ABytes);
   TXDataOperationContext.Current.Response.Headers.SetValue('content-type', C_CONTENT_TYPE);
 end;
 
 function TSaleService.Search(Body: TStream): TStream;
 var
-  LHotel: TSaleHotel;
+  LHotels: TArray<TSaleHotel>;
   LHotelID: Integer;
   LIndex: Integer;
   LOffers: TList<TSaleOffer>;
@@ -168,17 +167,18 @@ begin
       raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST, E.Message);
   end;
 
+  LHotels := LSnapshot.Hotels;
   LOffers := TList<TSaleOffer>.Create;
   try
     if LRequest.HotelIDs = nil then
-      for LHotel in LSnapshot.Hotels do
-        TSaleEngine.SearchHotel(LHotel, LRequest.Query, LOffers)
+      for LIndex := 0 to High(LHotels) do
+        TSaleEngine.SearchHotel(LHotels[LIndex], LRequest.Query, LOffers)
     else
       for LHotelID in LRequest.HotelIDs do
       begin
         LIndex := LSnapshot.HotelIndex(LHotelID);
         if LIndex >= 0 then
-          TSaleEngine.SearchHotel(LSnapshot.Hotels[LIndex], LRequest.Query, LOffers);
+          TSaleEngine.SearchHotel(LHotels[LIndex], LRequest.Query, LOffers);
       end;
     Result := ToStream(TSaleJson.Write(LOffers));
   finally
@@ -204,7 +204,7 @@ begin
       LJson.AddPair('LoadedAt', DateToISO8601(LStatus.LoadedAt, True));
       LJson.AddPair('RefreshedAt', DateToISO8601(LStatus.RefreshedAt, True));
     end;
-    Result := ToStream(LJson.ToJSON);
+    Result := ToStream(TEncoding.UTF8.GetBytes(LJson.ToJSON));
   finally
     LJson.Free;
   end;

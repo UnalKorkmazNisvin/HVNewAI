@@ -19,7 +19,7 @@
 param
 (
     [Parameter(Mandatory = $true)] [string] $BaseUrl,
-    [int[]] $OperatorIDs = @(2053, 2021, 2025, 2041, 2005, 2028, 2048, 2055),
+    [int[]] $OperatorIDs = @(1112, 1098, 1138, 1141, 1065, 1164, 1105, 1160),
     # Bir aramadaki otel sayısı; 0: bütün oteller
     [int[]] $HotelsPerSearch = @(1, 50, 0),
     [int[]] $Threads = @(1, 8, 32),

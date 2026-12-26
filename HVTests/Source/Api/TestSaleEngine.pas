@@ -284,7 +284,8 @@ begin
   LOffer.HasSelling := True;
   LOffer.SellingTotal := 1234056;
   FOffers.Add(LOffer);
-  Assert.Contains(TSaleJson.Write(FOffers), '"SellingTotal":1234.056,"BuyingTotal":null');
+  Assert.Contains(TEncoding.UTF8.GetString(TSaleJson.Write(FOffers)),
+    '"SellingTotal":1234.056,"BuyingTotal":null');
 end;
 
 initialization

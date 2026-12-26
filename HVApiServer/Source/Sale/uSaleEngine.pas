@@ -1293,7 +1293,6 @@ var
   LCount: Integer;
   LDayState: Integer;
   LHasBuying: Boolean;
-  LHolder: ISaleContract;
   LIndex: Integer;
   LIsSelling: Boolean;
   LItems: TArray<TItem>;
@@ -1303,10 +1302,10 @@ var
   LSelling: TSide;
 begin
   LCount := 0;
-  SetLength(LCandidates, Length(AHotel.Contracts));
-  for LHolder in AHotel.Contracts do
+  LCandidates := nil;
+  for LIndex := 0 to High(AHotel.Contracts) do
   begin
-    LCandidate.Contract := LHolder.Data;
+    LCandidate.Contract := AHotel.Contracts[LIndex].Data;
     if LCandidate.Contract.IsSoldBy(AQuery.OperatorID)
       and ((AQuery.CountryID = 0) or ContainsInteger(LCandidate.Contract.Countries, AQuery.CountryID)) then
     begin
@@ -1314,6 +1313,9 @@ begin
         AQuery.ArrivalDay + AQuery.Nights - 1);
       if LCandidate.Revision >= 0 then
       begin
+        // Otellerin çoğunda uygun kontrat yoktur ya da birkaç tanedir.
+        if LCount = Length(LCandidates) then
+          SetLength(LCandidates, LCount + 4);
         LCandidates[LCount] := LCandidate;
         Inc(LCount);
       end;

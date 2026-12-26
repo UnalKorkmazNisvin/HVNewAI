@@ -32,8 +32,8 @@ type
     /// SoldDate, ArrivalDate (yyyy-mm-dd), Nights, Rooms, Adult, AdultAges, ChildAges, IsHoneymoon, IsCompanyCard,
     /// IsExpedient, AllStates.
     class function Parse(const AText: string; AToday: Integer): TSaleRequest; static;
-    /// {"items":[...],"total":n}
-    class function Write(AOffers: TList<TSaleOffer>): string; static;
+    /// {"items":[...],"total":n}, UTF-8
+    class function Write(AOffers: TList<TSaleOffer>): TBytes; static;
   end;
 
 implementation
@@ -48,13 +48,94 @@ const
   C_MAX_CHILDREN = 10;
   C_MAX_HOTELS = 2000;
   C_MAX_ROOMS = 99;
+  C_TEXT_FIXED = 64;
+  C_TEXT_PER_OFFER = 400;
 
-function AmountText(AValue: Int64): string;
+type
+  /// Yanıtın baytları. Yalnızca ASCII yazılır; sayı için metin nesnesi oluşturulmaz.
+  TSaleText = record
+  strict private
+    FBytes: TBytes;
+    FCount: Integer;
+    procedure AddDigits(AValue: Int64; AMinDigits: Integer);
+  public
+    procedure Add(const AText: string);
+    /// AValue binde birdir.
+    procedure AddAmount(const AName: string; AHasValue: Boolean; AValue: Int64);
+    procedure AddNumber(const AName: string; AValue: Int64);
+    procedure Reserve(ACount: Integer);
+    function ToBytes: TBytes;
+  end;
+
+{ TSaleText }
+
+procedure TSaleText.Reserve(ACount: Integer);
 begin
-  Result := (Abs(AValue) div 1000).ToString + '.' + Format('%.3d', [Abs(AValue) mod 1000]);
-  if AValue < 0 then
-    Result := '-' + Result;
+  if FCount + ACount > Length(FBytes) then
+    SetLength(FBytes, Length(FBytes) * 2 + ACount);
 end;
+
+procedure TSaleText.Add(const AText: string);
+var
+  LIndex: Integer;
+begin
+  Reserve(Length(AText));
+  for LIndex := 1 to Length(AText) do
+    FBytes[FCount + LIndex - 1] := Byte(Ord(AText[LIndex]));
+  Inc(FCount, Length(AText));
+end;
+
+procedure TSaleText.AddDigits(AValue: Int64; AMinDigits: Integer);
+var
+  LCount: Integer;
+  LDigits: array [0 .. 19] of Byte;
+begin
+  LCount := 0;
+  while (AValue > 0) or (LCount < AMinDigits) do
+  begin
+    LDigits[LCount] := Ord('0') + AValue mod 10;
+    AValue := AValue div 10;
+    Inc(LCount);
+  end;
+  Reserve(LCount);
+  while LCount > 0 do
+  begin
+    Dec(LCount);
+    FBytes[FCount] := LDigits[LCount];
+    Inc(FCount);
+  end;
+end;
+
+procedure TSaleText.AddNumber(const AName: string; AValue: Int64);
+begin
+  Add(AName);
+  if AValue < 0 then
+    Add('-');
+  AddDigits(Abs(AValue), 1);
+end;
+
+procedure TSaleText.AddAmount(const AName: string; AHasValue: Boolean; AValue: Int64);
+begin
+  Add(AName);
+  if AHasValue then
+  begin
+    if AValue < 0 then
+      Add('-');
+    AddDigits(Abs(AValue) div 1000, 1);
+    Add('.');
+    AddDigits(Abs(AValue) mod 1000, 3);
+  end
+  else
+    Add('null');
+end;
+
+function TSaleText.ToBytes: TBytes;
+begin
+  SetLength(FBytes, FCount);
+  Result := FBytes;
+end;
+
+{ TSaleJson }
 
 class function TSaleJson.ReadBoolean(AData: TJSONObject; const AName: string): Boolean;
 var
@@ -153,60 +234,43 @@ begin
   end;
 end;
 
-/// Nesne ağacı kurulmaz: yüzlerce tekliflik yanıtta süre metin birleştirmededir.
-class function TSaleJson.Write(AOffers: TList<TSaleOffer>): string;
+/// Nesne ağacı ve ara metin kurulmaz: yanıt doğrudan bayt olarak yazılır.
+class function TSaleJson.Write(AOffers: TList<TSaleOffer>): TBytes;
 var
-  LBuilder: TStringBuilder;
   LIndex: Integer;
   LOffer: TSaleOffer;
-
-  procedure Add(const AName: string; AValue: Integer);
-  begin
-    LBuilder.Append(',"').Append(AName).Append('":').Append(AValue);
-  end;
-
-  procedure AddAmount(const AName: string; AHasValue: Boolean; AValue: Int64);
-  begin
-    LBuilder.Append(',"').Append(AName).Append('":');
-    if AHasValue then
-      LBuilder.Append(AmountText(AValue))
-    else
-      LBuilder.Append('null');
-  end;
-
+  LText: TSaleText;
 begin
-  LBuilder := TStringBuilder.Create(256 + AOffers.Count * 400);
-  try
-    LBuilder.Append('{"items":[');
-    for LIndex := 0 to AOffers.Count - 1 do
-    begin
-      LOffer := AOffers[LIndex];
-      if LIndex > 0 then
-        LBuilder.Append(',');
-      LBuilder.Append('{"HotelID":').Append(LOffer.HotelID);
-      Add('ContractID', LOffer.ContractID);
-      Add('RevisionID', LOffer.RevisionID);
-      Add('BuyingContractID', LOffer.BuyingContractID);
-      Add('BuyingRevisionID', LOffer.BuyingRevisionID);
-      Add('RoomID', LOffer.RoomID);
-      Add('BoardID', LOffer.BoardID);
-      Add('CurrencyID', LOffer.CurrencyID);
-      Add('ContractPaxID', LOffer.ContractPaxID);
-      Add('BuyingPaxID', LOffer.BuyingPaxID);
-      Add('Adult', LOffer.Adult);
-      Add('Child', LOffer.Child);
-      Add('Infant', LOffer.Infant);
-      AddAmount('SellingTotal', LOffer.HasSelling, LOffer.SellingTotal);
-      AddAmount('BuyingTotal', LOffer.HasBuying, LOffer.BuyingTotal);
-      Add('FreeRooms', LOffer.FreeRooms);
-      Add('State', LOffer.State);
-      LBuilder.Append('}');
-    end;
-    LBuilder.Append('],"total":').Append(AOffers.Count).Append('}');
-    Result := LBuilder.ToString;
-  finally
-    LBuilder.Free;
+  LText := Default(TSaleText);
+  LText.Reserve(C_TEXT_FIXED + AOffers.Count * C_TEXT_PER_OFFER);
+  LText.Add('{"items":[');
+  for LIndex := 0 to AOffers.Count - 1 do
+  begin
+    LOffer := AOffers[LIndex];
+    if LIndex > 0 then
+      LText.Add(',');
+    LText.AddNumber('{"HotelID":', LOffer.HotelID);
+    LText.AddNumber(',"ContractID":', LOffer.ContractID);
+    LText.AddNumber(',"RevisionID":', LOffer.RevisionID);
+    LText.AddNumber(',"BuyingContractID":', LOffer.BuyingContractID);
+    LText.AddNumber(',"BuyingRevisionID":', LOffer.BuyingRevisionID);
+    LText.AddNumber(',"RoomID":', LOffer.RoomID);
+    LText.AddNumber(',"BoardID":', LOffer.BoardID);
+    LText.AddNumber(',"CurrencyID":', LOffer.CurrencyID);
+    LText.AddNumber(',"ContractPaxID":', LOffer.ContractPaxID);
+    LText.AddNumber(',"BuyingPaxID":', LOffer.BuyingPaxID);
+    LText.AddNumber(',"Adult":', LOffer.Adult);
+    LText.AddNumber(',"Child":', LOffer.Child);
+    LText.AddNumber(',"Infant":', LOffer.Infant);
+    LText.AddAmount(',"SellingTotal":', LOffer.HasSelling, LOffer.SellingTotal);
+    LText.AddAmount(',"BuyingTotal":', LOffer.HasBuying, LOffer.BuyingTotal);
+    LText.AddNumber(',"FreeRooms":', LOffer.FreeRooms);
+    LText.AddNumber(',"State":', LOffer.State);
+    LText.Add('}');
   end;
+  LText.AddNumber('],"total":', AOffers.Count);
+  LText.Add('}');
+  Result := LText.ToBytes;
 end;
 
 end.
