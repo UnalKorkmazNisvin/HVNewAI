@@ -703,7 +703,7 @@ select.factsheets-select { max-width: 280px; }
 .contracts-room > section { min-width: 0; }
 .contracts-action > .wide { grid-column: 1 / -1; }
 .contracts-revision .factsheets-select { max-width: 100%; }
-.contracts-room .contracts-title { padding: var(--hv-space-m) var(--hv-space-m) var(--hv-space-s); }
+.contracts-room .contracts-title, .contracts-yield section > .contracts-title { padding: var(--hv-space-m) var(--hv-space-m) var(--hv-space-s); }
 .contracts-room .table-wrap { max-height: 320px; overflow: auto; }
 .contracts-prices { max-height: 320px; overflow: auto; }
 /* Dar ekranda satırlar karta döner; sabit kolon yalnızca tabloda gerekir. */
@@ -720,4 +720,8 @@ select.factsheets-select { max-width: 280px; }
   .contracts-prices :is(.grid, tbody) { display: block; }
   .contracts-prices .grid td { white-space: normal; }
 }
+.contracts-yield .stops-cell { min-width: 30px; cursor: pointer; }
+.contracts-yield .stops-cell.selected { outline: 2px solid var(--hv-color-accent-default); outline-offset: -2px; }
+.contracts-yield .stops-swatch.full, .contracts-yield .stops-cell.full { color: var(--hv-color-status-caution); background: var(--hv-color-status-caution-background); }
+.contracts-yield .stops-cell.open { background: transparent; }
 .contracts-prices-head { padding-bottom: var(--hv-space-s); }

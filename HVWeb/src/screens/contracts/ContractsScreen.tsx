@@ -21,6 +21,7 @@ import {
   C_TYPE_RATES,
   C_TYPE_ROOMS,
   C_TYPE_SPECIAL_OFFERS,
+  C_TYPE_YIELD,
   C_VIEW_CHOICES,
   choiceName,
   contractFields,
@@ -36,6 +37,7 @@ import {
 import { ContractActions } from './ContractActions';
 import { ContractRates } from './ContractRates';
 import { ContractPeriods, ContractRooms } from './ContractRooms';
+import { ContractYield } from './ContractYield';
 import type { CustomScreenProps } from '../types';
 
 const C_SEARCH_DELAY_MS = 400;
@@ -47,6 +49,7 @@ const C_TABS = [
   { id: 'rooms', text: 'Rooms' },
   { id: 'prices', text: 'Prices' },
   { id: 'actions', text: 'Actions' },
+  { id: 'yield', text: 'Yield Management' },
   { id: 'shares', text: 'Contract Sharing' },
   { id: 'cancellations', text: 'Cancellation Terms' },
 ] as const;
@@ -57,6 +60,7 @@ const C_TYPE_TABS: Readonly<Record<number, TabId>> = {
   [C_TYPE_RATES]: 'prices',
   [C_TYPE_ACTIONS]: 'actions',
   [C_TYPE_SPECIAL_OFFERS]: 'actions',
+  [C_TYPE_YIELD]: 'yield',
 };
 
 interface ContractDetail {
@@ -73,8 +77,8 @@ const statusClass = (AStatus: unknown) => `badge ${Number(AStatus) === C_STATUS_
 
 /**
  * Otel kontratları (masaüstü TfrmContracts): üstte sunucuda sayfalanan kontrat listesi, altta seçili kontratın
- * bilgileri, revizyonları, dönemleri, odaları, fiyatları, aksiyonları, paylaşımları ve iptal koşulları. Contract
- * Periods, Contract Rooms, Contract Rates ve Actions formları aynı ekranı kendi sekmesiyle açar; Special Offers da
+ * bilgileri, revizyonları, dönemleri, odaları, fiyatları, aksiyonları, günlük kontenjanı, paylaşımları ve iptal
+ * koşulları. Contract Periods, Contract Rooms, Contract Rates, Actions ve Yield formları aynı ekranı kendi sekmesiyle açar; Special Offers da
  * Actions sekmesidir, yalnızca SPO'ları listeler. Kontrat girişi 5. aşamaya kadar eski sistemdedir; ekran yalnızca
  * görüntüler.
  */
@@ -365,6 +369,10 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
           {tab === 'actions' && (
             <ContractActions key={selectedId} contractId={selectedId} categoryId={formPage.recordType === C_TYPE_SPECIAL_OFFERS ? C_ACTION_SPECIAL_OFFER : 0}
               version={detail} choices={choices} listLanguage={listLanguage} />
+          )}
+          {tab === 'yield' && (
+            <ContractYield key={selectedId} contractId={selectedId} dateFrom={text(detail.record.DateFrom)} dateTo={text(detail.record.DateTo)} shares={detail.shares}
+              version={detail} listLanguage={listLanguage} />
           )}
           {tab === 'shares' && (
             <div className="table-wrap">

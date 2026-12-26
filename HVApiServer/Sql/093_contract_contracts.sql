@@ -316,13 +316,19 @@ RETURN
                   ('ActionNote', 22313, 22313), ('ActionNote', 22314, 22314), ('ActionNote', 22315, 22315),
                   ('ActionNote', 22316, 22316), ('ActionNote', 22518, 22518), ('ActionNote', 22519, 22519),
                   ('ActionPlace', 22657, 22657), ('ActionPlace', 22658, 22658),
-                  ('ActionStatus', 1, 21931), ('ActionStatus', 3, 21933))
+                  ('ActionStatus', 1, 21931), ('ActionStatus', 3, 21933),
+                  -- Kontenjan işlemleri (Sql\107): tür ve otelin stop sale yanıtı
+                  ('AllotmentType', 14207, 14207), ('AllotmentType', 14209, 14209), ('AllotmentType', 14210, 14210),
+                  ('AllotmentType', 14211, 14211), ('AllotmentType', 14212, 14212), ('AllotmentType', 14213, 14213),
+                  ('AllotmentType', 14214, 14214), ('AllotmentType', 14215, 14215), ('AllotmentType', 14216, 14216),
+                  ('AllotmentConfirmation', 0, 14866), ('AllotmentConfirmation', 1, 21931),
+                  ('AllotmentConfirmation', 3, 14869))
            AS V ([Kind], [ID], [CaptionID]);
 GO
 
 /* Kontrat yetkisi: Contract Entry (10240). Okumada (10444) aynı ekranı açan Contract Monitor (10239), Contract
-   Rooms (10241), Contract Periods (10242), Contract Rates (10243), Actions (10244) ve Special Offers (10245)
-   formlarından birinin yetkisi de yeter. */
+   Rooms (10241), Contract Periods (10242), Contract Rates (10243), Actions (10244), Special Offers (10245) ve
+   Yield (10247) formlarından birinin yetkisi de yeter. */
 CREATE OR ALTER PROCEDURE [contract].[RequireContractsGrant]
 (
     @UserId int,
@@ -337,7 +343,7 @@ BEGIN
     IF @Level = 10444
         SELECT TOP (1) @FormID = G.[Form]
         FROM   [system].[UserGrantRows](@UserId) AS G
-               INNER JOIN (VALUES (0), (1), (2), (3), (4), (5), (6)) AS T ([EntityType])
+               INNER JOIN (VALUES (0), (1), (2), (3), (4), (5), (6), (7)) AS T ([EntityType])
                        ON [system].[EntityFormID]('Contracts', T.[EntityType]) = G.[Form]
         WHERE  G.[Grants] BETWEEN 10439 AND @Level;
 
@@ -1095,6 +1101,9 @@ BEGIN
             END;
 
             EXECUTE [contract].[RequireValidContract] @ContractID;
+
+            -- Yayındaki kontratın kontenjan satırları (Sql\107).
+            EXECUTE [contract].[FitContractAllotments] @ContractID;
         END;
 
         COMMIT TRANSACTION;
@@ -1291,6 +1300,9 @@ BEGIN
 
         IF @Request <> 'DELETE'
             EXECUTE [contract].[RequireValidContract] @ContractID;
+
+        -- Yayındaki kontratın kontenjan satırları (Sql\107).
+        EXECUTE [contract].[FitContractAllotments] @ContractID;
 
         COMMIT TRANSACTION;
 

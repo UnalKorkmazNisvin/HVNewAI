@@ -27,7 +27,7 @@ const
 
   // Otel kontratları (Sql\093_contract_contracts.sql; form 10240, okumada 10239 da yeter). Alt tablolar @ContractID
   // süzgeciyle okunur. Kontrat girişi eski sistemdeyken (SystemParameters 'ContractEntryOpen' = 0) kayıt 422 döner.
-  C_ENTITIES: array[0..14] of TEntityInfo = (
+  C_ENTITIES: array[0..18] of TEntityInfo = (
     // Liste @View 1 ile seçim listelerini verir; CREATE ilk fiyatı ve varsayılan paylaşımları da ekler.
     (Name: 'contracts'; Schema: C_SCHEMA; ListProc: 'GetContractsList';
      ItemProc: 'GetContractsItem'; CrudProc: 'CrudContracts'; KeyParam: 'ContractID'),
@@ -65,7 +65,17 @@ const
     (Name: 'contractactionpayments'; Schema: C_SCHEMA; ListProc: 'GetContractActionPaymentsList';
      ItemProc: ''; CrudProc: 'CrudContractActionPayments'; KeyParam: 'ActionPaymentID'),
     (Name: 'contractactioncombos'; Schema: C_SCHEMA; ListProc: 'GetContractActionCombosList';
-     ItemProc: ''; CrudProc: 'CrudContractActionCombos'; KeyParam: 'ActionComboID'));
+     ItemProc: ''; CrudProc: 'CrudContractActionCombos'; KeyParam: 'ActionComboID'),
+    // Kontenjan ve satış durumu (form 10247; Sql\107_contract_allotment_actions.sql). allotments gün x oda durumudur,
+    // yalnızca işlemle (allotmentactions) değişir; allotmentactionitems UPDATE'i otelin stop sale yanıtıdır.
+    (Name: 'allotments'; Schema: C_SCHEMA; ListProc: 'GetAllotmentsList';
+     ItemProc: ''; CrudProc: ''; KeyParam: 'ContractID'),
+    (Name: 'allotmentactions'; Schema: C_SCHEMA; ListProc: 'GetAllotmentActionsList';
+     ItemProc: ''; CrudProc: 'CrudAllotmentActions'; KeyParam: 'AllotmentActionID'),
+    (Name: 'allotmentactionitems'; Schema: C_SCHEMA; ListProc: 'GetAllotmentActionItemsList';
+     ItemProc: ''; CrudProc: 'CrudAllotmentActionItems'; KeyParam: 'AllotmentActionItemID'),
+    (Name: 'allotmenthistory'; Schema: C_SCHEMA; ListProc: 'GetAllotmentHistoryList';
+     ItemProc: ''; CrudProc: ''; KeyParam: 'ContractID'));
 
 class function TContractEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

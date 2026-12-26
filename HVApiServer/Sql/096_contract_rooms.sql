@@ -637,6 +637,9 @@ BEGIN
     WHERE  NOT EXISTS (SELECT 1 FROM [contract].[ContractRoomShares] AS X
                        WHERE X.[ContractID] = @ContractID AND X.[RoomID] = S.[RoomID]
                        AND   X.[OperatorID] = S.[OperatorID] AND X.[Active] = 1);
+
+    -- Yayındaki kontratın yeni oda ve operatörlerinin kontenjan satırları (Sql\107).
+    EXECUTE [contract].[FitContractAllotments] @ContractID;
 END
 GO
 

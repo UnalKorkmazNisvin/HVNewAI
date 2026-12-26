@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { C_NO_FILTER, actionAmountText, actionRuleText, choiceName, comboText, contractFields, contractsRequest, limitText, parseChoices, paymentText, priceTable, priceText, rangeText, ratePaxText, rateText, roomOf } from './contracts';
+import { C_NO_FILTER, actionAmountText, actionRuleText, addMonths, choiceName, comboText, contractFields, contractsRequest, firstMonth, limitText, monthDays, parseChoices, paymentText, priceTable, priceText, rangeText, ratePaxText, rateText, roomOf, yieldRows, yieldState } from './contracts';
 
 const C_CHOICES = parseChoices([
   { Kind: 'Usage', ID: 13806, Name: 'Buying' },
@@ -77,6 +77,23 @@ describe('contracts', () => {
     expect(paymentText(LPayments, 5, 1)).toBe('30.00 % | 2026-12-31');
     expect(paymentText(LPayments, 5, 0)).toBe('100.00 %');
     expect(paymentText(LPayments, 6, 0)).toBe('');
+  });
+
+  it('opens the month of today inside the contract and walks over the year end', () => {
+    expect(firstMonth('2026-07-15', '2026-04-01', '2026-10-31')).toBe('2026-07');
+    expect(firstMonth('2026-01-15', '2026-04-01', '2026-10-31')).toBe('2026-04');
+    expect(firstMonth('2027-01-15', '2026-04-01', '2026-10-31')).toBe('2026-10');
+    expect([addMonths('2026-12', 1), addMonths('2026-01', -1)]).toEqual(['2027-01', '2025-12']);
+    expect([monthDays('2028-02').length, monthDays('2026-07')[30]]).toEqual([29, '2026-07-31']);
+  });
+
+  it('turns the days into rooms and marks the closed and the full ones', () => {
+    const day = (ARoomID: number, ADay: string, AFree = 5) => ({ RoomID: ARoomID, RoomName: 'Std', ContractCode: 'S', StayDate: `2026-07-${ADay}`, Free: AFree });
+    const LRows = yieldRows([day(9, '01'), day(9, '02'), day(4, '01')]);
+    expect(LRows.map((R) => [R.roomId, R.title, R.days.size])).toEqual([[9, 'S | Std', 2], [4, 'S | Std', 1]]);
+    expect(yieldState({ Free: 5, ContractFree: 5, IsStopped: 1 })).toBe('stopped');
+    expect(yieldState({ Free: 99, ContractFree: 0, IsStopped: 0 })).toBe('full');
+    expect(yieldState({ Free: 99, ContractFree: 2, IsStopped: 0 })).toBe('open');
   });
 
   it('marks own multipliers and typed prices', () => {

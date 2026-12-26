@@ -72,6 +72,8 @@ BEGIN
                      ('Company', 7, 10209),
                      ('Contacts', 0, 10218),
                      ('Contacts', 1, 10219),
+                     ('AllotmentActionItems', 0, 10247),    -- kontenjan ve satış durumu (Sql\107)
+                     ('AllotmentActions', 0, 10247),
                      ('ContractActionCombos', 0, 10244),    -- kontratın aksiyonları (Sql\102)
                      ('ContractActionOperators', 0, 10244),
                      ('ContractActionPayments', 0, 10244),
@@ -93,6 +95,7 @@ BEGIN
                      ('Contracts', 4, 10243),               -- aynı ekran, Rates sekmesiyle
                      ('Contracts', 5, 10244),               -- aynı ekran, Actions sekmesiyle (Sql\102)
                      ('Contracts', 6, 10245),               -- aynı sekme, yalnızca Special Offer
+                     ('Contracts', 7, 10247),               -- aynı ekran, Yield sekmesiyle (Sql\107)
                      ('ContractShares', 0, 10240),
                      ('Defaults', 0, 12293),                -- Operation Defaults (Sql\058)
                      ('Events', 0, 10230),

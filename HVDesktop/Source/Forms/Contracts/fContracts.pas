@@ -15,7 +15,8 @@ uses
   Vcl.Grids,
   uRecordGrid,
   uStatePanel,
-  uViewState;
+  uViewState,
+  fContractYield;
 
 type
   /// Sunucunun verdiği seçim listesi satırı (Sql\093 GetContractsList @View 1).
@@ -28,10 +29,11 @@ type
   TContractItems = TObjectList<TJSONObject>;
 
   /// Otel kontratları (form 10239 Contract Monitor, 10240 Contract Entry, 10242 Contract Periods, 10241 Contract Rooms,
-  /// 10243 Contract Rates, 10244 Actions ve 10245 Special Offers; Sql\093, 096, 099, 102). Üstte kontrat listesi:
+  /// 10243 Contract Rates, 10244 Actions, 10245 Special Offers ve 10247 Yield; Sql\093, 096, 099, 102, 107). Üstte
+  /// kontrat listesi:
   /// arama, sezon, operatör, kullanım ve durum süzgeçleri, sunucuda sayfalama. Altta seçili kontratın bilgileri:
-  /// General, Revisions, Periods, Rooms, Prices, Actions, Contract Sharing ve Cancellation Terms sekmeleri; Periods,
-  /// Rooms, Rates ve Actions formları ekranı kendi sekmesiyle açar. Special Offers da Actions sekmesidir, yalnızca
+  /// General, Revisions, Periods, Rooms, Prices, Actions, Yield Management (fContractYield), Contract Sharing ve
+  /// Cancellation Terms sekmeleri; Periods, Rooms, Rates, Actions ve Yield formları ekranı kendi sekmesiyle açar. Special Offers da Actions sekmesidir, yalnızca
   /// SPO'ları listeler. Dönemler, odalar ve fiyatlar seçili revizyonun; kişi kombinasyonları ve operatör payları seçili
   /// odanındır. Aksiyonlar revizyona değil kontrata bağlıdır.
   /// Ekran yalnızca görüntüler: kontrat girişi 5. aşamaya kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi
@@ -93,6 +95,7 @@ type
     grdActionOperators: TDrawGrid;
     splActionCombos: TSplitter;
     grdActionCombos: TDrawGrid;
+    tabYield: TTabSheet;
     tabShares: TTabSheet;
     grdShares: TDrawGrid;
     tabCancellations: TTabSheet;
@@ -152,6 +155,8 @@ type
     FShareGrid: TRecordGrid;
     FCancellationGrid: TRecordGrid;
     FListState: TStatePanel;
+    /// Yield sekmesi: günlük kontenjan, geçmişi ve kontenjan işlemleri.
+    FYield: TfrmContractYield;
     procedure ActionSelected(Sender: TObject);
     function ActionRuleText(ARow: TJSONObject): string;
     procedure ApplyAction(const AJson: string);
@@ -206,6 +211,8 @@ type
     procedure ShowShares(ARoot: TJSONValue);
     procedure SizeGrids;
     procedure UpdateButtons;
+    procedure YieldChanged(Sender: TObject);
+    procedure YieldFailed(const AText: string);
   strict private
     // Açık formlar: arka plandaki isteğin sonucu, form bu arada serbest kaldıysa uygulanmaz.
     class var FLive: TList<TfrmContracts>;
@@ -213,10 +220,10 @@ type
     class destructor DestroyLive;
     class function IsLive(AForm: TfrmContracts): Boolean; static;
   public
-    /// Sayfa bu ekranda açılıyor mu: contracts tablosunun sayfaları (10239 - 10245).
+    /// Sayfa bu ekranda açılıyor mu: contracts tablosunun sayfaları (10239 - 10245 ve 10247).
     class function Supports(const AEntity: string): Boolean; static;
     /// Ekranı AParent içine gömülü açar; ARecordType sayfanın türüdür (2 = Periods, 3 = Rooms, 4 = Prices, 5 ve
-    /// 6 = Actions sekmesiyle). Dönen formun sahibi AParent'tır; çağıran, Busy True iken formu serbest bırakmamalıdır.
+    /// 6 = Actions, 7 = Yield sekmesiyle). Dönen formun sahibi AParent'tır; çağıran, Busy True iken formu serbest bırakmamalıdır.
     class function CreateEmbedded(AParent: TWinControl; AFormID: Integer; ARecordType: Integer;
       const ATitle: string): TfrmContracts; static;
     procedure AfterConstruction; override;
@@ -263,6 +270,7 @@ const
   C_TYPE_RATES           = 4;
   C_TYPE_ACTIONS         = 5;
   C_TYPE_SPECIAL_OFFERS  = 6;
+  C_TYPE_YIELD           = 7;
   // Aksiyonun türü, tutar türü ve uzun konaklama kuralı (Commons numaraları; Sql\102, 104).
   C_ACTION_SPECIAL_OFFER = 14116;
   C_AMOUNT_PERCENT       = 14041;
@@ -613,12 +621,12 @@ end;
 
 function TfrmContracts.Busy: Boolean;
 begin
-  Result := FPending > 0;
+  Result := (FPending > 0) or ((FYield <> nil) and FYield.Busy);
 end;
 
 procedure TfrmContracts.Setup(AFormID: Integer; ARecordType: Integer; const ATitle: string);
 begin
-  // Tag = FormID (10239 - 10245): başlık bu numaradan gelir.
+  // Tag = FormID (10239 - 10245, 10247): başlık bu numaradan gelir.
   Tag   := AFormID;
   FPage := C_FIRST_PAGE;
   TAppTheme.ApplyTo(Self);
@@ -657,13 +665,18 @@ begin
   else if ARecordType = C_TYPE_RATES then
     pgcDetails.ActivePage := tabRates
   else if ARecordType in [C_TYPE_ACTIONS, C_TYPE_SPECIAL_OFFERS] then
-    pgcDetails.ActivePage := tabActions;
+    pgcDetails.ActivePage := tabActions
+  else if ARecordType = C_TYPE_YIELD then
+    pgcDetails.ActivePage := tabYield;
   if ARecordType = C_TYPE_SPECIAL_OFFERS then
     FActionCategoryID := C_ACTION_SPECIAL_OFFER;
   BuildGrids;
   BuildRoomGrids;
   BuildRateGrids;
   BuildActionGrids;
+  FYield := TfrmContractYield.CreateEmbedded(tabYield);
+  FYield.OnBusy  := YieldChanged;
+  FYield.OnError := YieldFailed;
   FillFilter(cmbSeason, TLocalizer.Caption(C_CAP_SEASON, 'Season'), C_KIND_SEASON, FSeasonIDs);
   FillFilter(cmbOperator, TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator'), C_KIND_OPERATOR, FOperatorIDs);
   FillFilter(cmbUsage, TLocalizer.Caption(C_CAP_USAGE, 'Usage'), C_KIND_USAGE, FUsageIDs);
@@ -809,6 +822,7 @@ begin
   LoadRoom;
   LoadRates;
   LoadActions;
+  FYield.Load(pgcDetails.ActivePage = tabYield);
 end;
 
 procedure TfrmContracts.ShowInfo(const AText: string);
@@ -831,6 +845,17 @@ begin
   btnRefresh.Enabled  := LIdle;
   btnPrevious.Enabled := LIdle and (FPage > C_FIRST_PAGE);
   btnNext.Enabled     := LIdle and (FPage * C_PAGE_SIZE < FTotal);
+end;
+
+// Yield sekmesinin isteği başladı ya da bitti.
+procedure TfrmContracts.YieldChanged(Sender: TObject);
+begin
+  UpdateButtons;
+end;
+
+procedure TfrmContracts.YieldFailed(const AText: string);
+begin
+  ShowInfo(AText);
 end;
 
 procedure TfrmContracts.SetPending(ADelta: Integer);
@@ -1222,6 +1247,8 @@ begin
   FActionRoomGrid.SetRows(nil, C_NO_ID);
   FActionOperatorGrid.SetRows(nil, C_NO_ID);
   FActionComboGrid.SetRows(nil, C_NO_ID);
+  if FYield <> nil then
+    FYield.Clear;
   FShareGrid.SetRows(nil, C_NO_ID);
   FCancellationGrid.SetRows(nil, C_NO_ID);
 end;
@@ -1268,6 +1295,7 @@ var
   LItem: TJSONValue;
   LPart: TJSONValue;
   LRoot: TJSONValue;
+  LShares: TContractItems;
 begin
   LRoot := TJSONObject.ParseJSONValue(AJson);
   try
@@ -1292,6 +1320,14 @@ begin
       ShowShares(LRoot);
       ShowCancellations(LRoot);
       LoadActions;
+      LShares := ReadItems(LRoot, C_PART_SHARES);
+      try
+        FYield.SetContract(FRecordID, TJsonHelper.Str(TJSONObject(LItem), C_FIELD_DATE_FROM),
+          TJsonHelper.Str(TJSONObject(LItem), C_FIELD_DATE_TO), LShares);
+      finally
+        LShares.Free;
+      end;
+      FYield.Load(pgcDetails.ActivePage = tabYield);
       pgcDetails.Visible := True;
       SizeGrids;
     end;

@@ -6,6 +6,7 @@ uses
   System.Classes,
   System.Types,
   Vcl.Controls,
+  Vcl.Graphics,
   Vcl.Grids;
 
 type
@@ -21,6 +22,9 @@ type
   /// Seçili kayıttan ayrılmadan önce sorulur; False ise satır değişmez.
   TRecordLeaveEvent = function: Boolean of object;
 
+  /// Kaydın bir hücresinin renkleri; AID kaydın numarası, ACol kolonudur. Gelen değerler tablonun kendi renkleridir.
+  TRecordColorEvent = procedure(AID: Integer; ACol: Integer; var ABack: TColor; var AText: TColor) of object;
+
   /// Salt okunur kayıt tablosu: TDrawGrid'in çizimini ve satır seçimini üstlenir. Genişliği 0 olan kolon kalan yeri
   /// doldurur. Bileşen tablonun formuna aittir; form boyut değiştirince SizeColumns çağrılır. Sabit kolonlu tabloda
   /// (FixedCols > 0; ör. fiyat tablosu) kayıt, sabit kolona tıklanarak da seçilir.
@@ -28,6 +32,8 @@ type
   strict private
     FCurrentID: Integer;
     FGrid: TDrawGrid;
+    FOnCellClick: TNotifyEvent;
+    FOnCellColor: TRecordColorEvent;
     FOnLeave: TRecordLeaveEvent;
     FOnSelect: TNotifyEvent;
     FRightColumns: TRecordColumns;
@@ -57,6 +63,9 @@ type
     procedure SelectID(AID: Integer);
     procedure SizeColumns;
     property CurrentID: Integer read FCurrentID;
+    /// Kullanıcı bir hücreye tıkladı ya da ok tuşuyla geçti (satır değişmese de; satır seçimi OnSelect'tir).
+    property OnCellClick: TNotifyEvent read FOnCellClick write FOnCellClick;
+    property OnCellColor: TRecordColorEvent read FOnCellColor write FOnCellColor;
     property OnLeave: TRecordLeaveEvent read FOnLeave write FOnLeave;
     /// Kullanıcı başka bir kayda geçti (fare ya da ok tuşları).
     property OnSelect: TNotifyEvent read FOnSelect write FOnSelect;
@@ -67,7 +76,6 @@ implementation
 uses
   Winapi.Windows,
   System.Math,
-  Vcl.Graphics,
   uNavPane;
 
 const
@@ -217,8 +225,11 @@ end;
 // OnClick fareyle ve ok tuşlarıyla satır değişince gelir.
 procedure TRecordGrid.GridClick(Sender: TObject);
 begin
-  if not FUpdating then
-    ChooseRow(FGrid.Row - C_FIXED_ROWS);
+  if FUpdating then
+    Exit;
+  ChooseRow(FGrid.Row - C_FIXED_ROWS);
+  if Assigned(FOnCellClick) then
+    FOnCellClick(Self);
 end;
 
 // Sabit kolona tıklamak tablonun etkin satırını değiştirmez: satır burada seçilir.
@@ -258,24 +269,30 @@ end;
 procedure TRecordGrid.GridDrawCell(Sender: TObject; ACol, ARow: LongInt; ARect: TRect; AState: TGridDrawState);
 var
   LAlign: Cardinal;
+  LBack: TColor;
   LGroup: Boolean;
+  LInk: TColor;
   LRow: Integer;
   LText: string;
   LTextRect: TRect;
 begin
   LRow   := ARow - C_FIXED_ROWS;
   LGroup := (LRow >= 0) and (LRow <= High(FRows)) and (FRows[LRow].ID = C_NO_ID);
-  FGrid.Canvas.Brush.Style := bsSolid;
+  LInk   := C_NAV_COLOR_TEXT;
   if (LRow < 0) or LGroup then
-    FGrid.Canvas.Brush.Color := C_NAV_COLOR_PANE
+    LBack := C_NAV_COLOR_PANE
   else if (LRow <= High(FRows)) and (FRows[LRow].ID = FCurrentID) then
-    FGrid.Canvas.Brush.Color := C_NAV_COLOR_SELECTED
+    LBack := C_NAV_COLOR_SELECTED
   else
-    FGrid.Canvas.Brush.Color := C_NAV_COLOR_CARD;
+    LBack := C_NAV_COLOR_CARD;
+  if Assigned(FOnCellColor) and (LRow >= 0) and (LRow <= High(FRows)) and not LGroup then
+    FOnCellColor(FRows[LRow].ID, ACol, LBack, LInk);
+  FGrid.Canvas.Brush.Style := bsSolid;
+  FGrid.Canvas.Brush.Color := LBack;
   FGrid.Canvas.FillRect(ARect);
   // DefaultDrawing kapalıyken tuval tablonun yazı tipini kendiliğinden almaz.
   FGrid.Canvas.Font.Assign(FGrid.Font);
-  FGrid.Canvas.Font.Color := C_NAV_COLOR_TEXT;
+  FGrid.Canvas.Font.Color := LInk;
   if LGroup then
     FGrid.Canvas.Font.Style := [fsBold];
   LText := '';

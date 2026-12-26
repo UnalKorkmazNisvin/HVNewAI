@@ -1,6 +1,6 @@
 import type { EntityRow, ListRequest } from '../../api/entities';
 
-/** Otel kontratları (form 10239 - 10245; Sql 093, 096, 099 ve 102; masaüstü TfrmContracts). */
+/** Otel kontratları (form 10239 - 10245 ve 10247; Sql 093, 096, 099, 102 ve 107; masaüstü TfrmContracts). */
 export const C_ENTITY_CONTRACTS = 'contracts';
 export const C_ENTITY_REVISIONS = 'contractrevisions';
 export const C_ENTITY_SHARES = 'contractshares';
@@ -16,12 +16,17 @@ export const C_ENTITY_ACTION_ROOMS = 'contractactionrooms';
 export const C_ENTITY_ACTION_OPERATORS = 'contractactionoperators';
 export const C_ENTITY_ACTION_PAYMENTS = 'contractactionpayments';
 export const C_ENTITY_ACTION_COMBOS = 'contractactioncombos';
+export const C_ENTITY_ALLOTMENTS = 'allotments';
+export const C_ENTITY_ALLOTMENT_ACTIONS = 'allotmentactions';
+export const C_ENTITY_ALLOTMENT_ACTION_ITEMS = 'allotmentactionitems';
+export const C_ENTITY_ALLOTMENT_HISTORY = 'allotmenthistory';
 /** Sayfa türleri ([system].[EntityFormID]): menüden açılan form ekranı kendi sekmesiyle açar. */
 export const C_TYPE_PERIODS = 2;
 export const C_TYPE_ROOMS = 3;
 export const C_TYPE_RATES = 4;
 export const C_TYPE_ACTIONS = 5;
 export const C_TYPE_SPECIAL_OFFERS = 6;
+export const C_TYPE_YIELD = 7;
 /** Aksiyonun türü, tutar türü ve uzun konaklama kuralı (Commons numaraları; Sql 102 ve 104). */
 export const C_ACTION_SPECIAL_OFFER = 14116;
 const C_AMOUNT_PERCENT = 14041;
@@ -191,6 +196,71 @@ export function priceTable(AItems: EntityRow[], AKeyField: string): PriceTable {
     rows: [...LRows].map(([id, R]) => ({ id, ...R })),
   };
 }
+
+/** Yield tablosunda gösterilebilen değerler: başlığı ve satırdaki alanı. */
+export const C_YIELD_VALUES = [
+  { field: 'Free', label: 'Remaining' },
+  { field: 'Allotment', label: 'Allotment' },
+  { field: 'Sold', label: 'Sold' },
+  { field: 'ReleaseDays', label: 'Release Days' },
+  { field: 'MinStay', label: 'Minimum Stay' },
+] as const;
+export type YieldField = (typeof C_YIELD_VALUES)[number]['field'];
+
+/** Kontenjanı bu sayı olan gün serbest satıştır (Sql 107). */
+export const C_FREE_SALE = 99;
+export const C_CONFIRMATION_NAMES: Readonly<Record<number, string>> = { 0: 'Waiting', 1: 'Confirmed', 3: 'Rejected' };
+
+const pad = (AValue: number) => String(AValue).padStart(2, '0');
+const isoMonth = (AYear: number, AMonth: number) => `${AYear}-${pad(AMonth)}`;
+
+/** Ay ("2026-07") üzerine AStep ay ekler. */
+export function addMonths(AMonth: string, AStep: number): string {
+  const LIndex = Number(AMonth.slice(0, 4)) * 12 + Number(AMonth.slice(5, 7)) - 1 + AStep;
+  return isoMonth(Math.floor(LIndex / 12), (LIndex % 12) + 1);
+}
+
+/** Açılan ay: bugünün ayı; kontratın tarihlerinin dışındaysa en yakın ayı. */
+export function firstMonth(AToday: string, ADateFrom: string, ADateTo: string): string {
+  const LMonth = AToday.slice(0, 7);
+  if (ADateFrom !== '' && LMonth < ADateFrom.slice(0, 7)) return ADateFrom.slice(0, 7);
+  return ADateTo !== '' && LMonth > ADateTo.slice(0, 7) ? ADateTo.slice(0, 7) : LMonth;
+}
+
+/** Ayın bütün günleri, "2026-07-01" biçiminde. */
+export function monthDays(AMonth: string): string[] {
+  const LCount = new Date(Date.UTC(Number(AMonth.slice(0, 4)), Number(AMonth.slice(5, 7)), 0)).getUTCDate();
+  return Array.from({ length: LCount }, (_, I) => `${AMonth}-${pad(I + 1)}`);
+}
+
+export const isWeekend = (ADate: string) => [0, 6].includes(new Date(`${ADate}T00:00:00Z`).getUTCDay());
+
+export interface YieldRow {
+  roomId: number;
+  title: string;
+  days: ReadonlyMap<string, EntityRow>;
+}
+
+/** Gün satırlarını odaya göre toplar; sıra sunucunun sırasıdır. */
+export function yieldRows(AItems: EntityRow[]): YieldRow[] {
+  const LRows = new Map<number, { title: string; days: Map<string, EntityRow> }>();
+  for (const LItem of AItems) {
+    const LId = Number(LItem.RoomID);
+    const LRow = LRows.get(LId) ?? { title: joined(' | ', text(LItem.ContractCode), text(LItem.RoomName)), days: new Map<string, EntityRow>() };
+    LRow.days.set(text(LItem.StayDate), LItem);
+    LRows.set(LId, LRow);
+  }
+  return [...LRows].map(([roomId, R]) => ({ roomId, ...R }));
+}
+
+/** Günün rengi: satış kapalıysa stopped, kontratta ya da operatörde oda kalmadıysa full, diğerlerinde open. */
+export function yieldState(ARow: EntityRow): 'stopped' | 'full' | 'open' {
+  if (Number(ARow.IsStopped ?? 0) === 1) return 'stopped';
+  return Math.min(Number(ARow.Free ?? 0), Number(ARow.ContractFree ?? ARow.Free ?? 0)) <= 0 ? 'full' : 'open';
+}
+
+/** "2026-12-26 10:59" (UTC); boşsa "". */
+export const timeText = (AValue: unknown) => text(AValue).slice(0, 16).replace('T', ' ');
 
 /** "101 - 200 / 2764"; kayıt yoksa "0". */
 export function rangeText(APage: number, ARowCount: number, ATotal: number): string {

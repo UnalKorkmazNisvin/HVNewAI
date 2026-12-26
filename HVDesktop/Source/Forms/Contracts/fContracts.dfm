@@ -580,6 +580,10 @@ object frmContracts: TfrmContracts
           end
         end
       end
+      object tabYield: TTabSheet
+        Tag = 19383
+        Caption = 'Yield Management'
+      end
       object tabShares: TTabSheet
         Tag = 14484
         Caption = 'Contract Sharing'
