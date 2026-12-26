@@ -17,7 +17,8 @@
               - Aynı otelin, operatörü ortak ve tarihleri kesişen başka sezon kontratı varsa aynı günlerin oradaki
                 satırları da değişir (sezon geçişi).
    Gün satırı: yayındaki kontratın her günü x odası x (0 + operatörleri). Kontrat değişince eksik satır açılır, var olan
-               satırın değeri korunur; tarih ya da oda dışında kalan, satışı olmayan satır silinir.
+               satırın değeri korunur; tarih ya da oda dışında kalan, satışı olmayan satır silinir. Operatörler:
+               paylaşımdakiler ve kontratın kendi operatörü ([contract].[AllotmentOperators]).
    Yetki     : yazma 10247; okuma kontrat formlarından biri. 'ContractEntryOpen' = 0 iken yazma 422 döner (093).
    ============================================================================ */
 SET ANSI_NULLS ON;
@@ -60,6 +61,47 @@ RETURN
                    ON B.[OperatorCode] = A.[AlterCode] OR B.[AlterCode] = A.[AlterCode]
     WHERE  A.[OperatorID] = @OperatorID
     AND    A.[AlterCode] <> '';
+GO
+
+/* Kontratın kendi satırı olan operatörleri, oda başına: paylaşımdakiler ve kontratın kendi operatörü. Satış denetimi
+   kontratın satırıyla birlikte operatörün satırını da arar; eski sistemde operatör kendi kontratının paylaşımındadır.
+   Kendi şirketlerimizin (21926) kontratında bu satır yoktur; eskiden gelmiş satırı varsa korunur. [Allotment] boşsa
+   sayılar odanınkidir. */
+CREATE OR ALTER FUNCTION [contract].[AllotmentOperators]
+(
+    @ContractID int
+)
+RETURNS TABLE
+AS
+RETURN
+    SELECT S.[RoomID], S.[OperatorID], ISNULL(S.[PoolOperatorID], S.[OperatorID]) AS [PoolOperatorID],
+           S.[Allotment], S.[SingleUse], S.[Guaranteed]
+    FROM   [contract].[ContractRoomShares] AS S
+    WHERE  S.[ContractID] = @ContractID
+    AND    S.[Active] = 1
+    UNION ALL
+    SELECT K.[RoomID], C.[OperatorID], C.[OperatorID], NULL, NULL, NULL
+    FROM   [contract].[Contracts] AS C
+           INNER JOIN [common].[Operators] AS O
+                   ON O.[OperatorID] = C.[OperatorID]
+           CROSS APPLY (SELECT DISTINCT X.[RoomID]
+                        FROM   [contract].[ContractRevisions] AS R
+                               INNER JOIN [contract].[ContractRooms] AS X
+                                       ON  X.[RevisionID] = R.[RevisionID]
+                                       AND X.[Active] = 1
+                        WHERE  R.[ContractID] = C.[ContractID]
+                        AND    R.[Active] = 1) AS K
+    WHERE  C.[ContractID] = @ContractID
+    AND   (O.[CategoryID] <> 21926
+           OR EXISTS (SELECT 1 FROM [contract].[Allotments] AS A
+                      WHERE  A.[HotelID] = C.[HotelID]
+                      AND    A.[OperatorID] = C.[OperatorID]
+                      AND    A.[ContractID] = C.[ContractID]))
+    AND    NOT EXISTS (SELECT 1 FROM [contract].[ContractRoomShares] AS H
+                       WHERE  H.[ContractID] = C.[ContractID]
+                       AND    H.[RoomID] = K.[RoomID]
+                       AND    H.[OperatorID] = C.[OperatorID]
+                       AND    H.[Active] = 1);
 GO
 
 /* Yayındaki kontratın gün satırlarını tamamlar (kural script'in başında). Yayında revizyonu olmayan kontratın satırı
@@ -134,13 +176,11 @@ BEGIN
 
     INSERT INTO #FitRows ([OperatorID], [StayDate], [RoomID], [Allotment], [SingleUse], [Guaranteed], [ReleaseDays],
                           [MinStay])
-    SELECT S.[OperatorID], F.[StayDate], F.[RoomID], S.[Allotment], S.[SingleUse], S.[Guaranteed], F.[ReleaseDays],
-           F.[MinStay]
+    SELECT S.[OperatorID], F.[StayDate], F.[RoomID], ISNULL(S.[Allotment], F.[Allotment]),
+           ISNULL(S.[SingleUse], F.[SingleUse]), ISNULL(S.[Guaranteed], F.[Guaranteed]), F.[ReleaseDays], F.[MinStay]
     FROM   #FitRows AS F
-           INNER JOIN [contract].[ContractRoomShares] AS S
-                   ON  S.[ContractID] = @ContractID
-                   AND S.[RoomID] = F.[RoomID]
-                   AND S.[Active] = 1
+           INNER JOIN [contract].[AllotmentOperators](@ContractID) AS S
+                   ON S.[RoomID] = F.[RoomID]
     WHERE  F.[OperatorID] = 0;
 
     DELETE A
@@ -275,11 +315,13 @@ BEGIN
                             AND    O.[SeasonID] <> P.[SeasonID]
                             AND    O.[Active] = 1
                             AND    EXISTS (SELECT 1
-                                           FROM   [contract].[ContractShares] AS H
+                                           FROM   [contract].[ContractOperators]() AS H
                                                   INNER JOIN [contract].[OperatorGroup](P.[KeyOperatorID]) AS G
                                                           ON G.[OperatorID] = H.[OperatorID]
+                                                  INNER JOIN [common].[Operators] AS W
+                                                          ON W.[OperatorID] = H.[OperatorID]
                                            WHERE  H.[ContractID] = O.[ContractID]
-                                           AND    H.[Active] = 1)
+                                           AND   (W.[CategoryID] <> 21926 OR H.[OperatorID] <> O.[OperatorID]))
                             ORDER BY O.[ContractID] DESC) AS N
                OUTER APPLY (SELECT TOP (1) Y.[ContractID]
                             FROM   [contract].[Contracts] AS Y
@@ -886,16 +928,11 @@ BEGIN
                                        WHERE  I.[OperatorID] = 0
                                        UNION
                                        SELECT B.[OperatorID]
-                                       FROM   [contract].[ContractRoomShares] AS S
-                                              INNER JOIN [contract].[ContractRoomShares] AS B
-                                                      ON  B.[ContractID] = S.[ContractID]
-                                                      AND B.[RoomID] = S.[RoomID]
-                                                      AND ISNULL(B.[PoolOperatorID], B.[OperatorID])
-                                                          = ISNULL(S.[PoolOperatorID], S.[OperatorID])
-                                                      AND B.[Active] = 1
-                                       WHERE  S.[ContractID] = I.[ContractID]
-                                       AND    S.[RoomID] = K.[RoomID]
-                                       AND    S.[Active] = 1
+                                       FROM   [contract].[AllotmentOperators](I.[ContractID]) AS S
+                                              INNER JOIN [contract].[AllotmentOperators](I.[ContractID]) AS B
+                                                      ON  B.[RoomID] = S.[RoomID]
+                                                      AND B.[PoolOperatorID] = S.[PoolOperatorID]
+                                       WHERE  S.[RoomID] = K.[RoomID]
                                        AND    I.[OperatorID] <> 0
                                        AND    I.[OperatorID] IN (-1, S.[OperatorID])) AS O) AS X
             WHERE  X.[No] = 1;

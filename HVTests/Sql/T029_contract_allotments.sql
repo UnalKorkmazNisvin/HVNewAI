@@ -10,6 +10,7 @@
                    toplamları eski RoomCounts ile aynıdır; eskide yinelenen günden en düşük kontenjan
                    sayılır (aktarımdan sonra eskide değişen kontratlar fark verebilir)
      - Veri      : işlemlerin türü tanınır, satırları otelin kontratınındır
+     - Operatör  : kontratın kendi operatörünün satırları kontrat değişince korunur
      - Geçmiş    : aynı günün art arda iki sürümü aynı değeri taşımaz (rastgele bir otel)
      - Hız       : bir ayın tablosu ve bir günün geçmişi; süreler bilgi içindir
    ============================================================================ */
@@ -152,6 +153,27 @@ FROM  (SELECT (SELECT COUNT(*)
                         WHERE  I.[Active] = 1) AS I
                  WHERE  NOT EXISTS (SELECT 1 FROM [contract].[Contracts] AS C WHERE C.[ContractID] = I.[ContractID]))
               AS [N]) AS X;
+
+/* Kontratın kendi operatörünün satırları, kontrat değişince silinecekler arasında olmamalı (Sql\107). */
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'Rows of the contract''s own operator are kept', N'> 0 contracts, 0 not kept',
+       CONCAT(COUNT(*), N' contracts, ', COUNT(*) - SUM(X.[IsKept]), N' not kept'),
+       IIF(COUNT(*) > 0 AND SUM(X.[IsKept]) = COUNT(*), 1, 0)
+FROM  (SELECT IIF(EXISTS (SELECT 1 FROM [contract].[AllotmentOperators](C.[ContractID]) AS O
+                          WHERE O.[OperatorID] = C.[OperatorID]), 1, 0) AS [IsKept]
+       FROM   [contract].[Contracts] AS C
+       WHERE  C.[Active] = 1
+       AND    EXISTS (SELECT 1 FROM [contract].[Allotments] AS A
+                      WHERE  A.[HotelID] = C.[HotelID]
+                      AND    A.[OperatorID] = C.[OperatorID]
+                      AND    A.[ContractID] = C.[ContractID])
+       AND    EXISTS (SELECT 1
+                      FROM   [contract].[ContractRevisions] AS R
+                             INNER JOIN [contract].[ContractRooms] AS K
+                                     ON  K.[RevisionID] = R.[RevisionID]
+                                     AND K.[Active] = 1
+                      WHERE  R.[ContractID] = C.[ContractID]
+                      AND    R.[Active] = 1)) AS X;
 
 /* ---------- Geçmiş ve hız: satışı olan rastgele bir gün ---------- */
 SELECT TOP (1) @ContractID = N.[ContractID]

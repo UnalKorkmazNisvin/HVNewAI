@@ -168,6 +168,15 @@ BEGIN
                            ON  S.[ContractID] = R.[ContractID]
                            AND S.[RoomID] = R.[RoomID]
                            AND S.[Active] = 1
+            UNION ALL
+            -- Kontratın kendi operatörü (Sql\107, [AllotmentOperators]).
+            SELECT R.[ContractID], R.[RoomID], C.[OperatorID], R.[Days]
+            FROM   Rooms AS R
+                   INNER JOIN [contract].[Contracts] AS C
+                           ON C.[ContractID] = R.[ContractID]
+                   INNER JOIN [common].[Operators] AS O
+                           ON  O.[OperatorID] = C.[OperatorID]
+                           AND O.[CategoryID] <> 21926
         ),
         Actual AS
         (
