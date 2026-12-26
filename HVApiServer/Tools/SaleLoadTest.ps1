@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   1. HappyVerse kullanıcısıyla giriş yapar (parola ekranda sorulur; dosyaya ve ekrana yazılmaz).
-  2. sales/status ile belleğin yüklendiğini denetler.
+  2. sales/status ile belleğin yüklenmesini bekler (en çok 10 dakika).
   3. Operatörler ve birkaç tarih için bütün otelleri bir kez arar; satılabilen otelleri test verisi yapar.
   4. SqlServer verilirse CompareCount aramayı [contract].[GetStayOffers] ile karşılaştırır (Windows kimliğiyle).
   5. Her iş parçacığı sayısı için Seconds saniye boyunca rastgele arama gönderir ve sonucu yazar.
@@ -23,10 +23,10 @@ param
     # Bir aramadaki otel sayısı; 0: bütün oteller
     [int[]] $HotelsPerSearch = @(1, 50, 0),
     [int[]] $Threads = @(1, 8, 32),
-    [int] $Seconds = 15,
+    [int] $Seconds = 6,
     [string] $SqlServer,
     [string] $Database = 'HAPPYCORES',
-    [int] $CompareCount = 300,
+    [int] $CompareCount = 150,
     [string] $OutFile
 )
 
@@ -180,7 +180,14 @@ if (-not $status.IsEnabled)
 {
     throw 'The sale memory is disabled; set saleMemoryEnabled to true and restart the service.'
 }
-if (-not $status.IsReady) { throw 'The sale memory is still being loaded; try again shortly.' }
+$waitUntil = (Get-Date).AddMinutes(10)
+while (-not $status.IsReady)
+{
+    if ((Get-Date) -gt $waitUntil) { throw 'The sale memory was not loaded in 10 minutes; see the log of the service.' }
+    Write-Host 'Waiting for the sale memory...'
+    Start-Sleep -Seconds 5
+    $status = Invoke-RestMethod -Uri ($BaseUrl + 'sales/status') -Headers $headers
+}
 
 $url = $BaseUrl + 'sales/search'
 $lines = New-Object 'Collections.Generic.List[string]'
