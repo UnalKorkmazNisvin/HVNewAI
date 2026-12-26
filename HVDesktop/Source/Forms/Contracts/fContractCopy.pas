@@ -98,6 +98,7 @@ implementation
 
 uses
   System.DateUtils,
+  System.Generics.Collections,
   System.Threading,
   uApiClient,
   uAppContext,
