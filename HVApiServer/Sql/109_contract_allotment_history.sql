@@ -14,10 +14,159 @@
    Adımlar  : 1) eski geçmiş, bitiş anına göre @WindowDays günlük dilimlerle [AllotmentHistoryStage]'e okunur
               2) güncel satırların başlangıcı eklenir   3) otel grupları halinde [AllotmentHistory]'ye yazılır
               Her dilim ve grup ayrı transaction'dır; ilerleme [AllotmentHistoryProgress]'te durur.
+   Yinelenen: eski sistemde aynı günün birden çok satırı olabiliyor; aynı anda değişen satırlardan biri kalır.
+              Aktarım bitince [contract].[CleanAllotmentHistory] bunu kendisi yapar.
    Sonraki  : tamamlanmış aktarım yeniden çalıştırılırsa yalnızca son çalıştırmadan sonraki değişiklikler gelir.
    ============================================================================ */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
+GO
+
+/* Aynı günün aynı anda birden çok kaydı varsa birini bırakır: günün güncel değerini taşıyanı, yoksa en düşük
+   kontenjanlıyı (Sql\108 ile aynı kural). Sonra art arda aynı değeri taşıyan kayıtları atar. Yalnızca böyle günlerin
+   kayıtları yeniden yazılır; otel grupları ayrı transaction'dır, yarıda kalırsa yeniden çalıştırılır.
+     EXECUTE [contract].[CleanAllotmentHistory];              -- yalnızca sayar
+     EXECUTE [contract].[CleanAllotmentHistory] @Apply = 1;   -- düzeltir */
+CREATE OR ALTER PROCEDURE [contract].[CleanAllotmentHistory]
+(
+    @Apply bit = 0
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @BatchRows int    = 10000000;
+    DECLARE @BatchNo   int    = 1;
+    DECLARE @LastBatch int;
+    DECLARE @FromHotel int;
+    DECLARE @ToHotel   int;
+    DECLARE @Days      bigint = 0;
+    DECLARE @Before    bigint = 0;
+    DECLARE @After     bigint = 0;
+
+    SELECT X.[HotelID],
+           CONVERT(int, (SUM(X.[Rows]) OVER (ORDER BY X.[HotelID] ROWS UNBOUNDED PRECEDING) - X.[Rows])
+                        / @BatchRows) + 1 AS [BatchNo]
+    INTO   #CleanHotels
+    FROM  (SELECT H.[HotelID], COUNT_BIG(*) AS [Rows]
+           FROM   [contract].[AllotmentHistory] AS H
+           GROUP BY H.[HotelID]) AS X;
+
+    SELECT @LastBatch = MAX(B.[BatchNo]) FROM #CleanHotels AS B;
+
+    CREATE TABLE #CleanDays
+    (
+        [HotelID]    int  NOT NULL,
+        [ContractID] int  NOT NULL,
+        [RoomID]     int  NOT NULL,
+        [OperatorID] int  NOT NULL,
+        [StayDate]   date NOT NULL,
+        PRIMARY KEY ([HotelID], [ContractID], [RoomID], [OperatorID], [StayDate])
+    );
+
+    WHILE @BatchNo <= @LastBatch
+    BEGIN
+        SELECT @FromHotel = MIN(B.[HotelID]), @ToHotel = MAX(B.[HotelID])
+        FROM   #CleanHotels AS B
+        WHERE  B.[BatchNo] = @BatchNo;
+
+        TRUNCATE TABLE #CleanDays;
+        INSERT INTO #CleanDays ([HotelID], [ContractID], [RoomID], [OperatorID], [StayDate])
+        SELECT DISTINCT T.[HotelID], T.[ContractID], T.[RoomID], T.[OperatorID], T.[StayDate]
+        FROM  (SELECT H.[HotelID], H.[ContractID], H.[RoomID], H.[OperatorID], H.[StayDate]
+               FROM   [contract].[AllotmentHistory] AS H
+               WHERE  H.[HotelID] BETWEEN @FromHotel AND @ToHotel
+               GROUP BY H.[HotelID], H.[ContractID], H.[RoomID], H.[OperatorID], H.[StayDate], H.[ChangedAt]
+               HAVING COUNT(*) > 1) AS T;
+        SET @Days += @@ROWCOUNT;
+
+        SELECT H.*
+        INTO   #CleanRows
+        FROM   [contract].[AllotmentHistory] AS H
+               INNER JOIN #CleanDays AS D
+                       ON  D.[HotelID] = H.[HotelID]
+                       AND D.[ContractID] = H.[ContractID]
+                       AND D.[RoomID] = H.[RoomID]
+                       AND D.[OperatorID] = H.[OperatorID]
+                       AND D.[StayDate] = H.[StayDate]
+        WHERE  H.[HotelID] BETWEEN @FromHotel AND @ToHotel;
+        SET @Before += @@ROWCOUNT;
+
+        SELECT R.*
+        INTO   #CleanSingle
+        FROM  (SELECT W.*,
+                      ROW_NUMBER() OVER (PARTITION BY W.[HotelID], W.[ContractID], W.[RoomID], W.[OperatorID],
+                                                      W.[StayDate], W.[ChangedAt]
+                                         ORDER BY IIF(A.[HotelID] IS NULL, 1, 0), W.[Allotment], W.[Sold] DESC,
+                                                  W.[IsStopped] DESC, W.[ReleaseDays] DESC, W.[MinStay] DESC,
+                                                  W.[SingleUse], W.[Guaranteed], W.[ActionID] DESC) AS [No]
+               FROM   #CleanRows AS W
+                      LEFT JOIN [contract].[Allotments] AS A
+                             ON  A.[HotelID] = W.[HotelID]
+                             AND A.[OperatorID] = W.[OperatorID]
+                             AND A.[StayDate] = W.[StayDate]
+                             AND A.[ContractID] = W.[ContractID]
+                             AND A.[RoomID] = W.[RoomID]
+                             AND A.[Allotment] = W.[Allotment]
+                             AND A.[SingleUse] = W.[SingleUse]
+                             AND A.[Guaranteed] = W.[Guaranteed]
+                             AND A.[Sold] = W.[Sold]
+                             AND A.[ReleaseDays] = W.[ReleaseDays]
+                             AND A.[MinStay] = W.[MinStay]
+                             AND A.[IsStopped] = W.[IsStopped]) AS R
+        WHERE  R.[No] = 1;
+
+        SELECT Y.*
+        INTO   #CleanResult
+        FROM  (SELECT S.*,
+                      LAG(CONCAT(S.[Allotment], '|', S.[SingleUse], '|', S.[Guaranteed], '|', S.[Sold], '|',
+                                 S.[ReleaseDays], '|', S.[MinStay], '|', S.[IsStopped]))
+                          OVER (PARTITION BY S.[HotelID], S.[ContractID], S.[RoomID], S.[OperatorID], S.[StayDate]
+                                ORDER BY S.[ChangedAt]) AS [Previous]
+               FROM   #CleanSingle AS S) AS Y
+        WHERE  Y.[Previous] IS NULL
+        OR     Y.[Previous] <> CONCAT(Y.[Allotment], '|', Y.[SingleUse], '|', Y.[Guaranteed], '|', Y.[Sold], '|',
+                                      Y.[ReleaseDays], '|', Y.[MinStay], '|', Y.[IsStopped]);
+        SET @After += @@ROWCOUNT;
+
+        IF @Apply = 1 AND EXISTS (SELECT 1 FROM #CleanDays)
+        BEGIN
+            BEGIN TRANSACTION;
+
+            DELETE H
+            FROM   [contract].[AllotmentHistory] AS H
+                   INNER JOIN #CleanDays AS D
+                           ON  D.[HotelID] = H.[HotelID]
+                           AND D.[ContractID] = H.[ContractID]
+                           AND D.[RoomID] = H.[RoomID]
+                           AND D.[OperatorID] = H.[OperatorID]
+                           AND D.[StayDate] = H.[StayDate]
+            WHERE  H.[HotelID] BETWEEN @FromHotel AND @ToHotel;
+
+            INSERT INTO [contract].[AllotmentHistory] WITH (TABLOCK)
+                   ([HotelID], [ContractID], [RoomID], [OperatorID], [StayDate], [ChangedAt], [Allotment],
+                    [SingleUse], [Guaranteed], [Sold], [ReleaseDays], [MinStay], [IsStopped], [ActionID],
+                    [ChangedBy])
+            SELECT W.[HotelID], W.[ContractID], W.[RoomID], W.[OperatorID], W.[StayDate], W.[ChangedAt],
+                   W.[Allotment], W.[SingleUse], W.[Guaranteed], W.[Sold], W.[ReleaseDays], W.[MinStay],
+                   W.[IsStopped], W.[ActionID], W.[ChangedBy]
+            FROM   #CleanResult AS W
+            ORDER BY W.[HotelID], W.[ContractID], W.[RoomID], W.[OperatorID], W.[StayDate], W.[ChangedAt]
+            OPTION (MAXDOP 1);
+
+            COMMIT TRANSACTION;
+        END;
+
+        DROP TABLE #CleanRows;
+        DROP TABLE #CleanSingle;
+        DROP TABLE #CleanResult;
+        SET @BatchNo += 1;
+    END;
+
+    SELECT IIF(@Apply = 1, 'Cleaned', 'Nothing was changed') AS [Result], @Days AS [DaysWithRepeats],
+           @Before AS [RowsOfTheseDays], @After AS [RowsKept];
+END
 GO
 
 CREATE OR ALTER PROCEDURE [contract].[ImportOldAllotmentHistory]
@@ -48,6 +197,7 @@ BEGIN
     DECLARE @Result     int;
     DECLARE @Message    nvarchar(200);
     DECLARE @Clear      nvarchar(400);
+    DECLARE @IsFinished bit           = 0;
 
     SELECT @StoredDate = P.[FirstDate], @LoadedTo = P.[LoadedTo]
     FROM   [contract].[AllotmentHistoryProgress] AS P;
@@ -329,6 +479,8 @@ BEGIN
                 FROM   sys.synonyms AS S
                 WHERE  S.[object_id] = OBJECT_ID(N'[contract].[AllotmentHistoryStage]');
 
+                SET @IsFinished = 1;
+
                 BEGIN TRANSACTION;
                 EXECUTE sys.sp_executesql @Clear;
                 UPDATE [contract].[AllotmentHistoryProgress]
@@ -337,6 +489,9 @@ BEGIN
                 COMMIT TRANSACTION;
             END;
         END;
+
+        IF @IsFinished = 1
+            EXECUTE [contract].[CleanAllotmentHistory] @Apply = 1;
 
         IF @Apply = 1
             EXECUTE sys.sp_releaseapplock @Resource = N'contract.history', @LockOwner = 'Session';
