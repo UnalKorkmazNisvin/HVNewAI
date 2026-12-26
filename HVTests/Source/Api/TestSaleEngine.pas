@@ -45,6 +45,10 @@ type
     [Test]
     procedure Search_JoinsPercentsOfOneContractOnly;
     [Test]
+    procedure Search_UsesOnlyActionsOfSellingContract;
+    [Test]
+    procedure Search_CountsGuestsOfActionsOnce;
+    [Test]
     procedure Search_DoesNotJoinOtherContracts;
     [Test]
     procedure Search_ChecksDaysOfBothContracts;
@@ -346,6 +350,49 @@ begin
   Assert.AreEqual(Int64(304000), FOffers[0].SellingTotal);
 end;
 
+/// Alış kontratından satış kontratına geçiş: eski sistemde alış kontratının indirimi satışa uygulanmaz.
+procedure TSaleEngineTests.Search_UsesOnlyActionsOfSellingContract;
+var
+  LFirst: TSaleContract;
+  LNext: TSaleContract;
+begin
+  BuildPair(LFirst, LNext);
+  LNext.UsageID := 13807;
+  AddDiscount(LFirst, 1, 14129);
+  LFirst.Actions[0].DateTo := C_ARRIVAL + 1;
+  AddDiscount(LNext, 2, 14129);
+  LNext.Actions[0].DateFrom := C_ARRIVAL + 2;
+  Search([LFirst, LNext]);
+  // Satış 100 + 100 + 180, alış 90 + 90 + 180
+  Assert.AreEqual(Int64(380000), FOffers[0].SellingTotal);
+  Assert.AreEqual(Int64(360000), FOffers[0].BuyingTotal);
+end;
+
+/// 2 yaşındaki misafir ilk kontratta bebek, ikincide çocuktur: ikinci kontratın çocuk ücreti alınmaz.
+procedure TSaleEngineTests.Search_CountsGuestsOfActionsOnce;
+var
+  LFirst: TSaleContract;
+  LNext: TSaleContract;
+begin
+  BuildPair(LFirst, LNext);
+  LFirst.InfantAge := 2990;
+  LNext.Revisions[0].Rooms[0].Rates[1].Adult := 20000;
+  LNext.Revisions[0].Rooms[0].Rates[1].Total := 20000;
+  AddDiscount(LNext, 1, 14129);
+  LNext.Actions[0].CategoryID := 14117;
+  LNext.Actions[0].IsPercent := False;
+  LNext.Actions[0].IsAmount := True;
+  LNext.Actions[0].AffectingID := 13963;
+  LNext.Actions[0].DateFrom := C_ARRIVAL + 2;
+  LNext.Actions[0].Amount := 1000;
+  LNext.Actions[0].ChildAmount := 500;
+  LNext.Actions[0].ChildAgeTo := 11990;
+  FQuery.ChildAges := [2];
+  Search([LFirst, LNext]);
+  // 150 + 150 + 200 + 2 yetişkin x 1
+  Assert.AreEqual(Int64(502000), FOffers[0].SellingTotal);
+end;
+
 procedure TSaleEngineTests.Search_DoesNotJoinOtherContracts;
 var
   LFirst: TSaleContract;
@@ -356,10 +403,6 @@ begin
   LNext.CurrencyID := 2;
   Search([LFirst, LNext]);
   Assert.AreEqual(0, Integer(FOffers.Count), 'currency');
-  BuildPair(LFirst, LNext);
-  LNext.UsageID := 13807;
-  Search([LFirst, LNext]);
-  Assert.AreEqual(0, Integer(FOffers.Count), 'usage');
   BuildPair(LFirst, LNext);
   LNext.Countries := [300];
   Search([LFirst, LNext]);

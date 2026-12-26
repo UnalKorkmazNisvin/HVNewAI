@@ -269,6 +269,19 @@ BEGIN
                    ON  C.[ContractID] = R.[ContractID]
                    AND C.[Active] = 1
                    AND C.[IsExporting] = 1
+                   -- Eski sistem: konaklamanın bir kontratı satış kontratıysa (13807) satışta yalnızca onun aksiyonları
+                   -- uygulanır; alış kontratının geceleri aksiyonsuz kalır.
+                   AND (S.[IsBuying] = 1
+                        OR C.[UsageID] = 13807
+                        OR NOT EXISTS (SELECT 1
+                                       FROM   #Parts AS P
+                                              INNER JOIN [contract].[ContractRevisions] AS E
+                                                      ON E.[RevisionID] = P.[RevisionID]
+                                              INNER JOIN [contract].[Contracts] AS D
+                                                      ON D.[ContractID] = E.[ContractID]
+                                       WHERE  P.[StayID] = S.[StayID]
+                                       AND    P.[PartNo] <> Q.[PartNo]
+                                       AND    D.[UsageID] = 13807))
            INNER JOIN [contract].[ContractActions] AS A
                    ON  A.[ContractID] = C.[ContractID]
                    AND A.[Active] = 1

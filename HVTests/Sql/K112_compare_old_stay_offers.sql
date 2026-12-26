@@ -16,7 +16,9 @@
              [DifferentMany]: operatöre aynı günde birden çok kontrat uyuyor; eski yordam rastgele birini seçer, yeni
              sistem hepsini döndürür.
              [NoCombination]: iki sistem de kombinasyon bulmadı.   Beklenen: [Different] 0.
-             [IsPair] 1: uç uca gelen iki kontrata yayılan konaklamalar (@PairCount).
+             [IsPair] 1: uç uca gelen iki kontrata yayılan konaklamalar (@PairCount). Çiftin hangi kontratları olduğu
+             [ContractID] ve [NextContractID] sütunlarındadır. Bilinen fark: misafir sayısını eski sistem en eski
+             imzalı kontrattan alır, yeni sistem ilk kontrattan; bebek yaşları farklı birkaç kontratta fark verebilir.
    ============================================================================ */
 SET NOCOUNT ON;
 SET XACT_ABORT OFF;
@@ -2301,7 +2303,6 @@ WITH Pairs AS
            INNER JOIN [contract].[Contracts] AS N
                    ON  N.[HotelID] = C.[HotelID]
                    AND N.[ContractID] <> C.[ContractID]
-                   AND N.[UsageID] = C.[UsageID]
                    AND N.[CurrencyID] = C.[CurrencyID]
                    AND N.[Active] = 1
                    AND N.[IsExporting] = 1
@@ -2316,6 +2317,11 @@ WITH Pairs AS
     AND    R.[Status] = 1
     AND    @MaxActions >= (SELECT COUNT(*) FROM [contract].[ContractActions] AS A
                            WHERE  A.[ContractID] IN (R.[ContractID], T.[ContractID]) AND A.[Active] = 1)
+    -- Satış kontratı bağlanmış alış kontratı ayrıca satılmaz.
+    AND    NOT EXISTS (SELECT 1 FROM [contract].[Contracts] AS B
+                       WHERE  B.[Active] = 1
+                       AND   (C.[UsageID] = 13806 AND B.[BuyingContractID] = C.[ContractID]
+                              OR N.[UsageID] = 13806 AND B.[BuyingContractID] = N.[ContractID]))
 )
 INSERT INTO #Seeds ([RevisionID], [ContractID], [NextRevisionID], [R1], [R2], [R3], [R4], [R5])
 SELECT TOP (@PairCount) P.[RevisionID], P.[ContractID], P.[NextRevisionID],

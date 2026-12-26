@@ -22,10 +22,12 @@
    [State]  : 0 satılabilir   1 kombinasyon yok   2 fiyat yok   3 oda operatöre kapalı   4 kontenjan satırı eksik
               5 stop sale   6 minimum konaklama   7 release   8 kontenjan yetersiz   9 pansiyon kontratta yok
    İki kontrat: Konaklamayı tek kontrat kapsamıyorsa uç uca gelen iki kontrat birlikte satılır: girişi kapsayan
-              kontratın bittiği günün ertesinde başlayan, para birimi ve türü (alış / satış) aynı, odası ortak olan
-              kontrat. Ülke verilmediyse pazarları kesişmelidir. İkinci kontrat [Next...] sütunlarındadır; [BoardID]
+              kontratın bittiği günün ertesinde başlayan, para birimi aynı, odası ortak olan kontrat. Biri satış,
+              diğeri alış kontratı olabilir. Ülke verilmediyse pazarları kesişmelidir. İkinci kontrat [Next...]
+              sütunlarındadır; [BoardID]
               ilk kontratınkidir, pansiyonlar farklı olabilir (karar 26.12.2026). Her kontrat kendi gecelerinde satışa
-              izin vermelidir. Üç kontrata yayılan konaklama bulunmaz.
+              izin vermelidir. Üç kontrata yayılan konaklama bulunmaz. Fiyatı bulan kombinasyon her kontratın kendi yaş
+              sınırlarıyladır; aksiyonlardaki yetişkin ve çocuk sayısı eski sistemdeki gibi ilk kontratınkidir.
    Eski karşılığı: HAPPYBOOKS.calculation.Rates ve HAPPYCONTRACTS.shares.GetBookingRestrictions. Karşılaştırma:
               HVTests\Sql\K112_compare_old_stay_offers.sql
    ============================================================================ */
@@ -191,7 +193,6 @@ BEGIN
                    ON  T.[Part] = 2
                    AND T.[ContractID] <> S.[ContractID]
                    AND T.[DateFrom] = DATEADD(DAY, 1, S.[DateTo])
-                   AND T.[UsageID] = S.[UsageID]
                    AND T.[CurrencyID] = S.[CurrencyID]
            INNER JOIN [contract].[ContractRooms] AS K
                    ON  K.[RevisionID] = S.[RevisionID]
@@ -226,10 +227,10 @@ BEGIN
                                        AND    Y.[Active] = 1)
                         ORDER BY IIF(X.[ContractID] = T.[BuyingContractID], 0, 1), X.[ContractID] DESC) AS D
     WHERE  S.[Part] = 1
-    AND    (S.[UsageID] = 13807
-            OR NOT EXISTS (SELECT 1 FROM #Revisions AS Z
-                           WHERE  Z.[BuyingContractID] = S.[ContractID] AND Z.[Part] <> 2
-                           OR     Z.[BuyingContractID] = T.[ContractID] AND Z.[Part] <> 1))
+    -- Satış kontratı bağlanmış alış kontratı ayrıca satılmaz.
+    AND    NOT EXISTS (SELECT 1 FROM #Revisions AS Z
+                       WHERE  S.[UsageID] <> 13807 AND Z.[BuyingContractID] = S.[ContractID] AND Z.[Part] <> 2
+                       OR     T.[UsageID] <> 13807 AND Z.[BuyingContractID] = T.[ContractID] AND Z.[Part] <> 1)
     AND    (@CountryID IS NOT NULL
             OR EXISTS (SELECT 1
                        FROM   [contract].[ContractMarkets] AS M
@@ -366,16 +367,14 @@ BEGIN
     AND   (O.[NextContractID] IS NULL OR V.[NextPaxID] IS NOT NULL);
 
     INSERT INTO @Nexts ([StayID], [DateFrom], [RevisionID], [ContractPaxID], [Adult], [Child], [ChildAges])
-    SELECT X.[StayID], O.[NextDate], V.[RevisionID], V.[ContractPaxID], S.[Adult], S.[Child], S.[ChildAges]
+    SELECT X.[StayID], O.[NextDate], V.[RevisionID], V.[ContractPaxID], X.[Adult], X.[Child], X.[ChildAges]
     FROM   #StayOffers AS O
            CROSS APPLY (VALUES (0, O.[NextRevisionID], O.[NextPaxID]),
                                (1, O.[NextBuyingRevisionID], O.[NextBuyingPaxID])) AS V ([IsBuying], [RevisionID],
                                                                                          [ContractPaxID])
            INNER JOIN @Stays AS X
                    ON X.[StayID] = O.[OfferID] * 2 - 1 + V.[IsBuying]
-           INNER JOIN #Sides AS S
-                   ON  S.[RevisionID] = V.[RevisionID]
-                   AND S.[RoomID] = O.[RoomID];
+    WHERE  V.[RevisionID] IS NOT NULL;
 
     INSERT INTO #Totals ([StayID], [IsPriced], [BaseTotal], [FinalTotal])
     EXECUTE [contract].[CalcStayPrices] @Stays, @View = 1, @Nexts = @Nexts;

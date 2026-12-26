@@ -793,9 +793,10 @@ var
   LSide: ^TSide;
   LYounger: Integer;
 begin
-  LSide := @AStay.Sides[ASideNo];
-  LContract := LSide.Contract;
-  LRoomID := LContract.Revisions[LSide.Revision].Rooms[LSide.Room].RoomID;
+  // Eski sistemdeki gibi: kişi sayıları iki kontratın aksiyonlarında da ilk kontratınkidir.
+  LSide := @AStay.Sides[0];
+  LContract := AStay.Sides[ASideNo].Contract;
+  LRoomID := LSide.Contract.Revisions[LSide.Revision].Rooms[LSide.Room].RoomID;
   LDeparture := AQuery.ArrivalDay + AQuery.Nights;
   LCount := 0;
   Result := nil;
@@ -1059,7 +1060,7 @@ var
   LRate: ^TNightRate;
   LSide: ^TSide;
 begin
-  LSide := @AStay.Sides[AItems[AMain].Side];
+  LSide := @AStay.Sides[0];
   LMain := ActionOf(AStay, AItems[AMain]);
   for LNight := 0 to AQuery.Nights - 1 do
   begin
@@ -1124,6 +1125,14 @@ var
   LNight: Integer;
   LRates: TNightRates;
   LStep: Integer;
+
+  /// Eski sistem: konaklamanın bir kontratı satış kontratıysa satışta yalnızca onun aksiyonları uygulanır.
+  function HasActions(ASide: Integer): Boolean;
+  begin
+    Result := AIsBuying or (AStay.Count = 1) or (AStay.Sides[ASide].Contract.UsageID = C_UsageSelling)
+      or (AStay.Sides[1 - ASide].Contract.UsageID <> C_UsageSelling);
+  end;
+
 begin
   ATotal := 0;
   AItems := nil;
@@ -1136,8 +1145,9 @@ begin
     LFirst := 0;
     if (AStay.Count = 2) and (AStay.Sides[1].Contract.ContractID < AStay.Sides[0].Contract.ContractID) then
       LFirst := 1;
-    AItems := CollectItems(AQuery, AStay, LFirst, ABoardID, AIsBuying);
-    if AStay.Count = 2 then
+    if HasActions(LFirst) then
+      AItems := CollectItems(AQuery, AStay, LFirst, ABoardID, AIsBuying);
+    if (AStay.Count = 2) and HasActions(1 - LFirst) then
       AItems := AItems + CollectItems(AQuery, AStay, 1 - LFirst, ABoardID, AIsBuying);
     if AItems <> nil then
     begin
@@ -1442,7 +1452,7 @@ end;
 class function TSaleEngine.IsPair(const AQuery: TSaleQuery; const AFirst, ANext: TCandidate): Boolean;
 begin
   Result := (AFirst.Part = C_PartBegin) and (ANext.Part = C_PartEnd) and (AFirst.Contract <> ANext.Contract)
-    and (ANext.DateFrom = AFirst.DateTo + 1) and (ANext.Contract.UsageID = AFirst.Contract.UsageID)
+    and (ANext.DateFrom = AFirst.DateTo + 1)
     and (ANext.Contract.CurrencyID = AFirst.Contract.CurrencyID)
     and ((AQuery.CountryID <> 0) or HasCommon(AFirst.Contract.Countries, ANext.Contract.Countries));
 end;
