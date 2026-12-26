@@ -25,6 +25,7 @@
        adımdaysa yalnızca adımı başlatan aksiyonun geçerli olmadığı gecelerde uygulanır.
      - Zorunlu ücret ve pansiyon farkında çocuk yaşı aksiyonun üst yaşından büyükse yetişkin sayılır, alt yaşından
        küçükse sayılmaz.
+     - Gecelik fiyat aksiyonlardan önce kuruşa yuvarlanır; sonraki adımlar üç hanelidir.
      - Bir gecenin fiyatı yoksa konaklama satılamaz: [IsPriced] 0, toplam 0.
    Adımlar sırayla uygulandığından yordam aksiyon sayısı kadar döner; her dönüş bütün konaklamalar için tek ifadedir.
    ============================================================================ */
@@ -155,7 +156,9 @@ BEGIN
         WHERE  C.[N] <= 3
     )
     INSERT INTO #Nights ([StayID], [StayDate], [BaseRate], [AdultRate], [ChildRate], [FinalRate])
-    SELECT S.[StayID], D.[StayDate], P.[TotalRate], P.[AdultRate], P.[ChildRate], P.[TotalRate]
+    -- Eski sistem gecelik fiyatı aksiyonlardan önce kuruşa yuvarlar: toplam, yetişkin ve çocuk ayrı ayrı.
+    SELECT S.[StayID], D.[StayDate], CONVERT(numeric(15, 2), P.[TotalRate]), CONVERT(numeric(15, 2), P.[AdultRate]),
+           CONVERT(numeric(15, 2), P.[ChildRate]), CONVERT(numeric(15, 2), P.[TotalRate])
     FROM   @Stays AS S
            INNER JOIN Numbers AS N
                    ON N.[N] < S.[Nights]

@@ -131,8 +131,9 @@ DECLARE @NewMs int = DATEDIFF(MILLISECOND, @Start, SYSDATETIME());
 INSERT INTO #Nights ([StayID], [StayDate], [BaseRate], [AdultRate], [ChildRate], [FinalRate])
 EXECUTE [contract].[CalcStayPrices] @Stays, @View = 2;
 
-/* Eski yordamın girdisi: aksiyonsuz gecelik fiyatlar */
-SELECT N.[StayID], N.[StayDate], P.[AdultRate], P.[ChildRate], P.[TotalRate]
+/* Eski yordamın girdisi: aksiyonsuz gecelik fiyatlar, eski sistemdeki gibi kuruşa yuvarlanmış */
+SELECT N.[StayID], N.[StayDate], CONVERT(numeric(15, 2), P.[AdultRate]) AS [AdultRate],
+       CONVERT(numeric(15, 2), P.[ChildRate]) AS [ChildRate], CONVERT(numeric(15, 2), P.[TotalRate]) AS [TotalRate]
 INTO   #Prices
 FROM   #Nights AS N
        INNER JOIN #Stays AS S
