@@ -19,6 +19,11 @@ const
   C_SaleFull = 8;
   C_SaleNoBoard = 9;
 
+  /// Kontratın konaklamadaki yeri: bütün konaklama, yalnızca başı, yalnızca sonu
+  C_PartWhole = 0;
+  C_PartBegin = 1;
+  C_PartEnd = 2;
+
   C_MaxNights = 365;
   /// Çocuk kombinasyonu olmayan odada çocuk sayılan üst sınır (binde bir yıl)
   C_DefaultMaxAge = 17000;
@@ -152,7 +157,8 @@ type
     /// Aynı dizileri paylaşan yeni nesne; Days dizisi ayrıdır, içindeki gün değerleri ortaktır.
     function Clone: TSaleContract;
     function FindDays(ARoomID, AOperatorID: Integer): Integer;
-    function FindRevision(ASoldDay, AArrivalDay, ALastNight: Integer): Integer;
+    /// APart: C_PartWhole, C_PartBegin, C_PartEnd
+    function FindRevision(ASoldDay, AArrivalDay, ALastNight, APart: Integer): Integer;
     function IsSoldBy(AOperatorID: Integer): Boolean;
   end;
 
@@ -234,6 +240,15 @@ type
     BuyingTotal: Int64;
     FreeRooms: Integer;
     State: Integer;
+    /// Konaklama iki kontrata yayılıyorsa NextDay gecesinden sonrasının kontratı; yoksa 0
+    NextContractID: Integer;
+    NextRevisionID: Integer;
+    NextDay: Integer;
+    NextBoardID: Integer;
+    NextPaxID: Integer;
+    NextBuyingContractID: Integer;
+    NextBuyingRevisionID: Integer;
+    NextBuyingPaxID: Integer;
   end;
 
   /// Satış sorgusunun bellekteki hesabı: [contract].[FillStayOffers] (Sql\112) ve [CalcStayPrices] (Sql\104) ile
@@ -241,6 +256,8 @@ type
   /// thread birlikte okur.
   TSaleEngine = class
   strict private type
+    PSaleAction = ^TSaleAction;
+
     TNightRate = record
       Adult: Int64;
       Child: Int64;
@@ -249,7 +266,7 @@ type
 
     TNightRates = array [0 .. C_MaxNights - 1] of TNightRate;
 
-    /// Bir odadaki misafirler
+    /// Bir kontratın odasındaki misafirler
     TSide = record
       Contract: TSaleContract;
       Revision: Integer;
@@ -262,10 +279,18 @@ type
       ChildAges: TArray<Integer>;
     end;
 
+    /// Konaklamanın kontratları. İkinci kontrat Split numaralı geceden başlar; tek kontratta Split = gece sayısıdır.
+    TStay = record
+      Sides: array [0 .. 1] of TSide;
+      Count: Integer;
+      Split: Integer;
+    end;
+
     TItemState = (Waiting, Applied, Rejected, Opened);
 
     /// Konaklamaya uyan aksiyon. Amount işaretlidir; kişi başıysa kişi sayısıyla çarpılmıştır.
     TItem = record
+      Side: Integer;
       Action: Integer;
       Calculation: Integer;
       DateFrom: Integer;
@@ -283,32 +308,52 @@ type
     TCandidate = record
       Contract: TSaleContract;
       Revision: Integer;
+      Part: Integer;
+      function DateFrom: Integer;
+      function DateTo: Integer;
+      function Rooms: TArray<TSaleRoom>;
+    end;
+
+    /// Konaklamanın günlerinden toplananlar
+    TDayCheck = record
+      Missing: Integer;
+      IsStopped: Boolean;
+      MinStay: Integer;
+      Release: Integer;
+      FreeRooms: Integer;
     end;
   strict private
-    class procedure ApplyStep(const AQuery: TSaleQuery; const ASide: TSide; const AItems: TArray<TItem>;
+    class function ActionOf(const AStay: TStay; const AItem: TItem): PSaleAction; static; inline;
+    class procedure AddOffer(const AHotel: TSaleHotel; const AQuery: TSaleQuery;
+      const ACandidates: TArray<TCandidate>; AFirst, ANext, ARoom: Integer; AOffers: TList<TSaleOffer>); static;
+    class procedure ApplyStep(const AQuery: TSaleQuery; const AStay: TStay; const AItems: TArray<TItem>;
       AMain: Integer; var ARates: TNightRates); static;
-    class procedure AssignSteps(AContract: TSaleContract; var AItems: TArray<TItem>); static;
-    class function CheckDays(const AQuery: TSaleQuery; AContract: TSaleContract; ARoomID: Integer;
-      out AFreeRooms: Integer): Integer; static;
-    class function CollectItems(const AQuery: TSaleQuery; const ASide: TSide; ABoardID: Integer;
+    class procedure AssignSteps(const AStay: TStay; var AItems: TArray<TItem>); static;
+    class function CollectItems(const AQuery: TSaleQuery; const AStay: TStay; ASideNo, ABoardID: Integer;
       AIsBuying: Boolean): TArray<TItem>; static;
     class function CountGuests(const AQuery: TSaleQuery; AContract: TSaleContract; ARevision,
       ARoom: Integer): TSide; static;
+    class function DayState(const AQuery: TSaleQuery; const ACheck: TDayCheck): Integer; static;
     class function FindBuying(const ACandidates: TArray<TCandidate>; const ASelling: TCandidate; ARoomID: Integer;
       out ABuying: TCandidate; out ARoom: Integer): Boolean; static;
-    class function HasBoard(AContract: TSaleContract; const AQuery: TSaleQuery; const AItems: TArray<TItem>;
+    class function FindCandidates(const AHotel: TSaleHotel; const AQuery: TSaleQuery): TArray<TCandidate>; static;
+    class function HasBoard(const AStay: TStay; const AQuery: TSaleQuery; const AItems: TArray<TItem>;
       ABoardID: Integer): Boolean; static;
-    class function HasConflict(AContract: TSaleContract; const AItems: TArray<TItem>;
-      AItem: Integer): Boolean; static;
+    class function HasConflict(const AStay: TStay; const AItems: TArray<TItem>; AItem: Integer): Boolean; static;
     class function IsApplied(const AQuery: TSaleQuery; const AItem: TItem; const AAction: TSaleAction;
       ANight: Integer): Boolean; static;
+    class function IsLinked(const ACandidates: TArray<TCandidate>; AContractID, APart: Integer): Boolean; static;
     class function IsMatching(const AQuery: TSaleQuery; const AAction: TSaleAction; ABoardID, ASeniors,
       AFreeNights: Integer): Boolean; static;
+    class function IsPair(const AQuery: TSaleQuery; const AFirst, ANext: TCandidate): Boolean; static;
     class function MatchPax(const ASide: TSide; const ARoom: TSaleRoom; AChildrenID: Integer;
       const AAges: TArray<Integer>): Integer; static;
-    class function Price(const AQuery: TSaleQuery; const ASide: TSide; ABoardID: Integer; AIsBuying: Boolean;
+    class function Price(const AQuery: TSaleQuery; const AStay: TStay; ABoardID: Integer; AIsBuying: Boolean;
       out ATotal: Int64; out AItems: TArray<TItem>): Boolean; static;
-    class function ReadRates(const AQuery: TSaleQuery; const ASide: TSide; var ARates: TNightRates): Boolean; static;
+    class procedure ReadDays(const AQuery: TSaleQuery; AContract: TSaleContract; ARoomID, AFirstNight,
+      ALastNight: Integer; var ACheck: TDayCheck); static;
+    class function ReadRates(const AQuery: TSaleQuery; const ASide: TSide; AFirstNight, ALastNight: Integer;
+      var ARates: TNightRates): Boolean; static;
     class procedure SortItems(AContract: TSaleContract; var AItems: TArray<TItem>); static;
   public
     class procedure SearchHotel(const AHotel: TSaleHotel; const AQuery: TSaleQuery;
@@ -450,6 +495,24 @@ begin
     Dec(Result);
 end;
 
+/// Küçükten büyüğe sıralı iki dizinin ortak değeri var mı?
+function HasCommon(const AFirst, ASecond: TArray<Integer>): Boolean;
+var
+  LFirst: Integer;
+  LSecond: Integer;
+begin
+  Result := False;
+  LFirst := 0;
+  LSecond := 0;
+  while not Result and (LFirst <= High(AFirst)) and (LSecond <= High(ASecond)) do
+    if AFirst[LFirst] < ASecond[LSecond] then
+      Inc(LFirst)
+    else if AFirst[LFirst] > ASecond[LSecond] then
+      Inc(LSecond)
+    else
+      Result := True;
+end;
+
 { TSaleContract }
 
 function TSaleContract.Clone: TSaleContract;
@@ -495,8 +558,10 @@ begin
     Result := LLow;
 end;
 
-function TSaleContract.FindRevision(ASoldDay, AArrivalDay, ALastNight: Integer): Integer;
+function TSaleContract.FindRevision(ASoldDay, AArrivalDay, ALastNight, APart: Integer): Integer;
 var
+  LHasArrival: Boolean;
+  LHasLastNight: Boolean;
   LIndex: Integer;
 begin
   Result := -1;
@@ -504,8 +569,13 @@ begin
   while (Result < 0) and (LIndex <= High(Revisions)) do
   begin
     if (Revisions[LIndex].SalesFrom <= ASoldDay) and (Revisions[LIndex].SalesTo >= ASoldDay)
-      and (Revisions[LIndex].DateFrom <= AArrivalDay) and (Revisions[LIndex].DateTo >= ALastNight) then
-      Result := LIndex;
+      and (Revisions[LIndex].DateFrom <= ALastNight) and (Revisions[LIndex].DateTo >= AArrivalDay) then
+    begin
+      LHasArrival := Revisions[LIndex].DateFrom <= AArrivalDay;
+      LHasLastNight := Revisions[LIndex].DateTo >= ALastNight;
+      if (LHasArrival = (APart <> C_PartEnd)) and (LHasLastNight = (APart <> C_PartBegin)) then
+        Result := LIndex;
+    end;
     Inc(LIndex);
   end;
 end;
@@ -600,10 +670,33 @@ begin
   Result := FHotels;
 end;
 
+{ TSaleEngine.TCandidate }
+
+function TSaleEngine.TCandidate.DateFrom: Integer;
+begin
+  Result := Contract.Revisions[Revision].DateFrom;
+end;
+
+function TSaleEngine.TCandidate.DateTo: Integer;
+begin
+  Result := Contract.Revisions[Revision].DateTo;
+end;
+
+function TSaleEngine.TCandidate.Rooms: TArray<TSaleRoom>;
+begin
+  Result := Contract.Revisions[Revision].Rooms;
+end;
+
 { TSaleEngine }
 
+class function TSaleEngine.ActionOf(const AStay: TStay; const AItem: TItem): PSaleAction;
+begin
+  Result := @AStay.Sides[AItem.Side].Contract.Actions[AItem.Action];
+end;
+
 /// Fiyatı olmayan bir gece varsa konaklama satılamaz.
-class function TSaleEngine.ReadRates(const AQuery: TSaleQuery; const ASide: TSide; var ARates: TNightRates): Boolean;
+class function TSaleEngine.ReadRates(const AQuery: TSaleQuery; const ASide: TSide; AFirstNight,
+  ALastNight: Integer; var ARates: TNightRates): Boolean;
 var
   LDay: Integer;
   LFound: Integer;
@@ -616,8 +709,8 @@ begin
   LPeriods := ASide.Contract.Revisions[ASide.Revision].Periods;
   LRates := ASide.Contract.Revisions[ASide.Revision].Rooms[ASide.Room].Rates;
   Result := True;
-  LNight := 0;
-  while Result and (LNight < AQuery.Nights) do
+  LNight := AFirstNight;
+  while Result and (LNight <= ALastNight) do
   begin
     LDay := AQuery.ArrivalDay + LNight;
     // Çakışan dönemlerden ilk başlayan geçerlidir.
@@ -679,8 +772,8 @@ begin
   end;
 end;
 
-/// Konaklamaya uyan aksiyonlar, hesap sırasıyla
-class function TSaleEngine.CollectItems(const AQuery: TSaleQuery; const ASide: TSide; ABoardID: Integer;
+/// Bir kontratın konaklamaya uyan aksiyonları, hesap sırasıyla. Giriş günü ve gece sayısı bütün konaklamanınkidir.
+class function TSaleEngine.CollectItems(const AQuery: TSaleQuery; const AStay: TStay; ASideNo, ABoardID: Integer;
   AIsBuying: Boolean): TArray<TItem>;
 var
   LAction: Integer;
@@ -697,10 +790,12 @@ var
   LRoomID: Integer;
   LSalesFrom: Integer;
   LSalesTo: Integer;
+  LSide: ^TSide;
   LYounger: Integer;
 begin
-  LContract := ASide.Contract;
-  LRoomID := LContract.Revisions[ASide.Revision].Rooms[ASide.Room].RoomID;
+  LSide := @AStay.Sides[ASideNo];
+  LContract := LSide.Contract;
+  LRoomID := LContract.Revisions[LSide.Revision].Rooms[LSide.Room].RoomID;
   LDeparture := AQuery.ArrivalDay + AQuery.Nights;
   LCount := 0;
   Result := nil;
@@ -719,6 +814,7 @@ begin
       if (LOperator <> nil) and ((AIsBuying and LOperator.IsBuying) or (not AIsBuying and LOperator.IsSelling)) then
       begin
         LItem := Default(TItem);
+        LItem.Side := ASideNo;
         LItem.Action := LAction;
         LItem.Calculation := LData.Calculation;
         LItem.DateFrom := LData.DateFrom;
@@ -753,14 +849,14 @@ begin
           // Yaş kuralı yalnızca zorunlu ücret ile pansiyona bağlı pansiyon farkı ve SPO'dadır.
           if (LData.CategoryID = C_CategoryObligatory) or ((LData.BoardID <> 0)
             and ((LData.CategoryID = C_CategoryBoard) or (LData.CategoryID = C_CategorySpo))) then
-            for LAge in ASide.ChildAges do
+            for LAge in LSide.ChildAges do
             begin
               if LAge * 1000 > LData.ChildAgeTo then
                 Inc(LOlder);
               if LAge * 1000 < LData.ChildAgeFrom then
                 Inc(LYounger);
             end;
-          for LAge in ASide.ChildAges do
+          for LAge in LSide.ChildAges do
             if LAge >= LData.DayAgeMax then
               Inc(LItem.Seniors);
           for LAge in AQuery.AdultAges do
@@ -782,8 +878,8 @@ begin
               or (LData.AffectingID = 13973) or (LData.AffectingID = 13974));
             if LIsPerPerson then
             begin
-              LItem.Amount := LItem.Amount * (ASide.Adult + LOlder);
-              LItem.ChildAmount := LItem.ChildAmount * (ASide.Child - LOlder - LYounger);
+              LItem.Amount := LItem.Amount * (LSide.Adult + LOlder);
+              LItem.ChildAmount := LItem.ChildAmount * (LSide.Child - LOlder - LYounger);
             end;
             case LData.AffectingID of
               13962, 13964, 13971, 13973, 13975:
@@ -838,29 +934,28 @@ begin
 end;
 
 /// Uygulanmış bir aksiyonla birlikte kullanılamaz mı?
-class function TSaleEngine.HasConflict(AContract: TSaleContract; const AItems: TArray<TItem>;
-  AItem: Integer): Boolean;
+class function TSaleEngine.HasConflict(const AStay: TStay; const AItems: TArray<TItem>; AItem: Integer): Boolean;
 var
   LIndex: Integer;
   LOthers: TArray<Integer>;
 begin
   Result := False;
-  LOthers := AContract.Actions[AItems[AItem].Action].Others;
+  LOthers := ActionOf(AStay, AItems[AItem]).Others;
   if LOthers <> nil then
   begin
     LIndex := 0;
     while not Result and (LIndex <= High(AItems)) do
     begin
       Result := (AItems[LIndex].State = TItemState.Applied) and not (AItems[LIndex].IsMain and AItems[LIndex].IsLate)
-        and ContainsInteger(LOthers, AContract.Actions[AItems[LIndex].Action].ActionID);
+        and ContainsInteger(LOthers, ActionOf(AStay, AItems[LIndex]).ActionID);
       Inc(LIndex);
     end;
   end;
 end;
 
 /// Açık adıma sıradaki uyumlu yüzde eklenir; eklenecek kalmadıysa adım kapanır ve sıradaki uyumlu aksiyon yeni adımı
-/// başlatır. Tutar türündeki aksiyon tek başına bir adımdır.
-class procedure TSaleEngine.AssignSteps(AContract: TSaleContract; var AItems: TArray<TItem>);
+/// başlatır. Tutar türündeki aksiyon tek başına bir adımdır. Bir adımda tek kontratın aksiyonları bulunur.
+class procedure TSaleEngine.AssignSteps(const AStay: TStay; var AItems: TArray<TItem>);
 var
   LIndex: Integer;
   LIsRunning: Boolean;
@@ -870,9 +965,9 @@ var
 
   function IsJoinable(AItem: Integer): Boolean;
   begin
-    Result := (AItems[AItem].State = TItemState.Waiting) and (AItems[AItem].Calculation = AItems[LOpen].Calculation)
-      and AContract.Actions[AItems[AItem].Action].IsPercent
-      and (AContract.Actions[AItems[AItem].Action].CategoryID <> C_CategorySenior);
+    Result := (AItems[AItem].State = TItemState.Waiting) and (AItems[AItem].Side = AItems[LOpen].Side)
+      and (AItems[AItem].Calculation = AItems[LOpen].Calculation) and ActionOf(AStay, AItems[AItem]).IsPercent
+      and (ActionOf(AStay, AItems[AItem]).CategoryID <> C_CategorySenior);
   end;
 
 begin
@@ -888,7 +983,7 @@ begin
       LIndex := 0;
       while (LPicked < 0) and (LIndex <= High(AItems)) do
       begin
-        if IsJoinable(LIndex) and not HasConflict(AContract, AItems, LIndex) then
+        if IsJoinable(LIndex) and not HasConflict(AStay, AItems, LIndex) then
           LPicked := LIndex;
         Inc(LIndex);
       end;
@@ -915,7 +1010,7 @@ begin
       while (LPicked < 0) and (LIndex <= High(AItems)) do
       begin
         if AItems[LIndex].State = TItemState.Waiting then
-          if HasConflict(AContract, AItems, LIndex) then
+          if HasConflict(AStay, AItems, LIndex) then
             AItems[LIndex].State := TItemState.Rejected
           else
             LPicked := LIndex;
@@ -927,7 +1022,7 @@ begin
         Inc(LStep);
         AItems[LPicked].IsMain := True;
         AItems[LPicked].StepNo := LStep;
-        if AContract.Actions[AItems[LPicked].Action].IsPercent then
+        if ActionOf(AStay, AItems[LPicked]).IsPercent then
         begin
           AItems[LPicked].State := TItemState.Opened;
           LOpen := LPicked;
@@ -951,21 +1046,21 @@ begin
       Result := (AQuery.ArrivalDay + ANight >= AItem.DateFrom) and (AQuery.ArrivalDay + ANight <= AItem.DateTo);
 end;
 
-class procedure TSaleEngine.ApplyStep(const AQuery: TSaleQuery; const ASide: TSide; const AItems: TArray<TItem>;
+class procedure TSaleEngine.ApplyStep(const AQuery: TSaleQuery; const AStay: TStay; const AItems: TArray<TItem>;
   AMain: Integer; var ARates: TNightRates);
 var
   LAmount: Int64;
   LChildAmount: Int64;
-  LContract: TSaleContract;
   LIndex: Integer;
   LIsFree: Boolean;
   LIsMainApplied: Boolean;
-  LMain: ^TSaleAction;
+  LMain: PSaleAction;
   LNight: Integer;
   LRate: ^TNightRate;
+  LSide: ^TSide;
 begin
-  LContract := ASide.Contract;
-  LMain := @LContract.Actions[AItems[AMain].Action];
+  LSide := @AStay.Sides[AItems[AMain].Side];
+  LMain := ActionOf(AStay, AItems[AMain]);
   for LNight := 0 to AQuery.Nights - 1 do
   begin
     LRate := @ARates[LNight];
@@ -974,15 +1069,15 @@ begin
     LIsMainApplied := IsApplied(AQuery, AItems[AMain], LMain^, LNight);
     for LIndex := 0 to High(AItems) do
       if (AItems[LIndex].StepNo = AItems[AMain].StepNo)
-        and IsApplied(AQuery, AItems[LIndex], LContract.Actions[AItems[LIndex].Action], LNight)
+        and IsApplied(AQuery, AItems[LIndex], ActionOf(AStay, AItems[LIndex])^, LNight)
         // Adımı başlatanla birlikte kullanılamayan aksiyon onun gecelerinde uygulanmaz.
         and not (LIsMainApplied and (LIndex <> AMain)
-        and ContainsInteger(LMain.Others, LContract.Actions[AItems[LIndex].Action].ActionID)) then
+        and ContainsInteger(LMain.Others, ActionOf(AStay, AItems[LIndex]).ActionID)) then
       begin
         Inc(LAmount, AItems[LIndex].Amount);
         Inc(LChildAmount, AItems[LIndex].ChildAmount);
       end;
-    if ASide.Child = 0 then
+    if LSide.Child = 0 then
       LChildAmount := 0;
 
     LIsFree := False;
@@ -996,8 +1091,8 @@ begin
 
     if LMain.IsPercent and (LMain.CategoryID = C_CategorySenior) then
     begin
-      if ASide.Adult > 0 then
-        LRate.Adult := AddSeniorShare(LRate.Adult, LAmount, AItems[AMain].Seniors, ASide.Adult);
+      if LSide.Adult > 0 then
+        LRate.Adult := AddSeniorShare(LRate.Adult, LAmount, AItems[AMain].Seniors, LSide.Adult);
       LRate.Final := LRate.Adult + LRate.Child;
     end
     else if LIsFree then
@@ -1021,9 +1116,10 @@ begin
   end;
 end;
 
-class function TSaleEngine.Price(const AQuery: TSaleQuery; const ASide: TSide; ABoardID: Integer; AIsBuying: Boolean;
+class function TSaleEngine.Price(const AQuery: TSaleQuery; const AStay: TStay; ABoardID: Integer; AIsBuying: Boolean;
   out ATotal: Int64; out AItems: TArray<TItem>): Boolean;
 var
+  LFirst: Integer;
   LIndex: Integer;
   LNight: Integer;
   LRates: TNightRates;
@@ -1031,19 +1127,27 @@ var
 begin
   ATotal := 0;
   AItems := nil;
-  Result := (ASide.Pax >= 0) and ReadRates(AQuery, ASide, LRates);
+  Result := (AStay.Sides[0].Pax >= 0) and ((AStay.Count = 1) or (AStay.Sides[1].Pax >= 0))
+    and ReadRates(AQuery, AStay.Sides[0], 0, AStay.Split - 1, LRates)
+    and ((AStay.Count = 1) or ReadRates(AQuery, AStay.Sides[1], AStay.Split, AQuery.Nights - 1, LRates));
   if Result then
   begin
-    if ASide.Contract.Actions <> nil then
+    // İki kontratın aksiyonları tek listededir: önce ContractID'si küçük olanınkiler.
+    LFirst := 0;
+    if (AStay.Count = 2) and (AStay.Sides[1].Contract.ContractID < AStay.Sides[0].Contract.ContractID) then
+      LFirst := 1;
+    AItems := CollectItems(AQuery, AStay, LFirst, ABoardID, AIsBuying);
+    if AStay.Count = 2 then
+      AItems := AItems + CollectItems(AQuery, AStay, 1 - LFirst, ABoardID, AIsBuying);
+    if AItems <> nil then
     begin
-      AItems := CollectItems(AQuery, ASide, ABoardID, AIsBuying);
-      AssignSteps(ASide.Contract, AItems);
+      AssignSteps(AStay, AItems);
       LStep := 1;
       LIndex := 0;
       while LIndex <= High(AItems) do
         if AItems[LIndex].IsMain and (AItems[LIndex].StepNo = LStep) then
         begin
-          ApplyStep(AQuery, ASide, AItems, LIndex, LRates);
+          ApplyStep(AQuery, AStay, AItems, LIndex, LRates);
           Inc(LStep);
           LIndex := 0;
         end
@@ -1055,8 +1159,8 @@ begin
   end;
 end;
 
-/// Pansiyon kontratınkinden farklıysa onu veren bir aksiyon uygulanmış olmalıdır.
-class function TSaleEngine.HasBoard(AContract: TSaleContract; const AQuery: TSaleQuery; const AItems: TArray<TItem>;
+/// Pansiyon (ilk) kontratınkinden farklıysa onu veren bir aksiyon uygulanmış olmalıdır.
+class function TSaleEngine.HasBoard(const AStay: TStay; const AQuery: TSaleQuery; const AItems: TArray<TItem>;
   ABoardID: Integer): Boolean;
 var
   LIndex: Integer;
@@ -1064,11 +1168,11 @@ var
   LMain: Integer;
   LNight: Integer;
 begin
-  Result := SameBoard(ABoardID) = SameBoard(AContract.BoardID);
+  Result := SameBoard(ABoardID) = SameBoard(AStay.Sides[0].Contract.BoardID);
   LIndex := 0;
   while not Result and (LIndex <= High(AItems)) do
   begin
-    if SameBoard(AContract.Actions[AItems[LIndex].Action].BoardID) = SameBoard(ABoardID) then
+    if SameBoard(ActionOf(AStay, AItems[LIndex]).BoardID) = SameBoard(ABoardID) then
     begin
       LMain := High(AItems);
       while (LMain >= 0) and not (AItems[LMain].IsMain and (AItems[LMain].StepNo = AItems[LIndex].StepNo)) do
@@ -1077,11 +1181,9 @@ begin
       while not Result and (LNight < AQuery.Nights) do
       begin
         LIsBlocked := (LMain >= 0) and (LMain <> LIndex)
-          and ContainsInteger(AContract.Actions[AItems[LMain].Action].Others,
-          AContract.Actions[AItems[LIndex].Action].ActionID)
-          and IsApplied(AQuery, AItems[LMain], AContract.Actions[AItems[LMain].Action], LNight);
-        Result := not LIsBlocked
-          and IsApplied(AQuery, AItems[LIndex], AContract.Actions[AItems[LIndex].Action], LNight);
+          and ContainsInteger(ActionOf(AStay, AItems[LMain]).Others, ActionOf(AStay, AItems[LIndex]).ActionID)
+          and IsApplied(AQuery, AItems[LMain], ActionOf(AStay, AItems[LMain])^, LNight);
+        Result := not LIsBlocked and IsApplied(AQuery, AItems[LIndex], ActionOf(AStay, AItems[LIndex])^, LNight);
         Inc(LNight);
       end;
     end;
@@ -1185,77 +1287,70 @@ end;
 
 /// Genel satır ile operatörün satırı ayrı ayrı izin vermelidir. Çıkış günü aranmaz; minimum konaklama ve release giriş
 /// gününden okunur.
-class function TSaleEngine.CheckDays(const AQuery: TSaleQuery; AContract: TSaleContract; ARoomID: Integer;
-  out AFreeRooms: Integer): Integer;
+class procedure TSaleEngine.ReadDays(const AQuery: TSaleQuery; AContract: TSaleContract; ARoomID, AFirstNight,
+  ALastNight: Integer; var ACheck: TDayCheck);
 var
   LDays: ^TSaleDays;
   LIndex: Integer;
-  LIsStopped: Boolean;
-  LMinStay: Integer;
-  LMissing: Integer;
   LNight: Integer;
   LPosition: Integer;
-  LRelease: Integer;
   LShare: Integer;
   LValue: Cardinal;
 begin
-  LMissing := 0;
-  LIsStopped := False;
-  LMinStay := 0;
-  LRelease := 0;
-  AFreeRooms := MaxInt;
   for LShare := 0 to 1 do
   begin
     LIndex := AContract.FindDays(ARoomID, LShare * AQuery.OperatorID);
     if LIndex < 0 then
-      Inc(LMissing, AQuery.Nights)
+      Inc(ACheck.Missing, ALastNight - AFirstNight + 1)
     else
     begin
       LDays := @AContract.Days[LIndex];
-      for LNight := 0 to AQuery.Nights - 1 do
+      for LNight := AFirstNight to ALastNight do
       begin
         LPosition := AQuery.ArrivalDay + LNight - LDays.FirstDay;
         LValue := 0;
         if (LPosition >= 0) and (LPosition <= High(LDays.Values)) then
           LValue := LDays.Values[LPosition];
         if LValue = 0 then
-          Inc(LMissing)
+          Inc(ACheck.Missing)
         else
         begin
-          AFreeRooms := Min(AFreeRooms, Integer(LValue and $FFFF) - 32768);
-          LIsStopped := LIsStopped or (LValue and $80000000 <> 0);
+          ACheck.FreeRooms := Min(ACheck.FreeRooms, Integer(LValue and $FFFF) - 32768);
+          ACheck.IsStopped := ACheck.IsStopped or (LValue and $80000000 <> 0);
           if LNight = 0 then
           begin
-            LRelease := Max(LRelease, Integer((LValue shr 16) and $FF));
-            LMinStay := Max(LMinStay, Integer((LValue shr 24) and $7F));
+            ACheck.Release := Max(ACheck.Release, Integer((LValue shr 16) and $FF));
+            ACheck.MinStay := Max(ACheck.MinStay, Integer((LValue shr 24) and $7F));
           end;
         end;
       end;
     end;
   end;
-  if AFreeRooms = MaxInt then
-    AFreeRooms := 0;
+end;
 
-  if LMissing > 0 then
+class function TSaleEngine.DayState(const AQuery: TSaleQuery; const ACheck: TDayCheck): Integer;
+begin
+  if ACheck.Missing > 0 then
     Result := C_SaleNoAllotment
-  else if LIsStopped then
+  else if ACheck.IsStopped then
     Result := C_SaleStopped
-  else if LMinStay > AQuery.Nights then
+  else if ACheck.MinStay > AQuery.Nights then
     Result := C_SaleMinStay
-  else if LRelease > AQuery.ArrivalDay - AQuery.SoldDay then
+  else if ACheck.Release > AQuery.ArrivalDay - AQuery.SoldDay then
     Result := C_SaleReleased
-  else if AFreeRooms < AQuery.Rooms then
+  else if ACheck.FreeRooms < AQuery.Rooms then
     Result := C_SaleFull
   else
     Result := C_SaleSellable;
 end;
 
 /// Alış ya da alışa bağlanmamış kontratın alışı kendisidir; diğerlerinde bağlı olan, o satılamıyorsa en yeni alış
-/// kontratı.
+/// kontratı. Alış kontratı satışın kendi gecelerini kapsamalıdır.
 class function TSaleEngine.FindBuying(const ACandidates: TArray<TCandidate>; const ASelling: TCandidate;
   ARoomID: Integer; out ABuying: TCandidate; out ARoom: Integer): Boolean;
 var
   LCandidate: TCandidate;
+  LIsCovering: Boolean;
   LIsLinked: Boolean;
   LIsOwn: Boolean;
   LRoom: Integer;
@@ -1267,10 +1362,19 @@ begin
   LIsOwn := (ASelling.Contract.UsageID = C_UsageBuying) or (ASelling.Contract.BuyingContractID = 0);
   // Adaylar ContractID sırasındadır: sonuncu en yenisidir.
   for LCandidate in ACandidates do
-    if not LIsLinked and ((LIsOwn and (LCandidate.Contract = ASelling.Contract))
+  begin
+    case ASelling.Part of
+      C_PartBegin:
+        LIsCovering := (LCandidate.Part <> C_PartEnd) and (LCandidate.DateTo >= ASelling.DateTo);
+      C_PartEnd:
+        LIsCovering := (LCandidate.Part <> C_PartBegin) and (LCandidate.DateFrom <= ASelling.DateFrom);
+    else
+      LIsCovering := LCandidate.Part = C_PartWhole;
+    end;
+    if LIsCovering and not LIsLinked and ((LIsOwn and (LCandidate.Contract = ASelling.Contract))
       or (not LIsOwn and (LCandidate.Contract.UsageID = C_UsageBuying))) then
     begin
-      LRoom := FindRoom(LCandidate.Contract.Revisions[LCandidate.Revision].Rooms, ARoomID);
+      LRoom := FindRoom(LCandidate.Rooms, ARoomID);
       if LRoom >= 0 then
       begin
         Result := True;
@@ -1279,120 +1383,245 @@ begin
         LIsLinked := LCandidate.Contract.ContractID = ASelling.Contract.BuyingContractID;
       end;
     end;
+  end;
 end;
 
-class procedure TSaleEngine.SearchHotel(const AHotel: TSaleHotel; const AQuery: TSaleQuery;
-  AOffers: TList<TSaleOffer>);
+/// Operatörün satabildiği kontratlar, ContractID sırasıyla. Bütün konaklamayı kapsayan kontratın parçası aranmaz.
+class function TSaleEngine.FindCandidates(const AHotel: TSaleHotel; const AQuery: TSaleQuery): TArray<TCandidate>;
 var
-  LBuying: TCandidate;
-  LBuyingRoom: Integer;
-  LBuyingSide: TSide;
   LCandidate: TCandidate;
-  LCandidates: TArray<TCandidate>;
-  LContract: TSaleContract;
   LCount: Integer;
-  LDayState: Integer;
-  LHasBuying: Boolean;
   LIndex: Integer;
-  LIsSelling: Boolean;
-  LItems: TArray<TItem>;
-  LOffer: TSaleOffer;
-  LOther: TArray<TItem>;
-  LRooms: TArray<TSaleRoom>;
-  LSelling: TSide;
+  LLastNight: Integer;
+  LPart: Integer;
 begin
   LCount := 0;
-  LCandidates := nil;
+  Result := nil;
+  LLastNight := AQuery.ArrivalDay + AQuery.Nights - 1;
   for LIndex := 0 to High(AHotel.Contracts) do
   begin
     LCandidate.Contract := AHotel.Contracts[LIndex].Data;
     if LCandidate.Contract.IsSoldBy(AQuery.OperatorID)
       and ((AQuery.CountryID = 0) or ContainsInteger(LCandidate.Contract.Countries, AQuery.CountryID)) then
     begin
-      LCandidate.Revision := LCandidate.Contract.FindRevision(AQuery.SoldDay, AQuery.ArrivalDay,
-        AQuery.ArrivalDay + AQuery.Nights - 1);
-      if LCandidate.Revision >= 0 then
+      LPart := C_PartWhole;
+      while LPart <= C_PartEnd do
       begin
-        // Otellerin çoğunda uygun kontrat yoktur ya da birkaç tanedir.
-        if LCount = Length(LCandidates) then
-          SetLength(LCandidates, LCount + 4);
-        LCandidates[LCount] := LCandidate;
-        Inc(LCount);
+        LCandidate.Part := LPart;
+        LCandidate.Revision := LCandidate.Contract.FindRevision(AQuery.SoldDay, AQuery.ArrivalDay, LLastNight, LPart);
+        Inc(LPart);
+        if LCandidate.Revision >= 0 then
+        begin
+          // Otellerin çoğunda uygun kontrat yoktur ya da birkaç tanedir.
+          if LCount = Length(Result) then
+            SetLength(Result, LCount + 4);
+          Result[LCount] := LCandidate;
+          Inc(LCount);
+          if LCandidate.Part = C_PartWhole then
+            LPart := C_PartEnd + 1;
+        end;
       end;
     end;
   end;
-  SetLength(LCandidates, LCount);
+  SetLength(Result, LCount);
+end;
 
-  for LCandidate in LCandidates do
+/// Kontrat, aynı parçayı (APart) ya da bütün konaklamayı kapsayan bir adayın alış kontratı mı?
+class function TSaleEngine.IsLinked(const ACandidates: TArray<TCandidate>; AContractID,
+  APart: Integer): Boolean;
+var
+  LIndex: Integer;
+begin
+  Result := False;
+  for LIndex := 0 to High(ACandidates) do
+    Result := Result or ((ACandidates[LIndex].Contract.BuyingContractID = AContractID)
+      and ((ACandidates[LIndex].Part = APart) or (ACandidates[LIndex].Part = C_PartWhole)));
+end;
+
+/// Uç uca gelen iki kontrat birlikte satılabilir mi?
+class function TSaleEngine.IsPair(const AQuery: TSaleQuery; const AFirst, ANext: TCandidate): Boolean;
+begin
+  Result := (AFirst.Part = C_PartBegin) and (ANext.Part = C_PartEnd) and (AFirst.Contract <> ANext.Contract)
+    and (ANext.DateFrom = AFirst.DateTo + 1) and (ANext.Contract.UsageID = AFirst.Contract.UsageID)
+    and (ANext.Contract.CurrencyID = AFirst.Contract.CurrencyID)
+    and ((AQuery.CountryID <> 0) or HasCommon(AFirst.Contract.Countries, ANext.Contract.Countries));
+end;
+
+/// ANext -1: konaklama tek kontrattadır. ARoom ilk kontratın odasıdır.
+class procedure TSaleEngine.AddOffer(const AHotel: TSaleHotel; const AQuery: TSaleQuery;
+  const ACandidates: TArray<TCandidate>; AFirst, ANext, ARoom: Integer; AOffers: TList<TSaleOffer>);
+var
+  LBuying: TStay;
+  LBuyings: array [0 .. 1] of TCandidate;
+  LCheck: TDayCheck;
+  LContract: TSaleContract;
+  LDayState: Integer;
+  LHasBuying: Boolean;
+  LHasPax: Boolean;
+  LIndex: Integer;
+  LItems: TArray<TItem>;
+  LOffer: TSaleOffer;
+  LOther: TArray<TItem>;
+  LRoomID: Integer;
+  LRooms: array [0 .. 1] of Integer;
+  LSelling: TStay;
+  LSellings: array [0 .. 1] of TCandidate;
+
+  function PaxID(const ASide: TSide): Integer;
   begin
-    LContract := LCandidate.Contract;
-    // Satış kontratı bağlanmış alış kontratı ayrıca satılmaz.
-    LIsSelling := True;
-    if LContract.UsageID <> C_UsageSelling then
-      for LIndex := 0 to High(LCandidates) do
-        LIsSelling := LIsSelling and (LCandidates[LIndex].Contract.BuyingContractID <> LContract.ContractID);
-    LRooms := nil;
-    if LIsSelling then
-      LRooms := LContract.Revisions[LCandidate.Revision].Rooms;
-    for LIndex := 0 to High(LRooms) do
-      if (AQuery.RoomID = 0) or (LRooms[LIndex].RoomID = AQuery.RoomID) then
-      begin
-        LOffer := Default(TSaleOffer);
-        // En ucuz denetim önce: satılamayacak odanın fiyatı hesaplanmaz.
-        LDayState := CheckDays(AQuery, LContract, LRooms[LIndex].RoomID, LOffer.FreeRooms);
-        if (LContract.OperatorID <> AQuery.OperatorID)
-          and not ContainsKey(LContract.OpenRooms, PairKey(LRooms[LIndex].RoomID, AQuery.OperatorID)) then
-          LDayState := C_SaleRoomClosed;
-        if AQuery.AllStates or (LDayState = C_SaleSellable) then
-        begin
-          LSelling := CountGuests(AQuery, LContract, LCandidate.Revision, LIndex);
-          LOffer.HotelID := AHotel.HotelID;
-          LOffer.ContractID := LContract.ContractID;
-          LOffer.RevisionID := LContract.Revisions[LCandidate.Revision].RevisionID;
-          LOffer.RoomID := LRooms[LIndex].RoomID;
-          LOffer.BoardID := AQuery.BoardID;
-          if LOffer.BoardID = 0 then
-            LOffer.BoardID := LContract.BoardID;
-          LOffer.CurrencyID := LContract.CurrencyID;
-          LOffer.Adult := LSelling.Adult;
-          LOffer.Child := LSelling.Child;
-          LOffer.Infant := LSelling.Infant;
-          LItems := nil;
-          if LSelling.Pax >= 0 then
-          begin
-            LOffer.ContractPaxID := LRooms[LIndex].Paxes[LSelling.Pax].ContractPaxID;
-            LOffer.HasSelling := Price(AQuery, LSelling, LOffer.BoardID, False, LOffer.SellingTotal, LItems);
-          end;
-          LHasBuying := (AQuery.AllStates or LOffer.HasSelling)
-            and FindBuying(LCandidates, LCandidate, LOffer.RoomID, LBuying, LBuyingRoom);
-          if LHasBuying then
-          begin
-            LOffer.BuyingContractID := LBuying.Contract.ContractID;
-            LOffer.BuyingRevisionID := LBuying.Contract.Revisions[LBuying.Revision].RevisionID;
-            LBuyingSide := LSelling;
-            if LBuying.Contract <> LContract then
-              LBuyingSide := CountGuests(AQuery, LBuying.Contract, LBuying.Revision, LBuyingRoom);
-            if LBuyingSide.Pax >= 0 then
-            begin
-              LOffer.BuyingPaxID := LBuying.Contract.Revisions[LBuying.Revision].Rooms[LBuyingRoom]
-                .Paxes[LBuyingSide.Pax].ContractPaxID;
-              LOffer.HasBuying := Price(AQuery, LBuyingSide, LOffer.BoardID, True, LOffer.BuyingTotal, LOther);
-            end;
-          end;
-
-          if LSelling.Pax < 0 then
-            LOffer.State := C_SaleNoCombination
-          else if not (LOffer.HasSelling and LOffer.HasBuying) then
-            LOffer.State := C_SaleNoPrice
-          else if not HasBoard(LContract, AQuery, LItems, LOffer.BoardID) then
-            LOffer.State := C_SaleNoBoard
-          else
-            LOffer.State := LDayState;
-          if AQuery.AllStates or (LOffer.State = C_SaleSellable) then
-            AOffers.Add(LOffer);
-        end;
-      end;
+    Result := 0;
+    if ASide.Pax >= 0 then
+      Result := ASide.Contract.Revisions[ASide.Revision].Rooms[ASide.Room].Paxes[ASide.Pax].ContractPaxID;
   end;
+
+begin
+  LSellings[0] := ACandidates[AFirst];
+  LRooms[0] := ARoom;
+  LRoomID := LSellings[0].Rooms[ARoom].RoomID;
+  LSelling.Count := 1;
+  LSelling.Split := AQuery.Nights;
+  LRooms[1] := 0;
+  if ANext >= 0 then
+  begin
+    LSellings[1] := ACandidates[ANext];
+    LRooms[1] := FindRoom(LSellings[1].Rooms, LRoomID);
+    LSelling.Count := 2;
+    LSelling.Split := LSellings[1].DateFrom - AQuery.ArrivalDay;
+  end;
+
+  if LRooms[1] >= 0 then
+  begin
+    // En ucuz denetim önce: satılamayacak odanın fiyatı hesaplanmaz.
+    LCheck := Default(TDayCheck);
+    LCheck.FreeRooms := MaxInt;
+    ReadDays(AQuery, LSellings[0].Contract, LRoomID, 0, LSelling.Split - 1, LCheck);
+    if LSelling.Count = 2 then
+      ReadDays(AQuery, LSellings[1].Contract, LRoomID, LSelling.Split, AQuery.Nights - 1, LCheck);
+    if LCheck.FreeRooms = MaxInt then
+      LCheck.FreeRooms := 0;
+    LDayState := DayState(AQuery, LCheck);
+    for LIndex := 0 to LSelling.Count - 1 do
+    begin
+      LContract := LSellings[LIndex].Contract;
+      if (LContract.OperatorID <> AQuery.OperatorID)
+        and not ContainsKey(LContract.OpenRooms, PairKey(LRoomID, AQuery.OperatorID)) then
+        LDayState := C_SaleRoomClosed;
+    end;
+
+    if AQuery.AllStates or (LDayState = C_SaleSellable) then
+    begin
+      LHasPax := True;
+      for LIndex := 0 to LSelling.Count - 1 do
+      begin
+        LSelling.Sides[LIndex] := CountGuests(AQuery, LSellings[LIndex].Contract, LSellings[LIndex].Revision,
+          LRooms[LIndex]);
+        LHasPax := LHasPax and (LSelling.Sides[LIndex].Pax >= 0);
+      end;
+      LContract := LSellings[0].Contract;
+      LOffer := Default(TSaleOffer);
+      LOffer.HotelID := AHotel.HotelID;
+      LOffer.ContractID := LContract.ContractID;
+      LOffer.RevisionID := LContract.Revisions[LSellings[0].Revision].RevisionID;
+      LOffer.RoomID := LRoomID;
+      LOffer.BoardID := AQuery.BoardID;
+      if LOffer.BoardID = 0 then
+        LOffer.BoardID := LContract.BoardID;
+      LOffer.CurrencyID := LContract.CurrencyID;
+      LOffer.ContractPaxID := PaxID(LSelling.Sides[0]);
+      LOffer.Adult := LSelling.Sides[0].Adult;
+      LOffer.Child := LSelling.Sides[0].Child;
+      LOffer.Infant := LSelling.Sides[0].Infant;
+      LOffer.FreeRooms := LCheck.FreeRooms;
+      if LSelling.Count = 2 then
+      begin
+        LOffer.NextContractID := LSellings[1].Contract.ContractID;
+        LOffer.NextRevisionID := LSellings[1].Contract.Revisions[LSellings[1].Revision].RevisionID;
+        LOffer.NextDay := LSellings[1].DateFrom;
+        LOffer.NextBoardID := LSellings[1].Contract.BoardID;
+        LOffer.NextPaxID := PaxID(LSelling.Sides[1]);
+      end;
+      LItems := nil;
+      LOffer.HasSelling := Price(AQuery, LSelling, LOffer.BoardID, False, LOffer.SellingTotal, LItems);
+
+      if AQuery.AllStates or LOffer.HasSelling then
+      begin
+        LBuying := LSelling;
+        LHasBuying := True;
+        for LIndex := 0 to LSelling.Count - 1 do
+          if FindBuying(ACandidates, LSellings[LIndex], LRoomID, LBuyings[LIndex], LRooms[LIndex]) then
+          begin
+            if LBuyings[LIndex].Contract <> LSellings[LIndex].Contract then
+              LBuying.Sides[LIndex] := CountGuests(AQuery, LBuyings[LIndex].Contract, LBuyings[LIndex].Revision,
+                LRooms[LIndex]);
+            if LIndex = 0 then
+            begin
+              LOffer.BuyingContractID := LBuyings[0].Contract.ContractID;
+              LOffer.BuyingRevisionID := LBuyings[0].Contract.Revisions[LBuyings[0].Revision].RevisionID;
+              LOffer.BuyingPaxID := PaxID(LBuying.Sides[0]);
+            end
+            else
+            begin
+              LOffer.NextBuyingContractID := LBuyings[1].Contract.ContractID;
+              LOffer.NextBuyingRevisionID := LBuyings[1].Contract.Revisions[LBuyings[1].Revision].RevisionID;
+              LOffer.NextBuyingPaxID := PaxID(LBuying.Sides[1]);
+            end;
+          end
+          else
+            LHasBuying := False;
+        if LHasBuying then
+          LOffer.HasBuying := Price(AQuery, LBuying, LOffer.BoardID, True, LOffer.BuyingTotal, LOther);
+      end;
+
+      if not LHasPax then
+        LOffer.State := C_SaleNoCombination
+      else if not (LOffer.HasSelling and LOffer.HasBuying) then
+        LOffer.State := C_SaleNoPrice
+      else if not HasBoard(LSelling, AQuery, LItems, LOffer.BoardID) then
+        LOffer.State := C_SaleNoBoard
+      else
+        LOffer.State := LDayState;
+      if AQuery.AllStates or (LOffer.State = C_SaleSellable) then
+        AOffers.Add(LOffer);
+    end;
+  end;
+end;
+
+class procedure TSaleEngine.SearchHotel(const AHotel: TSaleHotel; const AQuery: TSaleQuery;
+  AOffers: TList<TSaleOffer>);
+var
+  LCandidates: TArray<TCandidate>;
+  LFirst: Integer;
+  LNext: Integer;
+
+  procedure AddRooms(ANext: Integer);
+  var
+    LRoom: Integer;
+    LRooms: TArray<TSaleRoom>;
+  begin
+    LRooms := LCandidates[LFirst].Rooms;
+    for LRoom := 0 to High(LRooms) do
+      if (AQuery.RoomID = 0) or (LRooms[LRoom].RoomID = AQuery.RoomID) then
+        AddOffer(AHotel, AQuery, LCandidates, LFirst, ANext, LRoom, AOffers);
+  end;
+
+  /// Satış kontratı bağlanmış alış kontratı ayrıca satılmaz.
+  function IsSold(ACandidate: Integer): Boolean;
+  begin
+    Result := (LCandidates[ACandidate].Contract.UsageID = C_UsageSelling)
+      or not IsLinked(LCandidates, LCandidates[ACandidate].Contract.ContractID,
+      LCandidates[ACandidate].Part);
+  end;
+
+begin
+  LCandidates := FindCandidates(AHotel, AQuery);
+  for LFirst := 0 to High(LCandidates) do
+    if (LCandidates[LFirst].Part = C_PartWhole) and IsSold(LFirst) then
+      AddRooms(-1);
+  for LFirst := 0 to High(LCandidates) do
+    for LNext := 0 to High(LCandidates) do
+      if IsPair(AQuery, LCandidates[LFirst], LCandidates[LNext]) and IsSold(LFirst)
+        and IsSold(LNext) then
+        AddRooms(LNext);
 end;
 
 end.

@@ -35,6 +35,7 @@ type
     /// (IsCompanyCard, IsExpedient, AllStates) okunmaz.
     class function Parse(const AText: string; AToday: Integer; AOperatorID: Integer = 0): TSaleRequest; static;
     /// {"items":[...],"total":n}, UTF-8. AIsInternal False: alış kontratı, alış tutarı ve durum yazılmaz.
+    /// Next... alanları yalnızca konaklama iki kontrata yayılıyorsa vardır.
     class function Write(AOffers: TList<TSaleOffer>; AIsInternal: Boolean = True): TBytes; static;
   end;
 
@@ -269,6 +270,14 @@ begin
     LText.AddNumber(',"Infant":', LOffer.Infant);
     LText.AddAmount(',"SellingTotal":', LOffer.HasSelling, LOffer.SellingTotal);
     LText.AddNumber(',"FreeRooms":', LOffer.FreeRooms);
+    if LOffer.NextContractID > 0 then
+    begin
+      LText.AddNumber(',"NextContractID":', LOffer.NextContractID);
+      LText.AddNumber(',"NextRevisionID":', LOffer.NextRevisionID);
+      LText.Add(',"NextDate":"' + FormatDateTime('yyyy-mm-dd', LOffer.NextDay) + '"');
+      LText.AddNumber(',"NextBoardID":', LOffer.NextBoardID);
+      LText.AddNumber(',"NextPaxID":', LOffer.NextPaxID);
+    end;
     if AIsInternal then
     begin
       LText.AddNumber(',"BuyingContractID":', LOffer.BuyingContractID);
@@ -276,6 +285,12 @@ begin
       LText.AddNumber(',"BuyingPaxID":', LOffer.BuyingPaxID);
       LText.AddAmount(',"BuyingTotal":', LOffer.HasBuying, LOffer.BuyingTotal);
       LText.AddNumber(',"State":', LOffer.State);
+      if LOffer.NextContractID > 0 then
+      begin
+        LText.AddNumber(',"NextBuyingContractID":', LOffer.NextBuyingContractID);
+        LText.AddNumber(',"NextBuyingRevisionID":', LOffer.NextBuyingRevisionID);
+        LText.AddNumber(',"NextBuyingPaxID":', LOffer.NextBuyingPaxID);
+      end;
     end;
     LText.Add('}');
   end;

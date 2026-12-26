@@ -197,12 +197,17 @@ $guests = @(
     @{ Adult = 2; ChildAges = @(4, 9) }, @{ Adult = 3; ChildAges = @() })
 
 # Test verisi: operatör ve tarih başına satılabilen oteller
+# İki kontrata yayılan konaklamalar çoğunlukla 31 Mart ve 31 Ekim'dedir.
+$today = (Get-Date).Date
+$dates = @(30, 120, 180, 210 | ForEach-Object { $today.AddDays($_) })
+$dates += @(3, 10 | ForEach-Object { $date = Get-Date -Year $today.Year -Month $_ -Day 28
+        if ($date.Date -le $today) { $date.Date.AddYears(1) } else { $date.Date } })
 $samples = New-Object 'Collections.Generic.List[object]'
 foreach ($operatorID in $OperatorIDs)
 {
-    foreach ($days in 30, 120, 180, 210)
+    foreach ($date in $dates)
     {
-        $arrival = (Get-Date).Date.AddDays($days).ToString('yyyy-MM-dd')
+        $arrival = $date.ToString('yyyy-MM-dd')
         $body = @{ OperatorID = $operatorID; ArrivalDate = $arrival; Nights = 7; Adult = 2 } | ConvertTo-Json -Compress
         $found = Invoke-RestMethod -Method Post -Uri $url -Headers $headers -ContentType 'application/json' -Body $body
         $hotels = @($found.items | ForEach-Object { $_.HotelID } | Sort-Object -Unique)
@@ -222,7 +227,9 @@ $random = New-Object Random 42
 function Get-OfferText($offer)
 {
     $ids = foreach ($name in 'ContractID', 'RevisionID', 'BuyingContractID', 'BuyingRevisionID', 'RoomID', 'BoardID',
-        'CurrencyID', 'ContractPaxID', 'BuyingPaxID', 'Adult', 'Child', 'Infant', 'FreeRooms', 'State')
+        'CurrencyID', 'ContractPaxID', 'BuyingPaxID', 'Adult', 'Child', 'Infant', 'FreeRooms', 'State',
+        'NextContractID', 'NextRevisionID', 'NextBoardID', 'NextPaxID', 'NextBuyingContractID', 'NextBuyingRevisionID',
+        'NextBuyingPaxID')
     {
         $value = $offer.$name
         if (($null -eq $value) -or ($value -is [DBNull])) { 0 } else { [int]$value }
@@ -239,6 +246,7 @@ function Get-OfferText($offer)
 function Compare-WithSql
 {
     $offerCount = 0
+    $pairCount = 0
     $different = 0
     $connection = New-Object Data.SqlClient.SqlConnection $connectionString
     $connection.Open()
@@ -272,6 +280,7 @@ function Compare-WithSql
             $old = @($table.Rows | ForEach-Object { Get-OfferText $_ } | Sort-Object)
 
             $offerCount += $old.Count
+            $pairCount += @($table.Rows | Where-Object { $_.NextContractID -isnot [DBNull] }).Count
             if (($new -join ';') -cne ($old -join ';'))
             {
                 $different++
@@ -285,7 +294,8 @@ function Compare-WithSql
         }
     }
     finally { $connection.Dispose() }
-    $lines.Add("Compared with SQL: $CompareCount searches, $offerCount offers, $different different searches")
+    $lines.Add("Compared with SQL: $CompareCount searches, $offerCount offers " +
+        "($pairCount over two contracts), $different different searches")
     Write-Host $lines[$lines.Count - 1]
 }
 

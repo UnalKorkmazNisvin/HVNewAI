@@ -7,6 +7,8 @@
      - Stop sale, minimum konaklama, release, kontenjan ve eksik gün: genel satırda ve operatör satırında
      - Çıkış günü denetlenmez (karar 26.12.2026)
      - Operatöre kapalı oda satılmaz
+     - Uç uca gelen iki kontrat (2 + 2 gece): her kontrat yalnızca kendi gecelerinde denetlenir. Satılabilir
+       çift bulunamazsa bu denemeler atlanır ve sonuçta "skipped" yazar.
      - [GetStayOffers] çalışır (ilk sonuç: otelin satılabilen odaları) ve gecesiz konaklamayı reddeder
    Fiyat eşitliği burada değil, K112'de denetlenir.
    ============================================================================ */
@@ -41,7 +43,15 @@ CREATE TABLE #StayOffers
     [SellingTotal]     numeric(15, 3) NULL,
     [BuyingTotal]      numeric(15, 3) NULL,
     [FreeRooms]        int            NOT NULL DEFAULT ((0)),
-    [State]            tinyint        NOT NULL DEFAULT ((0))
+    [State]            tinyint        NOT NULL DEFAULT ((0)),
+    [NextContractID]       int  NULL,
+    [NextRevisionID]       int  NULL,
+    [NextDate]             date NULL,
+    [NextBoardID]          int  NULL,
+    [NextPaxID]            int  NULL,
+    [NextBuyingContractID] int  NULL,
+    [NextBuyingRevisionID] int  NULL,
+    [NextBuyingPaxID]      int  NULL
 );
 
 /* ---------- Aday konaklamalar: operatöre açık oda, bütün günleri var, sınırları gevşek ---------- */
@@ -183,6 +193,162 @@ BEGIN
     INSERT @Results ([Test], [Expected], [Actual], [Passed])
     SELECT T.[Test], CONCAT(N'State ', T.[Expected]), CONCAT(N'State ', @State), IIF(@State = T.[Expected], 1, 0)
     FROM   @Tries AS T
+    WHERE  T.[No] = @No;
+
+    SET @No += 1;
+END;
+
+/* ---------- İki kontrata yayılan konaklama: 2 gece ilk, 2 gece ikinci kontratta ---------- */
+DECLARE @Pairs TABLE
+(
+    [No] int IDENTITY(1, 1) PRIMARY KEY, [ContractID] int, [NextContractID] int, [HotelID] int, [OperatorID] int,
+    [RoomID] int, [CountryID] int, [ArrivalDate] date
+);
+
+INSERT INTO @Pairs ([ContractID], [NextContractID], [HotelID], [OperatorID], [RoomID], [CountryID], [ArrivalDate])
+SELECT TOP (300) C.[ContractID], N.[ContractID], C.[HotelID], H.[OperatorID], H.[RoomID], M.[CountryID],
+       DATEADD(DAY, -1, R.[DateTo])
+FROM   [contract].[ContractRevisions] AS R
+       INNER JOIN [contract].[Contracts] AS C
+               ON C.[ContractID] = R.[ContractID]
+       INNER JOIN [contract].[Contracts] AS N
+               ON  N.[HotelID] = C.[HotelID]
+               AND N.[ContractID] <> C.[ContractID]
+               AND N.[UsageID] = C.[UsageID]
+               AND N.[CurrencyID] = C.[CurrencyID]
+       INNER JOIN [contract].[ContractRevisions] AS T
+               ON  T.[ContractID] = N.[ContractID]
+               AND T.[Active] = 1
+               AND T.[Status] = 1
+               AND T.[DateFrom] = DATEADD(DAY, 1, R.[DateTo])
+               AND T.[DateTo] > T.[DateFrom]
+       INNER JOIN [contract].[ContractRoomShares] AS H
+               ON  H.[ContractID] = C.[ContractID]
+               AND H.[OperatorID] NOT IN (C.[OperatorID], N.[OperatorID])
+               AND H.[Active] = 1
+               AND H.[IsOpen] = 1
+               AND H.[IsExporting] = 1
+       INNER JOIN [contract].[ContractRoomShares] AS J
+               ON  J.[ContractID] = N.[ContractID]
+               AND J.[OperatorID] = H.[OperatorID]
+               AND J.[RoomID] = H.[RoomID]
+               AND J.[Active] = 1
+               AND J.[IsOpen] = 1
+               AND J.[IsExporting] = 1
+       CROSS APPLY (SELECT TOP (1) Y.[CountryID]
+                    FROM   [contract].[ContractMarkets] AS Y
+                           INNER JOIN [contract].[ContractMarkets] AS Z
+                                   ON  Z.[ContractID] = N.[ContractID]
+                                   AND Z.[CountryID] = Y.[CountryID]
+                                   AND Z.[Active] = 1
+                    WHERE  Y.[ContractID] = C.[ContractID]
+                    AND    Y.[Active] = 1) AS M
+WHERE  R.[Active] = 1
+AND    R.[Status] = 1
+AND    R.[DateFrom] < R.[DateTo]
+AND    R.[DateTo] >= CONVERT(date, SYSDATETIME())
+ORDER BY NEWID();
+
+DECLARE @NextContract int;
+SELECT @No = 1, @State = NULL;
+
+WHILE @No <= 300 AND ISNULL(@State, 99) <> 0
+BEGIN
+    SELECT @Contract = P.[ContractID], @NextContract = P.[NextContractID], @Hotel = P.[HotelID],
+           @Operator = P.[OperatorID], @Room = P.[RoomID], @Country = P.[CountryID], @Arrival = P.[ArrivalDate],
+           @Sold = DATEADD(DAY, -10, P.[ArrivalDate])
+    FROM   @Pairs AS P
+    WHERE  P.[No] = @No;
+
+    IF @@ROWCOUNT = 1
+       AND 8 = (SELECT COUNT(*) FROM [contract].[Allotments] AS A
+                WHERE  A.[HotelID] = @Hotel AND A.[OperatorID] IN (0, @Operator) AND A.[RoomID] = @Room
+                AND    A.[ContractID] = IIF(A.[StayDate] < DATEADD(DAY, 2, @Arrival), @Contract, @NextContract)
+                AND    A.[StayDate] BETWEEN @Arrival AND DATEADD(DAY, 3, @Arrival)
+                AND    A.[IsStopped] = 0 AND A.[Allotment] > A.[Sold])
+    BEGIN
+        TRUNCATE TABLE #StayOffers;
+        EXECUTE [contract].[FillStayOffers] @OperatorID = @Operator, @HotelID = @Hotel, @RoomID = @Room,
+                @CountryID = @Country, @SoldDate = @Sold, @ArrivalDate = @Arrival, @Nights = 4, @Adult = 2;
+
+        SELECT @State = O.[State]
+        FROM   #StayOffers AS O
+        WHERE  O.[ContractID] = @Contract
+        AND    O.[NextContractID] = @NextContract
+        AND    O.[NextDate] = DATEADD(DAY, 2, @Arrival);
+    END;
+
+    SET @No += 1;
+END;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+VALUES (N'A stay over two contracts can be sold', N'0',
+        IIF(@State = 0, CONCAT(N'0 (contracts ', @Contract, N' and ', @NextContract, N', room ', @Room,
+                               N', operator ', @Operator, N', ', @Arrival, N')'), N'skipped: no sellable pair'), 1);
+
+/* [Side] 1 ilk, 2 ikinci kontratın satırı; [Night] 2 ikinci kontratın ilk gecesidir. */
+DECLARE @PairTries TABLE
+(
+    [No] int IDENTITY(1, 1) PRIMARY KEY, [Test] nvarchar(200), [Field] varchar(20), [Side] int, [Night] int,
+    [Value] int, [Expected] tinyint
+);
+
+INSERT INTO @PairTries ([Test], [Field], [Side], [Night], [Value], [Expected])
+VALUES (N'Two contracts: stop sale on a night of the second contract',    'Stop',      2, 2, 1, 5),
+       (N'Two contracts: stop sale on a night of the first contract',     'Stop',      1, 1, 1, 5),
+       (N'Two contracts: no room left on a night of the second contract', 'Allotment', 2, 3, 0, 8),
+       (N'Two contracts: minimum stay of the second contract is not read', 'MinStay',  2, 2, 9, 0),
+       (N'Two contracts: minimum stay counts all nights',                 'MinStay',   1, 0, 4, 0),
+       (N'Two contracts: minimum stay of 5 nights',                       'MinStay',   1, 0, 5, 6),
+       (N'Two contracts: the room is closed in the second contract',      'Closed',    2, 0, 0, 3);
+
+SET @No = IIF(@State = 0, 1, 1000);
+
+WHILE EXISTS (SELECT 1 FROM @PairTries AS T WHERE T.[No] = @No)
+BEGIN
+    SELECT @Field = T.[Field], @Night = DATEADD(DAY, T.[Night], @Arrival), @Value = T.[Value],
+           @Share = IIF(T.[Side] = 2, @NextContract, @Contract)
+    FROM   @PairTries AS T
+    WHERE  T.[No] = @No;
+
+    TRUNCATE TABLE #StayOffers;
+    SET @State = NULL;
+
+    BEGIN TRANSACTION;
+
+    UPDATE A
+    SET    [IsStopped] = IIF(@Field = 'Stop', @Value, A.[IsStopped]),
+           [MinStay] = IIF(@Field = 'MinStay', @Value, A.[MinStay]),
+           [Allotment] = IIF(@Field = 'Allotment', A.[Sold] + @Value, A.[Allotment])
+    FROM   [contract].[Allotments] AS A
+    WHERE  A.[HotelID] = @Hotel
+    AND    A.[OperatorID] = 0
+    AND    A.[StayDate] = @Night
+    AND    A.[ContractID] = @Share
+    AND    A.[RoomID] = @Room
+    AND    @Field <> 'Closed';
+
+    UPDATE H
+    SET    [IsOpen] = 0
+    FROM   [contract].[ContractRoomShares] AS H
+    WHERE  H.[ContractID] = @Share
+    AND    H.[RoomID] = @Room
+    AND    H.[OperatorID] = @Operator
+    AND    @Field = 'Closed';
+
+    EXECUTE [contract].[FillStayOffers] @OperatorID = @Operator, @HotelID = @Hotel, @RoomID = @Room,
+            @CountryID = @Country, @SoldDate = @Sold, @ArrivalDate = @Arrival, @Nights = 4, @Adult = 2;
+
+    SELECT @State = O.[State]
+    FROM   #StayOffers AS O
+    WHERE  O.[ContractID] = @Contract
+    AND    O.[NextContractID] = @NextContract;
+
+    ROLLBACK TRANSACTION;
+
+    INSERT @Results ([Test], [Expected], [Actual], [Passed])
+    SELECT T.[Test], CONCAT(N'State ', T.[Expected]), CONCAT(N'State ', @State), IIF(@State = T.[Expected], 1, 0)
+    FROM   @PairTries AS T
     WHERE  T.[No] = @No;
 
     SET @No += 1;

@@ -65,7 +65,7 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 | `POST hotelfiles/upload?HotelID=&FileName=&FileDetail=&FileOrder=` | Token | Otel dosyası yükleme (`081`): gövde dosyanın kendisi (`application/octet-stream`, en çok 10 MB, aşan 413) → `{"value": FileID}`. Base64 yok; açıklama, sıra, liste ve silme `hotelfiles` entity'sindedir |
 | `GET hotelfiles/{FileID}/content` | Token | Dosyanın kendisi; `Content-Disposition` dosya adı, `X-HV-Sha256` SHA-256 özeti (hex) |
 | `POST sales/search` | Token | İç kullanım satış sorgusu (alış fiyatı da döner; Contracts okuma yetkisi). `GET sales/status`: bellek durumu |
-| `POST integration/search` | API anahtarı | Entegratör satış sorgusu: `X-Api-Key` başlığı ve `{"HotelIDs":[30961],"ArrivalDate":"2027-06-19","Nights":7,"Adult":2,"ChildAges":[7]}` → `{"items":[...],"total":n}`. Operatör anahtarınkidir, satış günü bugündür; alış bilgisi dönmez. 401 anahtar geçersiz, 429 dakikalık sınır aşıldı |
+| `POST integration/search` | API anahtarı | Entegratör satış sorgusu: `X-Api-Key` başlığı ve `{"HotelIDs":[30961],"ArrivalDate":"2027-06-19","Nights":7,"Adult":2,"ChildAges":[7]}` → `{"items":[...],"total":n}`. Operatör anahtarınkidir, satış günü bugündür; alış bilgisi dönmez. Konaklama iki kontrata yayılıyorsa teklifte `NextContractID`, `NextRevisionID`, `NextDate`, `NextBoardID`, `NextPaxID` de vardır: o geceden sonrası ikinci kontratındır, pansiyonu farklı olabilir. 401 anahtar geçersiz, 429 dakikalık sınır aşıldı |
 
 `ClientType`: 1 masaüstü, 2 web, 3 mobil. Access token `Authorization: Bearer <token>` başlığıyla gönderilir.
 

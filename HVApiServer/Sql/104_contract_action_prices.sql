@@ -1,8 +1,9 @@
 ﻿/* ============================================================================
-   HappyVerse - Aksiyonlu konaklama fiyatı (25.12.2026)
+   HappyVerse - Aksiyonlu konaklama fiyatı (25.12.2026; iki kontrata yayılan konaklama 26.12.2026)
    Tekrar çalıştırılabilir. Önce 099 ve 102 çalışmış olmalıdır.
 
    [contract].[StayList]        hesaplanacak konaklamalar: her satır bir oda, tek taraf (alış ya da satış)
+   [contract].[StayNextList]    konaklamanın ikinci kontratı (varsa): başladığı gece, revizyonu ve misafirleri
    [contract].[CalcStayPrices]  gecelik kontrat fiyatlarına ([contract].[RoomPrices]) aksiyonları uygular
 
    Sonuç eski sistemin hesabıyla (HAPPYBOOKS.calculation.Promos, ApplyStandardPromos) aynıdır; karşılaştırma:
@@ -26,6 +27,9 @@
      - Zorunlu ücret ve pansiyon farkında çocuk yaşı aksiyonun üst yaşından büyükse yetişkin sayılır, alt yaşından
        küçükse sayılmaz.
      - Gecelik fiyat aksiyonlardan önce kuruşa yuvarlanır; sonraki adımlar üç hanelidir.
+     - İki kontrata yayılan konaklamada her gecenin fiyatı kendi kontratındandır; aksiyonların hepsi önce küçük
+       numaralı kontratınkiler olmak üzere sırayla uygulanır. Gece sayısı koşulu bütün konaklamaya bakar. Giriş
+       gününe bağlı aksiyon diğer kontratın gecelerine de uygulanır (eski sistemdeki gibi; karar 26.12.2026).
      - Bir gecenin fiyatı yoksa konaklama satılamaz: [IsPriced] 0, toplam 0.
    Adımlar sırayla uygulandığından yordam aksiyon sayısı kadar döner; her dönüş bütün konaklamalar için tek ifadedir.
    ============================================================================ */
@@ -58,14 +62,29 @@ IF TYPE_ID(N'[contract].[StayList]') IS NULL
     );
 GO
 
+IF TYPE_ID(N'[contract].[StayNextList]') IS NULL
+    CREATE TYPE [contract].[StayNextList] AS TABLE
+    (
+        [StayID]        int          NOT NULL PRIMARY KEY,
+        [DateFrom]      date         NOT NULL,               -- ikinci kontratın ilk gecesi
+        [RevisionID]    int          NOT NULL,
+        [ContractPaxID] int          NOT NULL,
+        [Adult]         smallint     NOT NULL,
+        [Child]         smallint     NOT NULL,
+        [ChildAges]     varchar(100) NOT NULL DEFAULT ('')
+    );
+GO
+
 /* @View: 0 bütün sonuçlar, 1 yalnızca toplamlar, 2 yalnızca geceler, 3 yalnızca uygulanan aksiyonlar.
    Sonuçlar: 1) StayID, IsPriced, BaseTotal, FinalTotal   2) geceler   3) uygulanan aksiyonlar; [StepNo] aynı olanlar
-   birlikte uygulanmıştır, [Nights] geçerli olduğu gece sayısıdır. @Today imza günü içindir (NULL: bugün). */
+   birlikte uygulanmıştır, [Nights] geçerli olduğu gece sayısıdır. @Today imza günü içindir (NULL: bugün).
+   @Nexts verilmezse her konaklama tek kontratlıdır. */
 CREATE OR ALTER PROCEDURE [contract].[CalcStayPrices]
 (
     @Stays [contract].[StayList] READONLY,
     @Today date    = NULL,
-    @View  tinyint = 0
+    @View  tinyint = 0,
+    @Nexts [contract].[StayNextList] READONLY
 )
 AS
 BEGIN
@@ -76,6 +95,23 @@ BEGIN
     DECLARE @Rows  int = 1;
 
     SET @Today = ISNULL(@Today, CONVERT(date, SYSDATETIME()));
+
+    -- Konaklamanın kontratları: 1, iki kontrata yayılıyorsa 2
+    CREATE TABLE #Parts
+    (
+        [StayID]        int          NOT NULL,
+        [PartNo]        tinyint      NOT NULL,
+        [RevisionID]    int          NOT NULL,
+        [RoomID]        int          NOT NULL,
+        [ContractPaxID] int          NOT NULL,
+        [DateFrom]      date         NOT NULL,
+        [Nights]        smallint     NOT NULL,
+        [Adult]         smallint     NOT NULL,
+        [Child]         smallint     NOT NULL,
+        [AdultAges]     varchar(100) NOT NULL,
+        [ChildAges]     varchar(100) NOT NULL,
+        PRIMARY KEY ([StayID], [PartNo])
+    );
 
     CREATE TABLE #Nights
     (
@@ -91,16 +127,18 @@ BEGIN
     -- Yetişkinlerde [No] büyüktür: çocuk yaşı kurallarına girmezler.
     CREATE TABLE #Guests
     (
-        [StayID] int NOT NULL,
-        [No]     int NOT NULL,
-        [Age]    int NOT NULL,
-        PRIMARY KEY ([StayID], [No])
+        [StayID] int     NOT NULL,
+        [PartNo] tinyint NOT NULL,
+        [No]     int     NOT NULL,
+        [Age]    int     NOT NULL,
+        PRIMARY KEY ([StayID], [PartNo], [No])
     );
 
     CREATE TABLE #Items
     (
         [StayID]        int            NOT NULL,
         [No]            int            NOT NULL,
+        [PartNo]        tinyint        NOT NULL,
         [ActionID]      int            NOT NULL,
         [ContractID]    int            NOT NULL,
         [CategoryID]    int            NOT NULL,
@@ -142,6 +180,22 @@ BEGIN
         PRIMARY KEY ([StayID], [No], [StayDate])
     );
 
+    INSERT INTO #Parts ([StayID], [PartNo], [RevisionID], [RoomID], [ContractPaxID], [DateFrom], [Nights], [Adult],
+                        [Child], [AdultAges], [ChildAges])
+    SELECT S.[StayID], 1, S.[RevisionID], S.[RoomID], S.[ContractPaxID], S.[ArrivalDate],
+           ISNULL(DATEDIFF(DAY, S.[ArrivalDate], X.[DateFrom]), S.[Nights]), S.[Adult], S.[Child], S.[AdultAges],
+           S.[ChildAges]
+    FROM   @Stays AS S
+           LEFT JOIN @Nexts AS X
+                  ON X.[StayID] = S.[StayID]
+    UNION ALL
+    SELECT S.[StayID], 2, X.[RevisionID], S.[RoomID], X.[ContractPaxID], X.[DateFrom],
+           S.[Nights] - DATEDIFF(DAY, S.[ArrivalDate], X.[DateFrom]), X.[Adult], X.[Child], S.[AdultAges],
+           X.[ChildAges]
+    FROM   @Nexts AS X
+           INNER JOIN @Stays AS S
+                   ON S.[StayID] = X.[StayID];
+
     /* ---------- Gecelik kontrat fiyatı ---------- */
     WITH Digits AS
     (
@@ -159,10 +213,10 @@ BEGIN
     -- Eski sistem gecelik fiyatı aksiyonlardan önce kuruşa yuvarlar: toplam, yetişkin ve çocuk ayrı ayrı.
     SELECT S.[StayID], D.[StayDate], CONVERT(numeric(15, 2), P.[TotalRate]), CONVERT(numeric(15, 2), P.[AdultRate]),
            CONVERT(numeric(15, 2), P.[ChildRate]), CONVERT(numeric(15, 2), P.[TotalRate])
-    FROM   @Stays AS S
+    FROM   #Parts AS S
            INNER JOIN Numbers AS N
                    ON N.[N] < S.[Nights]
-           CROSS APPLY (SELECT DATEADD(DAY, N.[N], S.[ArrivalDate]) AS [StayDate]) AS D
+           CROSS APPLY (SELECT DATEADD(DAY, N.[N], S.[DateFrom]) AS [StayDate]) AS D
            CROSS APPLY (SELECT TOP (1) Y.[AdultRate], Y.[ChildRate], Y.[TotalRate]
                         FROM   [contract].[RoomPrices](S.[RevisionID]) AS Y
                         WHERE  Y.[RoomID] = S.[RoomID]
@@ -181,33 +235,35 @@ BEGIN
                    ON S.[StayID] = N.[StayID]
     WHERE  S.[Nights] > (SELECT COUNT(*) FROM #Nights AS X WHERE X.[StayID] = N.[StayID]);
 
-    INSERT INTO #Guests ([StayID], [No], [Age])
-    SELECT S.[StayID],
-           V.[Offset] + ROW_NUMBER() OVER (PARTITION BY S.[StayID], V.[Offset]
+    INSERT INTO #Guests ([StayID], [PartNo], [No], [Age])
+    SELECT S.[StayID], S.[PartNo],
+           V.[Offset] + ROW_NUMBER() OVER (PARTITION BY S.[StayID], S.[PartNo], V.[Offset]
                                            ORDER BY TRY_CONVERT(int, Z.[value]) DESC),
            TRY_CONVERT(int, Z.[value])
-    FROM   @Stays AS S
+    FROM   #Parts AS S
            CROSS APPLY (VALUES (0, S.[ChildAges]), (1000, S.[AdultAges])) AS V ([Offset], [Ages])
            CROSS APPLY STRING_SPLIT(V.[Ages], ',') AS Z
     WHERE  Z.[value] <> ''
     AND    TRY_CONVERT(int, Z.[value]) IS NOT NULL;
 
     /* ---------- Konaklamaya uyan aksiyonlar ---------- */
-    INSERT INTO #Items ([StayID], [No], [ActionID], [ContractID], [CategoryID], [IsPercent], [ApplicationID],
-                        [AffectingID], [OptionID], [Calculation], [DateFrom], [DateTo], [Amount], [ChildAmount],
-                        [Seniors], [FreeNights], [IsLate])
+    INSERT INTO #Items ([StayID], [No], [PartNo], [ActionID], [ContractID], [CategoryID], [IsPercent],
+                        [ApplicationID], [AffectingID], [OptionID], [Calculation], [DateFrom], [DateTo], [Amount],
+                        [ChildAmount], [Seniors], [FreeNights], [IsLate])
     SELECT S.[StayID],
            ROW_NUMBER() OVER (PARTITION BY S.[StayID]
-                              ORDER BY V.[Calculation], A.[Signed] DESC, A.[ActionID] DESC),
-           A.[ActionID], A.[ContractID], A.[CategoryID], IIF(A.[AmountTypeID] = 14041, 1, 0), A.[ApplicationID],
-           A.[AffectingID], ISNULL(A.[OptionID], 0), V.[Calculation], V.[DateFrom], V.[DateTo],
-           V.[Amount] * G.[Sign] * IIF(G.[IsPerPerson] = 1, S.[Adult] + K.[Older], 1),
-           A.[ChildAmount] * G.[Sign] * IIF(G.[IsPerPerson] = 1, S.[Child] - K.[Older] - K.[Younger], 1),
+                              ORDER BY A.[ContractID], V.[Calculation], A.[Signed] DESC, A.[ActionID] DESC),
+           Q.[PartNo], A.[ActionID], A.[ContractID], A.[CategoryID], IIF(A.[AmountTypeID] = 14041, 1, 0),
+           A.[ApplicationID], A.[AffectingID], ISNULL(A.[OptionID], 0), V.[Calculation], V.[DateFrom], V.[DateTo],
+           V.[Amount] * G.[Sign] * IIF(G.[IsPerPerson] = 1, Q.[Adult] + K.[Older], 1),
+           A.[ChildAmount] * G.[Sign] * IIF(G.[IsPerPerson] = 1, Q.[Child] - K.[Older] - K.[Younger], 1),
            K.[Seniors], ISNULL(F.[FreeNights], 0),
            IIF(A.[ApplicationID] = 14128 AND S.[ArrivalDate] < V.[DateFrom], 1, 0)
     FROM   @Stays AS S
+           INNER JOIN #Parts AS Q
+                   ON Q.[StayID] = S.[StayID]
            INNER JOIN [contract].[ContractRevisions] AS R
-                   ON  R.[RevisionID] = S.[RevisionID]
+                   ON  R.[RevisionID] = Q.[RevisionID]
                    AND R.[Active] = 1
            INNER JOIN [contract].[Contracts] AS C
                    ON  C.[ContractID] = R.[ContractID]
@@ -248,13 +304,14 @@ BEGIN
                                    AS [IsByAge]) AS H
            CROSS APPLY (SELECT ISNULL(SUM(Y.[IsOlder]), 0) AS [Older], ISNULL(SUM(Y.[IsYounger]), 0) AS [Younger],
                                ISNULL(SUM(Y.[IsSenior]), 0) AS [Seniors]
-                        FROM  (SELECT IIF(H.[IsByAge] = 1 AND U.[No] <= S.[Child] AND U.[Age] > A.[ChildAgeTo], 1, 0)
+                        FROM  (SELECT IIF(H.[IsByAge] = 1 AND U.[No] <= Q.[Child] AND U.[Age] > A.[ChildAgeTo], 1, 0)
                                           AS [IsOlder],
-                                      IIF(H.[IsByAge] = 1 AND U.[No] <= S.[Child] AND U.[Age] < A.[ChildAgeFrom],
+                                      IIF(H.[IsByAge] = 1 AND U.[No] <= Q.[Child] AND U.[Age] < A.[ChildAgeFrom],
                                           1, 0) AS [IsYounger],
                                       IIF(U.[Age] >= A.[DayAgeMax], 1, 0) AS [IsSenior]
                                FROM   #Guests AS U
-                               WHERE  U.[StayID] = S.[StayID]) AS Y) AS K
+                               WHERE  U.[StayID] = S.[StayID]
+                               AND    U.[PartNo] = Q.[PartNo]) AS Y) AS K
            -- "7 kal 6 öde": konaklamaya yeten ilk satır
            OUTER APPLY (SELECT TOP (1) J.[Stay] - J.[Pay] AS [FreeNights]
                         FROM   OPENJSON(NULLIF(A.[StayPay], '')) WITH ([Stay] smallint, [Pay] smallint) AS J
@@ -307,6 +364,7 @@ BEGIN
                    AND X.[Active] = 1
            INNER JOIN #Items AS B
                    ON  B.[StayID] = A.[StayID]
+                   AND B.[ContractID] = A.[ContractID]
                    AND B.[ActionID] = X.[OtherActionID]
            CROSS APPLY (VALUES (A.[No], B.[No]), (B.[No], A.[No])) AS V ([No], [Other]);
 
@@ -450,13 +508,16 @@ BEGIN
     BEGIN
         WITH Changes AS
         (
-            SELECT M.[StayID], N.[StayDate], M.[CategoryID], M.[IsPercent], M.[Seniors], S.[Adult], S.[Child],
+            SELECT M.[StayID], N.[StayDate], M.[CategoryID], M.[IsPercent], M.[Seniors], Q.[Adult], Q.[Child],
                    M.[OptionID], M.[FreeNights], S.[Nights], S.[ArrivalDate],
                    CONVERT(numeric(15, 3), ISNULL(T.[Amount], 0)) AS [Amount],
-                   CONVERT(numeric(15, 3), IIF(S.[Child] > 0, ISNULL(T.[ChildAmount], 0), 0)) AS [ChildAmount]
+                   CONVERT(numeric(15, 3), IIF(Q.[Child] > 0, ISNULL(T.[ChildAmount], 0), 0)) AS [ChildAmount]
             FROM   #Items AS M
                    INNER JOIN @Stays AS S
                            ON S.[StayID] = M.[StayID]
+                   INNER JOIN #Parts AS Q
+                           ON  Q.[StayID] = M.[StayID]
+                           AND Q.[PartNo] = M.[PartNo]
                    INNER JOIN #Nights AS N
                            ON N.[StayID] = M.[StayID]
                    OUTER APPLY (SELECT SUM(I.[Amount]) AS [Amount], SUM(I.[ChildAmount]) AS [ChildAmount]

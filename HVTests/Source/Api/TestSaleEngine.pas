@@ -17,7 +17,12 @@ type
     FQuery: TSaleQuery;
     /// 1 oda, 2 yetişkin: gecesi 100.00; 2 yetişkin + 1 çocuk (0 - 11.99): 100.00 + 50.00
     function BuildContract: TSaleContract;
-    procedure Search(AContract: TSaleContract);
+    /// İlk iki gece birincinin, üçüncü gece (200.00) ikincinindir.
+    procedure BuildPair(out AFirst, ANext: TSaleContract);
+    /// Bütün günlerde geçerli yüzde indirim, alışta ve satışta
+    procedure AddDiscount(AContract: TSaleContract; AActionID, AApplicationID: Integer);
+    procedure Search(AContract: TSaleContract); overload;
+    procedure Search(const AContracts: TArray<TSaleContract>); overload;
   public
     [Setup]
     procedure Setup;
@@ -36,6 +41,14 @@ type
     [Test]
     procedure Search_RequiresOpenRoom;
     [Test]
+    procedure Search_JoinsAdjacentContracts;
+    [Test]
+    procedure Search_JoinsPercentsOfOneContractOnly;
+    [Test]
+    procedure Search_DoesNotJoinOtherContracts;
+    [Test]
+    procedure Search_ChecksDaysOfBothContracts;
+    [Test]
     procedure Store_KeepsDaysOfReplacedContract;
     [Test]
     procedure Json_ReadsRequest;
@@ -43,6 +56,8 @@ type
     procedure Json_RejectsMissingArrival;
     [Test]
     procedure Json_WritesAmounts;
+    [Test]
+    procedure Json_WritesNextContract;
     [Test]
     procedure Json_IntegratorIsBoundToKey;
     [Test]
@@ -132,13 +147,71 @@ begin
   end;
 end;
 
+procedure TSaleEngineTests.BuildPair(out AFirst, ANext: TSaleContract);
+begin
+  AFirst := BuildContract;
+  AFirst.Countries := [100, 200];
+  AFirst.Revisions[0].DateTo := C_ARRIVAL + 1;
+  AFirst.Revisions[0].Periods[0].DateTo := C_ARRIVAL + 1;
+  ANext := BuildContract;
+  ANext.ContractID := 6;
+  ANext.BoardID := 100498;
+  ANext.Countries := [200, 300];
+  ANext.Revisions[0].RevisionID := 6;
+  ANext.Revisions[0].DateFrom := C_ARRIVAL + 2;
+  ANext.Revisions[0].Periods[0].DateFrom := C_ARRIVAL + 2;
+  ANext.Revisions[0].Rooms[0].Paxes[0].ContractPaxID := 3;
+  ANext.Revisions[0].Rooms[0].Rates[0].Adult := 20000;
+  ANext.Revisions[0].Rooms[0].Rates[0].Total := 20000;
+end;
+
+procedure TSaleEngineTests.AddDiscount(AContract: TSaleContract; AActionID, AApplicationID: Integer);
+var
+  LAction: TSaleAction;
+begin
+  LAction := Default(TSaleAction);
+  LAction.ActionID := AActionID;
+  LAction.CategoryID := 14107;
+  LAction.IsPercent := True;
+  LAction.ApplicationID := AApplicationID;
+  LAction.AffectingID := 13964;
+  LAction.DateFrom := C_ARRIVAL - 10;
+  LAction.DateTo := C_ARRIVAL + 10;
+  LAction.SalesFrom := C_ARRIVAL - 100;
+  LAction.SalesTo := C_ARRIVAL;
+  LAction.Amount := 10000;
+  LAction.Rooms := [C_ROOM];
+  SetLength(LAction.Operators, 1);
+  LAction.Operators[0].OperatorID := C_OPERATOR;
+  LAction.Operators[0].IsSelling := True;
+  LAction.Operators[0].IsBuying := True;
+  LAction.Operators[0].Calculation := -1;
+  LAction.Operators[0].DateFrom := -1;
+  LAction.Operators[0].DateTo := -1;
+  LAction.Operators[0].SalesFrom := -1;
+  LAction.Operators[0].SalesTo := -1;
+  SetLength(AContract.Actions, Length(AContract.Actions) + 1);
+  AContract.Actions[High(AContract.Actions)] := LAction;
+end;
+
 procedure TSaleEngineTests.Search(AContract: TSaleContract);
 var
-  LContracts: TArray<ISaleContract>;
-  LSnapshot: ISaleSnapshot;
+  LContracts: TArray<TSaleContract>;
 begin
   SetLength(LContracts, 1);
-  LContracts[0] := TSaleContractHolder.Create(AContract);
+  LContracts[0] := AContract;
+  Search(LContracts);
+end;
+
+procedure TSaleEngineTests.Search(const AContracts: TArray<TSaleContract>);
+var
+  LContracts: TArray<ISaleContract>;
+  LIndex: Integer;
+  LSnapshot: ISaleSnapshot;
+begin
+  SetLength(LContracts, Length(AContracts));
+  for LIndex := 0 to High(AContracts) do
+    LContracts[LIndex] := TSaleContractHolder.Create(AContracts[LIndex]);
   LSnapshot := TSaleSnapshot.Create(LContracts);
   TSaleEngine.SearchHotel(LSnapshot.Hotels[LSnapshot.HotelIndex(C_HOTEL)], FQuery, FOffers);
 end;
@@ -237,6 +310,85 @@ begin
   Assert.AreEqual(C_SaleSellable, FOffers[0].State);
 end;
 
+procedure TSaleEngineTests.Search_JoinsAdjacentContracts;
+var
+  LFirst: TSaleContract;
+  LNext: TSaleContract;
+begin
+  BuildPair(LFirst, LNext);
+  Search([LFirst, LNext]);
+  Assert.AreEqual(1, Integer(FOffers.Count));
+  Assert.AreEqual(Int64(400000), FOffers[0].SellingTotal);
+  Assert.AreEqual(Int64(400000), FOffers[0].BuyingTotal);
+  Assert.AreEqual(5, FOffers[0].ContractID);
+  Assert.AreEqual(100497, FOffers[0].BoardID);
+  Assert.AreEqual(6, FOffers[0].NextContractID);
+  Assert.AreEqual(C_ARRIVAL + 2, FOffers[0].NextDay);
+  Assert.AreEqual(100498, FOffers[0].NextBoardID);
+  Assert.AreEqual(3, FOffers[0].NextPaxID);
+  Assert.AreEqual(6, FOffers[0].NextBuyingContractID);
+end;
+
+/// Eski sistemdeki gibi: iki kontratın indirimi toplanmaz, art arda uygulanır. Girişe göre indirim bütün gecelerde,
+/// konaklamaya göre indirim kendi tarihlerinde geçerlidir.
+procedure TSaleEngineTests.Search_JoinsPercentsOfOneContractOnly;
+var
+  LFirst: TSaleContract;
+  LNext: TSaleContract;
+begin
+  BuildPair(LFirst, LNext);
+  AddDiscount(LFirst, 1, 14128);
+  AddDiscount(LFirst, 2, 14128);
+  AddDiscount(LNext, 3, 14129);
+  LNext.Actions[0].DateFrom := C_ARRIVAL + 2;
+  Search([LFirst, LNext]);
+  // 100 * 0.8 + 100 * 0.8 + 200 * 0.8 * 0.9
+  Assert.AreEqual(Int64(304000), FOffers[0].SellingTotal);
+end;
+
+procedure TSaleEngineTests.Search_DoesNotJoinOtherContracts;
+var
+  LFirst: TSaleContract;
+  LNext: TSaleContract;
+begin
+  FQuery.AllStates := True;
+  BuildPair(LFirst, LNext);
+  LNext.CurrencyID := 2;
+  Search([LFirst, LNext]);
+  Assert.AreEqual(0, Integer(FOffers.Count), 'currency');
+  BuildPair(LFirst, LNext);
+  LNext.UsageID := 13807;
+  Search([LFirst, LNext]);
+  Assert.AreEqual(0, Integer(FOffers.Count), 'usage');
+  BuildPair(LFirst, LNext);
+  LNext.Countries := [300];
+  Search([LFirst, LNext]);
+  Assert.AreEqual(0, Integer(FOffers.Count), 'market');
+  BuildPair(LFirst, LNext);
+  LNext.Revisions[0].DateFrom := C_ARRIVAL + 1;
+  Search([LFirst, LNext]);
+  Assert.AreEqual(0, Integer(FOffers.Count), 'overlap');
+end;
+
+/// Her kontrat yalnızca kendi gecelerinde denetlenir.
+procedure TSaleEngineTests.Search_ChecksDaysOfBothContracts;
+var
+  LFirst: TSaleContract;
+  LNext: TSaleContract;
+begin
+  FQuery.AllStates := True;
+  BuildPair(LFirst, LNext);
+  LFirst.Days[0].Values[2] := PackDay(4, 7, 2, True);
+  LNext.Days[0].Values[0] := PackDay(0, 99, 9, True);
+  Search([LFirst, LNext]);
+  Assert.AreEqual(C_SaleSellable, FOffers[0].State);
+  FOffers.Clear;
+  BuildPair(LFirst, LNext);
+  LNext.Days[0].Values[2] := PackDay(4, 7, 2, True);
+  Search([LFirst, LNext]);
+  Assert.AreEqual(C_SaleStopped, FOffers[0].State);
+end;
+
 procedure TSaleEngineTests.Store_KeepsDaysOfReplacedContract;
 var
   LContract: TSaleContract;
@@ -292,6 +444,25 @@ begin
   LText := TEncoding.UTF8.GetString(TSaleJson.Write(FOffers));
   Assert.Contains(LText, '"SellingTotal":1234.056');
   Assert.Contains(LText, '"BuyingTotal":null');
+end;
+
+procedure TSaleEngineTests.Json_WritesNextContract;
+var
+  LOffer: TSaleOffer;
+  LText: string;
+begin
+  LOffer := Default(TSaleOffer);
+  FOffers.Add(LOffer);
+  Assert.IsFalse(TEncoding.UTF8.GetString(TSaleJson.Write(FOffers)).Contains('Next'));
+  LOffer.NextContractID := 6;
+  LOffer.NextDay := Trunc(EncodeDate(2027, 4, 1));
+  LOffer.NextBuyingContractID := 8;
+  FOffers[0] := LOffer;
+  LText := TEncoding.UTF8.GetString(TSaleJson.Write(FOffers));
+  Assert.Contains(LText, '"NextContractID":6');
+  Assert.Contains(LText, '"NextDate":"2027-04-01"');
+  Assert.Contains(LText, '"NextBuyingContractID":8');
+  Assert.IsFalse(TEncoding.UTF8.GetString(TSaleJson.Write(FOffers, False)).Contains('Buying'));
 end;
 
 /// Entegratör: operatör ve satış günü istekten alınmaz, iç kullanım alanları okunmaz.

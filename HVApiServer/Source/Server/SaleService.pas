@@ -14,6 +14,9 @@ type
   ///   POST sales/search  -> {"items":[{...}],"total":n}
   ///        gövde: {"OperatorID":1125,"HotelIDs":[30961],"ArrivalDate":"2027-06-19","Nights":7,"Adult":2,
   ///                "ChildAges":[7]}; diğer alanlar uSaleJson'dadır. HotelIDs verilmezse bütün oteller aranır.
+  ///        Konaklama uç uca gelen iki kontrata yayılıyorsa teklifte NextContractID, NextRevisionID, NextDate,
+  ///        NextBoardID ve NextPaxID de vardır: NextDate gecesinden sonrası o kontratındır, tutarlar iki kontratın
+  ///        toplamıdır. NextBoardID BoardID'den farklı olabilir.
   ///   GET  sales/status  -> belleğin durumu
   ///
   /// Hatalar: 400 istek geçersiz, 403 yetki yok, 501 saleMemoryEnabled kapalı, 503 ilk yükleme sürüyor.

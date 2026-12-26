@@ -16,6 +16,7 @@
              [DifferentMany]: operatöre aynı günde birden çok kontrat uyuyor; eski yordam rastgele birini seçer, yeni
              sistem hepsini döndürür.
              [NoCombination]: iki sistem de kombinasyon bulmadı.   Beklenen: [Different] 0.
+             [IsPair] 1: uç uca gelen iki kontrata yayılan konaklamalar (@PairCount).
    ============================================================================ */
 SET NOCOUNT ON;
 SET XACT_ABORT OFF;
@@ -2242,7 +2243,8 @@ WHERE T.UsageID IN (13806, 13807);
 END
 GO
 
-DECLARE @Count      int = 2000;
+DECLARE @Count      int = 500;
+DECLARE @PairCount  int = 1000;
 DECLARE @MaxActions int = 100;
 DECLARE @MaxMinutes int = 15;
 DECLARE @Start      datetime2 = SYSDATETIME();
@@ -2256,7 +2258,9 @@ CREATE TABLE #StayOffers
     [CurrencyID] int NOT NULL, [ContractPaxID] int NULL, [BuyingPaxID] int NULL,
     [Adult] smallint NOT NULL DEFAULT ((0)), [Child] smallint NOT NULL DEFAULT ((0)),
     [Infant] smallint NOT NULL DEFAULT ((0)), [SellingTotal] numeric(15, 3) NULL, [BuyingTotal] numeric(15, 3) NULL,
-    [FreeRooms] int NOT NULL DEFAULT ((0)), [State] tinyint NOT NULL DEFAULT ((0))
+    [FreeRooms] int NOT NULL DEFAULT ((0)), [State] tinyint NOT NULL DEFAULT ((0)),
+    [NextContractID] int NULL, [NextRevisionID] int NULL, [NextDate] date NULL, [NextBoardID] int NULL,
+    [NextPaxID] int NULL, [NextBuyingContractID] int NULL, [NextBuyingRevisionID] int NULL, [NextBuyingPaxID] int NULL
 );
 
 CREATE TABLE #Compared
@@ -2267,7 +2271,8 @@ CREATE TABLE #Compared
 );
 
 /* Rastgele sayılar önce tabloya yazılır: ifade her kullanıldığında yeniden üretilmesin. */
-SELECT IDENTITY(int, 1, 1) AS [CaseID], X.[RevisionID], X.[ContractID], X.[R1], X.[R2], X.[R3], X.[R4], X.[R5]
+SELECT IDENTITY(int, 1, 1) AS [CaseID], X.[RevisionID], X.[ContractID], CONVERT(int, NULL) AS [NextRevisionID],
+       X.[R1], X.[R2], X.[R3], X.[R4], X.[R5]
 INTO   #Seeds
 FROM  (SELECT TOP (@Count) R.[RevisionID], R.[ContractID],
               ABS(CHECKSUM(NEWID()) % 100000) AS [R1], ABS(CHECKSUM(NEWID()) % 100000) AS [R2],
@@ -2284,7 +2289,43 @@ FROM  (SELECT TOP (@Count) R.[RevisionID], R.[ContractID],
                               WHERE A.[ContractID] = R.[ContractID] AND A.[Active] = 1)
        ORDER BY NEWID()) AS X;
 
-SELECT S.[CaseID], C.[HotelID], C.[ContractID], S.[RevisionID], O.[OperatorID], K.[RoomID], C.[BoardID],
+/* Uç uca gelen kontrat çiftleri: her çiftten eşit sayıda konaklama */
+WITH Pairs AS
+(
+    SELECT R.[RevisionID], R.[ContractID], T.[RevisionID] AS [NextRevisionID]
+    FROM   [contract].[ContractRevisions] AS R
+           INNER JOIN [contract].[Contracts] AS C
+                   ON  C.[ContractID] = R.[ContractID]
+                   AND C.[Active] = 1
+                   AND C.[IsExporting] = 1
+           INNER JOIN [contract].[Contracts] AS N
+                   ON  N.[HotelID] = C.[HotelID]
+                   AND N.[ContractID] <> C.[ContractID]
+                   AND N.[UsageID] = C.[UsageID]
+                   AND N.[CurrencyID] = C.[CurrencyID]
+                   AND N.[Active] = 1
+                   AND N.[IsExporting] = 1
+           INNER JOIN [contract].[ContractRevisions] AS T
+                   ON  T.[ContractID] = N.[ContractID]
+                   AND T.[Active] = 1
+                   AND T.[Status] = 1
+                   AND T.[DateFrom] = DATEADD(DAY, 1, R.[DateTo])
+                   AND T.[SalesFrom] <= R.[SalesTo]
+                   AND T.[SalesTo] >= R.[SalesFrom]
+    WHERE  R.[Active] = 1
+    AND    R.[Status] = 1
+    AND    @MaxActions >= (SELECT COUNT(*) FROM [contract].[ContractActions] AS A
+                           WHERE  A.[ContractID] IN (R.[ContractID], T.[ContractID]) AND A.[Active] = 1)
+)
+INSERT INTO #Seeds ([RevisionID], [ContractID], [NextRevisionID], [R1], [R2], [R3], [R4], [R5])
+SELECT TOP (@PairCount) P.[RevisionID], P.[ContractID], P.[NextRevisionID],
+       ABS(CHECKSUM(NEWID()) % 100000), ABS(CHECKSUM(NEWID()) % 100000), ABS(CHECKSUM(NEWID()) % 100000),
+       ABS(CHECKSUM(NEWID()) % 100000), ABS(CHECKSUM(NEWID()) % 100000)
+FROM   Pairs AS P
+       CROSS JOIN (SELECT TOP (100) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS [No] FROM sys.all_columns) AS Z
+ORDER BY Z.[No], NEWID();
+
+SELECT S.[CaseID], C.[HotelID], C.[ContractID], CONVERT(int, NULL) AS [NextContractID], S.[RevisionID], O.[OperatorID], K.[RoomID], C.[BoardID],
        IIF(S.[R1] % 2 = 0, M.[CountryID], NULL) AS [CountryID],
        DATEADD(DAY, S.[R2] % (DATEDIFF(DAY, R.[SalesFrom], R.[SalesTo]) + 1), R.[SalesFrom]) AS [SoldDate],
        D.[ArrivalDate], IIF(N.[Nights] > DATEDIFF(DAY, D.[ArrivalDate], R.[DateTo]) + 1,
@@ -2311,7 +2352,60 @@ FROM   #Seeds AS S
                     ORDER BY HASHBYTES('MD5', CONCAT(S.[R3], '-', Y.[CountryID]))) AS M
        CROSS APPLY (SELECT DATEADD(DAY, S.[R3] % (DATEDIFF(DAY, R.[DateFrom], R.[DateTo]) + 1), R.[DateFrom])
                                AS [ArrivalDate]) AS D
-       CROSS APPLY (SELECT 1 + S.[R5] % 16 AS [Nights]) AS N;
+       CROSS APPLY (SELECT 1 + S.[R5] % 16 AS [Nights]) AS N
+WHERE  S.[NextRevisionID] IS NULL;
+
+INSERT INTO #Cases ([CaseID], [HotelID], [ContractID], [NextContractID], [RevisionID], [OperatorID], [RoomID],
+                    [BoardID], [CountryID], [SoldDate], [ArrivalDate], [Nights], [Adult], [Children], [AdultAges],
+                    [ChildAges], [IsHoneymoon])
+SELECT S.[CaseID], C.[HotelID], C.[ContractID], N.[ContractID], S.[RevisionID], O.[OperatorID], K.[RoomID],
+       C.[BoardID], M.[CountryID],
+       DATEADD(DAY, S.[R2] % (DATEDIFF(DAY, D.[SalesFrom], D.[SalesTo]) + 1), D.[SalesFrom]),
+       DATEADD(DAY, -D.[Before], R.[DateTo]), D.[Before] + 1 + D.[After], 1 + S.[R4] % 3, S.[R4] % 4, '', '',
+       IIF(S.[R5] % 5 = 0, 1, 0)
+FROM   #Seeds AS S
+       INNER JOIN [contract].[ContractRevisions] AS R
+               ON R.[RevisionID] = S.[RevisionID]
+       INNER JOIN [contract].[ContractRevisions] AS T
+               ON T.[RevisionID] = S.[NextRevisionID]
+       INNER JOIN [contract].[Contracts] AS C
+               ON C.[ContractID] = R.[ContractID]
+       INNER JOIN [contract].[Contracts] AS N
+               ON N.[ContractID] = T.[ContractID]
+       CROSS APPLY (SELECT IIF(R.[SalesFrom] > T.[SalesFrom], R.[SalesFrom], T.[SalesFrom]) AS [SalesFrom],
+                           IIF(R.[SalesTo] < T.[SalesTo], R.[SalesTo], T.[SalesTo]) AS [SalesTo],
+                           IIF(S.[R3] % 7 > DATEDIFF(DAY, R.[DateFrom], R.[DateTo]),
+                               DATEDIFF(DAY, R.[DateFrom], R.[DateTo]), S.[R3] % 7) AS [Before],
+                           IIF(1 + S.[R5] % 8 > DATEDIFF(DAY, T.[DateFrom], T.[DateTo]) + 1,
+                               DATEDIFF(DAY, T.[DateFrom], T.[DateTo]) + 1, 1 + S.[R5] % 8) AS [After]) AS D
+       CROSS APPLY (SELECT TOP (1) Y.[RoomID]
+                    FROM   [contract].[ContractRooms] AS Y
+                           INNER JOIN [contract].[ContractRooms] AS Z
+                                   ON  Z.[RevisionID] = T.[RevisionID]
+                                   AND Z.[RoomID] = Y.[RoomID]
+                                   AND Z.[Active] = 1
+                    WHERE  Y.[RevisionID] = R.[RevisionID]
+                    AND    Y.[Active] = 1
+                    ORDER BY HASHBYTES('MD5', CONCAT(S.[R1], '-', Y.[RoomID]))) AS K
+       CROSS APPLY (SELECT TOP (1) Y.[OperatorID]
+                    FROM  (SELECT H.[OperatorID] FROM [contract].[ContractShares] AS H
+                           WHERE  H.[ContractID] = C.[ContractID] AND H.[Active] = 1 AND H.[IsExporting] = 1
+                           UNION
+                           SELECT C.[OperatorID]) AS Y
+                    WHERE  Y.[OperatorID] = N.[OperatorID]
+                    OR     EXISTS (SELECT 1 FROM [contract].[ContractShares] AS H
+                                   WHERE  H.[ContractID] = N.[ContractID] AND H.[OperatorID] = Y.[OperatorID]
+                                   AND    H.[Active] = 1 AND H.[IsExporting] = 1)
+                    ORDER BY HASHBYTES('MD5', CONCAT(S.[R2], '-', Y.[OperatorID]))) AS O
+       CROSS APPLY (SELECT TOP (1) Y.[CountryID]
+                    FROM   [contract].[ContractMarkets] AS Y
+                           INNER JOIN [contract].[ContractMarkets] AS Z
+                                   ON  Z.[ContractID] = N.[ContractID]
+                                   AND Z.[CountryID] = Y.[CountryID]
+                                   AND Z.[Active] = 1
+                    WHERE  Y.[ContractID] = C.[ContractID]
+                    AND    Y.[Active] = 1
+                    ORDER BY HASHBYTES('MD5', CONCAT(S.[R3], '-', Y.[CountryID]))) AS M;
 
 SELECT C.[CaseID], V.[No], V.[IsChild],
        IIF(V.[IsChild] = 1, ABS(CHECKSUM(NEWID()) % 17), 25 + ABS(CHECKSUM(NEWID()) % 55)) AS [Age]
@@ -2391,12 +2485,15 @@ BEGIN
 END;
 
 /* ---------- Sonuç ---------- */
-SELECT R.*, IIF(EXISTS (SELECT 1 FROM [HAPPYCONTRACTS].[tscontract].[Promos] AS P
-                        WHERE  P.[ContractID] = C.[ContractID] AND P.[IsActive] = 1 AND P.[Status] = 1
+SELECT R.*, IIF(C.[NextContractID] IS NULL, 0, 1) AS [IsPair],
+       IIF(EXISTS (SELECT 1 FROM [HAPPYCONTRACTS].[tscontract].[Promos] AS P
+                        WHERE  P.[ContractID] IN (C.[ContractID], C.[NextContractID])
+                        AND    P.[IsActive] = 1 AND P.[Status] = 1
                         AND    (P.[DateFrom] > P.[DateTo] OR P.[SalesFrom] > P.[SalesTo]))
                   OR C.[ChildAges] <> ''
                      AND EXISTS (SELECT 1 FROM [HAPPYCONTRACTS].[tscontract].[Rooms] AS O
-                                 WHERE  O.[ContractID] = C.[ContractID] AND O.[RoomID] = C.[RoomID]
+                                 WHERE  O.[ContractID] IN (C.[ContractID], C.[NextContractID])
+                                 AND    O.[RoomID] = C.[RoomID]
                                  AND    O.[PromoID] = 0 AND O.[IsActive] = 1 AND O.[Status] = 1
                                  AND    (O.[ChildAge] <> 0 OR O.[ChildMax] = 0 AND EXISTS
                                         (SELECT 1 FROM [HAPPYCONTRACTS].[tscontract].[RoomPaxes] AS X
@@ -2408,17 +2505,22 @@ FROM   #Compared AS R
        INNER JOIN #Cases AS C
                ON C.[CaseID] = R.[CaseID];
 
-SELECT COUNT(*) AS [Compared], SUM(R.[IsEqual]) AS [Equal],
+SELECT R.[IsPair], COUNT(*) AS [Compared], SUM(R.[IsEqual]) AS [Equal],
        SUM(IIF(R.[IsEqual] = 0 AND R.[Known] = 0 AND R.[Offers] <= 1, 1, 0)) AS [Different],
        SUM(IIF(R.[IsEqual] = 0 AND R.[Known] = 1 AND R.[Offers] <= 1, 1, 0)) AS [DifferentKnown],
        SUM(IIF(R.[NewSelling] > 0 AND R.[OldSelling] > 0, 1, 0)) AS [PricedInBoth],
        SUM(IIF(R.[State] = 1 AND R.[OldSelling] = 0, 1, 0)) AS [NoCombination],
        SUM(IIF(R.[IsEqual] = 0 AND R.[Offers] > 1, 1, 0)) AS [DifferentMany], @NewMs AS [NewMs], @OldMs AS [OldMs]
-FROM   #Result AS R;
+FROM   #Result AS R
+GROUP BY R.[IsPair];
 
-SELECT R.[State], COUNT(*) AS [Cases] FROM #Result AS R GROUP BY R.[State] ORDER BY R.[State];
+SELECT R.[IsPair], R.[State], COUNT(*) AS [Cases]
+FROM   #Result AS R
+GROUP BY R.[IsPair], R.[State]
+ORDER BY R.[IsPair], R.[State];
 
-SELECT TOP (50) R.*, C.[HotelID], C.[ContractID], C.[RevisionID], C.[OperatorID], C.[RoomID], C.[CountryID],
+SELECT TOP (50) R.*, C.[HotelID], C.[ContractID], C.[NextContractID], C.[RevisionID],
+       C.[OperatorID], C.[RoomID], C.[CountryID],
        C.[SoldDate], C.[ArrivalDate], C.[Nights], C.[Adult], C.[ChildAges]
 FROM   #Result AS R
        INNER JOIN #Cases AS C

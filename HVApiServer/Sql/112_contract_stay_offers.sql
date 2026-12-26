@@ -21,7 +21,11 @@
               Minimum konaklama ve release giriş gününden okunur.
    [State]  : 0 satılabilir   1 kombinasyon yok   2 fiyat yok   3 oda operatöre kapalı   4 kontenjan satırı eksik
               5 stop sale   6 minimum konaklama   7 release   8 kontenjan yetersiz   9 pansiyon kontratta yok
-   Eksik    : iki kontrata yayılan konaklama henüz bulunmaz.
+   İki kontrat: Konaklamayı tek kontrat kapsamıyorsa uç uca gelen iki kontrat birlikte satılır: girişi kapsayan
+              kontratın bittiği günün ertesinde başlayan, para birimi ve türü (alış / satış) aynı, odası ortak olan
+              kontrat. Ülke verilmediyse pazarları kesişmelidir. İkinci kontrat [Next...] sütunlarındadır; [BoardID]
+              ilk kontratınkidir, pansiyonlar farklı olabilir (karar 26.12.2026). Her kontrat kendi gecelerinde satışa
+              izin vermelidir. Üç kontrata yayılan konaklama bulunmaz.
    Eski karşılığı: HAPPYBOOKS.calculation.Rates ve HAPPYCONTRACTS.shares.GetBookingRestrictions. Karşılaştırma:
               HVTests\Sql\K112_compare_old_stay_offers.sql
    ============================================================================ */
@@ -56,12 +60,16 @@ BEGIN
 
     DECLARE @LastNight date = DATEADD(DAY, @Nights - 1, @ArrivalDate);
     DECLARE @Stays [contract].[StayList];
+    DECLARE @Nexts [contract].[StayNextList];
     DECLARE @Total  int;
 
     CREATE TABLE #Revisions
     (
-        [ContractID]       int NOT NULL PRIMARY KEY,
-        [RevisionID]       int NOT NULL,
+        [RevisionID]       int NOT NULL PRIMARY KEY,
+        [ContractID]       int NOT NULL,
+        [Part]             tinyint NOT NULL,   -- 0 bütün konaklama, 1 yalnızca başı, 2 yalnızca sonu
+        [DateFrom]         date NOT NULL,
+        [DateTo]           date NOT NULL,
         [OperatorID]       int NOT NULL,
         [UsageID]          int NOT NULL,
         [BuyingContractID] int NULL,
@@ -103,11 +111,12 @@ BEGIN
     );
 
     /* ---------- Kontratlar ---------- */
-    INSERT INTO #Revisions ([ContractID], [RevisionID], [OperatorID], [UsageID], [BuyingContractID], [BoardID],
-                            [CurrencyID], [ChildrenID], [InfantAge])
-    SELECT C.[ContractID], R.[RevisionID], C.[OperatorID], C.[UsageID], C.[BuyingContractID], C.[BoardID],
-           C.[CurrencyID], C.[ChildrenID], C.[InfantAge]
+    INSERT INTO #Revisions ([ContractID], [RevisionID], [Part], [DateFrom], [DateTo], [OperatorID], [UsageID],
+                            [BuyingContractID], [BoardID], [CurrencyID], [ChildrenID], [InfantAge])
+    SELECT C.[ContractID], R.[RevisionID], V.[Part], R.[DateFrom], R.[DateTo], C.[OperatorID], C.[UsageID],
+           C.[BuyingContractID], C.[BoardID], C.[CurrencyID], C.[ChildrenID], C.[InfantAge]
     FROM   [contract].[Contracts] AS C
+           CROSS JOIN (VALUES (0), (1), (2)) AS V ([Part])
            CROSS APPLY (SELECT TOP (1) X.[RevisionID], X.[DateFrom], X.[DateTo]
                         FROM   [contract].[ContractRevisions] AS X
                         WHERE  X.[ContractID] = C.[ContractID]
@@ -115,8 +124,11 @@ BEGIN
                         AND    X.[Status] = 1
                         AND    X.[SalesFrom] <= @SoldDate
                         AND    X.[SalesTo] >= @SoldDate
-                        AND    X.[DateFrom] <= @ArrivalDate
-                        AND    X.[DateTo] >= @LastNight
+                        AND    X.[DateFrom] <= @LastNight
+                        AND    X.[DateTo] >= @ArrivalDate
+                        AND    V.[Part] = CASE WHEN X.[DateFrom] <= @ArrivalDate AND X.[DateTo] >= @LastNight THEN 0
+                                               WHEN X.[DateFrom] <= @ArrivalDate THEN 1
+                                               WHEN X.[DateTo] >= @LastNight THEN 2 END
                         ORDER BY X.[RevisionNo] DESC) AS R
     WHERE  C.[HotelID] = @HotelID
     AND    C.[Active] = 1
@@ -133,6 +145,12 @@ BEGIN
                        AND    M.[CountryID] = @CountryID
                        AND    M.[Active] = 1));
 
+    -- Bütün konaklamayı kapsayan kontratın parçaya ihtiyacı yoktur.
+    DELETE R
+    FROM   #Revisions AS R
+    WHERE  R.[Part] <> 0
+    AND    EXISTS (SELECT 1 FROM #Revisions AS X WHERE X.[ContractID] = R.[ContractID] AND X.[Part] = 0);
+
     /* ---------- Satış ve alış eşleri ---------- */
     INSERT INTO #StayOffers ([OfferID], [ContractID], [RevisionID], [BuyingContractID], [BuyingRevisionID], [RoomID],
                              [BoardID], [CurrencyID])
@@ -145,7 +163,8 @@ BEGIN
                    AND (@RoomID IS NULL OR K.[RoomID] = @RoomID)
            OUTER APPLY (SELECT TOP (1) X.[ContractID], X.[RevisionID]
                         FROM   #Revisions AS X
-                        WHERE  ((S.[UsageID] = 13806 OR S.[BuyingContractID] IS NULL)
+                        WHERE  X.[Part] = 0
+                        AND    ((S.[UsageID] = 13806 OR S.[BuyingContractID] IS NULL)
                                 AND X.[ContractID] = S.[ContractID]
                                 OR S.[BuyingContractID] IS NOT NULL AND X.[UsageID] = 13806)
                         AND    EXISTS (SELECT 1 FROM [contract].[ContractRooms] AS Y
@@ -153,8 +172,73 @@ BEGIN
                                        AND    Y.[RoomID] = K.[RoomID]
                                        AND    Y.[Active] = 1)
                         ORDER BY IIF(X.[ContractID] = S.[BuyingContractID], 0, 1), X.[ContractID] DESC) AS B
-    WHERE  S.[UsageID] = 13807
-    OR     NOT EXISTS (SELECT 1 FROM #Revisions AS Z WHERE Z.[BuyingContractID] = S.[ContractID]);
+    WHERE  S.[Part] = 0
+    AND    (S.[UsageID] = 13807
+            OR NOT EXISTS (SELECT 1 FROM #Revisions AS Z
+                           WHERE Z.[BuyingContractID] = S.[ContractID] AND Z.[Part] = 0));
+
+    /* ---------- Uç uca gelen iki kontrat ---------- */
+    SET @Total = (SELECT COUNT(*) FROM #StayOffers);
+
+    INSERT INTO #StayOffers ([OfferID], [ContractID], [RevisionID], [BuyingContractID], [BuyingRevisionID], [RoomID],
+                             [BoardID], [CurrencyID], [NextContractID], [NextRevisionID], [NextDate], [NextBoardID],
+                             [NextBuyingContractID], [NextBuyingRevisionID])
+    SELECT @Total + ROW_NUMBER() OVER (ORDER BY S.[ContractID], T.[ContractID], K.[Order], K.[RoomID]),
+           S.[ContractID], S.[RevisionID], B.[ContractID], B.[RevisionID], K.[RoomID], ISNULL(@BoardID, S.[BoardID]),
+           S.[CurrencyID], T.[ContractID], T.[RevisionID], T.[DateFrom], T.[BoardID], D.[ContractID], D.[RevisionID]
+    FROM   #Revisions AS S
+           INNER JOIN #Revisions AS T
+                   ON  T.[Part] = 2
+                   AND T.[ContractID] <> S.[ContractID]
+                   AND T.[DateFrom] = DATEADD(DAY, 1, S.[DateTo])
+                   AND T.[UsageID] = S.[UsageID]
+                   AND T.[CurrencyID] = S.[CurrencyID]
+           INNER JOIN [contract].[ContractRooms] AS K
+                   ON  K.[RevisionID] = S.[RevisionID]
+                   AND K.[Active] = 1
+                   AND (@RoomID IS NULL OR K.[RoomID] = @RoomID)
+           INNER JOIN [contract].[ContractRooms] AS L
+                   ON  L.[RevisionID] = T.[RevisionID]
+                   AND L.[RoomID] = K.[RoomID]
+                   AND L.[Active] = 1
+           OUTER APPLY (SELECT TOP (1) X.[ContractID], X.[RevisionID]
+                        FROM   #Revisions AS X
+                        WHERE  X.[Part] <> 2
+                        AND    X.[DateTo] >= S.[DateTo]
+                        AND    ((S.[UsageID] = 13806 OR S.[BuyingContractID] IS NULL)
+                                AND X.[RevisionID] = S.[RevisionID]
+                                OR S.[UsageID] = 13807 AND S.[BuyingContractID] IS NOT NULL AND X.[UsageID] = 13806)
+                        AND    EXISTS (SELECT 1 FROM [contract].[ContractRooms] AS Y
+                                       WHERE  Y.[RevisionID] = X.[RevisionID]
+                                       AND    Y.[RoomID] = K.[RoomID]
+                                       AND    Y.[Active] = 1)
+                        ORDER BY IIF(X.[ContractID] = S.[BuyingContractID], 0, 1), X.[ContractID] DESC) AS B
+           OUTER APPLY (SELECT TOP (1) X.[ContractID], X.[RevisionID]
+                        FROM   #Revisions AS X
+                        WHERE  X.[Part] <> 1
+                        AND    X.[DateFrom] <= T.[DateFrom]
+                        AND    ((T.[UsageID] = 13806 OR T.[BuyingContractID] IS NULL)
+                                AND X.[RevisionID] = T.[RevisionID]
+                                OR T.[UsageID] = 13807 AND T.[BuyingContractID] IS NOT NULL AND X.[UsageID] = 13806)
+                        AND    EXISTS (SELECT 1 FROM [contract].[ContractRooms] AS Y
+                                       WHERE  Y.[RevisionID] = X.[RevisionID]
+                                       AND    Y.[RoomID] = K.[RoomID]
+                                       AND    Y.[Active] = 1)
+                        ORDER BY IIF(X.[ContractID] = T.[BuyingContractID], 0, 1), X.[ContractID] DESC) AS D
+    WHERE  S.[Part] = 1
+    AND    (S.[UsageID] = 13807
+            OR NOT EXISTS (SELECT 1 FROM #Revisions AS Z
+                           WHERE  Z.[BuyingContractID] = S.[ContractID] AND Z.[Part] <> 2
+                           OR     Z.[BuyingContractID] = T.[ContractID] AND Z.[Part] <> 1))
+    AND    (@CountryID IS NOT NULL
+            OR EXISTS (SELECT 1
+                       FROM   [contract].[ContractMarkets] AS M
+                              INNER JOIN [contract].[ContractMarkets] AS N
+                                      ON  N.[ContractID] = T.[ContractID]
+                                      AND N.[CountryID] = M.[CountryID]
+                                      AND N.[Active] = 1
+                       WHERE  M.[ContractID] = S.[ContractID]
+                       AND    M.[Active] = 1));
 
     /* ---------- Misafirler ---------- */
     INSERT INTO #People ([No], [Age])
@@ -178,7 +262,12 @@ BEGIN
            IIF(P.[MaxAge] IS NULL AND K.[ChildMax] > 0, 1, 0)
     FROM  (SELECT O.[RevisionID], O.[RoomID] FROM #StayOffers AS O
            UNION
-           SELECT O.[BuyingRevisionID], O.[RoomID] FROM #StayOffers AS O WHERE O.[BuyingRevisionID] IS NOT NULL) AS X
+           SELECT O.[BuyingRevisionID], O.[RoomID] FROM #StayOffers AS O WHERE O.[BuyingRevisionID] IS NOT NULL
+           UNION
+           SELECT O.[NextRevisionID], O.[RoomID] FROM #StayOffers AS O WHERE O.[NextRevisionID] IS NOT NULL
+           UNION
+           SELECT O.[NextBuyingRevisionID], O.[RoomID] FROM #StayOffers AS O
+           WHERE  O.[NextBuyingRevisionID] IS NOT NULL) AS X
            INNER JOIN #Revisions AS R
                    ON R.[RevisionID] = X.[RevisionID]
            INNER JOIN [contract].[ContractRooms] AS K
@@ -244,14 +333,20 @@ BEGIN
 
     UPDATE O
     SET    [Adult] = S.[Adult], [Child] = S.[Child], [Infant] = S.[Infant], [ContractPaxID] = S.[ContractPaxID],
-           [BuyingPaxID] = B.[ContractPaxID]
+           [BuyingPaxID] = B.[ContractPaxID], [NextPaxID] = N.[ContractPaxID], [NextBuyingPaxID] = M.[ContractPaxID]
     FROM   #StayOffers AS O
            INNER JOIN #Sides AS S
                    ON  S.[RevisionID] = O.[RevisionID]
                    AND S.[RoomID] = O.[RoomID]
            LEFT JOIN #Sides AS B
                   ON  B.[RevisionID] = O.[BuyingRevisionID]
-                  AND B.[RoomID] = O.[RoomID];
+                  AND B.[RoomID] = O.[RoomID]
+           LEFT JOIN #Sides AS N
+                  ON  N.[RevisionID] = O.[NextRevisionID]
+                  AND N.[RoomID] = O.[RoomID]
+           LEFT JOIN #Sides AS M
+                  ON  M.[RevisionID] = O.[NextBuyingRevisionID]
+                  AND M.[RoomID] = O.[RoomID];
 
     /* ---------- Fiyat: satış tek, alış çift numaralı konaklamadır ---------- */
     INSERT INTO @Stays ([StayID], [RevisionID], [IsBuying], [OperatorID], [RoomID], [BoardID], [ContractPaxID],
@@ -261,16 +356,29 @@ BEGIN
            V.[ContractPaxID], @SoldDate, @ArrivalDate, @Nights, S.[Adult], S.[Child], @AdultAges, S.[ChildAges],
            @IsHoneymoon, @IsCompanyCard, @IsExpedient
     FROM   #StayOffers AS O
-           CROSS APPLY (VALUES (0, O.[RevisionID], O.[ContractPaxID]),
-                               (1, O.[BuyingRevisionID], O.[BuyingPaxID])) AS V ([IsBuying], [RevisionID],
-                                                                                 [ContractPaxID])
+           CROSS APPLY (VALUES (0, O.[RevisionID], O.[ContractPaxID], O.[NextPaxID]),
+                               (1, O.[BuyingRevisionID], O.[BuyingPaxID], O.[NextBuyingPaxID]))
+                               AS V ([IsBuying], [RevisionID], [ContractPaxID], [NextPaxID])
            INNER JOIN #Sides AS S
                    ON  S.[RevisionID] = V.[RevisionID]
                    AND S.[RoomID] = O.[RoomID]
-    WHERE  V.[ContractPaxID] IS NOT NULL;
+    WHERE  V.[ContractPaxID] IS NOT NULL
+    AND   (O.[NextContractID] IS NULL OR V.[NextPaxID] IS NOT NULL);
+
+    INSERT INTO @Nexts ([StayID], [DateFrom], [RevisionID], [ContractPaxID], [Adult], [Child], [ChildAges])
+    SELECT X.[StayID], O.[NextDate], V.[RevisionID], V.[ContractPaxID], S.[Adult], S.[Child], S.[ChildAges]
+    FROM   #StayOffers AS O
+           CROSS APPLY (VALUES (0, O.[NextRevisionID], O.[NextPaxID]),
+                               (1, O.[NextBuyingRevisionID], O.[NextBuyingPaxID])) AS V ([IsBuying], [RevisionID],
+                                                                                         [ContractPaxID])
+           INNER JOIN @Stays AS X
+                   ON X.[StayID] = O.[OfferID] * 2 - 1 + V.[IsBuying]
+           INNER JOIN #Sides AS S
+                   ON  S.[RevisionID] = V.[RevisionID]
+                   AND S.[RoomID] = O.[RoomID];
 
     INSERT INTO #Totals ([StayID], [IsPriced], [BaseTotal], [FinalTotal])
-    EXECUTE [contract].[CalcStayPrices] @Stays, @View = 1;
+    EXECUTE [contract].[CalcStayPrices] @Stays, @View = 1, @Nexts = @Nexts;
 
     UPDATE O
     SET    [SellingTotal] = S.[FinalTotal], [BuyingTotal] = B.[FinalTotal]
@@ -283,7 +391,7 @@ BEGIN
                   AND B.[IsPriced] = 1;
 
     /* ---------- Pansiyon: kontratınkinden farklıysa onu veren bir aksiyon uygulanmış olmalıdır ---------- */
-    IF EXISTS (SELECT 1 FROM #StayOffers AS O INNER JOIN #Revisions AS R ON R.[ContractID] = O.[ContractID]
+    IF EXISTS (SELECT 1 FROM #StayOffers AS O INNER JOIN #Revisions AS R ON R.[RevisionID] = O.[RevisionID]
                WHERE O.[BoardID] <> R.[BoardID])
     BEGIN
         CREATE TABLE #Applied
@@ -296,13 +404,13 @@ BEGIN
 
         INSERT INTO #Applied ([StayID], [StepNo], [ActionID], [CategoryID], [AmountTypeID], [AffectingID],
                               [Calculation], [Amount], [ChildAmount], [Nights], [DateFrom], [DateTo])
-        EXECUTE [contract].[CalcStayPrices] @Stays, @View = 3;
+        EXECUTE [contract].[CalcStayPrices] @Stays, @View = 3, @Nexts = @Nexts;
 
         UPDATE O
         SET    [State] = 9
         FROM   #StayOffers AS O
                INNER JOIN #Revisions AS R
-                       ON R.[ContractID] = O.[ContractID]
+                       ON R.[RevisionID] = O.[RevisionID]
         -- Ultra AI (100502) ile AI Ultra (100506) aynı pansiyondur.
         WHERE  IIF(O.[BoardID] = 100506, 100502, O.[BoardID]) <> IIF(R.[BoardID] = 100506, 100502, R.[BoardID])
         AND    NOT EXISTS (SELECT 1
@@ -317,17 +425,21 @@ BEGIN
     /* ---------- Satış denetimi ---------- */
     UPDATE O
     SET    [FreeRooms] = ISNULL(L.[FreeRooms], 0),
-           [State] = CASE WHEN O.[ContractPaxID] IS NULL THEN 1
+           [State] = CASE WHEN O.[ContractPaxID] IS NULL
+                               OR O.[NextContractID] IS NOT NULL AND O.[NextPaxID] IS NULL THEN 1
                           WHEN O.[SellingTotal] IS NULL OR O.[BuyingTotal] IS NULL THEN 2
                           WHEN O.[State] = 9             THEN 9
-                          WHEN R.[OperatorID] <> @OperatorID
-                               AND NOT EXISTS (SELECT 1 FROM [contract].[ContractRoomShares] AS H
-                                               WHERE  H.[ContractID] = O.[ContractID]
-                                               AND    H.[RoomID] = O.[RoomID]
-                                               AND    H.[OperatorID] = @OperatorID
-                                               AND    H.[Active] = 1
-                                               AND    H.[IsOpen] = 1
-                                               AND    H.[IsExporting] = 1) THEN 3
+                          WHEN EXISTS (SELECT 1
+                                       FROM   #Revisions AS R
+                                       WHERE  R.[RevisionID] IN (O.[RevisionID], O.[NextRevisionID])
+                                       AND    R.[OperatorID] <> @OperatorID
+                                       AND    NOT EXISTS (SELECT 1 FROM [contract].[ContractRoomShares] AS H
+                                                          WHERE  H.[ContractID] = R.[ContractID]
+                                                          AND    H.[RoomID] = O.[RoomID]
+                                                          AND    H.[OperatorID] = @OperatorID
+                                                          AND    H.[Active] = 1
+                                                          AND    H.[IsOpen] = 1
+                                                          AND    H.[IsExporting] = 1)) THEN 3
                           WHEN L.[Days] < 2 * @Nights    THEN 4
                           WHEN L.[Stops] > 0             THEN 5
                           WHEN L.[MinStay] > @Nights     THEN 6
@@ -335,18 +447,20 @@ BEGIN
                           WHEN L.[FreeRooms] < @Rooms    THEN 8
                           ELSE 0 END
     FROM   #StayOffers AS O
-           INNER JOIN #Revisions AS R
-                   ON R.[ContractID] = O.[ContractID]
            CROSS APPLY (SELECT COUNT(*) AS [Days], SUM(IIF(A.[IsStopped] = 1, 1, 0)) AS [Stops],
                                MAX(IIF(A.[StayDate] = @ArrivalDate, A.[MinStay], 0)) AS [MinStay],
                                MAX(IIF(A.[StayDate] = @ArrivalDate, A.[ReleaseDays], 0)) AS [ReleaseDays],
                                MIN(A.[Allotment] - A.[Sold]) AS [FreeRooms]
                         FROM  (VALUES (0), (@OperatorID)) AS V ([OperatorID])
+                               CROSS JOIN (VALUES (O.[ContractID], @ArrivalDate,
+                                                   ISNULL(DATEADD(DAY, -1, O.[NextDate]), @LastNight)),
+                                                  (O.[NextContractID], O.[NextDate], @LastNight))
+                                                  AS P ([ContractID], [DateFrom], [DateTo])
                                INNER JOIN [contract].[Allotments] AS A WITH (FORCESEEK)
                                        ON  A.[HotelID] = @HotelID
                                        AND A.[OperatorID] = V.[OperatorID]
-                                       AND A.[StayDate] BETWEEN @ArrivalDate AND @LastNight
-                                       AND A.[ContractID] = O.[ContractID]
+                                       AND A.[StayDate] BETWEEN P.[DateFrom] AND P.[DateTo]
+                                       AND A.[ContractID] = P.[ContractID]
                                        AND A.[RoomID] = O.[RoomID]) AS L;
 END
 GO
@@ -393,7 +507,15 @@ BEGIN
         [SellingTotal]     numeric(15, 3) NULL,
         [BuyingTotal]      numeric(15, 3) NULL,
         [FreeRooms]        int            NOT NULL DEFAULT ((0)),
-        [State]            tinyint        NOT NULL DEFAULT ((0))
+        [State]            tinyint        NOT NULL DEFAULT ((0)),
+        [NextContractID]       int  NULL,   -- [NextDate] gecesinden sonrasının kontratı
+        [NextRevisionID]       int  NULL,
+        [NextDate]             date NULL,
+        [NextBoardID]          int  NULL,
+        [NextPaxID]            int  NULL,
+        [NextBuyingContractID] int  NULL,
+        [NextBuyingRevisionID] int  NULL,
+        [NextBuyingPaxID]      int  NULL
     );
 
     BEGIN TRY
@@ -409,7 +531,9 @@ BEGIN
 
         SELECT O.[OfferID], O.[ContractID], O.[RevisionID], O.[BuyingContractID], O.[BuyingRevisionID], O.[RoomID],
                O.[BoardID], O.[CurrencyID], O.[ContractPaxID], O.[BuyingPaxID], O.[Adult], O.[Child], O.[Infant],
-               O.[SellingTotal], O.[BuyingTotal], O.[FreeRooms], O.[State]
+               O.[SellingTotal], O.[BuyingTotal], O.[FreeRooms], O.[State], O.[NextContractID], O.[NextRevisionID],
+               O.[NextDate], O.[NextBoardID], O.[NextPaxID], O.[NextBuyingContractID], O.[NextBuyingRevisionID],
+               O.[NextBuyingPaxID]
         FROM   #StayOffers AS O
         WHERE  @AllStates = 1
         OR     O.[State] = 0
