@@ -107,7 +107,9 @@ BEGIN
 
         /* ---------- 1) Eski geçmiş, dilim dilim ----------
            Bir günün sürümleri art arda olduğu için bitiş anına göre dilim, sürümlerin sırasını bozmaz. Dilimin içinde
-           yinelenen değerler burada atlanır; dilimler arasındakiler 3. adımda. */
+           yinelenen değerler burada atlanır; dilimler arasındakiler 3. adımda.
+           Batch mode kapalıdır: toplu modda sıralama, büyük dilimde dakikalarca tek çekirdekte kalabiliyor.
+           Sonuç önce geçici tabloya alınır; toplu yazılan satırlar columnstore'a doğrudan sıkıştırılmış girer. */
         WHILE @Apply = 1 AND @Published IS NULL AND @StagedTo < @RunTo AND @IsRunning = 1
         BEGIN
             SET @NextTo = DATEADD(DAY, @WindowDays, @StagedTo);
@@ -115,12 +117,10 @@ BEGIN
 
             BEGIN TRANSACTION;
 
-            INSERT INTO [contract].[AllotmentHistoryStage] WITH (TABLOCK)
-                   ([HotelID], [ContractID], [RoomID], [OperatorID], [StayDate], [ChangedAt], [Allotment], [SingleUse],
-                    [Guaranteed], [Sold], [ReleaseDays], [MinStay], [IsStopped], [ActionID], [ChangedBy])
-            SELECT Y.[HotelID], Y.[ContractID], Y.[RoomID], IIF(Y.[Type] = 101, 0, Y.[OperatorID]), Y.[StayDate],
-                   Y.[ValidFrom], Y.[Allotment], Y.[SingleUse], Y.[Guaranteed], Y.[Sold], Y.[ReleaseDays], Y.[MinStay],
-                   CONVERT(bit, Y.[Stops]), Y.[ActionID], Y.[UserID]
+            SELECT Y.[HotelID], Y.[ContractID], Y.[RoomID], IIF(Y.[Type] = 101, 0, Y.[OperatorID]) AS [OperatorID],
+                   Y.[StayDate], Y.[ValidFrom], Y.[Allotment], Y.[SingleUse], Y.[Guaranteed], Y.[Sold], Y.[ReleaseDays],
+                   Y.[MinStay], CONVERT(bit, Y.[Stops]) AS [IsStopped], Y.[ActionID], Y.[UserID]
+            INTO   #Window
             FROM  (SELECT X.*,
                           LAG(X.[Allotment]) OVER (PARTITION BY X.[CountID] ORDER BY X.[ValidFrom]) AS [PAllotment],
                           LAG(X.[SingleUse]) OVER (PARTITION BY X.[CountID] ORDER BY X.[ValidFrom]) AS [PSingleUse],
@@ -153,7 +153,17 @@ BEGIN
             OR     Y.[ReleaseDays] <> Y.[PRelease]
             OR     Y.[MinStay] <> Y.[PMinStay]
             OR     Y.[Stops] <> Y.[PStops]
-            OPTION (RECOMPILE);
+            OPTION (RECOMPILE, USE HINT ('DISALLOW_BATCH_MODE'));
+
+            INSERT INTO [contract].[AllotmentHistoryStage] WITH (TABLOCK)
+                   ([HotelID], [ContractID], [RoomID], [OperatorID], [StayDate], [ChangedAt], [Allotment], [SingleUse],
+                    [Guaranteed], [Sold], [ReleaseDays], [MinStay], [IsStopped], [ActionID], [ChangedBy])
+            SELECT W.[HotelID], W.[ContractID], W.[RoomID], W.[OperatorID], W.[StayDate], W.[ValidFrom],
+                   W.[Allotment], W.[SingleUse], W.[Guaranteed], W.[Sold], W.[ReleaseDays], W.[MinStay], W.[IsStopped],
+                   W.[ActionID], W.[UserID]
+            FROM   #Window AS W;
+
+            DROP TABLE #Window;
 
             UPDATE [contract].[AllotmentHistoryProgress]
             SET    [StagedTo] = @NextTo, [UpdatedAt] = SYSUTCDATETIME();
@@ -240,13 +250,10 @@ BEGIN
                 BEGIN TRANSACTION;
 
                 -- Daha önce aktarılmış son durum, ilk yeni sürümün karşılaştırılacağı satırdır.
-                INSERT INTO [contract].[AllotmentHistory] WITH (TABLOCK)
-                       ([HotelID], [ContractID], [RoomID], [OperatorID], [StayDate], [ChangedAt], [Allotment],
-                        [SingleUse], [Guaranteed], [Sold], [ReleaseDays], [MinStay], [IsStopped], [ActionID],
-                        [ChangedBy])
                 SELECT Y.[HotelID], Y.[ContractID], Y.[RoomID], Y.[OperatorID], Y.[StayDate], Y.[ChangedAt],
                        Y.[Allotment], Y.[SingleUse], Y.[Guaranteed], Y.[Sold], Y.[ReleaseDays], Y.[MinStay],
-                       CONVERT(bit, Y.[Stops]), Y.[ActionID], Y.[ChangedBy]
+                       CONVERT(bit, Y.[Stops]) AS [IsStopped], Y.[ActionID], Y.[ChangedBy]
+                INTO   #Publish
                 FROM  (SELECT X.*,
                               LAG(X.[Allotment]) OVER (PARTITION BY X.[ContractID], X.[RoomID], X.[OperatorID],
                                                        X.[StayDate] ORDER BY X.[ChangedAt], X.[IsNew]) AS [PAllotment],
@@ -287,7 +294,21 @@ BEGIN
                         OR Y.[ReleaseDays] <> Y.[PRelease]
                         OR Y.[MinStay] <> Y.[PMinStay]
                         OR Y.[Stops] <> Y.[PStops])
-                OPTION (RECOMPILE);
+                OPTION (RECOMPILE, USE HINT ('DISALLOW_BATCH_MODE'));
+
+                -- Sıralı yazılır: bir günün geçmişi okunurken tablonun yalnızca o oteli tutan parçaları okunur.
+                INSERT INTO [contract].[AllotmentHistory] WITH (TABLOCK)
+                       ([HotelID], [ContractID], [RoomID], [OperatorID], [StayDate], [ChangedAt], [Allotment],
+                        [SingleUse], [Guaranteed], [Sold], [ReleaseDays], [MinStay], [IsStopped], [ActionID],
+                        [ChangedBy])
+                SELECT W.[HotelID], W.[ContractID], W.[RoomID], W.[OperatorID], W.[StayDate], W.[ChangedAt],
+                       W.[Allotment], W.[SingleUse], W.[Guaranteed], W.[Sold], W.[ReleaseDays], W.[MinStay],
+                       W.[IsStopped], W.[ActionID], W.[ChangedBy]
+                FROM   #Publish AS W
+                ORDER BY W.[HotelID], W.[ContractID], W.[RoomID], W.[OperatorID], W.[StayDate], W.[ChangedAt]
+                OPTION (MAXDOP 1);
+
+                DROP TABLE #Publish;
 
                 UPDATE [contract].[AllotmentHistoryProgress]
                 SET    [PublishedHotelID] = @LastHotel, [UpdatedAt] = SYSUTCDATETIME();

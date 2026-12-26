@@ -98,7 +98,8 @@ BEGIN
                               AND O.[Date] >= @FirstDate
                       CROSS APPLY (SELECT IIF(O.[Type] = 101, 0, O.[OperatorID]) AS [OperatorID]) AS V) AS X
         WHERE  X.[No] = 1
-        ORDER BY X.[HotelID], X.[OperatorID], X.[StayDate], X.[ContractID], X.[RoomID];
+        ORDER BY X.[HotelID], X.[OperatorID], X.[StayDate], X.[ContractID], X.[RoomID]
+        OPTION (USE HINT ('DISALLOW_BATCH_MODE'));   -- toplu modda sıralama takılabiliyor (Sql\109)
         SET @Staged = ROWCOUNT_BIG();
 
         IF @Staged = 0
