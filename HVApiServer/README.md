@@ -92,6 +92,7 @@ Bunun çalışması için **Ayarlar → Kimlik doğrulama → Eski istemcinin MD
 | `corsOrigins` | İzin verilen tarayıcı kaynakları, virgülle ayrılmış: `"https://web.happyverse.com,https://localhost:5173"`. Boşsa hiçbir kaynağa izin verilmez; `"*"` hepsine izin verir (yalnızca geliştirme). Masaüstü ve mobil istemci Origin göndermediği için etkilenmez. |
 | `realtimeEnabled` | Anlık bildirim (WebSocket) açık mı (varsayılan `true`). WebSocket REST ile aynı http.sys adresinde ve portta çalışır: `<baseUrl>realtime/ws`. Ayrı port, PEM sertifika ya da OpenSSL DLL'i gerekmez; REST https ise WebSocket de `wss` olur. |
 | `realtimeMaxConnections` | Aynı anda açık WebSocket sayısı (varsayılan 200, en çok 400). Her bağlantı bir http.sys iş parçacığını tutar; sınır REST isteklerine iş parçacığı bırakmak içindir. Dolunca yeni bağlantı 503 alır. |
+| `saleMemoryEnabled` | Satış sorgusunun belleği (`POST sales/search`) açık mı (varsayılan `false`). Açıkken kontrat, fiyat ve kontenjan servis açılınca belleğe yüklenir ve birkaç saniyede bir güncellenir; `Sql\113` çalışmış olmalıdır. Durum: `GET sales/status`. |
 
 WebSocket kimliği:
 

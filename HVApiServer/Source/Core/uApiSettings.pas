@@ -57,6 +57,7 @@ type
     FLogRetentionDays: Integer;
     FRateLimitPerMinute: Integer;
     FAuthRateLimitPerMinute: Integer;
+    FSaleMemoryEnabled: Boolean;
     procedure ReadFrom(AJson: TJSONObject);
     function ToJson: TJSONObject;
   public
@@ -155,6 +156,9 @@ type
     /// auth/login, auth/refresh, auth/change-password için IP başına dakikalık sınır; 0 = kapalı.
     /// settings.json: "authRateLimitPerMinute".
     property AuthRateLimitPerMinute: Integer read FAuthRateLimitPerMinute write FAuthRateLimitPerMinute;
+    /// Satış sorgusunun belleği (sales/search) açık mı (varsayılan False). Script 113 çalışmış olmalıdır.
+    /// settings.json: "saleMemoryEnabled".
+    property SaleMemoryEnabled: Boolean read FSaleMemoryEnabled write FSaleMemoryEnabled;
   end;
 
 implementation
@@ -226,6 +230,7 @@ begin
   FLogRetentionDays        := C_LOG_RETENTION_DAYS;
   FRateLimitPerMinute      := C_RATE_LIMIT_PER_MINUTE;
   FAuthRateLimitPerMinute  := C_AUTH_RATE_LIMIT_PER_MINUTE;
+  FSaleMemoryEnabled       := False;
 end;
 
 procedure TApiSettings.ReadFrom(AJson: TJSONObject);
@@ -273,6 +278,7 @@ begin
   FLogRetentionDays        := AJson.GetValue<Integer>('logRetentionDays', FLogRetentionDays);
   FRateLimitPerMinute      := AJson.GetValue<Integer>('rateLimitPerMinute', FRateLimitPerMinute);
   FAuthRateLimitPerMinute  := AJson.GetValue<Integer>('authRateLimitPerMinute', FAuthRateLimitPerMinute);
+  FSaleMemoryEnabled       := AJson.GetValue<Boolean>('saleMemoryEnabled', FSaleMemoryEnabled);
 end;
 
 function TApiSettings.ToJson: TJSONObject;
@@ -321,6 +327,7 @@ begin
   Result.AddPair('logRetentionDays', TJSONNumber.Create(FLogRetentionDays));
   Result.AddPair('rateLimitPerMinute', TJSONNumber.Create(FRateLimitPerMinute));
   Result.AddPair('authRateLimitPerMinute', TJSONNumber.Create(FAuthRateLimitPerMinute));
+  Result.AddPair('saleMemoryEnabled', TJSONBool.Create(FSaleMemoryEnabled));
 end;
 
 class function TApiSettings.Load(const AFileName: string): TApiSettings;

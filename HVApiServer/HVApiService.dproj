@@ -233,6 +233,13 @@
         <DCCReference Include="Source\Server\uFactsheetExtractor.pas"/>
         <DCCReference Include="Source\Server\FactsheetService.pas"/>
         <DCCReference Include="Source\Server\FactsheetServiceImp.pas"/>
+        <DCCReference Include="Source\Sale\uSaleEngine.pas"/>
+        <DCCReference Include="Source\Sale\uSaleLoader.pas"/>
+        <DCCReference Include="Source\Sale\uSaleStore.pas"/>
+        <DCCReference Include="Source\Sale\uSaleJson.pas"/>
+        <DCCReference Include="Source\Sale\uSaleMemory.pas"/>
+        <DCCReference Include="Source\Server\SaleService.pas"/>
+        <DCCReference Include="Source\Server\SaleServiceImp.pas"/>
         <DCCReference Include="Source\Server\AiService.pas"/>
         <DCCReference Include="Source\Server\AiServiceImp.pas"/>
         <DCCReference Include="Source\Server\uApiErrorMapper.pas"/>

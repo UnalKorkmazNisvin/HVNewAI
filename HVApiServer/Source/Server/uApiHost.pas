@@ -44,6 +44,7 @@ uses
   uApiSettings,
   uAiAssistant,
   uNotificationDispatcher,
+  uSaleMemory,
   uRealtimeHub;
 
 type
@@ -188,6 +189,13 @@ begin
   // çalışır; bildirimler listede görünür).
   TNotificationDispatcher.Launch;
   TApiLog.Info('Notifications dispatcher started');
+  if LSettings.SaleMemoryEnabled then
+  begin
+    TSaleMemory.Launch;
+    TApiLog.Info('Sale memory: loading in the background');
+  end
+  else
+    TApiLog.Info('Sale memory is disabled (saleMemoryEnabled = false)');
 end;
 
 procedure TApiHost.Stop;
@@ -203,6 +211,8 @@ begin
     on E: Exception do
       TApiLog.Error('Error while stopping the server: ' + E.ClassName + ': ' + E.Message);
   end;
+  // Aramalar belleği okuduğu için istekler bittikten sonra kapatılır.
+  TSaleMemory.Shutdown;
   FreeAndNil(FServer);
   TAiAssistant.Finalize;
   TApiRuntime.Finalize;
