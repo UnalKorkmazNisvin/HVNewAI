@@ -7,6 +7,8 @@
              rastgele bir konaklama kurar (oda, operatör, kombinasyon, yaşlar, pansiyon, alış ya da satış), fiyatı hem
              [contract].[CalcStayPrices] hem HAPPYBOOKS.calculation.Promos ile hesaplar ve karşılaştırır.
    Eski yordam @Category = 2 ile çağrılır: sonucu yalnızca döndürür, rezervasyon tablolarına yazmaz.
+   ANSI_WARNINGS açık kalmalıdır: kapalıyken eski yordam derlenmez (Msg 1934, filtreli index). Bu yüzden çıktıda
+   "Null value is eliminated by an aggregate" satırları görünür; zararsızdır.
    Süre    : eski yordamın süresi kontratın aksiyon sayısıyla hızla artar. Bu yüzden @MaxActions üstündeki kontratlar
              seçilmez ve @MaxMinutes dolunca kalan konaklamalar hesaplanmaz; [Compared] karşılaştırılan sayıdır.
    Sonuç   : 1) sayılar   2) farklı çıkan konaklamalar (en çok 50)
@@ -154,7 +156,6 @@ DECLARE @Input  nvarchar(max);
 DECLARE @Output nvarchar(max);
 
 SET @Start = SYSDATETIME();
-SET ANSI_WARNINGS OFF;
 
 WHILE @StayID IS NOT NULL AND DATEDIFF(MINUTE, @Start, SYSDATETIME()) < @MaxMinutes
 BEGIN
@@ -210,8 +211,6 @@ BEGIN
                       WITH ([BuyingAmount] numeric(15, 3), [SellingAmount] numeric(15, 3)) AS D);
     END;
 END;
-
-SET ANSI_WARNINGS ON;
 
 DECLARE @OldMs int = DATEDIFF(MILLISECOND, @Start, SYSDATETIME());
 
