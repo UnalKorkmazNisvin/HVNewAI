@@ -38,6 +38,9 @@ type
     /// AFirstReject bu penceredeki ilk ret mi (log tekrarını önlemek için).
     function TryAcquire(const AKey: string; ANowMs: UInt64; out ARetryAfterMs: UInt64;
       out AFirstReject: Boolean): Boolean;
+    /// Sınırı anahtara göre değişen sayaç (API anahtarları); Limit yerine ALimit kullanılır.
+    function TryAcquireLimit(const AKey: string; ALimit: Integer; ANowMs: UInt64; out ARetryAfterMs: UInt64;
+      out AFirstReject: Boolean): Boolean;
     function KeyCount: Integer;
     property Limit: Integer read FLimit;
   end;
@@ -47,6 +50,8 @@ type
   ///     başına. Aynı NAT arkasındaki ofis kullanıcıları birbirinin sınırını tüketmez.
   ///   - Giriş sınırı (authRateLimitPerMinute): auth/login, auth/refresh ve auth/change-password IP başına
   ///     ayrıca sayılır (parola deneme saldırısı; hesap kilidi kullanıcı başına zaten var).
+  ///   - integration/... yollarında geçerli API anahtarı (X-Api-Key) anahtarın kendi sınırıyla sayılır; genel
+  ///     sınıra girmez. Anahtar başka bir yolun sınırını değiştirmez.
   ///   - Aşılırsa HTTP 429, Retry-After (saniye) ve {"error":{"code":"TooManyRequests","message":...}}.
   ///   - /health ve OPTIONS sayılmaz. IP, bağlantının uzak adresidir (http.sys); X-Forwarded-For dikkate
   ///     alınmaz, çünkü istemci tarafından uydurulabilir.
@@ -54,6 +59,7 @@ type
   strict private
     FAuth: TApiRateCounter;
     FGeneral: TApiRateCounter;
+    FKeys: TApiRateCounter;
     procedure Reject(AContext: THttpServerContext; ARetryAfterMs: UInt64; AFirstReject: Boolean;
       const AKey: string);
   protected
@@ -63,6 +69,7 @@ type
     destructor Destroy; override;
     /// Yol giriş sınırına tabi mi (büyük/küçük harf duyarsız, taban adresten bağımsız).
     class function IsAuthPath(const APath: string): Boolean; static;
+    class function IsIntegrationPath(const APath: string): Boolean; static;
     /// Retry-After başlığı: milisaniyeyi yukarı yuvarlanmış saniyeye çevirir, en az 1.
     class function RetryAfterSeconds(AMs: UInt64): Integer; static;
   end;
@@ -72,6 +79,7 @@ implementation
 uses
   System.SysUtils,
   System.Classes,
+  uApiKeys,
   uApiLog,
   uApiRequestLog;
 
@@ -84,6 +92,8 @@ const
   C_METHOD_OPTIONS    = 'OPTIONS';
   C_KEY_USER          = 'u:';
   C_KEY_IP            = 'ip:';
+  C_KEY_API           = 'key:';
+  C_INTEGRATION_PATH  = '/integration/';
   C_AUTH_SUFFIXES: array[0..2] of string = ('/auth/login', '/auth/refresh', '/auth/change-password');
 
 { TApiRateCounter }
@@ -140,6 +150,12 @@ end;
 
 function TApiRateCounter.TryAcquire(const AKey: string; ANowMs: UInt64; out ARetryAfterMs: UInt64;
   out AFirstReject: Boolean): Boolean;
+begin
+  Result := TryAcquireLimit(AKey, FLimit, ANowMs, ARetryAfterMs, AFirstReject);
+end;
+
+function TApiRateCounter.TryAcquireLimit(const AKey: string; ALimit: Integer; ANowMs: UInt64;
+  out ARetryAfterMs: UInt64; out AFirstReject: Boolean): Boolean;
 var
   LBucket: TBucket;
   LElapsed: UInt64;
@@ -149,7 +165,7 @@ var
 begin
   ARetryAfterMs := 0;
   AFirstReject  := False;
-  if FLimit <= 0 then
+  if ALimit <= 0 then
     Exit(True);
   LStart   := ANowMs - (ANowMs mod FWindowMs);
   LElapsed := ANowMs - LStart;
@@ -175,17 +191,17 @@ begin
       LBucket.WindowStart := LStart;
     end;
     LEstimate := LBucket.Previous * ((FWindowMs - LElapsed) / FWindowMs) + LBucket.Current;
-    Result    := LEstimate < FLimit;
+    Result    := LEstimate < ALimit;
     if Result then
       Inc(LBucket.Current)
     else
     begin
       // Current en çok Limit olabilir. Current = Limit ise bu pencerenin bitişi yeter (yeni pencerede önceki
       // sayının ağırlığı hemen 1'in altına iner); değilse önceki pencerenin ağırlığının düşmesi beklenir.
-      if LBucket.Current >= FLimit then
+      if LBucket.Current >= ALimit then
         LWait := Int64(FWindowMs - LElapsed) + 1
       else
-        LWait := Int64(FWindowMs) - Trunc(Int64(FLimit - LBucket.Current) * Int64(FWindowMs) / LBucket.Previous)
+        LWait := Int64(FWindowMs) - Trunc(Int64(ALimit - LBucket.Current) * Int64(FWindowMs) / LBucket.Previous)
           - Int64(LElapsed) + 1;
       if LWait < 1 then
         LWait := 1;
@@ -206,13 +222,20 @@ begin
   inherited Create;
   FGeneral := TApiRateCounter.Create(AGeneralPerMinute);
   FAuth    := TApiRateCounter.Create(AAuthPerMinute);
+  FKeys    := TApiRateCounter.Create(0);
 end;
 
 destructor TApiRateLimitMiddleware.Destroy;
 begin
+  FKeys.Free;
   FAuth.Free;
   FGeneral.Free;
   inherited Destroy;
+end;
+
+class function TApiRateLimitMiddleware.IsIntegrationPath(const APath: string): Boolean;
+begin
+  Result := LowerCase(APath).Contains(C_INTEGRATION_PATH);
 end;
 
 class function TApiRateLimitMiddleware.IsAuthPath(const APath: string): Boolean;
@@ -257,7 +280,9 @@ end;
 procedure TApiRateLimitMiddleware.ProcessRequest(Context: THttpServerContext; Next: THttpServerProc);
 var
   LFirst: Boolean;
+  LInfo: TApiKeyInfo;
   LIpKey: string;
+  LIsAllowed: Boolean;
   LKey: string;
   LNow: UInt64;
   LPath: string;
@@ -277,12 +302,21 @@ begin
     Reject(Context, LRetry, LFirst, 'auth ' + LIpKey);
     Exit;
   end;
-  LUser := TApiRequestLogMiddleware.RequestUser(Context);
-  if LUser <> '' then
-    LKey := C_KEY_USER + LUser
+  if IsIntegrationPath(Context.Request.Uri.Path)
+    and TApiKeys.Find(Context.Request.Headers.Get(C_HEADER_API_KEY), LInfo) then
+  begin
+    LKey := C_KEY_API + LInfo.ApiKeyID.ToString;
+    LIsAllowed := FKeys.TryAcquireLimit(LKey, LInfo.PerMinute, LNow, LRetry, LFirst);
+  end
   else
+  begin
+    LUser := TApiRequestLogMiddleware.RequestUser(Context);
     LKey := LIpKey;
-  if not FGeneral.TryAcquire(LKey, LNow, LRetry, LFirst) then
+    if LUser <> '' then
+      LKey := C_KEY_USER + LUser;
+    LIsAllowed := FGeneral.TryAcquire(LKey, LNow, LRetry, LFirst);
+  end;
+  if not LIsAllowed then
   begin
     Reject(Context, LRetry, LFirst, LKey);
     Exit;

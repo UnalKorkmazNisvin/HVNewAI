@@ -31,9 +31,11 @@ type
     /// AToday: gün (TDate tam kısmı). Alan adları tabloya uyar: OperatorID, HotelIDs, RoomID, BoardID, CountryID,
     /// SoldDate, ArrivalDate (yyyy-mm-dd), Nights, Rooms, Adult, AdultAges, ChildAges, IsHoneymoon, IsCompanyCard,
     /// IsExpedient, AllStates.
-    class function Parse(const AText: string; AToday: Integer): TSaleRequest; static;
-    /// {"items":[...],"total":n}, UTF-8
-    class function Write(AOffers: TList<TSaleOffer>): TBytes; static;
+    /// AOperatorID > 0: entegratör araması. Operatör anahtarınkidir, satış günü bugündür; iç kullanım alanları
+    /// (IsCompanyCard, IsExpedient, AllStates) okunmaz.
+    class function Parse(const AText: string; AToday: Integer; AOperatorID: Integer = 0): TSaleRequest; static;
+    /// {"items":[...],"total":n}, UTF-8. AIsInternal False: alış kontratı, alış tutarı ve durum yazılmaz.
+    class function Write(AOffers: TList<TSaleOffer>; AIsInternal: Boolean = True): TBytes; static;
   end;
 
 implementation
@@ -201,7 +203,7 @@ begin
   end;
 end;
 
-class function TSaleJson.Parse(const AText: string; AToday: Integer): TSaleRequest;
+class function TSaleJson.Parse(const AText: string; AToday, AOperatorID: Integer): TSaleRequest;
 var
   LData: TJSONObject;
   LValue: TJSONValue;
@@ -213,12 +215,14 @@ begin
       raise ESaleRequest.Create('The request body must be a JSON object');
     LData := TJSONObject(LValue);
     Result.HotelIDs := ReadIntegers(LData, 'HotelIDs', C_MAX_HOTELS, MaxInt);
-    Result.Query.OperatorID := ReadInteger(LData, 'OperatorID', 0, 1, MaxInt);
+    Result.Query.OperatorID := ReadInteger(LData, 'OperatorID', AOperatorID, 1, MaxInt);
+    if (AOperatorID > 0) and (Result.Query.OperatorID <> AOperatorID) then
+      raise ESaleRequest.Create('The API key does not belong to this operator');
     Result.Query.RoomID := ReadInteger(LData, 'RoomID', 0, 0, MaxInt);
     Result.Query.BoardID := ReadInteger(LData, 'BoardID', 0, 0, MaxInt);
     Result.Query.CountryID := ReadInteger(LData, 'CountryID', 0, 0, MaxInt);
     Result.Query.Today := AToday;
-    Result.Query.SoldDay := ReadDay(LData, 'SoldDate', AToday);
+    Result.Query.SoldDay := AToday;
     Result.Query.ArrivalDay := ReadDay(LData, 'ArrivalDate', 0);
     Result.Query.Nights := ReadInteger(LData, 'Nights', 0, 1, C_MaxNights);
     Result.Query.Rooms := ReadInteger(LData, 'Rooms', 1, 1, C_MAX_ROOMS);
@@ -226,16 +230,20 @@ begin
     Result.Query.AdultAges := ReadIntegers(LData, 'AdultAges', C_MAX_ADULTS, C_MAX_AGE);
     Result.Query.ChildAges := ReadIntegers(LData, 'ChildAges', C_MAX_CHILDREN, C_MAX_AGE);
     Result.Query.IsHoneymoon := ReadBoolean(LData, 'IsHoneymoon');
-    Result.Query.IsCompanyCard := ReadBoolean(LData, 'IsCompanyCard');
-    Result.Query.IsExpedient := ReadBoolean(LData, 'IsExpedient');
-    Result.Query.AllStates := ReadBoolean(LData, 'AllStates');
+    if AOperatorID <= 0 then
+    begin
+      Result.Query.SoldDay := ReadDay(LData, 'SoldDate', AToday);
+      Result.Query.IsCompanyCard := ReadBoolean(LData, 'IsCompanyCard');
+      Result.Query.IsExpedient := ReadBoolean(LData, 'IsExpedient');
+      Result.Query.AllStates := ReadBoolean(LData, 'AllStates');
+    end;
   finally
     LValue.Free;
   end;
 end;
 
 /// Nesne ağacı ve ara metin kurulmaz: yanıt doğrudan bayt olarak yazılır.
-class function TSaleJson.Write(AOffers: TList<TSaleOffer>): TBytes;
+class function TSaleJson.Write(AOffers: TList<TSaleOffer>; AIsInternal: Boolean): TBytes;
 var
   LIndex: Integer;
   LOffer: TSaleOffer;
@@ -252,20 +260,23 @@ begin
     LText.AddNumber('{"HotelID":', LOffer.HotelID);
     LText.AddNumber(',"ContractID":', LOffer.ContractID);
     LText.AddNumber(',"RevisionID":', LOffer.RevisionID);
-    LText.AddNumber(',"BuyingContractID":', LOffer.BuyingContractID);
-    LText.AddNumber(',"BuyingRevisionID":', LOffer.BuyingRevisionID);
     LText.AddNumber(',"RoomID":', LOffer.RoomID);
     LText.AddNumber(',"BoardID":', LOffer.BoardID);
     LText.AddNumber(',"CurrencyID":', LOffer.CurrencyID);
     LText.AddNumber(',"ContractPaxID":', LOffer.ContractPaxID);
-    LText.AddNumber(',"BuyingPaxID":', LOffer.BuyingPaxID);
     LText.AddNumber(',"Adult":', LOffer.Adult);
     LText.AddNumber(',"Child":', LOffer.Child);
     LText.AddNumber(',"Infant":', LOffer.Infant);
     LText.AddAmount(',"SellingTotal":', LOffer.HasSelling, LOffer.SellingTotal);
-    LText.AddAmount(',"BuyingTotal":', LOffer.HasBuying, LOffer.BuyingTotal);
     LText.AddNumber(',"FreeRooms":', LOffer.FreeRooms);
-    LText.AddNumber(',"State":', LOffer.State);
+    if AIsInternal then
+    begin
+      LText.AddNumber(',"BuyingContractID":', LOffer.BuyingContractID);
+      LText.AddNumber(',"BuyingRevisionID":', LOffer.BuyingRevisionID);
+      LText.AddNumber(',"BuyingPaxID":', LOffer.BuyingPaxID);
+      LText.AddAmount(',"BuyingTotal":', LOffer.HasBuying, LOffer.BuyingTotal);
+      LText.AddNumber(',"State":', LOffer.State);
+    end;
     LText.Add('}');
   end;
   LText.AddNumber('],"total":', AOffers.Count);

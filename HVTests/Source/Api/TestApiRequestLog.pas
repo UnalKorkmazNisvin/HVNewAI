@@ -28,6 +28,8 @@ type
     procedure IsExpired_IgnoresUnknownNamesAndZeroRetention;
     [Test]
     procedure RequestID_IsPerThreadValue;
+    [Test]
+    procedure IsSearchPath_MatchesSaleSearches;
   end;
 
 implementation
@@ -101,6 +103,13 @@ begin
     TApiLog.SetRequestID('');
   end;
   Assert.AreEqual('', TApiLog.RequestID);
+end;
+
+procedure TApiRequestLogTests.IsSearchPath_MatchesSaleSearches;
+begin
+  Assert.IsTrue(TApiSearchSummary.IsSearchPath('/hv/api/sales/search'));
+  Assert.IsTrue(TApiSearchSummary.IsSearchPath('/hv/api/Integration/Search'));
+  Assert.IsFalse(TApiSearchSummary.IsSearchPath('/hv/api/sales/status'));
 end;
 
 end.

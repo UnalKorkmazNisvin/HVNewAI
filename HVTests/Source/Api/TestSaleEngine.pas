@@ -43,6 +43,10 @@ type
     procedure Json_RejectsMissingArrival;
     [Test]
     procedure Json_WritesAmounts;
+    [Test]
+    procedure Json_IntegratorIsBoundToKey;
+    [Test]
+    procedure Json_IntegratorSeesNoBuyingPrice;
   end;
 
 implementation
@@ -279,13 +283,49 @@ end;
 procedure TSaleEngineTests.Json_WritesAmounts;
 var
   LOffer: TSaleOffer;
+  LText: string;
 begin
   LOffer := Default(TSaleOffer);
   LOffer.HasSelling := True;
   LOffer.SellingTotal := 1234056;
   FOffers.Add(LOffer);
-  Assert.Contains(TEncoding.UTF8.GetString(TSaleJson.Write(FOffers)),
-    '"SellingTotal":1234.056,"BuyingTotal":null');
+  LText := TEncoding.UTF8.GetString(TSaleJson.Write(FOffers));
+  Assert.Contains(LText, '"SellingTotal":1234.056');
+  Assert.Contains(LText, '"BuyingTotal":null');
+end;
+
+/// Entegratör: operatör ve satış günü istekten alınmaz, iç kullanım alanları okunmaz.
+procedure TSaleEngineTests.Json_IntegratorIsBoundToKey;
+var
+  LRequest: TSaleRequest;
+begin
+  LRequest := TSaleJson.Parse('{"ArrivalDate":"2027-06-19","SoldDate":"2026-01-01","Nights":7,"Adult":2,'
+    + '"AllStates":true,"IsCompanyCard":true,"IsExpedient":true}', 46382, 1125);
+  Assert.AreEqual(1125, LRequest.Query.OperatorID);
+  Assert.AreEqual(46382, LRequest.Query.SoldDay);
+  Assert.IsFalse(LRequest.Query.AllStates or LRequest.Query.IsCompanyCard or LRequest.Query.IsExpedient);
+  Assert.WillRaise(
+    procedure
+    begin
+      TSaleJson.Parse('{"OperatorID":1126,"ArrivalDate":"2027-06-19","Nights":7,"Adult":2}', 46382, 1125);
+    end, ESaleRequest);
+end;
+
+procedure TSaleEngineTests.Json_IntegratorSeesNoBuyingPrice;
+var
+  LOffer: TSaleOffer;
+  LText: string;
+begin
+  LOffer := Default(TSaleOffer);
+  LOffer.HasSelling := True;
+  LOffer.SellingTotal := 1234056;
+  LOffer.HasBuying := True;
+  LOffer.BuyingTotal := 1000000;
+  FOffers.Add(LOffer);
+  LText := TEncoding.UTF8.GetString(TSaleJson.Write(FOffers, False));
+  Assert.Contains(LText, '"SellingTotal":1234.056');
+  Assert.IsFalse(LText.Contains('Buying'));
+  Assert.IsFalse(LText.Contains('State'));
 end;
 
 initialization

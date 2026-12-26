@@ -64,6 +64,8 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 | `DELETE v1/entities/{Name}/{Id}` | Token | Silinmiş işaretler |
 | `POST hotelfiles/upload?HotelID=&FileName=&FileDetail=&FileOrder=` | Token | Otel dosyası yükleme (`081`): gövde dosyanın kendisi (`application/octet-stream`, en çok 10 MB, aşan 413) → `{"value": FileID}`. Base64 yok; açıklama, sıra, liste ve silme `hotelfiles` entity'sindedir |
 | `GET hotelfiles/{FileID}/content` | Token | Dosyanın kendisi; `Content-Disposition` dosya adı, `X-HV-Sha256` SHA-256 özeti (hex) |
+| `POST sales/search` | Token | İç kullanım satış sorgusu (alış fiyatı da döner; Contracts okuma yetkisi). `GET sales/status`: bellek durumu |
+| `POST integration/search` | API anahtarı | Entegratör satış sorgusu: `X-Api-Key` başlığı ve `{"HotelIDs":[30961],"ArrivalDate":"2027-06-19","Nights":7,"Adult":2,"ChildAges":[7]}` → `{"items":[...],"total":n}`. Operatör anahtarınkidir, satış günü bugündür; alış bilgisi dönmez. 401 anahtar geçersiz, 429 dakikalık sınır aşıldı |
 
 `ClientType`: 1 masaüstü, 2 web, 3 mobil. Access token `Authorization: Bearer <token>` başlığıyla gönderilir.
 
@@ -106,6 +108,14 @@ netsh http add sslcert ipport=0.0.0.0:443 certhash=<parmak izi> appid={<herhangi
 ```
 
 REST https olduğunda WebSocket de aynı sertifikayla `wss` olur; ayrıca bir şey yapılmaz. Eski 2302 portu ve güvenlik duvarı kuralı artık gerekmez.
+
+## Entegratör anahtarları
+
+- `HVApiManager` → **API keys...** (`Sql\114`): operatör, ad, dakikadaki istek sınırı ve isteğe bağlı bitiş günüyle anahtar üretilir. Anahtar yalnızca o anda görünür; veritabanında SHA-256 özeti durur. Kaybolursa yenisi üretilir, eskisi iptal edilir.
+- İptal ve süre sonu servise en geç yaklaşık 30 saniyede yansır (geçerli anahtarlar bellektedir; veritabanına ulaşılamazsa son okunan anahtarlar geçerli kalır).
+- Anahtarın sınırı yalnızca `integration/...` yolunda geçerlidir ve IP başına genel sınırın yerine geçer.
+- Anahtar her istekte açık gider: uç dışarıya yalnızca HTTPS ile açılmalıdır.
+- Başarılı satış aramaları tek tek loglanmaz; çağıran başına dakikada bir `Search summary: key=3 count=... avg=... max=...` satırı yazılır. Yavaş ve hatalı istekler tek tek yazılır.
 
 ## Doğrulanacak noktalar (ilk derlemede)
 

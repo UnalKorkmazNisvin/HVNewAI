@@ -25,6 +25,7 @@ type
     miInstall: TMenuItem;
     miSep2: TMenuItem;
     miSettings: TMenuItem;
+    miApiKeys: TMenuItem;
     miImportLegacy: TMenuItem;
     miOpenLogs: TMenuItem;
     miSep3: TMenuItem;
@@ -37,6 +38,7 @@ type
     procedure miRestartClick(Sender: TObject);
     procedure miInstallClick(Sender: TObject);
     procedure miSettingsClick(Sender: TObject);
+    procedure miApiKeysClick(Sender: TObject);
     procedure miImportLegacyClick(Sender: TObject);
     procedure miOpenLogsClick(Sender: TObject);
     procedure miExitClick(Sender: TObject);
@@ -163,6 +165,11 @@ end;
 procedure TfrmManagerMain.miSettingsClick(Sender: TObject);
 begin
   RunAction(C_SWITCH_SETTINGS);
+end;
+
+procedure TfrmManagerMain.miApiKeysClick(Sender: TObject);
+begin
+  RunAction(C_SWITCH_APIKEYS);
 end;
 
 procedure TfrmManagerMain.miImportLegacyClick(Sender: TObject);

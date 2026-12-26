@@ -16,9 +16,12 @@ uses
   uAiClaude in 'Source\Core\uAiClaude.pas',
   uAuthRepository in 'Source\Server\uAuthRepository.pas',
   uAuthMigration in 'Source\Server\uAuthMigration.pas',
+  uApiKeys in 'Source\Core\uApiKeys.pas',
+  uApiKeyRepository in 'Source\Server\uApiKeyRepository.pas',
   uServiceControl in 'Source\Manager\uServiceControl.pas',
   uManagerActions in 'Source\Manager\uManagerActions.pas',
   fManagerSettings in 'Source\Manager\fManagerSettings.pas' {frmManagerSettings},
+  fManagerApiKeys in 'Source\Manager\fManagerApiKeys.pas' {frmManagerApiKeys},
   fManagerMain in 'Source\Manager\fManagerMain.pas' {frmManagerMain};
 
 {$R *.res}
@@ -33,7 +36,7 @@ begin
   Application.Initialize;
   Application.Title := 'HappyVerse API Manager';
 
-  // Yükseltilmiş yardımcı çağrı (/start, /stop, /restart, /settings, /import, /installsvc):
+  // Yükseltilmiş yardımcı çağrı (/start, /stop, /restart, /settings, /import, /installsvc, /apikeys):
   // işlemi yapar ve kapanır; bildirim alanı simgesi oluşturmaz.
   if TManagerActions.HandleCommandLine then
     Exit;

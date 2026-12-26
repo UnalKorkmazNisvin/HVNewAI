@@ -29,6 +29,10 @@ type
     [Test]
     procedure IsAuthPath_MatchesSignInEndpoints;
     [Test]
+    procedure IsIntegrationPath_MatchesOnlyIntegration;
+    [Test]
+    procedure Counter_LimitCanDifferPerKey;
+    [Test]
     procedure RetryAfterSeconds_RoundsUp;
   end;
 
@@ -189,6 +193,31 @@ begin
   Assert.IsTrue(TApiRateLimitMiddleware.IsAuthPath('/hv/api/auth/change-password'));
   Assert.IsFalse(TApiRateLimitMiddleware.IsAuthPath('/hv/api/auth/me'));
   Assert.IsFalse(TApiRateLimitMiddleware.IsAuthPath('/hv/api/entities/list'));
+end;
+
+procedure TApiRateLimitTests.IsIntegrationPath_MatchesOnlyIntegration;
+begin
+  Assert.IsTrue(TApiRateLimitMiddleware.IsIntegrationPath('/hv/api/Integration/search'));
+  Assert.IsFalse(TApiRateLimitMiddleware.IsIntegrationPath('/hv/api/sales/search'));
+  Assert.IsFalse(TApiRateLimitMiddleware.IsIntegrationPath('/hv/api/auth/login'));
+end;
+
+procedure TApiRateLimitTests.Counter_LimitCanDifferPerKey;
+var
+  LCounter: TApiRateCounter;
+  LFirst: Boolean;
+  LRetry: UInt64;
+begin
+  LCounter := TApiRateCounter.Create(0, 60000);
+  try
+    Assert.IsTrue(LCounter.TryAcquireLimit('key:1', 1, C_BASE, LRetry, LFirst));
+    Assert.IsFalse(LCounter.TryAcquireLimit('key:1', 1, C_BASE, LRetry, LFirst));
+    Assert.IsTrue(LCounter.TryAcquireLimit('key:2', 2, C_BASE, LRetry, LFirst));
+    Assert.IsTrue(LCounter.TryAcquireLimit('key:2', 2, C_BASE, LRetry, LFirst));
+    Assert.IsFalse(LCounter.TryAcquireLimit('key:2', 2, C_BASE, LRetry, LFirst));
+  finally
+    LCounter.Free;
+  end;
 end;
 
 procedure TApiRateLimitTests.RetryAfterSeconds_RoundsUp;

@@ -7,9 +7,11 @@ type
   /// bu işlemler için kendini ilgili parametreyle yükseltilmiş (UAC) olarak yeniden başlatır.
   TManagerActions = class
   strict private
+    class procedure ConnectDatabase; static;
     class procedure Execute(const ASwitch: string); static;
     class procedure ImportLegacy; static;
     class procedure InstallService; static;
+    class procedure ShowApiKeys; static;
     class procedure ShowSettings; static;
   public
     /// İşlemi yükseltilmiş (UAC) ayrı bir süreçte başlatır. Kullanıcı UAC penceresinde vazgeçerse False döner.
@@ -25,6 +27,7 @@ const
   C_SWITCH_SETTINGS = 'settings';
   C_SWITCH_IMPORT   = 'import';
   C_SWITCH_INSTALL  = 'installsvc';
+  C_SWITCH_APIKEYS  = 'apikeys';
 
 implementation
 
@@ -41,11 +44,12 @@ uses
   uApiSettings,
   uAuthMigration,
   uServiceControl,
+  fManagerApiKeys,
   fManagerSettings;
 
 const
-  C_SWITCHES: array [0 .. 5] of string = (C_SWITCH_START, C_SWITCH_STOP, C_SWITCH_RESTART,
-    C_SWITCH_SETTINGS, C_SWITCH_IMPORT, C_SWITCH_INSTALL);
+  C_SWITCHES: array [0 .. 6] of string = (C_SWITCH_START, C_SWITCH_STOP, C_SWITCH_RESTART,
+    C_SWITCH_SETTINGS, C_SWITCH_IMPORT, C_SWITCH_INSTALL, C_SWITCH_APIKEYS);
   C_SHELL_EXECUTE_MIN_SUCCESS = 32;
 
 class function TManagerActions.RunElevated(const ASwitch: string): Boolean;
@@ -86,14 +90,11 @@ begin
     RaiseLastOSError;
 end;
 
-class procedure TManagerActions.ImportLegacy;
+/// Çağıran iş bitince TApiRuntime.Finalize çağırır.
+class procedure TManagerActions.ConnectDatabase;
 var
-  LCount: Integer;
   LSettings: TApiSettings;
 begin
-  if MessageDlg('Legacy password values in system.Users will be imported into the new credential table.' + sLineBreak +
-    'Only users without a credential record are processed. Continue?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
-    Exit;
   LSettings := TApiSettings.Load(ApiSettingsFileName);
   try
     LSettings.Validate;
@@ -103,8 +104,35 @@ begin
   end;
   // Bu noktadan sonra LSettings'in sahibi TApiRuntime'dır.
   TApiRuntime.Initialize(LSettings);
+  TApiDatabase.Configure(LSettings);
+end;
+
+class procedure TManagerActions.ShowApiKeys;
+var
+  LForm: TfrmManagerApiKeys;
+begin
   try
-    TApiDatabase.Configure(LSettings);
+    ConnectDatabase;
+    LForm := TfrmManagerApiKeys.Create(nil);
+    try
+      LForm.ShowModal;
+    finally
+      LForm.Free;
+    end;
+  finally
+    TApiRuntime.Finalize;
+  end;
+end;
+
+class procedure TManagerActions.ImportLegacy;
+var
+  LCount: Integer;
+begin
+  if MessageDlg('Legacy password values in system.Users will be imported into the new credential table.' + sLineBreak +
+    'Only users without a credential record are processed. Continue?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+  try
+    ConnectDatabase;
     LCount := TAuthMigration.ImportLegacyPasswords;
   finally
     TApiRuntime.Finalize;
@@ -125,7 +153,9 @@ begin
   else if ASwitch = C_SWITCH_IMPORT then
     ImportLegacy
   else if ASwitch = C_SWITCH_INSTALL then
-    InstallService;
+    InstallService
+  else if ASwitch = C_SWITCH_APIKEYS then
+    ShowApiKeys;
 end;
 
 class function TManagerActions.HandleCommandLine: Boolean;

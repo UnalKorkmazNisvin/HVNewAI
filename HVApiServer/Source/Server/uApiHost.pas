@@ -123,10 +123,10 @@ begin
     // ve [Authorize] işaretli uçlara erişemez.
     LModule.AddMiddleware(TJwtMiddleware.Create(TApiRuntime.JwtSecret));
     // İstek sınırı JWT'den sonra: token taşıyan istek kullanıcı, anonim istek IP başına sayılır (429 + Retry-After).
-    if (LSettings.RateLimitPerMinute > 0) or (LSettings.AuthRateLimitPerMinute > 0) then
-      LModule.AddMiddleware(TApiRateLimitMiddleware.Create(LSettings.RateLimitPerMinute,
-        LSettings.AuthRateLimitPerMinute))
-    else
+    // Ayarlar 0 olsa da eklenir: API anahtarlarının kendi sınırı vardır.
+    LModule.AddMiddleware(TApiRateLimitMiddleware.Create(LSettings.RateLimitPerMinute,
+      LSettings.AuthRateLimitPerMinute));
+    if (LSettings.RateLimitPerMinute <= 0) and (LSettings.AuthRateLimitPerMinute <= 0) then
       TApiLog.Warn('Rate limiting is disabled (rateLimitPerMinute and authRateLimitPerMinute are 0)');
     // Anlık bildirimler (İ3): WebSocket el sıkışması aynı http.sys adresine gelir (GET realtime/ws). Middleware
     // yalnızca yükseltmeyi hazırlar; kimlik ve kaynak denetimi RealtimeServiceImp'tedir (AllowedOrigins boş).

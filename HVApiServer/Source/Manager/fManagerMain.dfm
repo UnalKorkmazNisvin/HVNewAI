@@ -51,6 +51,10 @@ object frmManagerMain: TfrmManagerMain
       Caption = 'Settings...'
       OnClick = miSettingsClick
     end
+    object miApiKeys: TMenuItem
+      Caption = 'API keys...'
+      OnClick = miApiKeysClick
+    end
     object miImportLegacy: TMenuItem
       Caption = 'Import legacy passwords...'
       OnClick = miImportLegacyClick

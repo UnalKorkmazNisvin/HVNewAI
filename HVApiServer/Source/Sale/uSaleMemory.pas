@@ -38,6 +38,8 @@ type
     FCatalogAt: UInt64;
     FCatalogVersion: Int64;
     FFailed: Boolean;
+    FKeysAt: UInt64;
+    FKeysFailed: Boolean;
     FLoadedDay: Integer;
     FStatus: TSaleMemoryStatus;
     FStatusLock: TCriticalSection;
@@ -53,6 +55,7 @@ type
     procedure ReadCatalogChanges(AConnection: TFDConnection);
     function ReadVersion(AConnection: TFDConnection): Int64;
     procedure Refresh;
+    procedure RefreshKeys;
     procedure UpdateStatus(AIsLoad: Boolean);
   protected
     procedure Execute; override;
@@ -78,6 +81,8 @@ uses
   FireDAC.Stan.Option,
   FireDAC.Stan.Param,
   uApiDatabase,
+  uApiKeyRepository,
+  uApiKeys,
   uApiLog,
   uApiStoredProc,
   uSaleLoader;
@@ -253,6 +258,8 @@ begin
   NameThreadForDebugging('SaleMemory');
   while not Terminated do
   begin
+    if (FKeysAt = 0) or (GetTickCount64 - FKeysAt >= C_CATALOG_MS) then
+      RefreshKeys;
     LWait := C_ALLOTMENT_MS;
     try
       if (FLoadedDay = 0) or ((Trunc(Now) > FLoadedDay) and (HourOf(Now) >= C_RELOAD_HOUR)) then
@@ -276,6 +283,37 @@ begin
     if not Terminated then
       FWakeEvent.WaitFor(LWait);
   end;
+end;
+
+/// Entegratör anahtarları. Hatası aramayı durdurmaz; okunamazsa son okunan anahtarlar geçerli kalır.
+procedure TSaleMemory.RefreshKeys;
+var
+  LConnection: TFDConnection;
+  LRepository: TApiKeyRepository;
+begin
+  try
+    LConnection := TApiDatabase.NewConnection;
+    try
+      LRepository := TApiKeyRepository.Create(LConnection);
+      try
+        TApiKeys.Replace(LRepository.ListActive);
+        LRepository.Touch(TApiKeys.TakeUsed);
+      finally
+        LRepository.Free;
+      end;
+    finally
+      LConnection.Free;
+    end;
+    FKeysFailed := False;
+  except
+    on E: Exception do
+    begin
+      if not FKeysFailed then
+        TApiLog.Error('API keys could not be read: ' + E.ClassName + ': ' + E.Message);
+      FKeysFailed := True;
+    end;
+  end;
+  FKeysAt := GetTickCount64;
 end;
 
 /// Kontenjanın güncel sürümü. Değişiklikler bu sürümden sonra okunur; araya giren değişiklik iki kez uygulanabilir,
