@@ -75,6 +75,7 @@ BEGIN
 
         EXECUTE sys.sp_executesql @Clear;
 
+        -- Yinelenen günden en düşük kontenjan kalır: eski satış denetimi de satırlardan birinin yetmemesini yeterli sayar.
         INSERT INTO [contract].[AllotmentStage] WITH (TABLOCK)
                ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Allotment], [SingleUse], [Guaranteed],
                 [Sold], [ReleaseDays], [MinStay], [IsStopped])
@@ -87,7 +88,7 @@ BEGIN
                       CONVERT(bit, ISNULL(O.[StopsSale], 0)) AS [IsStopped],
                       ROW_NUMBER() OVER (PARTITION BY C.[HotelID], V.[OperatorID], O.[Date], O.[ContractID],
                                                       O.[RoomID]
-                                         ORDER BY O.[CountID] DESC) AS [No]
+                                         ORDER BY ISNULL(O.[Allotment], 0), O.[CountID] DESC) AS [No]
                FROM   #Contracts AS C
                       INNER JOIN [HAPPYCONTRACTS].[tscontract].[RoomCounts] AS O
                               ON  O.[ContractID] = C.[ContractID]
@@ -120,7 +121,7 @@ BEGIN
         IF @Source <> @Staged
             INSERT INTO @Warnings ([Kind], [ContractID], [Detail])
             VALUES ('DayDuplicate', 0, CONCAT(@Source - @Staged, N' rows of the old system repeat a day (or changed ',
-                                              N'during the import); the newest one was used.'));
+                                              N'during the import); the lowest allotment was used.'));
 
         /* ---------- Günler: kontratla karşılaştırma ----------
            Beklenen gün sayısı [FitContractAllotments] ile aynı kuraldandır. */

@@ -7,7 +7,8 @@
      - Menü      : 10247 'contracts' ekranını Yield sekmesiyle açar
      - Metinler  : ekranın metinleri label'larda (1003) İngilizce ve Türkçe olarak vardır
      - Karşılaştırma: kontrat ve tür başına gün sayısı ile kontenjan, satılan, release, minimum konaklama ve stop
-                   toplamları eski RoomCounts ile aynıdır (aktarımdan sonra eskide değişen kontratlar fark verebilir)
+                   toplamları eski RoomCounts ile aynıdır; eskide yinelenen günden en düşük kontenjan
+                   sayılır (aktarımdan sonra eskide değişen kontratlar fark verebilir)
      - Veri      : işlemlerin türü tanınır, satırları otelin kontratınındır
      - Geçmiş    : aynı günün art arda iki sürümü aynı değeri taşımaz (rastgele bir otel)
      - Hız       : bir ayın tablosu ve bir günün geçmişi; süreler bilgi içindir
@@ -80,24 +81,26 @@ FROM  (VALUES (N'Yield Management'), (N'Remaining'), (N'Whole Contract'), (N'All
                     ORDER BY C.[CaptionID]) AS C;
 
 /* ---------- Eski sistemle karşılaştırma: kontrat x tür ---------- */
-SELECT O.[ContractID], IIF(O.[Type] = 101, 0, 1) AS [IsOperator], COUNT_BIG(*) AS [Days],
-       SUM(CONVERT(bigint, ISNULL(O.[Allotment], 0))) AS [Allotment],
-       SUM(CONVERT(bigint, ISNULL(O.[SoldAllotment], 0))) AS [Sold],
-       SUM(CONVERT(bigint, ISNULL(O.[ReleaseDay], 0))) AS [ReleaseDays],
-       SUM(CONVERT(bigint, ISNULL(O.[MinimumStay], 0))) AS [MinStay],
-       SUM(CONVERT(bigint, IIF(O.[StopsSale] > 0, 1, 0))) AS [Stopped]
+SELECT D.[ContractID], D.[IsOperator], COUNT_BIG(*) AS [Days], SUM(CONVERT(bigint, D.[Allotment])) AS [Allotment],
+       SUM(CONVERT(bigint, D.[Sold])) AS [Sold], SUM(CONVERT(bigint, D.[ReleaseDays])) AS [ReleaseDays],
+       SUM(CONVERT(bigint, D.[MinStay])) AS [MinStay], SUM(CONVERT(bigint, D.[IsStopped])) AS [Stopped]
 INTO   #Old
-FROM   [contract].[Contracts] AS C
-       INNER JOIN [HAPPYCONTRACTS].[tscontract].[RoomCounts] AS O
-               ON  O.[ContractID] = C.[ContractID]
-               AND O.[Type] IN (101, 103)
-               AND O.[IsActive] = 1
-               AND O.[Status] = 1
-               AND O.[PromoID] = 0
-               AND O.[Date] >= @FirstDate
-WHERE  C.[Active] = 1
-AND    C.[ContractID] < 1000001
-GROUP BY O.[ContractID], IIF(O.[Type] = 101, 0, 1);
+FROM  (SELECT O.[ContractID], IIF(O.[Type] = 101, 0, 1) AS [IsOperator], MIN(ISNULL(O.[Allotment], 0)) AS [Allotment],
+              MAX(ISNULL(O.[SoldAllotment], 0)) AS [Sold], MAX(ISNULL(O.[ReleaseDay], 0)) AS [ReleaseDays],
+              MAX(ISNULL(O.[MinimumStay], 0)) AS [MinStay], MAX(IIF(O.[StopsSale] > 0, 1, 0)) AS [IsStopped]
+       FROM   [contract].[Contracts] AS C
+              INNER JOIN [HAPPYCONTRACTS].[tscontract].[RoomCounts] AS O
+                      ON  O.[ContractID] = C.[ContractID]
+                      AND O.[Type] IN (101, 103)
+                      AND O.[IsActive] = 1
+                      AND O.[Status] = 1
+                      AND O.[PromoID] = 0
+                      AND O.[Date] >= @FirstDate
+       WHERE  C.[Active] = 1
+       AND    C.[ContractID] < 1000001
+       GROUP BY O.[ContractID], O.[RoomID], O.[Date], IIF(O.[Type] = 101, 0, 1),
+                IIF(O.[Type] = 101, 0, O.[OperatorID])) AS D
+GROUP BY D.[ContractID], D.[IsOperator];
 
 SELECT A.[ContractID], IIF(A.[OperatorID] = 0, 0, 1) AS [IsOperator], COUNT_BIG(*) AS [Days],
        SUM(CONVERT(bigint, A.[Allotment])) AS [Allotment], SUM(CONVERT(bigint, A.[Sold])) AS [Sold],
