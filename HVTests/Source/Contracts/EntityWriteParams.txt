@@ -29,6 +29,7 @@ contractactionpayments=ActionID,IsBuying,OperatorID,PaymentDate,PaymentRate,Repo
 contractactionrooms=ActionID,RoomID,RowVersion
 contractactions=AffectingID,AllowOverlap,Amount,AmountTypeID,ApplicationID,BoardID,Calculation,CalculationEx,CategoryID,ChildAgeFrom,ChildAgeTo,ChildAmount,ChildPlaceID,ContractID,DateFrom,DateTo,DayAgeMax,DayAgeMin,DocumentNo,IsExporting,IsObligatory,NoteID,Notes,OptionID,Order,PaymentDate,PaymentRate,RelationID,Released,RowVersion,SalesFrom,SalesTo,Signed,Status,StayPay,TakenID
 contractcancellations=ContractID,DaysBefore,Nights,RowVersion
+contractcopies=BoardID,BuyingContractID,CopyActions,CopyAllotments,CopyPrices,CountryIDs,CurrencyID,DateFrom,DateTo,InfantAge,MarketID,Notes,OperatorID,PriceRate,Remarks,SalesFrom,SalesTo,SeasonID,Signed,SourceContractID,SourceRevisionID,UsageID
 contractperiods=ChangeID,DateFrom,DateTo,MainPeriodID,MinStay,ReleaseDays,RevisionID,RowVersion
 contractratepaxes=AdultMultiply,AdultRate,AllPeriods,ChildMultiply,ChildRate,ContractPaxID,PeriodID,RowVersion
 contractrates=BaseFormula,BaseRate,ContractRoomID,PeriodID,RowVersion

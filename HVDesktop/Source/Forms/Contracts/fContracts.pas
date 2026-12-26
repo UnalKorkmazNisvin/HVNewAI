@@ -28,6 +28,12 @@ type
 
   TContractItems = TObjectList<TJSONObject>;
 
+const
+  /// Kopyalama penceresine verilen seçim listesine eklenen tür: kaynağın revizyonları (fContractCopy).
+  C_KIND_REVISION = 'Revision';
+
+type
+
   /// Otel kontratları (form 10239 Contract Monitor, 10240 Contract Entry, 10242 Contract Periods, 10241 Contract Rooms,
   /// 10243 Contract Rates, 10244 Actions, 10245 Special Offers ve 10247 Yield; Sql\093, 096, 099, 102, 107). Üstte
   /// kontrat listesi:
@@ -36,12 +42,14 @@ type
   /// Cancellation Terms sekmeleri; Periods, Rooms, Rates, Actions ve Yield formları ekranı kendi sekmesiyle açar. Special Offers da Actions sekmesidir, yalnızca
   /// SPO'ları listeler. Dönemler, odalar ve fiyatlar seçili revizyonun; kişi kombinasyonları ve operatör payları seçili
   /// odanındır. Aksiyonlar revizyona değil kontrata bağlıdır.
-  /// Ekran yalnızca görüntüler: kontrat girişi 5. aşamaya kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi
+  /// Copy Contract seçili kontrattan yeni taslak açar (fContractCopy; Sql\115). Bunun dışında ekran görüntüler:
+  /// kontrat girişi geçişe kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi, kopyalama dahil,
   /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
   TfrmContracts = class(TForm)
     pnlHeader: TPanel;
     lblTitle: TLabel;
     lblInfo: TLabel;
+    btnCopy: TButton;
     btnRefresh: TButton;
     pnlFilter: TPanel;
     edtSearch: TEdit;
@@ -102,6 +110,7 @@ type
     grdCancellations: TDrawGrid;
     lblViewOnly: TLabel;
     tmrSearch: TTimer;
+    procedure btnCopyClick(Sender: TObject);
     procedure btnNextClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
@@ -124,6 +133,10 @@ type
     FPage: Integer;
     FTotal: Integer;
     FRecordID: Integer;
+    /// Seçili kontratın sunucudan gelen kaydı; kopyalama penceresi alanlarını buradan alır.
+    FRecord: TJSONObject;
+    /// Liste okununca seçilecek kontrat (yeni açılan kopya).
+    FSelectID: Integer;
     FRevisions: TContractItems;
     FPeriods: TContractItems;
     FRooms: TContractItems;
@@ -175,6 +188,7 @@ type
     procedure ClearRecord;
     procedure FillFilter(ABox: TComboBox; const ATitle: string; const AKind: string; var AIDs: TArray<Integer>);
     function FilterJson: string;
+    procedure FindContract(AID: Integer);
     function HasFilter: Boolean;
     procedure ListLoaded(const AJson: string; const AError: string);
     procedure ListSelected(Sender: TObject);
@@ -246,7 +260,9 @@ uses
   uJsonHelper,
   uLocalizer,
   uNavPane,
-  uShortcuts;
+  uShortcuts,
+  uUserGrants,
+  fContractCopy;
 
 const
   C_ENTITY_CONTRACTS     = 'contracts';
@@ -276,6 +292,7 @@ const
   C_AMOUNT_PERCENT       = 14041;
   C_RELATION_BETWEEN     = 13982;
   C_KEY_CONTRACT         = 'ContractID';
+  C_FORM_CONTRACT_ENTRY  = 10240;   // Contract Entry: yeni kontratın yetkisi
   C_VIEW_CHOICES         = 1;
   C_NO_ID                = 0;
   C_FIRST_PAGE           = 1;
@@ -592,6 +609,7 @@ begin
     edtSearch.OnChange := nil;
   if pgcDetails <> nil then
     pgcDetails.OnChange := nil;
+  FRecord.Free;
   FRevisions.Free;
   FPeriods.Free;
   FRooms.Free;
@@ -653,6 +671,8 @@ begin
   lblRateLegend.Font.Color  := C_NAV_COLOR_SUBTLE;
   lblRateLegend.Caption     := TLocalizer.Text('Contracts.PriceLegend',
     '* multiplier of the period, ! price typed by hand');
+  btnCopy.Caption          := TLocalizer.Text('Contracts.Copy', 'Copy Contract');
+  btnCopy.Visible          := TUserGrants.Can(C_FORM_CONTRACT_ENTRY, gaCreate);
   btnPrevious.Hint         := TLocalizer.Caption(C_CAP_PREVIOUS, 'Previous');
   btnNext.Hint             := TLocalizer.Caption(C_CAP_NEXT, 'Next');
   FRevisions := TContractItems.Create(True);
@@ -843,6 +863,7 @@ var
 begin
   LIdle := not Busy;
   btnRefresh.Enabled  := LIdle;
+  btnCopy.Enabled     := LIdle and (FRecord <> nil);
   btnPrevious.Enabled := LIdle and (FPage > C_FIRST_PAGE);
   btnNext.Enabled     := LIdle and (FPage * C_PAGE_SIZE < FTotal);
 end;
@@ -1137,9 +1158,15 @@ begin
   finally
     LRoot.Free;
   end;
-  FListGrid.SetRows(LRows, FRecordID);
+  if FSelectID = C_NO_ID then
+    FListGrid.SetRows(LRows, FRecordID)
+  else
+    FListGrid.SetRows(LRows, FSelectID);
   if FListGrid.CurrentID = C_NO_ID then
-    ClearRecord;
+    ClearRecord
+  else if FSelectID <> C_NO_ID then
+    LoadRecord(FSelectID);
+  FSelectID := C_NO_ID;
   LFirst := (FPage - 1) * C_PAGE_SIZE;
   if Length(LRows) > 0 then
   begin
@@ -1207,6 +1234,50 @@ begin
     LoadRecord(FRecordID);
 end;
 
+// Seçili kontratın kopyası; kopyalama penceresi kaynağın revizyonlarını da seçim listesi olarak alır.
+procedure TfrmContracts.btnCopyClick(Sender: TObject);
+var
+  LChoice: TContractChoice;
+  LChoices: TArray<TContractChoice>;
+  LFirstID: Integer;
+  LItem: TJSONObject;
+  LNewID: Integer;
+begin
+  if Busy or (FRecord = nil) then
+    Exit;
+  LChoices := Copy(FChoices);
+  LFirstID := C_NO_ID;
+  for LItem in FRevisions do
+  begin
+    LChoice.Kind := C_KIND_REVISION;
+    LChoice.ID   := TJsonHelper.Int(LItem, C_FIELD_REVISION_ID);
+    LChoice.Name := Format('%s | %s - %s', [RevisionText(TJsonHelper.Int(LItem, C_FIELD_REVISION_NO)),
+      TJsonHelper.Str(LItem, C_FIELD_DATE_FROM), TJsonHelper.Str(LItem, C_FIELD_DATE_TO)]);
+    LChoices := LChoices + [LChoice];
+    if TJsonHelper.Int(LItem, C_FIELD_REVISION_NO) = 0 then
+      LFirstID := LChoice.ID;
+  end;
+  LNewID := TfrmContractCopy.Execute(FRecord, LChoices, LFirstID);
+  if LNewID <> C_NO_ID then
+    FindContract(LNewID);
+end;
+
+// Kontratı süzgeçlere takılmadan gösterir: liste onun numarasıyla aranır, okununca seçilir (ListLoaded).
+procedure TfrmContracts.FindContract(AID: Integer);
+begin
+  ShowInfo('');
+  ClearRecord;
+  cmbSeason.ItemIndex   := 0;
+  cmbOperator.ItemIndex := 0;
+  cmbUsage.ItemIndex    := 0;
+  cmbStatus.ItemIndex   := 0;
+  edtSearch.Text        := IntToStr(AID);
+  tmrSearch.Enabled     := False;
+  FPage     := C_FIRST_PAGE;
+  FSelectID := AID;
+  LoadList;
+end;
+
 procedure TfrmContracts.ListSelected(Sender: TObject);
 begin
   ShowInfo('');
@@ -1219,6 +1290,7 @@ end;
 procedure TfrmContracts.ClearRecord;
 begin
   FRecordID := C_NO_ID;
+  FreeAndNil(FRecord);
   FRevisions.Clear;
   FPeriods.Clear;
   FRooms.Clear;
@@ -1251,6 +1323,7 @@ begin
     FYield.Clear;
   FShareGrid.SetRows(nil, C_NO_ID);
   FCancellationGrid.SetRows(nil, C_NO_ID);
+  UpdateButtons;
 end;
 
 procedure TfrmContracts.LoadRecord(AID: Integer);
@@ -1330,6 +1403,7 @@ begin
       FYield.Load(pgcDetails.ActivePage = tabYield);
       pgcDetails.Visible := True;
       SizeGrids;
+      UpdateButtons;
     end;
   finally
     LRoot.Free;
@@ -1370,6 +1444,8 @@ var
 
 begin
   FRecordID    := TJsonHelper.Int(ARecord, C_KEY_CONTRACT);
+  FreeAndNil(FRecord);
+  FRecord      := TJSONObject(ARecord.Clone);
   LBuying      := NumberText(ARecord, 'BuyingContractID');
   LHotelSigner := JoinText(TJsonHelper.Str(ARecord, 'HotelSignedBy'), ' / ',
     TJsonHelper.Str(ARecord, 'HotelSignedByEx'));

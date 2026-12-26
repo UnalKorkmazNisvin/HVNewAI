@@ -37,12 +37,22 @@ object frmContracts: TfrmContracts
     object lblInfo: TLabel
       Left = 500
       Top = 20
-      Width = 576
+      Width = 416
       Height = 17
       Alignment = taRightJustify
       Anchors = [akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
+    end
+    object btnCopy: TButton
+      Left = 930
+      Top = 14
+      Width = 150
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Copy Contract'
+      TabOrder = 1
+      OnClick = btnCopyClick
     end
     object btnRefresh: TButton
       Tag = 10241

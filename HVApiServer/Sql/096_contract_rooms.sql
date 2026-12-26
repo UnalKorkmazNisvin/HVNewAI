@@ -644,19 +644,22 @@ END
 GO
 
 /* Yeni revizyon, kontratın kendinden önceki son revizyonunun dönemleri, odaları ve fiyatlarıyla başlar. Yeni tarihlerin dışında
-   kalan dönem alınmaz; fiyatı alınan dönem dışarıda kaldıysa onu kullanan ilk dönem yerine geçer. İç yordam. */
+   kalan dönem alınmaz; fiyatı alınan dönem dışarıda kaldıysa onu kullanan ilk dönem yerine geçer. İç yordam.
+   Kontrat kopyalama (115) başka kontratın revizyonunu @SourceID ile verir; @Years dönemleri o kadar yıl kaydırır.
+   Bitişik dönemler bitişik kalır: dönem, sonrakinin kaydırılmış başlangıcından bir gün önce biter (29 Şubat). */
 CREATE OR ALTER PROCEDURE [contract].[CopyRevisionRows]
 (
     @RevisionID   int,
     @UserId       int,
-    @UserTerminal varchar(60)
+    @UserTerminal varchar(60),
+    @SourceID     int = NULL,
+    @Years        int = 0
 )
 AS
 BEGIN
     SET NOCOUNT ON;
 
     DECLARE @ContractID int;
-    DECLARE @SourceID   int = NULL;
     DECLARE @DateFrom   date;
     DECLARE @DateTo     date;
 
@@ -666,32 +669,41 @@ BEGIN
     FROM   [contract].[ContractRevisions] AS R
     WHERE  R.[RevisionID] = @RevisionID;
 
-    SELECT TOP (1) @SourceID = R.[RevisionID]
-    FROM   [contract].[ContractRevisions] AS R
-    WHERE  R.[ContractID] = @ContractID
-    AND    R.[RevisionID] <> @RevisionID
-    AND    R.[Active] = 1
-    ORDER BY R.[RevisionNo] DESC;
+    IF @SourceID IS NULL
+        SELECT TOP (1) @SourceID = R.[RevisionID]
+        FROM   [contract].[ContractRevisions] AS R
+        WHERE  R.[ContractID] = @ContractID
+        AND    R.[RevisionID] <> @RevisionID
+        AND    R.[Active] = 1
+        ORDER BY R.[RevisionNo] DESC;
 
     CREATE TABLE #Periods
     (
-        [NewID]    int NOT NULL PRIMARY KEY,
-        [OldID]    int NOT NULL UNIQUE,
-        [GroupID]  int NOT NULL
+        [NewID]    int  NOT NULL PRIMARY KEY,
+        [OldID]    int  NOT NULL UNIQUE,
+        [GroupID]  int  NOT NULL,
+        [DateFrom] date NOT NULL,
+        [DateTo]   date NOT NULL
     );
 
-    INSERT INTO #Periods ([NewID], [OldID], [GroupID])
-    SELECT NEXT VALUE FOR [contract].[PeriodID], P.[PeriodID], ISNULL(P.[MainPeriodID], P.[PeriodID])
-    FROM   [contract].[ContractPeriods] AS P
-    WHERE  P.[RevisionID] = @SourceID
-    AND    P.[Active] = 1
-    AND    P.[DateFrom] <= @DateTo
-    AND    P.[DateTo] >= @DateFrom;
+    INSERT INTO #Periods ([NewID], [OldID], [GroupID], [DateFrom], [DateTo])
+    SELECT NEXT VALUE FOR [contract].[PeriodID], S.[PeriodID], S.[GroupID], S.[DateFrom], S.[DateTo]
+    FROM  (SELECT P.[PeriodID], ISNULL(P.[MainPeriodID], P.[PeriodID]) AS [GroupID],
+                  DATEADD(YEAR, @Years, P.[DateFrom]) AS [DateFrom],
+                  IIF(LEAD(P.[DateFrom]) OVER (ORDER BY P.[DateFrom]) = DATEADD(DAY, 1, P.[DateTo]),
+                      DATEADD(DAY, -1, DATEADD(YEAR, @Years, LEAD(P.[DateFrom]) OVER (ORDER BY P.[DateFrom]))),
+                      DATEADD(YEAR, @Years, P.[DateTo])) AS [DateTo]
+           FROM   [contract].[ContractPeriods] AS P
+           WHERE  P.[RevisionID] = @SourceID
+           AND    P.[Active] = 1) AS S
+    WHERE  S.[DateFrom] <= @DateTo
+    AND    S.[DateTo] >= @DateFrom
+    AND    S.[DateFrom] <= S.[DateTo];
 
     INSERT INTO [contract].[ContractPeriods]
            ([PeriodID], [RevisionID], [MainPeriodID], [DateFrom], [DateTo], [MinStay], [ReleaseDays], [ChangeID],
             [CreatedBy], [CreatedTerminal])
-    SELECT N.[NewID], @RevisionID, NULLIF(M.[NewID], N.[NewID]), P.[DateFrom], P.[DateTo], P.[MinStay],
+    SELECT N.[NewID], @RevisionID, NULLIF(M.[NewID], N.[NewID]), N.[DateFrom], N.[DateTo], P.[MinStay],
            P.[ReleaseDays], P.[ChangeID], @UserId, @UserTerminal
     FROM   #Periods AS N
            INNER JOIN [contract].[ContractPeriods] AS P

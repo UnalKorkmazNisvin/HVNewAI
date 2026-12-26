@@ -98,6 +98,7 @@ uses
   fHotelFactsheets in 'Source\Forms\Common\fHotelFactsheets.pas' {frmHotelFactsheets},
   fContracts in 'Source\Forms\Contracts\fContracts.pas' {frmContracts},
   fContractYield in 'Source\Forms\Contracts\fContractYield.pas' {frmContractYield},
+  fContractCopy in 'Source\Forms\Contracts\fContractCopy.pas' {frmContractCopy},
   fChannelEdit in 'Source\Forms\Workspace\fChannelEdit.pas' {frmChannelEdit},
   fChat in 'Source\Forms\Workspace\fChat.pas' {frmChat},
   fNotifications in 'Source\Forms\Workspace\fNotifications.pas' {frmNotifications},

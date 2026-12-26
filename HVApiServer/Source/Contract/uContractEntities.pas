@@ -27,7 +27,7 @@ const
 
   // Otel kontratları (Sql\093_contract_contracts.sql; form 10240, okumada 10239 da yeter). Alt tablolar @ContractID
   // süzgeciyle okunur. Kontrat girişi eski sistemdeyken (SystemParameters 'ContractEntryOpen' = 0) kayıt 422 döner.
-  C_ENTITIES: array[0..18] of TEntityInfo = (
+  C_ENTITIES: array[0..19] of TEntityInfo = (
     // Liste @View 1 ile seçim listelerini verir; CREATE ilk fiyatı ve varsayılan paylaşımları da ekler.
     (Name: 'contracts'; Schema: C_SCHEMA; ListProc: 'GetContractsList';
      ItemProc: 'GetContractsItem'; CrudProc: 'CrudContracts'; KeyParam: 'ContractID'),
@@ -75,7 +75,11 @@ const
     (Name: 'allotmentactionitems'; Schema: C_SCHEMA; ListProc: 'GetAllotmentActionItemsList';
      ItemProc: ''; CrudProc: 'CrudAllotmentActionItems'; KeyParam: 'AllotmentActionItemID'),
     (Name: 'allotmenthistory'; Schema: C_SCHEMA; ListProc: 'GetAllotmentHistoryList';
-     ItemProc: ''; CrudProc: ''; KeyParam: 'ContractID'));
+     ItemProc: ''; CrudProc: ''; KeyParam: 'ContractID'),
+    // Kontrat kopyalama (Sql\115_contract_copy.sql). Liste @ContractID kontratının @SeasonID sezonuna kopyası için
+    // önerilen tarihleri verir; CREATE, @SourceContractID kontratından taslak bir kontrat açıp numarasını döndürür.
+    (Name: 'contractcopies'; Schema: C_SCHEMA; ListProc: 'GetContractCopiesList';
+     ItemProc: ''; CrudProc: 'CrudContractCopies'; KeyParam: 'ContractID'));
 
 class function TContractEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var
