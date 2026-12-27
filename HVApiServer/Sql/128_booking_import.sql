@@ -32,6 +32,10 @@
    Çeviri   : Hotels satırı bir odadır; Rooms > 1 olan satır tek oda olarak gelir ve listelenir. Saatler UTC'ye
               çevrilir. 1900 öncesi ve gelecekteki doğum tarihi boş bırakılır. Sıfırdan küçük kişi sayısı 0, sıfırdan
               küçük yaş boş yazılır; hepsi eski değeriyle 2. sonuçta listelenir (GuestCountInvalid, GuestAgeInvalid).
+   Odalar   : kartı olmayan Truva oda numarası (2 milyarın üstü) aynı oteldeki tek etkin kartla eşlenir: önce kartın
+              TruvaID'si; o yoksa eskinin RoomCode'u kartın RoomCode'una, RoomExCode'u kartın HotelCode'una eşitse.
+              Birden çok kart uyarsa ya da kod boşsa eşlenmez. Eşlenenler RoomCardMatched, kalanlar RoomCardMissing
+              satırlarındadır; kalanların RoomID'si NULL'dır, geceleri gelmez.
    Tutarlar : tür 101 alış, 201 satış, 999 operatörün fiyatı, 401 operatörün ödemesi (yalnızca Truva'dan gelenlerde),
               530 transfer, 590 handling. Son ikisi KeepsExtra'dan alınır; orada yoksa Truva'nın Keeps'e yazdığı
               satır alınır, varsa alınmaz (ReplacedByExtra). O satırlarda AccountingID fatura değil Truva numarasıdır.
@@ -249,7 +253,33 @@ BEGIN
                       ON X.[HotelID] = H.[HotelID];
         CREATE UNIQUE CLUSTERED INDEX [IX_RoomScope] ON #RoomScope ([BookingRoomID]);
 
-        SELECT H.[HotelsID] AS [BookingRoomID], H.[BookingID], H.[HotelID], R.[RoomID], C.[CommonID] AS [BoardID],
+        -- Kartı olmayan Truva oda numarası: aynı oteldeki tek etkin kart, önce Truva numarasıyla, o yoksa kodlarla.
+        SELECT S.[BookingRoomID], IIF(T.[Cards] > 0, T.[RoomID], K.[RoomID]) AS [RoomID]
+        INTO   #RoomCards
+        FROM   #RoomScope AS S
+               INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+                       ON H.[HotelsID] = S.[BookingRoomID]
+               CROSS APPLY (SELECT MIN(C.[RoomID]) AS [RoomID], COUNT(*) AS [Cards]
+                            FROM   [common].[Rooms] AS C
+                            WHERE  C.[HotelID] = H.[HotelID]
+                            AND    C.[TruvaID] = H.[RoomID]
+                            AND    C.[Active] = 1) AS T
+               CROSS APPLY (SELECT MIN(C.[RoomID]) AS [RoomID], COUNT(*) AS [Cards]
+                            FROM   [common].[Rooms] AS C
+                            WHERE  C.[HotelID] = H.[HotelID]
+                            AND    C.[RoomCode] = H.[RoomCode] COLLATE DATABASE_DEFAULT
+                            AND    C.[HotelCode] = H.[RoomExCode] COLLATE DATABASE_DEFAULT
+                            AND    C.[RoomCode] > ''
+                            AND    C.[HotelCode] > ''
+                            AND    C.[Active] = 1) AS K
+        WHERE  S.[Skip] IS NULL
+        AND    H.[RoomID] > 2000000000
+        AND    NOT EXISTS (SELECT 1 FROM [common].[Rooms] AS R WHERE R.[RoomID] = H.[RoomID])
+        AND    IIF(T.[Cards] > 0, T.[Cards], K.[Cards]) = 1;
+        CREATE UNIQUE CLUSTERED INDEX [IX_RoomCards] ON #RoomCards ([BookingRoomID]);
+
+        SELECT H.[HotelsID] AS [BookingRoomID], H.[BookingID], H.[HotelID],
+               ISNULL(R.[RoomID], M.[RoomID]) AS [RoomID], C.[CommonID] AS [BoardID],
                V.[RevisionID], H.[ContractID] AS [OldRevisionID], ISNULL(H.[SoldDate], B.[SoldDate]) AS [SoldDate],
                H.[ArrivalDate], H.[DepartureDate], CONVERT(smallint, IIF(H.[Adult] < 0, 0, H.[Adult])) AS [Adult],
                CONVERT(smallint, IIF(H.[Child] < 0, 0, H.[Child])) AS [Child],
@@ -270,6 +300,8 @@ BEGIN
                        ON B.[BookingID] = H.[BookingID]
                LEFT JOIN [common].[Rooms] AS R
                       ON R.[RoomID] = H.[RoomID]
+               LEFT JOIN #RoomCards AS M
+                      ON M.[BookingRoomID] = H.[HotelsID]
                LEFT JOIN [system].[Commons] AS C
                       ON C.[CommonID] = H.[BoardID]
                LEFT JOIN [contract].[ContractRevisions] AS V
@@ -671,6 +703,19 @@ BEGIN
         WHERE  R.[RoomID] IS NULL
         AND    H.[RoomID] > 0
         HAVING COUNT(*) > 0
+        UNION ALL
+        -- Bilgi: eski numara başına bir satır, bulunan kart gözle denetlenebilsin diye.
+        SELECT 'RoomCardMatched', COUNT(*),
+               CONCAT(N'The old room ', H.[RoomID], N' is the card ', R.[RoomID], N' (', C.[RoomCode], N', ',
+                      C.[HotelCode], N') of the same hotel, e.g. booking ', MAX(R.[BookingID]), N'.')
+        FROM   #Rooms AS R
+               INNER JOIN #RoomCards AS M
+                       ON M.[BookingRoomID] = R.[BookingRoomID]
+               INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+                       ON H.[HotelsID] = R.[BookingRoomID]
+               INNER JOIN [common].[Rooms] AS C
+                       ON C.[RoomID] = R.[RoomID]
+        GROUP BY H.[RoomID], R.[RoomID], C.[RoomCode], C.[HotelCode]
         UNION ALL
         SELECT 'ContractMissing', COUNT(*),
                CONCAT(N'The contract is not in this system, amounts are as in the old one, e.g. booking ',

@@ -138,6 +138,25 @@ AND    NOT EXISTS (SELECT 1 FROM [booking].[BookingRooms] AS R
 AND    NOT EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Hotels] AS Q
                    WHERE Q.[HotelsID] = H.[ReferenceID] AND Q.[BookingID] = H.[BookingID] AND Q.[IsActive] = 1);
 
+-- Kartı olmayan Truva odası, 128'den bağımsız: uyan etkin kartların en iyi derecesinde tek kart kalmalı.
+SELECT X.[HotelsID], MAX(X.[RoomID]) AS [RoomID]
+INTO   #RoomCards
+FROM  (SELECT H.[HotelsID], C.[RoomID],
+              RANK() OVER (PARTITION BY H.[HotelsID] ORDER BY IIF(C.[TruvaID] = H.[RoomID], 1, 2)) AS [Grade]
+       FROM   [HAPPYBOOKS].[books].[Hotels] AS H
+              INNER JOIN [common].[Rooms] AS C
+                      ON  C.[HotelID] = H.[HotelID]
+                      AND C.[Active] = 1
+                      AND (C.[TruvaID] = H.[RoomID]
+                           OR (C.[RoomCode] = NULLIF(H.[RoomCode], '') COLLATE DATABASE_DEFAULT
+                               AND C.[HotelCode] = NULLIF(H.[RoomExCode], '') COLLATE DATABASE_DEFAULT))
+       WHERE  H.[IsActive] = 1
+       AND    H.[RoomID] > 2000000000
+       AND    H.[RoomID] NOT IN (SELECT R.[RoomID] FROM [common].[Rooms] AS R)) AS X
+WHERE  X.[Grade] = 1
+GROUP BY X.[HotelsID]
+HAVING COUNT(*) = 1;
+
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Imported rooms are as in the old system', N'0 different',
        CONCAT(COUNT(*), N' different', N', e.g. booking ' + CONVERT(nvarchar(20), MAX(R.[BookingID]))),
@@ -146,15 +165,17 @@ FROM   [booking].[BookingRooms] AS R
        LEFT JOIN [HAPPYBOOKS].[books].[Hotels] AS H
               ON  H.[HotelsID] = R.[BookingRoomID]
               AND H.[IsActive] = 1
+       LEFT JOIN #RoomCards AS M
+              ON M.[HotelsID] = R.[BookingRoomID]
 WHERE  R.[BookingRoomID] < @FirstNewID
 AND    R.[Active] = 1
 AND    NOT EXISTS (SELECT R.[BookingID], R.[HotelID], ISNULL(R.[RoomID], 0), R.[ArrivalDate], R.[DepartureDate],
                           R.[Adult], R.[Child], R.[Infant], R.[Status]
                    INTERSECT
-                   -- Kartı olmayan oda boş, sıfırdan küçük kişi sayısı 0 olarak gelir (128, Çeviri).
+                   -- Kartı bulunamayan oda boş, sıfırdan küçük kişi sayısı 0 olarak gelir (128, Çeviri).
                    SELECT H.[BookingID], H.[HotelID],
                           IIF(EXISTS (SELECT 1 FROM [common].[Rooms] AS C WHERE C.[RoomID] = H.[RoomID]),
-                              H.[RoomID], 0), H.[ArrivalDate], H.[DepartureDate],
+                              H.[RoomID], ISNULL(M.[RoomID], 0)), H.[ArrivalDate], H.[DepartureDate],
                           IIF(H.[Adult] < 0, 0, H.[Adult]), IIF(H.[Child] < 0, 0, H.[Child]),
                           IIF(H.[Infant] < 0, 0, H.[Infant]), H.[Status]);
 
@@ -502,12 +523,25 @@ FROM   [booking].[Bookings] AS T
               ON Y.[HotelID] = H.[HotelID]
        LEFT JOIN [common].[Rooms] AS R
               ON R.[RoomID] = H.[RoomID]
+       LEFT JOIN #RoomCards AS M
+              ON M.[HotelsID] = H.[HotelsID]
        CROSS APPLY (SELECT N'Hotels' AS [Item], H.[HotelID] AS [ItemID] WHERE Y.[HotelID] IS NULL
                     UNION ALL
-                    SELECT N'Room types', H.[RoomID] WHERE H.[RoomID] > 0 AND R.[RoomID] IS NULL) AS X
+                    SELECT N'Room types', H.[RoomID]
+                    WHERE  H.[RoomID] > 0 AND R.[RoomID] IS NULL AND M.[RoomID] IS NULL) AS X
 WHERE  T.[Active] = 1
 AND    T.[BookingID] < @FirstNewID
 GROUP BY X.[Item];
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'Old room types matched to a card of the same hotel', @Info,
+       CONCAT(COUNT(DISTINCT R.[RoomID]), N' cards, ', COUNT(*), N' rooms of bookings'), 1
+FROM   [booking].[BookingRooms] AS R
+       INNER JOIN #RoomCards AS M
+               ON  M.[HotelsID] = R.[BookingRoomID]
+               AND M.[RoomID] = R.[RoomID]
+WHERE  R.[Active] = 1
+HAVING COUNT(*) > 0;
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Rooms with a negative guest count, imported as 0', @Info,
