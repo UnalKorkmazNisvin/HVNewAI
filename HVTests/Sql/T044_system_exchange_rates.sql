@@ -4,7 +4,8 @@
    bültenler testin içindedir. Birkaç saniye sürer.
      sqlcmd -S . -d HAPPYCORES -E -b -I -f 65001 -i T044_system_exchange_rates.sql
    Kapsam:
-     - Bülten   : kur yazılır, 100 birimlik döviz 1 birime çevrilir, tanımsız döviz atlanır, yineleme çoğaltmaz
+     - Bülten   : kur yazılır, 100 birimlik döviz 1 birime çevrilir, yalnızca aktif dövizler, yineleme çoğaltmaz
+     - Dövizler : sonradan açılan dövizin okunmuş günleri yeniden istenir, kurları iner; eksik gün sayısı değişmez
      - Geçerli  : bir günün kuru önceki son iş gününün bültenidir; pazartesi cumayı, TL 1'i kullanır
      - Eksikler : okunan ve yayımlanmayan gün bir daha sorulmaz, kur kesinleşen gün ilerler
      - Kurallar : başka günün bülteni, bozuk metin ve euro'suz bülten reddedilir
@@ -22,6 +23,7 @@ DECLARE @Results TABLE
     [Passed]   bit                NOT NULL
 );
 DECLARE @Saved    TABLE ([Currencies] int);
+DECLARE @Asked    TABLE ([RateDate] date, [IsToday] bit);
 DECLARE @Message  nvarchar(4000);
 DECLARE @Bulletin nvarchar(max) = N'<?xml version="1.0" encoding="UTF-8"?>
 <Tarih_Date Tarih="02.01.2004" Date="01/02/2004" Bulten_No="2004/1">
@@ -70,6 +72,14 @@ BEGIN TRY
 
     UPDATE [system].[SystemParameters] SET [IntValue] = 20040101 WHERE [Code] = 'ExchangeRatesFrom';
 
+    -- Denemenin aktif dövizleri: USD açık, JPY kapalı (JPY aşağıda açılır).
+    UPDATE [system].[Financials] SET [Active] = 1, [Status] = 1, [IsSpecial] = IIF([FinancialCode] = N'USD', 1, 0)
+    WHERE  [FinancialType] = 1132
+    AND    [FinancialCode] IN (N'USD', N'JPY');
+    DELETE FROM [system].[ExchangeRateCurrencies];
+    INSERT INTO [system].[ExchangeRateCurrencies] ([CurrencyID], [AddedAt])
+    SELECT C.[CurrencyID], '19000101' FROM [system].[RateCurrencies]() AS C;
+
     INSERT @Results ([Test], [Expected], [Actual], [Passed])
     SELECT N'Before loading, no day after the first one is final', N'2004-01-01', CONVERT(char(10), D.[Ready], 126),
            IIF(D.[Ready] = '20040101', 1, 0)
@@ -80,24 +90,13 @@ BEGIN TRY
     INSERT @Saved EXECUTE [system].[SaveExchangeRateBulletin] @RateDate = '20040102', @Bulletin = @Bulletin;
 
     INSERT @Results ([Test], [Expected], [Actual], [Passed])
-    SELECT N'Known currencies are saved once', N'EUR, JPY and USD',
+    SELECT N'Only the active currencies are saved, once', N'EUR, USD',
            ISNULL(STRING_AGG(F.[FinancialCode], N', ') WITHIN GROUP (ORDER BY F.[FinancialCode]), N'none'),
-           IIF(SUM(IIF(F.[FinancialCode] IN (N'EUR', N'USD'), 1, 0)) = 2
-               AND SUM(IIF(F.[FinancialCode] IN (N'EUR', N'USD', N'JPY'), 0, 1)) = 0, 1, 0)
+           IIF(STRING_AGG(F.[FinancialCode], N', ') WITHIN GROUP (ORDER BY F.[FinancialCode]) = N'EUR, USD', 1, 0)
     FROM   [system].[ExchangeRates] AS R
            INNER JOIN [system].[Financials] AS F
                    ON F.[FinancialID] = R.[CurrencyID]
     WHERE  R.[RateDate] = '20040102';
-
-    -- JPY tanımlı değilse satırı yoktur, denenmez.
-    INSERT @Results ([Test], [Expected], [Actual], [Passed])
-    SELECT N'A rate per 100 units is kept per unit', N'0.013', CONVERT(nvarchar(30), MAX(R.[Buying])),
-           IIF(ISNULL(MAX(R.[Buying]), 0.013) = 0.013, 1, 0)
-    FROM   [system].[ExchangeRates] AS R
-           INNER JOIN [system].[Financials] AS F
-                   ON F.[FinancialID] = R.[CurrencyID]
-    WHERE  R.[RateDate] = '20040102'
-    AND    F.[FinancialCode] = N'JPY';
 
     INSERT @Results ([Test], [Expected], [Actual], [Passed])
     SELECT V.[Test], V.[Expected], ISNULL(CONVERT(nvarchar(30), CONVERT(float, X.[Buying])), N'none'),
@@ -118,6 +117,56 @@ BEGIN TRY
     SELECT N'Rates are final up to the first missing day', N'2004-01-05', CONVERT(char(10), D.[Ready], 126),
            IIF(D.[Ready] = '20040105', 1, 0)
     FROM  (SELECT [system].[ExchangeRatesReadyTo]() AS [Ready]) AS D;
+
+    /* ---------- Döviz sonradan açılır ---------- */
+    INSERT @Asked EXECUTE [system].[GetMissingExchangeRateDays] @MaxDays = 1;
+    INSERT @Results ([Test], [Expected], [Actual], [Passed])
+    SELECT N'With the same currencies no loaded day is asked again', N'2004-01-05',
+           CONVERT(char(10), MIN(A.[RateDate]), 126), IIF(MIN(A.[RateDate]) = '20040105', 1, 0)
+    FROM   @Asked AS A;
+
+    UPDATE [system].[Financials] SET [IsSpecial] = 1 WHERE [FinancialType] = 1132 AND [FinancialCode] = N'JPY';
+    DELETE FROM @Asked;
+    INSERT @Asked EXECUTE [system].[GetMissingExchangeRateDays] @MaxDays = 1;
+    INSERT @Results ([Test], [Expected], [Actual], [Passed])
+    SELECT N'A new active currency asks for the loaded days', N'2004-01-02',
+           CONVERT(char(10), MIN(A.[RateDate]), 126), IIF(MIN(A.[RateDate]) = '20040102', 1, 0)
+    FROM   @Asked AS A;
+
+    INSERT @Results ([Test], [Expected], [Actual], [Passed])
+    SELECT N'A new active currency does not make days missing', N'2004-01-05', CONVERT(char(10), D.[Ready], 126),
+           IIF(D.[Ready] = '20040105', 1, 0)
+    FROM  (SELECT [system].[ExchangeRatesReadyTo]() AS [Ready]) AS D;
+
+    -- Bülten geçici olarak bulunamazsa kurlar durur.
+    EXECUTE [system].[SaveExchangeRateBulletin] @RateDate = '20040102';
+    INSERT @Results ([Test], [Expected], [Actual], [Passed])
+    SELECT N'A loaded day keeps its rates without a bulletin', N'2', CONVERT(nvarchar(10), COUNT(*)),
+           IIF(COUNT(*) = 2, 1, 0)
+    FROM   [system].[ExchangeRates] AS R
+    WHERE  R.[RateDate] = '20040102';
+
+    INSERT @Saved EXECUTE [system].[SaveExchangeRateBulletin] @RateDate = '20040102', @Bulletin = @Bulletin;
+    INSERT @Results ([Test], [Expected], [Actual], [Passed])
+    SELECT N'The new currency is loaded, 100 units kept per unit', N'0.013',
+           ISNULL(CONVERT(nvarchar(30), CONVERT(float, MAX(R.[Buying]))), N'none'),
+           IIF(MAX(R.[Buying]) = 0.013, 1, 0)
+    FROM   [system].[ExchangeRates] AS R
+           INNER JOIN [system].[Financials] AS F
+                   ON F.[FinancialID] = R.[CurrencyID]
+    WHERE  R.[RateDate] = '20040102'
+    AND    F.[FinancialType] = 1132
+    AND    F.[FinancialCode] = N'JPY';
+
+    -- Dövizin açılması ile okuma aynı saniyeye düşerse gün bir kez daha istenir; deneme o anı geriye alır.
+    UPDATE [system].[ExchangeRateCurrencies] SET [AddedAt] = DATEADD(MINUTE, -1, [AddedAt])
+    WHERE  [AddedAt] > '19000101';
+    DELETE FROM @Asked;
+    INSERT @Asked EXECUTE [system].[GetMissingExchangeRateDays] @MaxDays = 1;
+    INSERT @Results ([Test], [Expected], [Actual], [Passed])
+    SELECT N'After loading, the day is not asked again', N'2004-01-05',
+           CONVERT(char(10), MIN(A.[RateDate]), 126), IIF(MIN(A.[RateDate]) = '20040105', 1, 0)
+    FROM   @Asked AS A;
 END TRY
 BEGIN CATCH
     SET @Message = CONCAT(ERROR_NUMBER(), N': ', ERROR_MESSAGE());

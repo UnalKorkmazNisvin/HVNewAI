@@ -4,6 +4,10 @@
 
    Tablolar: [system].[ExchangeRates]     bülten günü x banka x döviz: 1 birimin TL karşılığı (alış, satış)
              [system].[ExchangeRateDays]  bakılmış iş günleri; 1 bülten okundu, 2 bülten yayımlanmadı (tatil)
+             [system].[ExchangeRateCurrencies]  kuru alınan dövizler ve alımın başladığı an
+   Dövizler: yalnızca operasyonel dövizler (Financials.IsSpecial; kontrat penceresindeki liste) ve EUR alınır, bkz.
+             [RateCurrencies]. Sonradan açılan dövizin geçmiş kurlarını servis kendisi indirir: okunmuş bültenleri
+             yeniden okur. O sürede günler eksik sayılmaz, [ExchangeRatesReadyTo] geri gitmez.
    Kural   : bir günün kuru, o günden ÖNCEKİ son bültendir. Bülten 15:30'da çıkar ve ertesi günden geçerlidir; hafta
              sonu ve tatilde son iş gününün bülteni sürer. Eski sistemin faturaları da böyledir: 01.09.2026 girişine
              31.08 bülteni, 29 - 31.08 girişlerine 28.08 bülteni yazılmıştır. Fatura gibi döviz alış kullanılır.
@@ -48,6 +52,38 @@ IF OBJECT_ID(N'[system].[ExchangeRateDays]', N'U') IS NULL
             REFERENCES [system].[Financials] ([FinancialID]),
         CONSTRAINT [CK_system_ExchangeRateDays_State] CHECK ([State] IN (1, 2))
     );
+GO
+
+/* Kuru alınan dövizler: kontrat penceresinde IsOperational = 1 görünenler ([contract].[GetContractsList] @View = 1).
+   EUR her zaman alınır, kârlılık onunla hesaplanır. TL'nin kuru yoktur. */
+CREATE OR ALTER FUNCTION [system].[RateCurrencies] ()
+RETURNS TABLE
+AS
+RETURN
+    SELECT F.[FinancialCode] AS [CurrencyCode], MIN(F.[FinancialID]) AS [CurrencyID]
+    FROM   [system].[Financials] AS F
+    WHERE  F.[FinancialType] = 1132
+    AND    F.[FinancialID] <> 30154
+    AND   (F.[FinancialID] = 30059 OR (F.[Active] = 1 AND F.[Status] = 1 AND F.[IsSpecial] = 1))
+    GROUP BY F.[FinancialCode];
+GO
+
+IF OBJECT_ID(N'[system].[ExchangeRateCurrencies]', N'U') IS NULL
+BEGIN
+    CREATE TABLE [system].[ExchangeRateCurrencies]
+    (
+        [CurrencyID]       int            NOT NULL,
+        [AddedAt]          datetime2(0)   NOT NULL,   -- bundan önce okunan bültenler bu döviz için yeniden okunur
+        CONSTRAINT [PK_system_ExchangeRateCurrencies] PRIMARY KEY CLUSTERED ([CurrencyID]),
+        CONSTRAINT [FK_system_ExchangeRateCurrencies_Currency] FOREIGN KEY ([CurrencyID])
+            REFERENCES [system].[Financials] ([FinancialID])
+    );
+
+    -- Script'in önceki hâli bütün dövizleri yazıyordu: bugünkü dövizler için yeniden okunacak gün yoktur.
+    INSERT INTO [system].[ExchangeRateCurrencies] ([CurrencyID], [AddedAt])
+    SELECT C.[CurrencyID], '19000101'
+    FROM   [system].[RateCurrencies]() AS C;
+END;
 GO
 
 -- Rezervasyon aktarımı girişi 2025 ve sonrası olanları kapsar (128); en eski satış 19.12.2023 tarihlidir.
@@ -133,7 +169,8 @@ RETURN
     AND    @Date IS NOT NULL;
 GO
 
-/* Servisin okuyacağı günler, eskiden yeniye. */
+/* Servisin okuyacağı günler, eskiden yeniye: hiç bakılmamış günler ve yeni açılan bir döviz için yeniden okunacak
+   günler. Döviz listesindeki değişikliği de bu yordam işler. */
 CREATE OR ALTER PROCEDURE [system].[GetMissingExchangeRateDays]
 (
     @MaxDays int = 50
@@ -142,15 +179,39 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    SELECT TOP (@MaxDays) M.[RateDate], CONVERT(bit, IIF(M.[RateDate] = M.[Today], 1, 0)) AS [IsToday]
-    FROM   [system].[MissingExchangeRateDays]() AS M
-    ORDER BY M.[RateDate];
+    DECLARE @Today date = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time');
+
+    -- Kapatılan dövizin satırı silinir; yeniden açılırsa aradaki günler okunur. İnmiş kurlarına dokunulmaz.
+    DELETE X
+    FROM   [system].[ExchangeRateCurrencies] AS X
+    WHERE  NOT EXISTS (SELECT 1 FROM [system].[RateCurrencies]() AS C WHERE C.[CurrencyID] = X.[CurrencyID]);
+
+    INSERT INTO [system].[ExchangeRateCurrencies] ([CurrencyID], [AddedAt])
+    SELECT C.[CurrencyID], SYSUTCDATETIME()
+    FROM   [system].[RateCurrencies]() AS C
+    WHERE  NOT EXISTS (SELECT 1 FROM [system].[ExchangeRateCurrencies] AS X WITH (UPDLOCK, HOLDLOCK)
+                       WHERE X.[CurrencyID] = C.[CurrencyID]);
+
+    SELECT TOP (@MaxDays) D.[RateDate], CONVERT(bit, IIF(D.[RateDate] = @Today, 1, 0)) AS [IsToday]
+    FROM  (SELECT M.[RateDate]
+           FROM   [system].[MissingExchangeRateDays]() AS M
+           UNION ALL
+           SELECT X.[RateDate]
+           FROM   [system].[ExchangeRateDays] AS X
+                  INNER JOIN [system].[SystemParameters] AS P
+                          ON  P.[Code] = 'ExchangeRatesFrom'
+                          AND P.[IntValue] > 0
+           WHERE  X.[BankID] = 30001
+           AND    X.[State] = 1
+           AND    X.[RateDate] >= TRY_CONVERT(date, CONVERT(char(8), P.[IntValue]), 112)
+           AND    X.[CheckedAt] <= (SELECT MAX(C.[AddedAt]) FROM [system].[ExchangeRateCurrencies] AS C)) AS D
+    ORDER BY D.[RateDate];
 END
 GO
 
 /* Bir günün bültenini yazar. @Bulletin tcmb.gov.tr'nin XML metnidir; NULL ise o gün bülten yayımlanmamıştır (yalnızca
-   geçmiş gün için). Aynı gün yeniden gönderilirse yenisi geçerlidir. Tanımlı olmayan dövizler atlanır. Kurlar 1 birime
-   çevrilir (JPY gibi 100'lük birimler). */
+   geçmiş gün için); okunmuş günün kurlarını NULL silmez. Aynı gün yeniden gönderilirse yenisi geçerlidir.
+   [RateCurrencies] dışındaki dövizler atlanır. Kurlar 1 birime çevrilir (JPY gibi 100'lük birimler). */
 CREATE OR ALTER PROCEDURE [system].[SaveExchangeRateBulletin]
 (
     @RateDate date,
@@ -198,12 +259,8 @@ BEGIN
                                        AS [Buying],
                                    TRY_CONVERT(decimal(18, 8), T.N.value('(ForexSelling/text())[1]', 'varchar(30)'))
                                        AS [Selling]) AS X
-               INNER JOIN (SELECT K.[FinancialCode], MIN(K.[FinancialID]) AS [CurrencyID]
-                           FROM   [system].[Financials] AS K
-                           WHERE  K.[FinancialType] = 1132
-                           AND    K.[Active] = 1
-                           GROUP BY K.[FinancialCode]) AS F
-                       ON F.[FinancialCode] = X.[Code]
+               INNER JOIN [system].[RateCurrencies]() AS F
+                       ON F.[CurrencyCode] = X.[Code]
         WHERE  X.[Unit] > 0 AND X.[Buying] > 0 AND X.[Selling] > 0
         GROUP BY F.[CurrencyID];
 
@@ -212,11 +269,22 @@ BEGIN
             EXECUTE [system].[RaiseError] 400, 0, N'The bulletin has no euro rate.';
     END;
 
+    -- Yeniden okunan günün bülteni geçici olarak bulunamadı: kurlar durur, gün sonraki turda yine sorulur.
+    IF @Bulletin IS NULL
+       AND EXISTS (SELECT 1 FROM [system].[ExchangeRateDays] AS D
+                   WHERE D.[BankID] = @BankID AND D.[RateDate] = @RateDate AND D.[State] = 1)
+    BEGIN
+        SELECT 0 AS [Currencies];
+        RETURN;
+    END;
+
     BEGIN TRANSACTION;
 
-    DELETE FROM [system].[ExchangeRates]
-    WHERE  [BankID] = @BankID
-    AND    [RateDate] = @RateDate;
+    DELETE R
+    FROM   [system].[ExchangeRates] AS R
+    WHERE  R.[BankID] = @BankID
+    AND    R.[RateDate] = @RateDate
+    AND    EXISTS (SELECT 1 FROM [system].[RateCurrencies]() AS C WHERE C.[CurrencyID] = R.[CurrencyID]);
 
     INSERT INTO [system].[ExchangeRates] ([BankID], [CurrencyID], [RateDate], [Buying], [Selling])
     SELECT @BankID, R.[CurrencyID], @RateDate, R.[Buying], R.[Selling]
@@ -234,4 +302,35 @@ BEGIN
 
     SELECT @Rows AS [Currencies];
 END
+GO
+
+/* Kuru alınmayan dövizlerin önceden inmiş kurları silinir. Rezervasyon tutarında ya da gecesinde kullanılan döviz
+   silinmez, 2. sonuçta listelenir (127'den önce rezervasyon tablosu yoktur). */
+CREATE TABLE #UsedCurrencies ([CurrencyID] int NOT NULL PRIMARY KEY);
+
+IF OBJECT_ID(N'[booking].[BookingAmounts]', N'U') IS NOT NULL
+    INSERT INTO #UsedCurrencies ([CurrencyID])
+    SELECT A.[CurrencyID]
+    FROM   [booking].[BookingAmounts] AS A
+    UNION
+    SELECT V.[CurrencyID]
+    FROM   [booking].[BookingRoomNights] AS N
+           CROSS APPLY (VALUES (N.[BuyingCurrencyID]), (N.[SellingCurrencyID])) AS V ([CurrencyID])
+    WHERE  V.[CurrencyID] IS NOT NULL;
+
+DELETE R
+FROM   [system].[ExchangeRates] AS R
+WHERE  NOT EXISTS (SELECT 1 FROM [system].[RateCurrencies]() AS C WHERE C.[CurrencyID] = R.[CurrencyID])
+AND    NOT EXISTS (SELECT 1 FROM #UsedCurrencies AS U WHERE U.[CurrencyID] = R.[CurrencyID]);
+
+SELECT @@ROWCOUNT AS [DeletedRates];
+
+SELECT U.[CurrencyID], F.[FinancialCode] AS [UsedButNotActive]
+FROM   #UsedCurrencies AS U
+       INNER JOIN [system].[Financials] AS F
+               ON F.[FinancialID] = U.[CurrencyID]
+WHERE  U.[CurrencyID] <> 30154
+AND    NOT EXISTS (SELECT 1 FROM [system].[RateCurrencies]() AS C WHERE C.[CurrencyID] = U.[CurrencyID]);
+
+DROP TABLE #UsedCurrencies;
 GO
