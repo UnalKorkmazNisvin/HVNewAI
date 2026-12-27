@@ -75,9 +75,9 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 
 ## Rezervasyon görevleri
 
-Servis açıkken arka planda çalışır (`uBookingJobs`); ayar gerekmez. Rezervasyon girişi kapalıyken (`BookingEntryOpen` = 0) opsiyon ve denetim görevleri bir şey yapmaz.
+Servis açıkken arka planda çalışır (`uBookingJobs`); ayar gerekmez. Rezervasyon girişi kapalıyken (`BookingEntryOpen` = 0) üçü de bir şey yapmaz. `FillBookingRates` elle çağrılınca giriş kapalıyken de çalışır.
 
-- **Opsiyon:** 2 dakikada bir süresi dolan opsiyonları bırakır (`ExpireOptions`).
+- **Opsiyon:** 2 dakikada bir süresi dolan opsiyonları bırakır (`ExpireOptions`). Bırakılamayan kayıt `[booking].[OptionFailures]` tablosundadır; aynı hatası günde bir kez loglanır.
 - **Kur:** 30 dakikada bir, bülteni sonradan gelen tutarların EUR karşılığını yazar (`FillBookingRates`).
 - **Gece denetimi:** 03:00–06:00 arasında, gecede bir, kontenjanın `Sold` sayısını rezervasyonlarla karşılaştırır (`CompareAllotments`). Farkları log dosyasına yazar (`Allotment check`), düzeltmez.
 

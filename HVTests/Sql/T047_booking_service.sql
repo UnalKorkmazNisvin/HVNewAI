@@ -67,9 +67,11 @@ BEGIN
     WHERE  R.[Active] = 1 ORDER BY R.[RoomID];
     SELECT @OperatorID = MIN(O.[OperatorID]), @OtherID = MAX(O.[OperatorID]) FROM [common].[Operators] AS O
     WHERE  O.[Active] = 1;
-    SELECT @Super = MIN(IIF([system].[IsSuperUser](U.[UsersID]) = 1, U.[UsersID], NULL)),
-           @User = MIN(IIF([system].[IsSuperUser](U.[UsersID]) = 0, U.[UsersID], NULL))
-    FROM   [system].[Users] AS U WHERE U.[Status] = 1 AND U.[Active] = 1;
+    -- Uydurma kullanıcılar: gerçek kullanıcının ve profilin yetki satırlarına dokunulmaz. -1 numaralı profil yoktur.
+    SELECT @Super = MAX(U.[UsersID]) + 1, @User = MAX(U.[UsersID]) + 2 FROM [system].[Users] AS U;
+    INSERT INTO [system].[Users] ([UsersID], [FirstName], [LastName], [FullName], [LoginName], [ProfileID])
+    VALUES (@Super, N'T047', N'SUPER', N'T047 SUPER', N't047-super@test.invalid', [system].[SuperProfileID]()),
+           (@User, N'T047', N'USER', N'T047 USER', N't047-user@test.invalid', -1);
     SET @Geo = (SELECT MIN([GeographicID]) FROM [system].[Geographics]);
 
     UPDATE [system].[SystemParameters] SET [IntValue] = 1 WHERE [Code] = 'BookingEntryOpen';
@@ -111,10 +113,7 @@ CREATE PROCEDURE #Grant (@Form int, @Level int)
 AS
 BEGIN
     DECLARE @User int = (SELECT [UserID] FROM #Ctx);
-    UPDATE [system].[UsersGrants] SET [Active] = 9
-    WHERE  [Form] = @Form
-    AND   ([Type] = 1031 AND [User] = @User
-           OR [Type] = 1021 AND [User] = (SELECT U.[ProfileID] FROM [system].[Users] AS U WHERE U.[UsersID] = @User));
+    UPDATE [system].[UsersGrants] SET [Active] = 9 WHERE [Form] = @Form AND [Type] = 1031 AND [User] = @User;
     IF @Level > 0
         INSERT INTO [system].[UsersGrants] ([Type], [User], [Form], [SysType], [Grants], [Status], [Active])
         VALUES (1031, @User, @Form, 1013, @Level, 1, 1);
@@ -253,6 +252,9 @@ EXECUTE #Try N'Entry closed: users can read the card', N'OK',
           INSERT INTO @T EXECUTE [booking].[GetBooking] @BookingID = {b}, @UserId = {s}';
 EXECUTE #Try N'Entry closed: API keys cannot', N'50422',
         N'EXECUTE [booking].[GetBooking] @BookingID = {b}, @ApiKeyID = {k}';
+EXECUTE #Try N'Entry closed: the rate job does nothing', N'OK',
+        N'DECLARE @T TABLE (F int, M int); INSERT INTO @T EXECUTE [booking].[FillBookingRates] @IsJob = 1;
+          IF NOT EXISTS (SELECT 1 FROM @T WHERE F = 0 AND M = 0) RAISERROR(N''rates'', 16, 1)';
 EXECUTE #Try N'Entry closed: no hotels to audit', N'OK',
         N'DECLARE @T TABLE (H int); INSERT INTO @T EXECUTE [booking].[GetAuditHotels];
           IF EXISTS (SELECT 1 FROM @T) RAISERROR(N''hotels'', 16, 1)';
@@ -356,7 +358,7 @@ FROM   @Results
 ORDER BY [TestNo];
 
 SET @Failed = (SELECT COUNT(*) FROM @Results WHERE [Expected] <> [Actual]);
-IF @Failed > 0 OR @Count <> 48
+IF @Failed > 0 OR @Count <> 49
     RAISERROR(N'T047: %d of %d tests failed.', 16, 1, @Failed, @Count);
 ELSE
     PRINT CONCAT(N'T047: all ', @Count, N' tests passed.');

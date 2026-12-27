@@ -17,7 +17,7 @@ type
   ///   - CompareAllotments, gecede bir (03:00-06:00): kontenjanın Sold sayısını rezervasyonlarla otel otel
   ///     karşılaştırır ve farkları loglar; düzeltmez (@Apply = 0). Oteller arasında öteki iki görevin zamanı
   ///     gelirse önce onlar çalışır.
-  /// Rezervasyon girişi kapalıyken ('BookingEntryOpen' = 0) opsiyon ve denetim yordamları boş döner.
+  /// Rezervasyon girişi kapalıyken ('BookingEntryOpen' = 0) üçü de boş döner: eski sistemden aktarımla çakışmazlar.
   /// Her farklı hata bir kez loglanır; görev yeniden çalışınca bir satır yazılır.
   TBookingJobs = class(TThread)
   strict private
@@ -31,6 +31,7 @@ type
       FAuditSkipped: Integer;
       FConnection: TFDConnection;
       FExpireAt: UInt64;
+      FExpireSkipped: Integer;
       FLock: TObject;
       FRatesAt: UInt64;
       FSchedule: TBookingSchedule;
@@ -207,14 +208,20 @@ begin
   RunJob(C_PROC_EXPIRE,
     procedure(AConnection: TFDConnection)
     var
+      LExpired: Integer;
       LProc: TFDStoredProc;
+      LSkipped: Integer;
     begin
       LProc := TApiStoredProc.New(AConnection, C_SCHEMA, C_PROC_EXPIRE);
       try
         LProc.Open;
-        if LProc.FieldByName('Expired').AsInteger + LProc.FieldByName('Skipped').AsInteger > 0 then
+        LExpired := LProc.FieldByName('Expired').AsInteger;
+        LSkipped := LProc.FieldByName('Skipped').AsInteger;
+        // Hep aynı kayıtlar kalıyorsa her 2 dakikada bir satır yazılmaz.
+        if (LExpired > 0) or (LSkipped <> FExpireSkipped) then
           TApiLog.Info(Format('Booking jobs: %d expired option(s) released, %d left for the next run.',
-            [LProc.FieldByName('Expired').AsInteger, LProc.FieldByName('Skipped').AsInteger]));
+            [LExpired, LSkipped]));
+        FExpireSkipped := LSkipped;
       finally
         LProc.Free;
       end;
@@ -231,6 +238,7 @@ begin
     begin
       LProc := TApiStoredProc.New(AConnection, C_SCHEMA, C_PROC_RATES);
       try
+        TApiStoredProc.Param(LProc, 'IsJob').Value := 1;
         LProc.Open;
         // Missing: bülteni ya da etkin dövizi olmadığı için bekleyen tutarlar.
         if LProc.FieldByName('Filled').AsInteger > 0 then

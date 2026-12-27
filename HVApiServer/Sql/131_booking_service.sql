@@ -689,7 +689,12 @@ GO
 /* Eski elle kilitleri odalara yazar. Geçişte, son [ImportOldBookings]'ten sonra ve giriş açılmadan çalıştırılır;
    yinelenebilir, eskide kaldırılmış kilidi de kaldırır. "Kullanımda" kilidi (201) alınmaz. Eski kilit satırı otel
    satırı başınadır (DetailID = BookingRoomID). Eski sisteme hiçbir şey yazmaz.
-   @Apply 0: deneme; sayar, yazmaz. Sonuç: Locked, Unlocked, Unchanged ve bu sistemde odası olmayan (Skipped). */
+   @Apply 0: deneme; sayar, yazmaz. Sonuçlar:
+     1) oda sayısı: Locked, Unlocked, Unchanged ve bu sistemde etkin odası olmayan (Skipped)
+     2) Skipped odalar, nedeniyle:
+          OldRoomMissing     eski oda satırı yok          OldRoomInactive  eski oda satırı silinmiş
+          OldBookingInactive eski rezervasyon silinmiş    BookingNotImported, RoomNotImported  aktarım almadı (nedeni
+          128'in 2. sonucunda)                            RoomInactive  aktarılmış, sonra silinmiş */
 CREATE OR ALTER PROCEDURE [booking].[ImportBookingLocks]
 (
     @Apply bit = 0
@@ -705,15 +710,16 @@ BEGIN
                WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
         EXECUTE [system].[RaiseError] 422, 0, N'Bookings are entered here; the old locks cannot be imported anymore.';
 
-    CREATE TABLE #OldLocks ([BookingRoomID] int NOT NULL PRIMARY KEY, [LockedBy] int NOT NULL,
-                            [LockedAt] datetime2(0) NOT NULL, [LockNotes] nvarchar(400) NOT NULL);
+    CREATE TABLE #OldLocks ([BookingRoomID] int NOT NULL PRIMARY KEY, [OldBookingID] int NULL,
+                            [LockedBy] int NOT NULL, [LockedAt] datetime2(0) NOT NULL,
+                            [LockNotes] nvarchar(400) NOT NULL);
     CREATE TABLE #Changes ([BookingRoomID] int NOT NULL PRIMARY KEY, [LockedBy] int NULL,
                            [LockedAt] datetime2(0) NULL, [LockNotes] nvarchar(400) NOT NULL);
 
     BEGIN TRY
-        INSERT INTO #OldLocks ([BookingRoomID], [LockedBy], [LockedAt], [LockNotes])
-        SELECT X.[DetailID], X.[UserID], X.[LockedAt], X.[Remarks]
-        FROM  (SELECT L.[DetailID], L.[UserID],
+        INSERT INTO #OldLocks ([BookingRoomID], [OldBookingID], [LockedBy], [LockedAt], [LockNotes])
+        SELECT X.[DetailID], X.[BookingID], X.[UserID], X.[LockedAt], X.[Remarks]
+        FROM  (SELECT L.[DetailID], L.[BookingID], L.[UserID],
                       CONVERT(datetime2(0), L.[UserDate] AT TIME ZONE 'Turkey Standard Time' AT TIME ZONE 'UTC')
                           AS [LockedAt],
                       ISNULL(TRIM(L.[Remarks]), N'') COLLATE DATABASE_DEFAULT AS [Remarks],
@@ -753,6 +759,27 @@ BEGIN
                (SELECT COUNT(*) FROM #OldLocks) - @Skipped
                    - (SELECT COUNT(*) FROM #Changes AS C WHERE C.[LockedBy] IS NOT NULL) AS [Unchanged],
                @Skipped AS [Skipped], @Apply AS [IsApplied];
+
+        SELECT L.[BookingRoomID], ISNULL(H.[BookingID], L.[OldBookingID]) AS [BookingID], H.[ArrivalDate],
+               H.[Status] AS [OldStatus], L.[LockedBy], L.[LockedAt],
+               CASE WHEN H.[HotelsID] IS NULL THEN 'OldRoomMissing'
+                    WHEN H.[IsActive] <> 1 THEN 'OldRoomInactive'
+                    WHEN ISNULL(O.[IsActive], 0) <> 1 THEN 'OldBookingInactive'
+                    WHEN B.[BookingID] IS NULL THEN 'BookingNotImported'
+                    WHEN R.[BookingRoomID] IS NULL THEN 'RoomNotImported'
+                    ELSE 'RoomInactive' END AS [Reason]
+        FROM   #OldLocks AS L
+               LEFT JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+                      ON H.[HotelsID] = L.[BookingRoomID]
+               LEFT JOIN [HAPPYBOOKS].[books].[Bookings] AS O
+                      ON O.[BookingID] = H.[BookingID]
+               LEFT JOIN [booking].[Bookings] AS B
+                      ON B.[BookingID] = H.[BookingID]
+               LEFT JOIN [booking].[BookingRooms] AS R
+                      ON R.[BookingRoomID] = L.[BookingRoomID]
+        WHERE  R.[BookingRoomID] IS NULL
+        OR     R.[Active] <> 1
+        ORDER BY [Reason], L.[BookingRoomID];
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;

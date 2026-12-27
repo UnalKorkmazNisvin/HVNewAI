@@ -2392,7 +2392,8 @@ GO
 /* Süresi dolan opsiyonları iptal eder ve kontenjanı bırakır; ceza kesilmez. Her rezervasyon ayrı transaction'dır: o
    anda düzenlenen ya da işlenemeyen kayıt ötekileri durdurmaz, sonraki turda yeniden denenir. Oteli 2 saniye
    kilitlenemeyen kaydın otelindeki öteki opsiyonlar da o turda beklenmez. Bir turda en çok 200 kayıt. Giriş kapalıyken
-   bir şey yapmaz. Sonuç: iptal edilen (Expired) ve sonraki tura kalan (Skipped) rezervasyon sayısı. */
+   bir şey yapmaz. Hata veren kayıt sıranın sonuna geçer ([OptionFailures]) ve aynı hatası günde bir kez loglanır.
+   Sonuç: iptal edilen (Expired) ve sonraki tura kalan (Skipped) rezervasyon sayısı. */
 CREATE OR ALTER PROCEDURE [booking].[ExpireOptions]
 AS
 BEGIN
@@ -2401,9 +2402,10 @@ BEGIN
 
     DECLARE @Today date = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time');
     DECLARE @Now datetime2(0) = SYSUTCDATETIME();
-    DECLARE @BookingID int, @Expired int = 0, @Skipped int = 0, @Outer int = @@TRANCOUNT;
+    DECLARE @BookingID int, @Expired int = 0, @Skipped int = 0, @Outer int = @@TRANCOUNT, @IsLogged bit;
 
-    CREATE TABLE #Due ([BookingID] int NOT NULL PRIMARY KEY, [OptionUntil] datetime2(0) NOT NULL);
+    CREATE TABLE #Due ([BookingID] int NOT NULL PRIMARY KEY, [OptionUntil] datetime2(0) NOT NULL,
+                       [Attempts] int NOT NULL);
     CREATE TABLE #Expired ([BookingID] int NOT NULL PRIMARY KEY, [OperatorID] int NULL);
     CREATE TABLE #AllotmentNights
     (
@@ -2412,17 +2414,28 @@ BEGIN
     );
     CREATE TABLE #LockHotels ([HotelID] int NOT NULL PRIMARY KEY);
 
-    INSERT INTO #Due ([BookingID], [OptionUntil])
-    SELECT TOP (200) B.[BookingID], B.[OptionUntil]
+    DELETE F
+    FROM   [booking].[OptionFailures] AS F
+    WHERE  NOT EXISTS (SELECT 1 FROM [booking].[Bookings] AS B
+                       WHERE  B.[BookingID] = F.[BookingID]
+                       AND    B.[Status] = 5
+                       AND    B.[Active] = 1
+                       AND    B.[OptionUntil] <= @Now);
+
+    INSERT INTO #Due ([BookingID], [OptionUntil], [Attempts])
+    SELECT TOP (200) B.[BookingID], B.[OptionUntil], ISNULL(F.[Attempts], 0)
     FROM   [booking].[Bookings] AS B
+           LEFT JOIN [booking].[OptionFailures] AS F
+                  ON F.[BookingID] = B.[BookingID]
     WHERE  B.[Status] = 5
     AND    B.[Active] = 1
     AND    B.[OptionUntil] <= @Now
     AND    EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
                    WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
-    ORDER BY B.[OptionUntil];
+    ORDER BY ISNULL(F.[Attempts], 0), B.[OptionUntil];
 
-    SET @BookingID = (SELECT TOP (1) D.[BookingID] FROM #Due AS D ORDER BY D.[OptionUntil], D.[BookingID]);
+    SET @BookingID = (SELECT TOP (1) D.[BookingID] FROM #Due AS D
+                      ORDER BY D.[Attempts], D.[OptionUntil], D.[BookingID]);
 
     WHILE @BookingID IS NOT NULL   -- süresi dolan kayıt sayısı kadar (en çok 200)
     BEGIN
@@ -2511,7 +2524,29 @@ BEGIN
         BEGIN CATCH
             IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
             IF ERROR_NUMBER() NOT IN (50409, 1205, 13535)
-                EXECUTE [system].[ErrorLoger];
+            BEGIN
+                SET @IsLogged = IIF(EXISTS (SELECT 1 FROM [booking].[OptionFailures] AS F
+                                            WHERE  F.[BookingID] = @BookingID
+                                            AND    F.[ErrorNumber] = ERROR_NUMBER()
+                                            AND    F.[ErrorLine] = ERROR_LINE()
+                                            AND    F.[LoggedAt] > DATEADD(DAY, -1, @Now)), 1, 0);
+
+                UPDATE F
+                SET    [Attempts] += 1, [ErrorNumber] = ERROR_NUMBER(), [ErrorLine] = ERROR_LINE(), [LastAt] = @Now,
+                       [LoggedAt] = IIF(@IsLogged = 1, F.[LoggedAt], @Now)
+                FROM   [booking].[OptionFailures] AS F
+                WHERE  F.[BookingID] = @BookingID;
+
+                IF @@ROWCOUNT = 0
+                    INSERT INTO [booking].[OptionFailures] ([BookingID], [ErrorNumber], [ErrorLine], [LastAt],
+                                                              [LoggedAt])
+                    SELECT @BookingID, ERROR_NUMBER(), ERROR_LINE(), @Now, @Now
+                    WHERE  NOT EXISTS (SELECT 1 FROM [booking].[OptionFailures] AS F WITH (UPDLOCK, HOLDLOCK)
+                                       WHERE F.[BookingID] = @BookingID);
+
+                IF @IsLogged = 0
+                    EXECUTE [system].[ErrorLoger];
+            END;
             IF @Outer > 0
                 THROW;   -- dıştaki transaction da geri alındı; çağıran bilmelidir
 
@@ -2533,7 +2568,8 @@ BEGIN
             END;
         END CATCH;
 
-        SET @BookingID = (SELECT TOP (1) D.[BookingID] FROM #Due AS D ORDER BY D.[OptionUntil], D.[BookingID]);
+        SET @BookingID = (SELECT TOP (1) D.[BookingID] FROM #Due AS D
+                          ORDER BY D.[Attempts], D.[OptionUntil], D.[BookingID]);
     END;
 
     SELECT @Expired AS [Expired], @Skipped AS [Skipped];
@@ -2541,8 +2577,13 @@ END
 GO
 
 /* Satış günündeki kuru boş kalan tutarları, o güne kadarki bültenler okununca doldurur. Dolu kura dokunmaz.
+   @IsJob 1 (servis görevi): rezervasyon girişi kapalıyken bir şey yapmaz; o dönemde kuru aktarım (128) yazar ve ikisi
+   aynı anda çalışmamalıdır. Elle çağrı (varsayılan 0) her zaman çalışır.
    Sonuç: doldurulan (Filled) ve döviz listede olmadığı için doldurulamayan (Missing) satır sayısı. */
 CREATE OR ALTER PROCEDURE [booking].[FillBookingRates]
+(
+    @IsJob bit = 0
+)
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -2550,6 +2591,14 @@ BEGIN
 
     DECLARE @ReadyTo date = [system].[ExchangeRatesReadyTo]();
     DECLARE @Filled int;
+
+    IF @IsJob = 1
+       AND NOT EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
+                       WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
+    BEGIN
+        SELECT 0 AS [Filled], 0 AS [Missing];
+        RETURN;
+    END;
 
     BEGIN TRY
         UPDATE A

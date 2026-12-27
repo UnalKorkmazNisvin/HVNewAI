@@ -5,6 +5,7 @@
    Yeni tablolar: [booking].[BookingRoomActions]  odanın fiyatına uygulanan aksiyonlar (alış ve satış ayrı)
                   [booking].[BookingPenalties]    iptal cezası ve no-show; tutarlar tablosuna (BookingAmounts) girmez
                   [booking].[BookingChanges]      ne değişti, nedeni, kim, ne zaman. Misafir bilgisi YAZILMAZ
+                  [booking].[OptionFailures]      süresi dolduğu hâlde bırakılamayan opsiyonlar; hata günde bir loglanır
    Elle kilit   : BookingRooms.LockedBy, LockedAt, LockNotes (eski books.Locks, tür 101); oda başınadır. Kilitli oda
                   değiştirilemez, iptal edilemez, geri açılamaz, no-show yapılamaz (130). Kilidi 131 koyar ve kaldırır.
    Yeni alanlar : BookingRooms.AdultAges, ChildAges   fiyatın hesaplandığı yaşlar, giriş günündeki; NULL: eskiden gelen
@@ -145,6 +146,21 @@ BEGIN
                                 'OptionExpired', 'NoShow', 'Locked', 'Unlocked'));
     COMMIT TRANSACTION;
 END;
+GO
+
+-- Bırakılamayan opsiyon 2 dakikada bir yeniden denenir (130 ExpireOptions); aynı hata her seferinde loglanmasın diye
+-- son hatası burada durur. Opsiyon bırakılınca ya da uzatılınca satır silinir.
+IF OBJECT_ID(N'[booking].[OptionFailures]', N'U') IS NULL
+    CREATE TABLE [booking].[OptionFailures]
+    (
+        [BookingID]   int          NOT NULL,
+        [ErrorNumber] int          NOT NULL,
+        [ErrorLine]   int          NOT NULL,
+        [Attempts]    int          NOT NULL DEFAULT ((1)),
+        [LastAt]      datetime2(0) NOT NULL,
+        [LoggedAt]    datetime2(0) NOT NULL,
+        CONSTRAINT [PK_booking_OptionFailures] PRIMARY KEY CLUSTERED ([BookingID])
+    );
 GO
 
 -- Kuru boş kalan tutarlar: [FillBookingRates] (130) bütün tabloyu okumasın.
