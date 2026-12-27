@@ -820,6 +820,11 @@ begin
   FPrices := TContractPrices.CreateFor(grdRates, grdRatePaxes, cmbRateView, cmbPaxView, chkAllPeriods, RunRequest);
   FPrices.OnInfo       := ShowInfo;
   FPrices.OnRoomSelect := RateSelected;
+  FPrices.PeriodDates  :=
+    function(APeriodID: Integer): string
+    begin
+      Result := PeriodDatesText(FPeriods, APeriodID);
+    end;
 end;
 
 procedure TfrmContracts.BuildActionGrids;

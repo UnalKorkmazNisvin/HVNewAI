@@ -121,9 +121,12 @@ describe('contracts', () => {
 
   it('turns the price rows into rooms x periods', () => {
     const row = (AContractRoomID: number, APeriodID: number) => ({ ContractRoomID: AContractRoomID, PeriodID: APeriodID, Code: 'A', DateFrom: '2026-04-01', DateTo: '2026-04-30' });
-    const LTable = priceTable([row(7, 1), row(7, 2), row(3, 1)], 'ContractRoomID');
+    const LTable = priceTable([row(7, 1), row(7, 2), row(3, 1)], 'ContractRoomID', [
+      { PeriodID: 2, MainPeriodID: 0, DateFrom: '2026-06-05', DateTo: '2026-06-06' },
+      { PeriodID: 3, MainPeriodID: 2, DateFrom: '2026-06-10', DateTo: '2026-06-13' },
+    ]);
     expect(LTable.periods.map((P) => P.id)).toEqual([1, 2]);
-    expect(LTable.periods[0]?.title).toBe('A | 01.04 - 30.04');
+    expect(LTable.periods.map((P) => P.title)).toEqual(['A | 01.04 - 30.04', 'A | 05.06 - 06.06 / 10.06 - 13.06']);
     expect(LTable.rows.map((R) => [R.id, R.cells.size])).toEqual([[7, 2], [3, 1]]);
   });
 });

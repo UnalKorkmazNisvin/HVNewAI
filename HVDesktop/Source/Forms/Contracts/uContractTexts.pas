@@ -3,6 +3,7 @@
 interface
 
 uses
+  System.Generics.Collections,
   System.JSON;
 
 type
@@ -48,6 +49,9 @@ function JoinText(const ALeft: string; const ASeparator: string; const ARight: s
 function LocalDateText(const AIsoDate: string): string;
 /// 0 "belirtilmedi" demektir ve boş gösterilir.
 function NumberText(ARow: TJSONObject; const AField: string): string;
+/// Kendi fiyatı olan dönemin ve fiyatını ondan alan (aynı kodlu) dönemlerin tarihleri, APeriods sırasıyla:
+/// "05.06 - 06.06 / 10.06 - 13.06". Dönem listede yoksa boş.
+function PeriodDatesText(APeriods: TObjectList<TJSONObject>; APeriodID: Integer): string;
 function PriceText(ARow: TJSONObject; const AField: string): string;
 /// "7 kal 6 öde" satırları ([{"Stay":7,"Pay":6}]): "7/6, 14/12".
 function StayPayText(ARow: TJSONObject): string;
@@ -55,7 +59,6 @@ function StayPayText(ARow: TJSONObject): string;
 implementation
 
 uses
-  System.Generics.Collections,
   System.SysUtils,
   uJsonHelper;
 
@@ -153,6 +156,20 @@ begin
   Result := TJsonHelper.Str(ARow, AField);
   if Result = '0' then
     Result := '';
+end;
+
+function PeriodDatesText(APeriods: TObjectList<TJSONObject>; APeriodID: Integer): string;
+var
+  LPeriod: TJSONObject;
+begin
+  Result := '';
+  for LPeriod in APeriods do
+  begin
+    if (TJsonHelper.Int(LPeriod, 'PeriodID') = APeriodID) or
+      (TJsonHelper.Int(LPeriod, 'MainPeriodID') = APeriodID) then
+      Result := JoinText(Result, ' / ', DayMonthRange(TJsonHelper.Str(LPeriod, 'DateFrom'),
+        TJsonHelper.Str(LPeriod, 'DateTo')));
+  end;
 end;
 
 function PriceText(ARow: TJSONObject; const AField: string): string;

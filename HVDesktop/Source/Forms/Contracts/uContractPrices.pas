@@ -27,10 +27,11 @@ type
   end;
 
   /// Fiyat tablosu: satırları kayıt (oda ya da kombinasyon), kolonları kendi fiyatı olan dönemler. İlk iki kolon
-  /// bilgidir. Fiyatı ortak dönemler Periods sekmesinde aynı kodu taşır.
+  /// bilgidir. Fiyatı ortak (aynı kodlu) dönemlerin tarihleri tek kolonun başlığındadır.
   TPriceTable = class
   strict private
     FGrid: TRecordGrid;
+    FDates: TFunc<Integer, string>;
     FInfo: TFunc<TJSONObject, TArray<string>>;
     FItems: TObjectList<TJSONObject>;
     FKeyField: string;
@@ -38,6 +39,7 @@ type
     FRowIDs: TArray<Integer>;
     FTitles: TArray<string>;
     FShownTitles: TArray<string>;
+    function PeriodTitle(AItem: TJSONObject): string;
     function SameColumns(const ATitles: TArray<string>): Boolean;
   public
     constructor Create(AGrid: TRecordGrid; const AKeyField: string; const ATitles: TArray<string>;
@@ -51,6 +53,8 @@ type
     /// Tablo hücresinin kaydı; bilgi kolonunda nil.
     function ItemAt(ACol: Integer; ARow: Integer): TJSONObject;
     function Find(ARowID: Integer; APeriodID: Integer): TJSONObject;
+    /// PeriodID'nin başlıkta gösterilecek tarihleri; verilmezse ya da boş dönerse kaydın kendi tarihleri yazılır.
+    property Dates: TFunc<Integer, string> read FDates write FDates;
     property KeyField: string read FKeyField;
   end;
 
@@ -116,6 +120,7 @@ type
     procedure RateViewChange(Sender: TObject);
     procedure SendChange;
     procedure SetCanEdit(AValue: Boolean);
+    procedure SetPeriodDates(const AValue: TFunc<Integer, string>);
     procedure ShowError(const AText: string);
     procedure ShowPaxes;
     procedure ShowRates;
@@ -138,6 +143,8 @@ type
     function CurrentRoomID: Integer;
     property CanEdit: Boolean read FCanEdit write SetCanEdit;
     property OnInfo: TContractPriceInfo read FOnInfo write FOnInfo;
+    /// Dönemin ve fiyatını ondan alan dönemlerin tarihleri (PeriodID ile).
+    property PeriodDates: TFunc<Integer, string> write SetPeriodDates;
     /// Kullanıcı birim fiyat tablosunda başka odaya geçti.
     property OnRoomSelect: TNotifyEvent read FOnRoomSelect write FOnRoomSelect;
   end;
@@ -145,6 +152,7 @@ type
 implementation
 
 uses
+  System.Math,
   uApiClient,
   uAppContext,
   uContractTexts,
@@ -187,6 +195,7 @@ const
   C_WIDTH_NAME          = 300;
   C_WIDTH_INFO          = 120;
   C_WIDTH_PERIOD        = 200;
+  C_WIDTH_CHAR          = 7;       // uzun dönem başlığının karakter başına payı
   C_MARK_MULTIPLY       = '*';
   C_MARK_MANUAL         = '!';
   C_JOIN                = #9;
@@ -286,6 +295,18 @@ begin
   Result := string.Join(C_JOIN, ATitles) = string.Join(C_JOIN, FShownTitles);
 end;
 
+function TPriceTable.PeriodTitle(AItem: TJSONObject): string;
+var
+  LDates: string;
+begin
+  LDates := '';
+  if Assigned(FDates) then
+    LDates := FDates(TJsonHelper.Int(AItem, C_FIELD_PERIOD));
+  if LDates = '' then
+    LDates := DayMonthRange(TJsonHelper.Str(AItem, 'DateFrom'), TJsonHelper.Str(AItem, 'DateTo'));
+  Result := JoinText(TJsonHelper.Str(AItem, 'Code'), C_SEPARATOR, LDates);
+end;
+
 procedure TPriceTable.Show(const ACell: TFunc<TJSONObject, string>; ASelectID: Integer);
 var
   LCells: TArray<string>;
@@ -297,6 +318,7 @@ var
   LRight: TRecordColumns;
   LRowIndex: TDictionary<Integer, Integer>;
   LRows: TArray<TRecordRow>;
+  LTitle: string;
   LTitles: TArray<string>;
   LWidths: TArray<Integer>;
 begin
@@ -317,9 +339,9 @@ begin
         LCol := Length(LTitles);
         LColumns.Add(LPeriodID, LCol);
         FPeriodIDs := FPeriodIDs + [LPeriodID];
-        LTitles    := LTitles + [JoinText(TJsonHelper.Str(LItem, 'Code'), ' | ',
-          DayMonthRange(TJsonHelper.Str(LItem, 'DateFrom'), TJsonHelper.Str(LItem, 'DateTo')))];
-        LWidths := LWidths + [C_WIDTH_PERIOD];
+        LTitle     := PeriodTitle(LItem);
+        LTitles    := LTitles + [LTitle];
+        LWidths    := LWidths + [Max(C_WIDTH_PERIOD, Length(LTitle) * C_WIDTH_CHAR)];
         if LCol <= High(Byte) then
           Include(LRight, LCol);
       end;
@@ -496,6 +518,12 @@ begin
     FPaxEdit.Cancel;
   end;
   FAllPeriods.Visible := FCanEdit and (FPaxView.ItemIndex >= C_VIEW_ADULT_MULTI);
+end;
+
+procedure TContractPrices.SetPeriodDates(const AValue: TFunc<Integer, string>);
+begin
+  FRateTable.Dates := AValue;
+  FPaxTable.Dates  := AValue;
 end;
 
 { Okuma }

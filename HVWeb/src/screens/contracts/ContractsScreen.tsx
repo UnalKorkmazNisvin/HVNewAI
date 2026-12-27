@@ -379,7 +379,7 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
           {tab === 'prices' && (
             <>
               {revisionSelect}
-              <ContractRates key={selectedId} contractId={selectedId} revisionId={revisionId} version={detail} roomId={roomId} onSelect={setRoomId} listLanguage={listLanguage} />
+              <ContractRates key={selectedId} contractId={selectedId} revisionId={revisionId} version={detail} periods={detail.periods} roomId={roomId} onSelect={setRoomId} listLanguage={listLanguage} />
             </>
           )}
           {tab === 'actions' && (

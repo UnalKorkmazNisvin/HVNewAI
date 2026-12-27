@@ -51,6 +51,8 @@ interface ContractRatesProps {
   revisionId: number;
   /** Kontrat yeniden okununca değişir; fiyatlar da yeniden okunur. */
   version: unknown;
+  /** Kontratın dönemleri; fiyatı ortak dönemlerin tarihleri kolon başlığına buradan gelir. */
+  periods: EntityRow[];
   roomId: number;
   onSelect: (ARoomId: number) => void;
   listLanguage: string;
@@ -58,16 +60,16 @@ interface ContractRatesProps {
 
 /**
  * Seçili revizyonun oda x dönem birim fiyatları; altında seçili odanın kombinasyon x dönem fiyatları. Yalnızca kendi
- * fiyatı olan dönemler listelenir; fiyatı ortak dönemler Periods sekmesinde aynı kodu taşır.
+ * fiyatı olan dönemler kolondur; fiyatı ortak (aynı kodlu) dönemlerin tarihleri o kolonun başlığındadır.
  */
-export function ContractRates({ contractId, revisionId, version, roomId, onSelect, listLanguage }: ContractRatesProps) {
+export function ContractRates({ contractId, revisionId, version, periods, roomId, onSelect, listLanguage }: ContractRatesProps) {
   const catalog = useCatalog();
   const LRates = usePrices(C_ENTITY_RATES, revisionId, { Language: listLanguage, ContractID: contractId, RevisionID: revisionId }, version);
-  const LTable = useMemo(() => priceTable(LRates.items ?? [], 'ContractRoomID'), [LRates.items]);
+  const LTable = useMemo(() => priceTable(LRates.items ?? [], 'ContractRoomID', periods), [LRates.items, periods]);
   const LRoom = LTable.rows.find((R) => Number(R.item.RoomID) === roomId) ?? LTable.rows[0];
   const LContractRoomId = LRoom?.id ?? 0;
   const LPaxes = usePrices(C_ENTITY_RATE_PAXES, LContractRoomId, { Language: listLanguage, ContractRoomID: LContractRoomId }, version);
-  const LPaxTable = useMemo(() => priceTable(LPaxes.items ?? [], 'ContractPaxID'), [LPaxes.items]);
+  const LPaxTable = useMemo(() => priceTable(LPaxes.items ?? [], 'ContractPaxID', periods), [LPaxes.items, periods]);
   const LError = LRates.error || LPaxes.error;
 
   return (
