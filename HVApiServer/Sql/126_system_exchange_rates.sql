@@ -102,7 +102,8 @@ END
 GO
 
 /* Bir günde geçerli kur: önceki son bülten. TL için 1. 15 günden eski bülten kullanılmaz (en uzun bayram kapanışı
-   bundan kısadır); o zaman satır dönmez. */
+   bundan kısadır); o zaman satır dönmez. Aradaki günün tatil mi, henüz alınmamış mı olduğunu ayırt etmez: kayda kur
+   yazan yordam önce @Date <= [ExchangeRatesReadyTo]() koşuluna bakar. */
 CREATE OR ALTER FUNCTION [system].[ExchangeRateOn]
 (
     @Date       date,

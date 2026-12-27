@@ -4,6 +4,7 @@ interface
 
 uses
   System.Classes,
+  System.Generics.Collections,
   System.SyncObjs;
 
 type
@@ -18,18 +19,25 @@ type
   /// loglanır. Kapatılmayan gün eksik kalır, sonraki turlarda yeniden sorulur; o gün kapanana kadar sonraki satış
   /// tarihlerinin kuru kesinleşmez ([system].[ExchangeRatesReadyTo]).
   ///
-  /// Alınamayan ya da yazılamayan gün ötekileri engellemez. Art arda C_MAX_FAILURES gün alınamazsa siteye
-  /// ulaşılamıyordur, tur biter. Hatalı ilk tur bir kez loglanır, düzelince bir kez daha loglanır.
+  /// Alınamayan ya da yazılamayan gün ötekileri engellemez: sonraki turlarda en sona bırakılır. Art arda
+  /// C_MAX_FAILURES gün hata verirse ya da hiç bülten alınamadan C_MAX_NOT_FOUND gün 404 dönerse tur biter.
+  /// Her farklı hata bir kez loglanır; hata veren günlerin hepsi alınınca bir kez "yeniden çalışıyor" yazılır.
   TExchangeRateLoader = class(TThread)
   strict private
     class var FInstance: TExchangeRateLoader;
-    FFailed: Boolean;
-    FStopEvent: TEvent;
+    var
+      FFailedDays: TList<TDate>;
+      FLoggedErrors: TStringList;
+      FStopEvent: TEvent;
     procedure LoadMissingDays;
     /// Eksik iş günleri, eskiden yeniye.
     function MissingDays: TArray<TDate>;
-    /// Bir günü alıp yazar. ASiteAnswers: bu turda bir bülten alındı mı; alınınca True yapılır.
-    function LoadDay(ADay: TDate; var ASiteAnswers: Boolean): Boolean;
+    /// Denenecek sıra: yeniden eskiye; önceki turlarda hata verenler en sonda, en eski hatalı önce.
+    function OrderedDays: TArray<TDate>;
+    /// Bir günü alıp yazar; gün kapandıysa True. ANewest: bu turda bülteni alınan en yeni gün (0: henüz yok).
+    function LoadDay(ADay: TDate; var ANewest: TDate): Boolean;
+    /// Aynı hata yalnızca ilk görüldüğünde loglanır.
+    procedure LogOnce(const AWhat: string; AError: Exception);
     procedure SaveDay(ADay: TDate; const ABulletin: string);
     /// Bülten yoksa (HTTP 404) boş metin döner; başka her hata exception'dır.
     class function Download(ADay: TDate): string; static;
@@ -49,7 +57,6 @@ implementation
 
 uses
   System.SysUtils,
-  System.Generics.Collections,
   System.Net.HttpClient,
   System.Variants,
   FireDAC.Comp.Client,
@@ -69,6 +76,8 @@ const
   C_SEND_TIMEOUT_MS    = 5000;
   C_READ_TIMEOUT_MS    = 10000;
   C_MAX_FAILURES       = 3;
+  // En uzun bayram kapanışındaki iş günü sayısından büyüktür.
+  C_MAX_NOT_FOUND      = 10;
   C_MAX_DAYS           = 5000;
   C_HTTP_OK            = 200;
   C_HTTP_NOT_FOUND     = 404;
@@ -84,13 +93,17 @@ begin
   inherited Create(True);
   FreeOnTerminate := False;
   // Elle sıfırlanan olay: yalnızca durdurma için kurulur, bekleyen her noktayı hemen bırakır.
-  FStopEvent := TEvent.Create(nil, True, False, '');
+  FStopEvent    := TEvent.Create(nil, True, False, '');
+  FFailedDays   := TList<TDate>.Create;
+  FLoggedErrors := TStringList.Create;
 end;
 
 destructor TExchangeRateLoader.Destroy;
 begin
-  // inherited Terminate + WaitFor yapar (TerminatedSet olayı kurar); olay ondan sonra serbest kalır.
+  // inherited Terminate + WaitFor yapar (TerminatedSet olayı kurar); alanlar ondan sonra serbest kalır.
   inherited;
+  FLoggedErrors.Free;
+  FFailedDays.Free;
   FStopEvent.Free;
 end;
 
@@ -128,55 +141,92 @@ procedure TExchangeRateLoader.LoadMissingDays;
 var
   LDays: TArray<TDate>;
   LFailures: Integer;
-  LFirstError: string;
   LIndex: Integer;
-  LInARow: Integer;
+  LNewest: TDate;
+  LNotFound: Integer;
   LSaved: Integer;
-  LSiteAnswers: Boolean;
 begin
-  LFailures    := 0;
-  LFirstError  := '';
-  LInARow      := 0;
-  LSaved       := 0;
-  LSiteAnswers := False;
+  LFailures := 0;
+  LNewest   := 0;
+  LNotFound := 0;
+  LSaved    := 0;
   try
-    LDays  := MissingDays;
-    LIndex := High(LDays);
-    while (LIndex >= 0) and (LInARow < C_MAX_FAILURES) and not Terminated do
+    LDays  := OrderedDays;
+    LIndex := 0;
+    while (LIndex < Length(LDays)) and (LFailures < C_MAX_FAILURES) and (LNotFound < C_MAX_NOT_FOUND)
+      and not Terminated do
     begin
       try
-        if LoadDay(LDays[LIndex], LSiteAnswers) then
+        if LoadDay(LDays[LIndex], LNewest) then
+        begin
           Inc(LSaved);
-        LInARow := 0;
+          FFailedDays.Remove(LDays[LIndex]);
+        end
+        else if LNewest = 0 then
+          Inc(LNotFound);
+        LFailures := 0;
       except
         on E: Exception do
         begin
           Inc(LFailures);
-          Inc(LInARow);
-          if LFirstError = '' then
-            LFirstError := FormatDateTime('yyyy-mm-dd', LDays[LIndex]) + ': ' + E.ClassName + ': ' + E.Message;
+          // Yeniden hata veren gün kuyruğun sonuna geçer: hep hata veren günler ötekilerin önünü kapatmaz.
+          FFailedDays.Remove(LDays[LIndex]);
+          FFailedDays.Add(LDays[LIndex]);
+          LogOnce(FormatDateTime('yyyy-mm-dd', LDays[LIndex]), E);
         end;
       end;
-      Dec(LIndex);
+      Inc(LIndex);
       // Siteyi yormamak için istekler arasında beklenir (servis dururken beklenmez).
       FStopEvent.WaitFor(C_PAUSE_MS);
     end;
+    if LNotFound >= C_MAX_NOT_FOUND then
+      raise EExchangeRateLoader.CreateFmt('tcmb.gov.tr answered HTTP %d for %d days in a row',
+        [C_HTTP_NOT_FOUND, LNotFound]);
+    if (LFailures = 0) and (FFailedDays.Count = 0) and (FLoggedErrors.Count > 0) and not Terminated then
+    begin
+      FLoggedErrors.Clear;
+      TApiLog.Info('Exchange rates: loading works again.');
+    end;
   except
     on E: Exception do
-    begin
-      Inc(LFailures);
-      LFirstError := E.ClassName + ': ' + E.Message;
-    end;
+      LogOnce('the missing days', E);
   end;
   if LSaved > 0 then
     TApiLog.Info(Format('Exchange rates: %d day(s) loaded.', [LSaved]));
-  if (LFailures > 0) and not FFailed then
-    TApiLog.Error(Format('Exchange rates: %d day(s) failed; they will be tried again. First error: %s',
-      [LFailures, LFirstError]))
-  else if (LFailures = 0) and FFailed and not Terminated then
-    TApiLog.Info('Exchange rates: loading works again.');
-  if not Terminated then
-    FFailed := LFailures > 0;
+end;
+
+procedure TExchangeRateLoader.LogOnce(const AWhat: string; AError: Exception);
+var
+  LText: string;
+begin
+  LText := AError.ClassName + ': ' + AError.Message;
+  if FLoggedErrors.IndexOf(LText) < 0 then
+  begin
+    FLoggedErrors.Add(LText);
+    TApiLog.Error(Format('Exchange rates: loading %s failed and will be tried again: %s', [AWhat, LText]));
+  end;
+end;
+
+function TExchangeRateLoader.OrderedDays: TArray<TDate>;
+var
+  LDays: TList<TDate>;
+  LIndex: Integer;
+begin
+  LDays := TList<TDate>.Create;
+  try
+    LDays.AddRange(MissingDays);
+    LDays.Reverse;
+    for LIndex := FFailedDays.Count - 1 downto 0 do
+    begin
+      // Artık eksik olmayan gün (elle yazılmış, alım kapatılmış) hatalı sayılmaz.
+      if LDays.Remove(FFailedDays[LIndex]) < 0 then
+        FFailedDays.Delete(LIndex);
+    end;
+    LDays.AddRange(FFailedDays);
+    Result := LDays.ToArray;
+  finally
+    LDays.Free;
+  end;
 end;
 
 function TExchangeRateLoader.MissingDays: TArray<TDate>;
@@ -210,20 +260,20 @@ begin
   end;
 end;
 
-function TExchangeRateLoader.LoadDay(ADay: TDate; var ASiteAnswers: Boolean): Boolean;
+function TExchangeRateLoader.LoadDay(ADay: TDate; var ANewest: TDate): Boolean;
 var
   LBulletin: string;
 begin
   LBulletin := Download(ADay);
-  Result    := (LBulletin <> '') or ASiteAnswers;
+  Result    := (LBulletin <> '') or (ANewest > ADay);
   if Result then
   begin
     SaveDay(ADay, LBulletin);
     // Yazılabilen bülten, sitenin doğru yanıt verdiğini gösterir (200 dönen bir hata sayfasını yordam reddeder).
-    if LBulletin <> '' then
-      ASiteAnswers := True
-    else
-      TApiLog.Info(Format('Exchange rates: no bulletin was published on %s.', [FormatDateTime('yyyy-mm-dd', ADay)]));
+    if LBulletin = '' then
+      TApiLog.Info(Format('Exchange rates: no bulletin was published on %s.', [FormatDateTime('yyyy-mm-dd', ADay)]))
+    else if ADay > ANewest then
+      ANewest := ADay;
   end;
 end;
 
@@ -270,10 +320,10 @@ begin
     begin
       Result := LResponse.ContentAsString(TEncoding.UTF8);
       if Result = '' then
-        raise EExchangeRateLoader.CreateFmt('%s returned an empty answer', [LUrl]);
+        raise EExchangeRateLoader.Create('The bulletin is empty');
     end
     else if LResponse.StatusCode <> C_HTTP_NOT_FOUND then
-      raise EExchangeRateLoader.CreateFmt('%s returned HTTP %d', [LUrl, LResponse.StatusCode]);
+      raise EExchangeRateLoader.CreateFmt('tcmb.gov.tr returned HTTP %d', [LResponse.StatusCode]);
   finally
     // Yanıt nesnesi istemciden önce bırakılır.
     LResponse := nil;

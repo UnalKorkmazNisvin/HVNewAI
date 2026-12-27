@@ -14,7 +14,8 @@
               Aktarımdan sonraki deneme 0 fark gösterir (o arada eskide değişenler dışında).
    Kapsam   : girişi @FirstDate'te ya da sonra olan etkin rezervasyonlar (varsayılan 01.01.2026) ve daha önce
               aktarılmış olanlar.
-   Alınmayan: - operatörü ya da oteli bu sistemde olmayan kayıt (2. sonuçta listelenir)
+   Alınmayan: - operatörü ya da oteli bu sistemde olmayan kayıt (2. sonuçta listelenir); eksik operatörler 129 ile
+                taşınır
               - değişiklikten kalan iptal kopyası: aynı rezervasyonun etkin bir satırını gösteren iptal oda satırı
               - notlar, transfer planı, mail ve teyit durumu, kilitler (sonraki aşamalar)
    Çeviri   : Hotels satırı bir odadır; Rooms > 1 olan satır tek oda olarak gelir ve listelenir. Saatler UTC'ye
