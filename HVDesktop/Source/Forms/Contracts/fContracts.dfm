@@ -221,7 +221,7 @@ object frmContracts: TfrmContracts
     object lblContract: TLabel
       Left = 24
       Top = 9
-      Width = 560
+      Width = 390
       Height = 17
       AutoSize = False
       EllipsisPosition = epEndEllipsis
@@ -233,15 +233,48 @@ object frmContracts: TfrmContracts
       ParentFont = False
     end
     object lblViewOnly: TLabel
-      Left = 600
+      Left = 420
       Top = 9
-      Width = 470
+      Width = 332
       Height = 17
       Alignment = taRightJustify
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
       Visible = False
+    end
+    object btnAdd: TButton
+      Tag = 10981
+      Left = 762
+      Top = 4
+      Width = 100
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Add'
+      TabOrder = 1
+      OnClick = btnAddClick
+    end
+    object btnEdit: TButton
+      Tag = 22584
+      Left = 868
+      Top = 4
+      Width = 100
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Update'
+      TabOrder = 2
+      OnClick = btnEditClick
+    end
+    object btnDelete: TButton
+      Tag = 22585
+      Left = 974
+      Top = 4
+      Width = 100
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Delete'
+      TabOrder = 3
+      OnClick = btnDeleteClick
     end
     object btnPrint: TButton
       Tag = 10184
@@ -251,7 +284,7 @@ object frmContracts: TfrmContracts
       Height = 27
       Anchors = [akTop, akRight]
       Caption = 'Print'
-      TabOrder = 1
+      TabOrder = 4
       OnClick = btnPrintClick
     end
     object pgcDetails: TPageControl

@@ -16,8 +16,10 @@ uses
   uContractTexts,
   uRecordGrid,
   uStatePanel,
+  uUserGrants,
   uViewState,
   fContractPrint,
+  fContractRow,
   fContractYield;
 
 type
@@ -46,8 +48,9 @@ type
   /// kontrat raporlarını, Price Query fiyat sorgusunu açar (fContractReports, Sql\117; fContractPriceQuery, Sql\118).
   /// Print, seçili revizyonun kontrat belgesini fContractPrint'te seçilen bölümlerle yazar: Excel, PDF ya da yazıcı
   /// (uContractPrint, Sql\119).
-  /// Bunların dışında ekran görüntüler: kontrat girişi
-  /// geçişe kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi, bu işler dahil,
+  /// Add, Update ve Delete açık sekmenin kaydınadır: kontrat (fContractEdit; Sql\093, 120), revizyon, dönem, paylaşım
+  /// ve iptal koşulu (fContractRow, uContractRows; Sql\093, 096). Odalar, fiyatlar ve aksiyonlar yalnızca görüntülenir.
+  /// Kontrat girişi geçişe kadar eski sistemdedir (karar 25.12.2026): sunucu girişi, bu işler dahil,
   /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
   TfrmContracts = class(TForm)
     pnlHeader: TPanel;
@@ -118,10 +121,16 @@ type
     tabCancellations: TTabSheet;
     grdCancellations: TDrawGrid;
     lblViewOnly: TLabel;
+    btnAdd: TButton;
+    btnEdit: TButton;
+    btnDelete: TButton;
     btnPrint: TButton;
     tmrSearch: TTimer;
+    procedure btnAddClick(Sender: TObject);
     procedure btnCopyClick(Sender: TObject);
+    procedure btnDeleteClick(Sender: TObject);
     procedure btnDeletedClick(Sender: TObject);
+    procedure btnEditClick(Sender: TObject);
     procedure btnNextClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
     procedure btnPriceQueryClick(Sender: TObject);
@@ -156,6 +165,11 @@ type
     FSelectRevisionID: Integer;
     FRevisions: TContractItems;
     FPeriods: TContractItems;
+    FShares: TContractItems;
+    FCancellations: TContractItems;
+    /// Kontrat okununca seçilecek satır (yeni kaydedilen dönem, paylaşım ya da iptal koşulu) ve tablosu.
+    FSelectGrid: TRecordGrid;
+    FSelectRowID: Integer;
     FRooms: TContractItems;
     /// Son seçilen oda (RoomID): revizyon değişince aynı oda seçili kalır.
     FRoomID: Integer;
@@ -200,14 +214,20 @@ type
     procedure BuildGrids;
     procedure BuildRateGrids;
     procedure BuildRoomGrids;
+    function CanEntry(AAction: TGrantAction): Boolean;
     function CanLeave: Boolean;
     function ChoiceName(const AKind: string; AID: Integer): string;
     procedure ChoicesLoaded(const AJson: string; const AError: string);
     procedure ClearRecord;
     procedure FillFilter(ABox: TComboBox; const ATitle: string; const AKind: string; var AIDs: TArray<Integer>);
     function FilterJson: string;
+    procedure DeleteFinished(const AError: string);
+    procedure DetailSelected(Sender: TObject);
+    procedure EditRow(AIsNew: Boolean);
     procedure FindContract(AID: Integer);
     function HasFilter: Boolean;
+    function IsEntryOpen: Boolean;
+    function ItemOf(AItems: TContractItems; const AKeyField: string; AID: Integer): TJSONObject;
     procedure ListLoaded(const AJson: string; const AError: string);
     procedure ListSelected(Sender: TObject);
     procedure LoadAction;
@@ -225,7 +245,9 @@ type
     function RevisionChoices: TArray<TContractChoice>;
     procedure RevisionSelected(Sender: TObject);
     procedure RoomSelected(Sender: TObject);
+    function RowSetup(AIsNew: Boolean): TContractRowSetup;
     procedure RunRequest(const AWork: TFunc<string>; const ADone: TProc<string, string>);
+    function SelectedDetail(out AEntity: string; out AGrid: TRecordGrid): Boolean;
     function SelectedID(ABox: TComboBox; const AIDs: TArray<Integer>): Integer;
     procedure SelectRoom(AContractRoomID: Integer);
     procedure SetPending(ADelta: Integer);
@@ -284,12 +306,15 @@ uses
   uLocalizer,
   uNavPane,
   uShortcuts,
-  uUserGrants,
+  uContractRows,
+  uFieldPanel,
   fContractCopy,
+  fContractEdit,
   fContractPriceQuery,
   fContractReports,
   fContractRevision,
-  fDeletedContracts;
+  fDeletedContracts,
+  fMessage;
 
 const
   C_ENTITY_CONTRACTS     = 'contracts';
@@ -319,6 +344,9 @@ const
   C_ACTION_SPECIAL_OFFER = 14116;
   C_KEY_CONTRACT         = 'ContractID';
   C_FORM_CONTRACT_ENTRY  = 10240;   // Contract Entry: yeni kontratın, revizyonun ve geri almanın yetkisi
+  C_FORM_CONTRACT_PERIODS = 10242;   // Contract Periods
+  C_MESSAGE_CONFIRM_DELETE = 20882;   // silme onayı (fBaseEdit ile aynı)
+  C_CONFIRM_FOCUS_NO     = 2;
   C_VIEW_CHOICES         = 1;
   C_NO_ID                = 0;
   C_FIRST_PAGE           = 1;
@@ -578,6 +606,8 @@ begin
   FRecord.Free;
   FRevisions.Free;
   FPeriods.Free;
+  FShares.Free;
+  FCancellations.Free;
   FRooms.Free;
   inherited;
 end;
@@ -652,6 +682,8 @@ begin
   FRevisions := TContractItems.Create(True);
   FPeriods   := TContractItems.Create(True);
   FRooms     := TContractItems.Create(True);
+  FShares    := TContractItems.Create(True);
+  FCancellations := TContractItems.Create(True);
   if ARecordType = C_TYPE_PERIODS then
     pgcDetails.ActivePage := tabPeriods
   else if ARecordType = C_TYPE_ROOMS then
@@ -712,6 +744,8 @@ begin
   FCancellationGrid := TRecordGrid.CreateFor(grdCancellations, [TLocalizer.Caption(C_CAP_LINE, 'Line'),
     TLocalizer.Text('Contracts.DaysBefore', 'Days Before Arrival'),
     TLocalizer.Text('Contracts.PenaltyNights', 'Penalty Nights')], [60, 170, 170], [0, 1, 2]);
+  FShareGrid.OnSelect        := DetailSelected;
+  FCancellationGrid.OnSelect := DetailSelected;
   FListState := TStatePanel.CreateOver(grdList, RetryList);
 end;
 
@@ -722,6 +756,7 @@ begin
     TLocalizer.Caption(C_CAP_DAYS, 'Days'), TLocalizer.Caption(C_CAP_MIN_STAY, 'Minimum Stay'),
     TLocalizer.Caption(C_CAP_RELEASE_DAYS, 'Release Days'),
     TLocalizer.Caption(C_CAP_PERIOD_CHANGE, 'Pricing on Season Change')], [80, 110, 110, 90, 150, 130, 0], [3, 4, 5]);
+  FPeriodGrid.OnSelect := DetailSelected;
   FRoomGrid := TRecordGrid.CreateFor(grdRooms, [TLocalizer.Caption(C_CAP_ROOM, 'Room'),
     TLocalizer.Caption(C_CAP_CODE, 'Code'), TLocalizer.Caption(C_CAP_BASE_ROOM, 'Base Room'),
     TLocalizer.Caption(C_CAP_FORMULA, 'Formula'), TLocalizer.Text('Contracts.SellingRoom', 'Selling Room'),
@@ -817,6 +852,7 @@ begin
   LoadRates;
   LoadActions;
   FYield.Load(pgcDetails.ActivePage = tabYield);
+  UpdateButtons;
 end;
 
 procedure TfrmContracts.ShowInfo(const AText: string);
@@ -833,6 +869,9 @@ end;
 
 procedure TfrmContracts.UpdateButtons;
 var
+  LEntity: string;
+  LGrid: TRecordGrid;
+  LHasRow: Boolean;
   LIdle: Boolean;
 begin
   LIdle := not Busy;
@@ -841,6 +880,14 @@ begin
   btnRevision.Enabled := btnCopy.Enabled;
   btnPrint.Enabled    := btnCopy.Enabled;
   btnDeleted.Enabled  := LIdle;
+  // Revizyonun yenisi sekmenin kendi düğmesiyle açılır (New Revision).
+  LHasRow           := SelectedDetail(LEntity, LGrid);
+  btnAdd.Visible    := (LEntity <> '') and (LGrid <> FRevisionGrid) and CanEntry(gaCreate);
+  btnEdit.Visible   := (LEntity <> '') and CanEntry(gaUpdate);
+  btnDelete.Visible := (LEntity <> '') and CanEntry(gaDelete);
+  btnAdd.Enabled    := LIdle and (Length(FChoices) > 0) and ((LGrid = nil) or (FRecord <> nil));
+  btnEdit.Enabled   := LIdle and LHasRow;
+  btnDelete.Enabled := btnEdit.Enabled and IsEntryOpen;
   btnReports.Enabled  := LIdle and (Length(FChoices) > 0);
   btnPriceQuery.Enabled := btnReports.Enabled;
   btnPrevious.Enabled := LIdle and (FPage > C_FIRST_PAGE);
@@ -1253,6 +1300,198 @@ begin
   end;
 end;
 
+{ Kayıt girişi }
+
+function TfrmContracts.IsEntryOpen: Boolean;
+begin
+  Result := (FRecord <> nil) and (TJsonHelper.Int(FRecord, 'EntryOpen') = C_FLAG_ON);
+end;
+
+// Dönemlerin yetkisi kendi formundadır, diğerleri kontratınkini kullanır (sunucudaki kural).
+function TfrmContracts.CanEntry(AAction: TGrantAction): Boolean;
+begin
+  if pgcDetails.ActivePage = tabPeriods then
+    Result := TUserGrants.Can(C_FORM_CONTRACT_PERIODS, AAction)
+  else
+    Result := TUserGrants.Can(C_FORM_CONTRACT_ENTRY, AAction);
+end;
+
+// Açık sekmede girilen kayıt türü ve tablosu; kontratın kendisinde AGrid nil, giriş olmayan sekmede AEntity boştur.
+// Seçili kayıt varsa True döner.
+function TfrmContracts.SelectedDetail(out AEntity: string; out AGrid: TRecordGrid): Boolean;
+begin
+  AEntity := '';
+  AGrid   := nil;
+  if pgcDetails.ActivePage = tabGeneral then
+    AEntity := C_ENTITY_CONTRACTS
+  else if pgcDetails.ActivePage = tabRevisions then
+  begin
+    AEntity := C_ENTITY_REVISIONS;
+    AGrid   := FRevisionGrid;
+  end
+  else if pgcDetails.ActivePage = tabPeriods then
+  begin
+    AEntity := C_ENTITY_PERIODS;
+    AGrid   := FPeriodGrid;
+  end
+  else if pgcDetails.ActivePage = tabShares then
+  begin
+    AEntity := C_ENTITY_SHARES;
+    AGrid   := FShareGrid;
+  end
+  else if pgcDetails.ActivePage = tabCancellations then
+  begin
+    AEntity := C_ENTITY_CANCELLATIONS;
+    AGrid   := FCancellationGrid;
+  end;
+  Result := (AEntity <> '') and (FRecord <> nil) and ((AGrid = nil) or (AGrid.CurrentID <> C_NO_ID));
+end;
+
+procedure TfrmContracts.DetailSelected(Sender: TObject);
+begin
+  UpdateButtons;
+end;
+
+function TfrmContracts.ItemOf(AItems: TContractItems; const AKeyField: string; AID: Integer): TJSONObject;
+var
+  LItem: TJSONObject;
+begin
+  Result := nil;
+  for LItem in AItems do
+  begin
+    if TJsonHelper.Int(LItem, AKeyField) = AID then
+      Result := LItem;
+  end;
+end;
+
+// Açık sekmenin satırı için kayıt penceresinin tanımı.
+function TfrmContracts.RowSetup(AIsNew: Boolean): TContractRowSetup;
+var
+  LItem: TJSONObject;
+  LMains: TArray<TFieldChoice>;
+  LPeriod: TJSONObject;
+  LPeriodID: Integer;
+
+  // Yeni satırda kayıt yoktur (nil).
+  function Current(AItems: TContractItems; const AKeyField: string; AGrid: TRecordGrid): TJSONObject;
+  begin
+    Result := nil;
+    if not AIsNew then
+      Result := ItemOf(AItems, AKeyField, AGrid.CurrentID);
+  end;
+
+begin
+  if pgcDetails.ActivePage = tabRevisions then
+    Result := TContractRows.Revision(FChoices, ItemOf(FRevisions, C_FIELD_REVISION_ID, FRevisionGrid.CurrentID))
+  else if pgcDetails.ActivePage = tabShares then
+    Result := TContractRows.Share(FChoices, Current(FShares, 'ShareID', FShareGrid))
+  else if pgcDetails.ActivePage = tabCancellations then
+    Result := TContractRows.Cancellation(Current(FCancellations, 'CancellationID', FCancellationGrid))
+  else
+  begin
+    LItem     := Current(FPeriods, C_FIELD_PERIOD_ID, FPeriodGrid);
+    LPeriodID := C_NO_ID;
+    if LItem <> nil then
+      LPeriodID := FPeriodGrid.CurrentID;
+    LMains := nil;
+    // Fiyatı alınabilecek dönemler: aynı revizyonun kendi fiyatı olan diğer dönemleri.
+    for LPeriod in FPeriods do
+    begin
+      if (TJsonHelper.Int(LPeriod, C_FIELD_REVISION_ID) = FRevisionGrid.CurrentID) and
+        (TJsonHelper.Int(LPeriod, 'MainPeriodID') = C_NO_ID) and
+        (TJsonHelper.Int(LPeriod, C_FIELD_PERIOD_ID) <> LPeriodID) then
+        LMains := LMains + [TFieldChoice.Create(TJsonHelper.Int(LPeriod, C_FIELD_PERIOD_ID),
+          Format('%s | %s - %s', [TJsonHelper.Str(LPeriod, 'Code'), TJsonHelper.Str(LPeriod, C_FIELD_DATE_FROM),
+          TJsonHelper.Str(LPeriod, C_FIELD_DATE_TO)]))];
+    end;
+    Result := TContractRows.Period(FChoices, LMains, LItem,
+      (LItem = nil) and (ItemOf(FPeriods, C_FIELD_REVISION_ID, FRevisionGrid.CurrentID) = nil));
+  end;
+  Result.EntryOpen := IsEntryOpen;
+  Result.ParentID  := FRecordID;
+  if Result.ParentField = C_FIELD_REVISION_ID then
+    Result.ParentID := FRevisionGrid.CurrentID;
+end;
+
+procedure TfrmContracts.EditRow(AIsNew: Boolean);
+var
+  LEntity: string;
+  LGrid: TRecordGrid;
+  LSavedID: Integer;
+  LSource: TJSONObject;
+begin
+  if Busy or not (SelectedDetail(LEntity, LGrid) or AIsNew) or (LEntity = '') then
+    Exit;
+  if LGrid = nil then
+  begin
+    LSource := FRecord;
+    if AIsNew then
+      LSource := nil;
+    LSavedID := TfrmContractEdit.Execute(LSource, FChoices);
+  end
+  else
+    LSavedID := TfrmContractRow.Execute(RowSetup(AIsNew));
+  if (LSavedID <> C_NO_ID) and (LGrid = nil) and AIsNew then
+    FindContract(LSavedID)
+  else if LSavedID <> C_NO_ID then
+  begin
+    FSelectGrid  := LGrid;
+    FSelectRowID := LSavedID;
+    btnRefreshClick(nil);
+  end;
+end;
+
+procedure TfrmContracts.btnAddClick(Sender: TObject);
+begin
+  EditRow(True);
+end;
+
+procedure TfrmContracts.btnEditClick(Sender: TObject);
+begin
+  EditRow(False);
+end;
+
+procedure TfrmContracts.btnDeleteClick(Sender: TObject);
+var
+  LClient: THVApiClient;
+  LEntity: string;
+  LGrid: TRecordGrid;
+  LID: Integer;
+  LSelf: TfrmContracts;
+begin
+  if Busy or not SelectedDetail(LEntity, LGrid) or not TfrmMessage.Confirm(C_MESSAGE_CONFIRM_DELETE,
+    C_CONFIRM_FOCUS_NO, TLocalizer.Message(C_MESSAGE_CONFIRM_DELETE, 'Delete this record?')) then
+    Exit;
+  LID := FRecordID;
+  if LGrid <> nil then
+    LID := LGrid.CurrentID;
+  LClient := TAppContext.Client;
+  LSelf   := Self;
+  ShowInfo(TLocalizer.Caption(C_CAP_LOADING, 'Loading...'));
+  RunRequest(
+    function: string
+    begin
+      LClient.EntityDelete(LEntity, LID);
+      Result := '';
+    end,
+    procedure(AJson: string; AError: string)
+    begin
+      LSelf.DeleteFinished(AError);
+    end);
+end;
+
+procedure TfrmContracts.DeleteFinished(const AError: string);
+begin
+  ShowInfo(AError);
+  if AError = '' then
+  begin
+    // Silinen kontrat yeniden okunmaz.
+    if pgcDetails.ActivePage = tabGeneral then
+      ClearRecord;
+    btnRefreshClick(nil);
+  end;
+end;
+
 procedure TfrmContracts.btnDeletedClick(Sender: TObject);
 var
   LContractID: Integer;
@@ -1391,6 +1630,9 @@ begin
   FRevisions.Clear;
   FPeriods.Clear;
   FRooms.Clear;
+  FShares.Clear;
+  FCancellations.Clear;
+  FSelectGrid        := nil;
   FLoadedRoomID      := C_NO_ID;
   FLoadedRatesID     := C_NO_ID;
   FLoadedRatePaxesID := C_NO_ID;
@@ -1465,7 +1707,6 @@ var
   LItem: TJSONValue;
   LPart: TJSONValue;
   LRoot: TJSONValue;
-  LShares: TContractItems;
 begin
   LRoot := TJSONObject.ParseJSONValue(AJson);
   try
@@ -1490,14 +1731,12 @@ begin
       ShowShares(LRoot);
       ShowCancellations(LRoot);
       LoadActions;
-      LShares := ReadItems(LRoot, C_PART_SHARES);
-      try
-        FYield.SetContract(FRecordID, TJsonHelper.Str(TJSONObject(LItem), C_FIELD_DATE_FROM),
-          TJsonHelper.Str(TJSONObject(LItem), C_FIELD_DATE_TO), LShares);
-      finally
-        LShares.Free;
-      end;
+      FYield.SetContract(FRecordID, TJsonHelper.Str(TJSONObject(LItem), C_FIELD_DATE_FROM),
+        TJsonHelper.Str(TJSONObject(LItem), C_FIELD_DATE_TO), FShares);
       FYield.Load(pgcDetails.ActivePage = tabYield);
+      if FSelectGrid <> nil then
+        FSelectGrid.SelectID(FSelectRowID);
+      FSelectGrid := nil;
       pgcDetails.Visible := True;
       SizeGrids;
       UpdateButtons;
@@ -1662,6 +1901,7 @@ begin
   ShowRemarks;
   ShowPeriods;
   ShowRooms;
+  UpdateButtons;
 end;
 
 // Seçili revizyonun dönemleri. Aynı kodu taşıyan dönemlerin fiyatı ortaktır.
@@ -1679,7 +1919,7 @@ begin
         TJsonHelper.Str(LItem, C_FIELD_DATE_TO), TJsonHelper.Str(LItem, 'Days'), NumberText(LItem, 'MinStay'),
         NumberText(LItem, 'ReleaseDays'), ChoiceName(C_KIND_PERIOD_CHANGE, TJsonHelper.Int(LItem, 'ChangeID'))])];
   end;
-  FPeriodGrid.SetRows(LRows, C_NO_ID);
+  FPeriodGrid.SetRows(LRows, FPeriodGrid.CurrentID);
 end;
 
 // Seçili revizyonun odaları. Son seçilen oda bu revizyonda da varsa seçili kalır, yoksa ilk oda seçilir.
@@ -2258,47 +2498,39 @@ end;
 procedure TfrmContracts.ShowShares(ARoot: TJSONValue);
 var
   LItem: TJSONObject;
-  LItems: TContractItems;
   LRow: TRecordRow;
   LRows: TArray<TRecordRow>;
 begin
   LRows        := nil;
   FPrintShares := nil;
-  LItems       := ReadItems(ARoot, C_PART_SHARES);
-  try
-    for LItem in LItems do
-    begin
-      LRow  := TRecordRow.Create(TJsonHelper.Int(LItem, 'ShareID'),
-        [TJsonHelper.Str(LItem, C_FIELD_OPERATOR_NAME),
-        ChoiceName(C_KIND_SHARING, TJsonHelper.Int(LItem, 'SharingID')), FlagText(LItem, 'IsExporting'),
-        TJsonHelper.Str(LItem, C_FIELD_DATE_FROM), TJsonHelper.Str(LItem, C_FIELD_DATE_TO),
-        TJsonHelper.Str(LItem, C_FIELD_SALES_FROM), TJsonHelper.Str(LItem, C_FIELD_SALES_TO),
-        TJsonHelper.Str(LItem, C_FIELD_REMARKS)]);
-      LRows := LRows + [LRow];
-      FPrintShares := FPrintShares + [TRecordRow.Create(TJsonHelper.Int(LItem, 'OperatorID'), LRow.Cells)];
-    end;
-  finally
-    LItems.Free;
+  FreeAndNil(FShares);
+  FShares      := ReadItems(ARoot, C_PART_SHARES);
+  for LItem in FShares do
+  begin
+    LRow  := TRecordRow.Create(TJsonHelper.Int(LItem, 'ShareID'),
+      [TJsonHelper.Str(LItem, C_FIELD_OPERATOR_NAME),
+      ChoiceName(C_KIND_SHARING, TJsonHelper.Int(LItem, 'SharingID')), FlagText(LItem, 'IsExporting'),
+      TJsonHelper.Str(LItem, C_FIELD_DATE_FROM), TJsonHelper.Str(LItem, C_FIELD_DATE_TO),
+      TJsonHelper.Str(LItem, C_FIELD_SALES_FROM), TJsonHelper.Str(LItem, C_FIELD_SALES_TO),
+      TJsonHelper.Str(LItem, C_FIELD_REMARKS)]);
+    LRows := LRows + [LRow];
+    FPrintShares := FPrintShares + [TRecordRow.Create(TJsonHelper.Int(LItem, 'OperatorID'), LRow.Cells)];
   end;
-  FShareGrid.SetRows(LRows, C_NO_ID);
+  FShareGrid.SetRows(LRows, FShareGrid.CurrentID);
 end;
 
 procedure TfrmContracts.ShowCancellations(ARoot: TJSONValue);
 var
   LItem: TJSONObject;
-  LItems: TContractItems;
   LRows: TArray<TRecordRow>;
 begin
-  LRows  := nil;
-  LItems := ReadItems(ARoot, C_PART_CANCELLATIONS);
-  try
-    for LItem in LItems do
-      LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'CancellationID'),
-        [TJsonHelper.Str(LItem, 'LineNo'), TJsonHelper.Str(LItem, 'DaysBefore'), TJsonHelper.Str(LItem, 'Nights')])];
-  finally
-    LItems.Free;
-  end;
-  FCancellationGrid.SetRows(LRows, C_NO_ID);
+  LRows := nil;
+  FreeAndNil(FCancellations);
+  FCancellations := ReadItems(ARoot, C_PART_CANCELLATIONS);
+  for LItem in FCancellations do
+    LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'CancellationID'),
+      [TJsonHelper.Str(LItem, 'LineNo'), TJsonHelper.Str(LItem, 'DaysBefore'), TJsonHelper.Str(LItem, 'Nights')])];
+  FCancellationGrid.SetRows(LRows, FCancellationGrid.CurrentID);
 end;
 
 end.
