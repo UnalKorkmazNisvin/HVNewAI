@@ -76,6 +76,7 @@ uses
   RealtimeService in 'Source\Server\RealtimeService.pas',
   RealtimeServiceImp in 'Source\Server\RealtimeServiceImp.pas',
   uNotificationDispatcher in 'Source\Server\uNotificationDispatcher.pas',
+  uExchangeRateLoader in 'Source\Server\uExchangeRateLoader.pas',
   uApiHost in 'Source\Server\uApiHost.pas',
   sApiService in 'Source\Server\sApiService.pas' {HVApiService: TService};
 

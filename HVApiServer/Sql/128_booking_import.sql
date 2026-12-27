@@ -1,0 +1,830 @@
+﻿/* ============================================================================
+   HappyVerse - Rezervasyonların eski sistemden aktarımı (27.12.2026)
+   Kaynak: HAPPYBOOKS.books (Bookings, Hotels, Dates, Keeps, KeepsExtra, Clients, HotelPaxes, Flights, FlightSeats).
+   Bu script yalnızca yordamı oluşturur, veri taşımaz. Tekrar çalıştırılabilir. Önce 094, 126 ve 127 çalışmış,
+   kontratlar aktarılmış ve Merkez Bankası kurları inmiş olmalıdır (kurlar sonra inerse aktarım yinelenir, kurlar
+   dolar).
+
+   Kullanım : EXECUTE [booking].[ImportOldBookings];              -- deneme: aktarır, sayar ve geri alır
+              EXECUTE [booking].[ImportOldBookings] @Apply = 1;   -- aktarır
+   Yön      : tek yön, istendiği kadar yinelenir; yalnızca değişen satır yazılır. Eski sisteme hiçbir şey yazılmaz.
+              Aktarımdan sonraki deneme 0 fark gösterir (o arada eskide değişenler dışında).
+   Kapsam   : girişi @FirstDate'te ya da sonra olan etkin rezervasyonlar (varsayılan 01.01.2026) ve daha önce
+              aktarılmış olanlar.
+   Alınmayan: - operatörü ya da oteli bu sistemde olmayan kayıt (2. sonuçta listelenir)
+              - değişiklikten kalan iptal kopyası: aynı rezervasyonun etkin bir satırını gösteren iptal oda satırı
+              - notlar, transfer planı, mail ve teyit durumu, kilitler (sonraki aşamalar)
+   Çeviri   : Hotels satırı bir odadır; Rooms > 1 olan satır tek oda olarak gelir ve listelenir. Saatler UTC'ye
+              çevrilir. 1900 öncesi ve gelecekteki doğum tarihi boş bırakılır.
+   Geceler  : her konaklama gecesi yazılır; eskide fiyatı olmayan gecenin tutarı NULL'dır. Otele ödemeli (Direct
+              Payment) odada gecelerin fiyatı durur, tutarı 0'dır: eski sistem yalnızca toplamı sıfırlar.
+   Kur      : odanın (transferde rezervasyonun) satış tarihinde geçerli bülten (126). Satış tarihinden önceki bütün iş
+              günleri okunmadan kur yazılmaz.
+   Koruma   : 'BookingEntryOpen' = 1 ise çalışmaz (422); kapsamda hiç rezervasyon yoksa durur.
+   Sonuçlar : 1) tablo başına eklenen / güncellenen / silinen satır   2) gözden geçirilecek kayıtlar
+              3) giriş ayına göre eski ve yeni toplamlar (Difference = Old - Skipped - New, 0 olmalıdır)
+   ============================================================================ */
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+CREATE OR ALTER PROCEDURE [booking].[ImportOldBookings]
+(
+    @Apply     bit  = 0,
+    @FirstDate date = '20260101'
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @FirstNewID  int         = 2000000001;    -- 127
+    DECLARE @ExtraOffset int         = 1000000000;    -- KeepsExtra numaraları Keeps ile çakışmasın
+    DECLARE @Terminal    varchar(60) = 'IMPORT';
+    DECLARE @Zone        varchar(40) = 'Turkey Standard Time';
+    DECLARE @Today       date        = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC'
+                                                                      AT TIME ZONE 'Turkey Standard Time');
+    DECLARE @RatesTo     date;
+    DECLARE @Result      int;
+
+    DECLARE @Counts   TABLE ([Table] varchar(40) NOT NULL, [Action] varchar(10) NOT NULL, [Rows] bigint NOT NULL);
+    DECLARE @Warnings TABLE ([Kind] varchar(40) NOT NULL, [Rows] int NOT NULL, [Detail] nvarchar(300) NOT NULL);
+    DECLARE @Totals   TABLE ([ArrivalMonth] char(7) NOT NULL, [Measure] varchar(40) NOT NULL,
+                             [Old] decimal(19, 4) NOT NULL, [Skipped] decimal(19, 4) NOT NULL,
+                             [New] decimal(19, 4) NOT NULL);
+
+    IF EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
+               WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
+        EXECUTE [system].[RaiseError] 422, 0, N'Bookings are entered in this system now; the import is closed.';
+
+    EXECUTE @Result = sys.sp_getapplock @Resource = N'booking.import', @LockMode = 'Exclusive',
+                                        @LockOwner = 'Session', @LockTimeout = 0;
+    IF @Result < 0
+        EXECUTE [system].[RaiseError] 409, 0, N'The import is already running.';
+
+    BEGIN TRY
+        /* ==================== Kaynak ==================== */
+
+        /* ---------- Kapsamdaki rezervasyonlar; Skip dolu ise alınmaz ---------- */
+        SELECT B.[BookingID], B.[OperatorID], B.[ArrivalDate],
+               CONVERT(varchar(40), CASE WHEN O.[OperatorID] IS NULL THEN 'OperatorMissing'
+                                         WHEN C.[CommonID] IS NULL THEN 'ServiceMissing'
+                                         WHEN B.[SoldDate] IS NULL OR B.[DepartureDate] IS NULL
+                                              OR B.[ArrivalDate] > B.[DepartureDate] THEN 'BookingDatesInvalid'
+                                         WHEN ISNULL(B.[Status], 0) NOT BETWEEN 1 AND 4 THEN 'BookingStatusUnknown'
+                                    END) AS [Skip]
+        INTO   #Scope
+        FROM   [HAPPYBOOKS].[books].[Bookings] AS B
+               LEFT JOIN [common].[Operators] AS O
+                      ON O.[OperatorID] = B.[OperatorID]
+               LEFT JOIN [system].[Commons] AS C
+                      ON C.[CommonID] = B.[ServiceID]
+        WHERE  B.[IsActive] = 1
+        AND    B.[BookingID] < @FirstNewID
+        AND    B.[ArrivalDate] IS NOT NULL
+        AND   (B.[ArrivalDate] >= @FirstDate
+               OR EXISTS (SELECT 1 FROM [booking].[Bookings] AS T WHERE T.[BookingID] = B.[BookingID]));
+        CREATE UNIQUE CLUSTERED INDEX [IX_Scope] ON #Scope ([BookingID]);
+
+        IF NOT EXISTS (SELECT 1 FROM #Scope AS S WHERE S.[Skip] IS NULL)
+            EXECUTE [system].[RaiseError] 422, 0, N'The old system has no booking in scope. Nothing was imported.';
+
+        SELECT B.[BookingID], B.[OperatorID], B.[AgentID],
+               CONVERT(varchar(40), TRIM(ISNULL(B.[Voucher], ''))) COLLATE DATABASE_DEFAULT AS [Voucher],
+               B.[SoldDate], B.[ArrivalDate], B.[DepartureDate], M.[GeographicID] AS [MarketID],
+               G.[GeographicID] AS [CountryID], B.[ServiceID], ISNULL(K.[CaptionID], 10018) AS [ChannelID],
+               B.[Status], IIF(B.[Status] = 3 AND B.[CancelDate] >= '20000101', B.[CancelDate], NULL) AS [CancelledOn],
+               B.[UserID] AS [CreatedBy], B.[UserTerminal] COLLATE DATABASE_DEFAULT AS [CreatedTerminal],
+               CONVERT(datetime2(0), B.[UserDate] AT TIME ZONE @Zone AT TIME ZONE 'UTC') AS [CreatedAt]
+        INTO   #Bookings
+        FROM   #Scope AS S
+               INNER JOIN [HAPPYBOOKS].[books].[Bookings] AS B
+                       ON B.[BookingID] = S.[BookingID]
+               LEFT JOIN [system].[Geographics] AS M
+                      ON M.[GeographicID] = B.[MarketID]
+               LEFT JOIN [system].[Geographics] AS G
+                      ON G.[GeographicID] = B.[CountryID]
+               LEFT JOIN [system].[Captions] AS K
+                      ON K.[CaptionID] = B.[CreateID]
+        WHERE  S.[Skip] IS NULL;
+        CREATE UNIQUE CLUSTERED INDEX [IX_Bookings] ON #Bookings ([BookingID]);
+
+        /* ---------- Oda satırları ---------- */
+        SELECT H.[HotelsID] AS [BookingRoomID], H.[BookingID], H.[ArrivalDate],
+               CONVERT(varchar(40),
+                       CASE WHEN S.[Skip] IS NOT NULL THEN 'BookingSkipped'
+                            WHEN H.[Status] = 3
+                                 AND EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Hotels] AS Q
+                                             WHERE  Q.[HotelsID] = H.[ReferenceID]
+                                             AND    Q.[BookingID] = H.[BookingID]
+                                             AND    Q.[HotelsID] <> H.[HotelsID]
+                                             AND    Q.[IsActive] = 1)
+                                 AND NOT EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Keeps] AS K
+                                                 WHERE  K.[HotelsID] = H.[HotelsID]
+                                                 AND    K.[BookingID] = H.[BookingID]
+                                                 AND    K.[IsActive] = 1
+                                                 AND    K.[AccountingID] > 0) THEN 'ChangeCopy'
+                            WHEN X.[HotelID] IS NULL THEN 'HotelMissing'
+                            WHEN H.[ArrivalDate] IS NULL OR H.[DepartureDate] IS NULL
+                                 OR H.[ArrivalDate] > H.[DepartureDate] THEN 'RoomDatesInvalid'
+                            WHEN ISNULL(H.[Status], 0) NOT BETWEEN 1 AND 4 THEN 'RoomStatusUnknown'
+                       END) AS [Skip]
+        INTO   #RoomScope
+        FROM   #Scope AS S
+               INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+                       ON  H.[BookingID] = S.[BookingID]
+                       AND H.[IsActive] = 1
+               LEFT JOIN [common].[Hotels] AS X
+                      ON X.[HotelID] = H.[HotelID];
+        CREATE UNIQUE CLUSTERED INDEX [IX_RoomScope] ON #RoomScope ([BookingRoomID]);
+
+        SELECT H.[HotelsID] AS [BookingRoomID], H.[BookingID], H.[HotelID], R.[RoomID], C.[CommonID] AS [BoardID],
+               V.[RevisionID], H.[ContractID] AS [OldRevisionID], ISNULL(H.[SoldDate], B.[SoldDate]) AS [SoldDate],
+               H.[ArrivalDate], H.[DepartureDate], H.[Adult], H.[Child], H.[Infant],
+               CONVERT(tinyint, IIF(H.[PriceID] = 1, 1, 0)) AS [IsSpecialPrice],
+               CONVERT(tinyint, IIF(H.[OptionID] = 1, 1, 0)) AS [IsDirectPayment],
+               IIF(H.[SpecialID] = 15141, 15141, 15140) AS [SpecialID],
+               IIF(H.[InvoicingID] IN (15404, 15405, 15406), H.[InvoicingID], NULL) AS [InvoicingID],
+               H.[Status], IIF(H.[Status] = 3 AND H.[CancelDate] >= '20000101', H.[CancelDate], NULL) AS [CancelledOn],
+               H.[UserID] AS [CreatedBy], H.[UserTerminal] COLLATE DATABASE_DEFAULT AS [CreatedTerminal],
+               CONVERT(datetime2(0), H.[UserDate] AT TIME ZONE @Zone AT TIME ZONE 'UTC') AS [CreatedAt],
+               H.[Rooms] AS [OldRooms]
+        INTO   #Rooms
+        FROM   #RoomScope AS S
+               INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+                       ON H.[HotelsID] = S.[BookingRoomID]
+               INNER JOIN #Bookings AS B
+                       ON B.[BookingID] = H.[BookingID]
+               LEFT JOIN [common].[Rooms] AS R
+                      ON R.[RoomID] = H.[RoomID]
+               LEFT JOIN [system].[Commons] AS C
+                      ON C.[CommonID] = H.[BoardID]
+               LEFT JOIN [contract].[ContractRevisions] AS V
+                      ON V.[RevisionID] = H.[ContractID]
+        WHERE  S.[Skip] IS NULL;
+        CREATE UNIQUE CLUSTERED INDEX [IX_Rooms] ON #Rooms ([BookingRoomID]);
+
+        /* ---------- Geceler: eskinin fiyatsız ikinci satırları (CurrencyID 0) alınmaz ---------- */
+        SELECT X.[HotelsID] AS [BookingRoomID], X.[Date] AS [StayDate],
+               MAX(IIF(X.[Type] = 101, X.[ContractID], NULL)) AS [BuyingRevisionID],
+               MAX(IIF(X.[Type] = 101, X.[CurrencyID], NULL)) AS [BuyingCurrencyID],
+               MAX(IIF(X.[Type] = 101, X.[TotalRate], NULL)) AS [BuyingAmount],
+               MAX(IIF(X.[Type] = 201, X.[ContractID], NULL)) AS [SellingRevisionID],
+               MAX(IIF(X.[Type] = 201, X.[CurrencyID], NULL)) AS [SellingCurrencyID],
+               MAX(IIF(X.[Type] = 201, X.[TotalRate], NULL)) AS [SellingAmount]
+        INTO   #Prices
+        FROM  (SELECT D.[HotelsID], D.[Date], D.[Type], D.[ContractID], D.[CurrencyID], D.[TotalRate],
+                      ROW_NUMBER() OVER (PARTITION BY D.[HotelsID], D.[Date], D.[Type]
+                                         ORDER BY D.[DatesID] DESC) AS [RowNo]
+               FROM   #Rooms AS R
+                      INNER JOIN [HAPPYBOOKS].[books].[Dates] AS D
+                              ON  D.[HotelsID] = R.[BookingRoomID]
+                              AND D.[BookingID] = R.[BookingID]
+                              AND D.[IsActive] = 1
+               WHERE  D.[Type] IN (101, 201)
+               AND    EXISTS (SELECT 1 FROM [system].[Financials] AS F WHERE F.[FinancialID] = D.[CurrencyID])) AS X
+        WHERE  X.[RowNo] = 1
+        GROUP BY X.[HotelsID], X.[Date];
+        CREATE UNIQUE CLUSTERED INDEX [IX_Prices] ON #Prices ([BookingRoomID], [StayDate]);
+
+        WITH [Digits] AS
+        (
+            SELECT V.[N] FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) AS V ([N])
+        ),
+        [Numbers] AS
+        (
+            SELECT A.[N] + 10 * B.[N] + 100 * C.[N] AS [N]
+            FROM   [Digits] AS A
+                   CROSS JOIN [Digits] AS B
+                   CROSS JOIN [Digits] AS C
+        )
+        SELECT R.[BookingRoomID], D.[StayDate], VB.[RevisionID] AS [BuyingRevisionID], P.[BuyingCurrencyID],
+               P.[BuyingAmount], VS.[RevisionID] AS [SellingRevisionID], P.[SellingCurrencyID], P.[SellingAmount]
+        INTO   #Nights
+        FROM   #Rooms AS R
+               INNER JOIN [Numbers] AS N
+                       ON N.[N] < DATEDIFF(DAY, R.[ArrivalDate], R.[DepartureDate])
+               CROSS APPLY (SELECT DATEADD(DAY, N.[N], R.[ArrivalDate]) AS [StayDate]) AS D
+               LEFT JOIN #Prices AS P
+                      ON  P.[BookingRoomID] = R.[BookingRoomID]
+                      AND P.[StayDate] = D.[StayDate]
+               LEFT JOIN [contract].[ContractRevisions] AS VB
+                      ON VB.[RevisionID] = P.[BuyingRevisionID]
+               LEFT JOIN [contract].[ContractRevisions] AS VS
+                      ON VS.[RevisionID] = P.[SellingRevisionID]
+        WHERE  R.[RoomID] IS NOT NULL;
+        CREATE UNIQUE CLUSTERED INDEX [IX_Nights] ON #Nights ([BookingRoomID], [StayDate]);
+
+        /* ---------- Tutarlar: odanınkiler Keeps, rezervasyonunkiler (transfer, handling) KeepsExtra ---------- */
+        SELECT K.[KeepsID] AS [BookingAmountID], K.[BookingID], R.[BookingRoomID], K.[Type] AS [TypeID],
+               K.[Order] AS [LineNo], 0 AS [ReferenceID], ISNULL(K.[CurrencyID], 0) AS [CurrencyID],
+               CONVERT(decimal(17, 4), ISNULL(K.[NetTotal], 0)) AS [NetAmount], ISNULL(K.[VATRate], 0) AS [VATRate],
+               CONVERT(decimal(17, 4), ISNULL(K.[VATTotal], 0)) AS [VATAmount],
+               ISNULL(K.[ACTRate], 0) AS [StayTaxRate],
+               CONVERT(decimal(17, 4), ISNULL(K.[ACTTotal], 0)) AS [StayTaxAmount],
+               CONVERT(decimal(17, 4), ISNULL(K.[AmountTotal], 0)) AS [Amount],
+               CONVERT(decimal(17, 4), IIF(K.[AccountingID] > 0, K.[KeepsTotal], NULL)) AS [InvoiceAmount],
+               CONVERT(decimal(18, 8), IIF(K.[AccountingID] > 0, NULLIF(K.[ExchangeRate], 0), NULL)) AS [InvoiceRate],
+               IIF(K.[AccountingID] > 0, K.[ReferenceDate], NULL) AS [InvoiceDate],
+               ISNULL(K.[AccountingID], 0) AS [AccountingID], R.[SoldDate], K.[UserID] AS [CreatedBy],
+               K.[UserTerminal] COLLATE DATABASE_DEFAULT AS [CreatedTerminal],
+               CONVERT(datetime2(0), K.[UserDate] AT TIME ZONE @Zone AT TIME ZONE 'UTC') AS [CreatedAt]
+        INTO   #AmountSource
+        FROM   #Rooms AS R
+               INNER JOIN [HAPPYBOOKS].[books].[Keeps] AS K
+                       ON  K.[HotelsID] = R.[BookingRoomID]
+                       AND K.[BookingID] = R.[BookingID]
+                       AND K.[IsActive] = 1
+        UNION ALL
+        SELECT @ExtraOffset + K.[KeepsExtraID], K.[BookingID], NULL, K.[Type], K.[Order], K.[ServiceID],
+               ISNULL(K.[CurrencyID], 0), CONVERT(decimal(17, 4), ISNULL(K.[NetTotal], 0)), ISNULL(K.[VATRate], 0),
+               CONVERT(decimal(17, 4), ISNULL(K.[VATTotal], 0)), CONVERT(decimal(5, 2), ISNULL(K.[ACTRate], 0)),
+               CONVERT(decimal(17, 4), ISNULL(K.[ACTTotal], 0)), CONVERT(decimal(17, 4), ISNULL(K.[AmountTotal], 0)),
+               CONVERT(decimal(17, 4), IIF(K.[AccountingID] > 0, K.[KeepsTotal], NULL)),
+               CONVERT(decimal(18, 8), IIF(K.[AccountingID] > 0, NULLIF(K.[ExchangeRate], 0), NULL)),
+               IIF(K.[AccountingID] > 0, K.[ReferenceDate], NULL), ISNULL(K.[AccountingID], 0), B.[SoldDate],
+               K.[UserID], K.[UserTerminal] COLLATE DATABASE_DEFAULT,
+               CONVERT(datetime2(0), K.[UserDate] AT TIME ZONE @Zone AT TIME ZONE 'UTC')
+        FROM   #Bookings AS B
+               INNER JOIN [HAPPYBOOKS].[books].[KeepsExtra] AS K
+                       ON  K.[BookingID] = B.[BookingID]
+                       AND K.[IsActive] = 1;
+
+        -- Kur, satış tarihinden önceki bütün iş günlerine bakıldıysa kesindir.
+        -- Alım kapalıysa eldeki son bülten sınırdır.
+        SET @RatesTo = ISNULL([system].[ExchangeRatesReadyTo](),
+                              (SELECT DATEADD(DAY, 1, MAX(R.[RateDate])) FROM [system].[ExchangeRates] AS R));
+
+        SELECT D.[SoldDate], D.[CurrencyID], C.[RateDate], C.[Buying] AS [ExchangeRate], E.[Buying] AS [EuroRate]
+        INTO   #Rates
+        FROM  (SELECT DISTINCT A.[SoldDate], A.[CurrencyID] FROM #AmountSource AS A) AS D
+               CROSS APPLY [system].[ExchangeRateOn](D.[SoldDate], 30059) AS E
+               CROSS APPLY [system].[ExchangeRateOn](D.[SoldDate], D.[CurrencyID]) AS C
+        WHERE  D.[SoldDate] <= @RatesTo;
+        CREATE UNIQUE CLUSTERED INDEX [IX_Rates] ON #Rates ([SoldDate], [CurrencyID]);
+
+        SELECT A.[BookingAmountID], A.[BookingID], A.[BookingRoomID], A.[TypeID], A.[LineNo], A.[ReferenceID],
+               A.[CurrencyID], A.[NetAmount], A.[VATRate], A.[VATAmount], A.[StayTaxRate], A.[StayTaxAmount],
+               A.[Amount], R.[RateDate], R.[ExchangeRate], R.[EuroRate], A.[InvoiceAmount], A.[InvoiceRate],
+               A.[InvoiceDate], A.[AccountingID], A.[CreatedBy], A.[CreatedTerminal], A.[CreatedAt]
+        INTO   #Amounts
+        FROM   #AmountSource AS A
+               INNER JOIN [system].[Financials] AS F
+                       ON F.[FinancialID] = A.[CurrencyID]
+               LEFT JOIN #Rates AS R
+                      ON  R.[SoldDate] = A.[SoldDate]
+                      AND R.[CurrencyID] = A.[CurrencyID];
+        CREATE UNIQUE CLUSTERED INDEX [IX_Amounts] ON #Amounts ([BookingAmountID]);
+
+        /* ---------- Misafirler ---------- */
+        SELECT C.[ClientID] AS [BookingGuestID], C.[BookingID], C.[ClientOrder] AS [GuestNo], T.[GuestType],
+               IIF(C.[ClientTypeID] BETWEEN 13078 AND 13081, C.[ClientTypeID],
+                   CHOOSE(T.[GuestType], 13078, 13080, 13081)) AS [TitleID],
+               G.[GeographicID] AS [NationalityID], N.[FirstName],
+               IIF(N.[FirstName] = N'' AND N.[LastName] = N'', N.[FullName], N.[LastName]) AS [LastName],
+               Y.[BirthDate], IIF(Y.[BirthDate] IS NULL AND C.[Age] > 0, C.[Age], NULL) AS [Age],
+               ISNULL(C.[Passport], '') COLLATE DATABASE_DEFAULT AS [Passport],
+               ISNULL(C.[Email], '') COLLATE DATABASE_DEFAULT AS [Email],
+               ISNULL(C.[Phone], '') COLLATE DATABASE_DEFAULT AS [Phone], C.[UserID] AS [CreatedBy],
+               C.[UserTerminal] COLLATE DATABASE_DEFAULT AS [CreatedTerminal],
+               CONVERT(datetime2(0), C.[UserDate] AT TIME ZONE @Zone AT TIME ZONE 'UTC') AS [CreatedAt]
+        INTO   #Guests
+        FROM   #Bookings AS B
+               INNER JOIN [HAPPYBOOKS].[books].[Clients] AS C
+                       ON  C.[BookingID] = B.[BookingID]
+                       AND C.[IsActive] = 1
+               CROSS APPLY (SELECT CONVERT(tinyint, IIF(C.[Infant] > 0, 3, IIF(C.[Child] > 0, 2, 1)))
+                                       AS [GuestType]) AS T
+               CROSS APPLY (SELECT CONVERT(nvarchar(40), TRIM(ISNULL(C.[FirstName], N''))) COLLATE DATABASE_DEFAULT
+                                       AS [FirstName],
+                                   CONVERT(nvarchar(120), TRIM(ISNULL(C.[LastName], N''))) COLLATE DATABASE_DEFAULT
+                                       AS [LastName],
+                                   CONVERT(nvarchar(120), TRIM(ISNULL(C.[FullName], N''))) COLLATE DATABASE_DEFAULT
+                                       AS [FullName]) AS N
+               CROSS APPLY (SELECT IIF(C.[BirthDate] > '19000101' AND C.[BirthDate] <= @Today,
+                                       CONVERT(date, C.[BirthDate]), NULL) AS [BirthDate]) AS Y
+               LEFT JOIN [system].[Geographics] AS G
+                      ON G.[GeographicID] = C.[NationalityID];
+        CREATE UNIQUE CLUSTERED INDEX [IX_Guests] ON #Guests ([BookingGuestID]);
+
+        SELECT DISTINCT P.[HotelsID] AS [BookingRoomID], P.[ClientID] AS [BookingGuestID]
+        INTO   #RoomGuests
+        FROM   #Rooms AS R
+               INNER JOIN [HAPPYBOOKS].[books].[HotelPaxes] AS P
+                       ON  P.[HotelsID] = R.[BookingRoomID]
+                       AND P.[BookingID] = R.[BookingID]
+                       AND P.[IsActive] = 1
+               INNER JOIN #Guests AS G
+                       ON G.[BookingGuestID] = P.[ClientID];
+        CREATE UNIQUE CLUSTERED INDEX [IX_RoomGuests] ON #RoomGuests ([BookingRoomID], [BookingGuestID]);
+
+        /* ---------- Uçuşlar ---------- */
+        SELECT F.[FlightsID] AS [BookingFlightID], F.[BookingID], F.[Direction],
+               IIF(F.[Date] >= '20000101', F.[Date], NULL) AS [FlightDate],
+               ISNULL(F.[FlightCode], '') COLLATE DATABASE_DEFAULT AS [FlightCode],
+               ISNULL(F.[PortFrom], '') COLLATE DATABASE_DEFAULT AS [PortFrom],
+               ISNULL(F.[PortTo], '') COLLATE DATABASE_DEFAULT AS [PortTo],
+               TRY_CONVERT(time(0), NULLIF(TRIM(F.[TimeFrom]), '')) AS [TakeOff],
+               TRY_CONVERT(time(0), NULLIF(TRIM(F.[TimeTo]), '')) AS [Landing],
+               CONVERT(tinyint, IIF(F.[DateOver] > 0, 1, 0)) AS [IsNextDay],
+               CONVERT(tinyint, IIF(F.[Status] BETWEEN 1 AND 4, F.[Status], 1)) AS [Status],
+               IIF(F.[Status] = 3 AND F.[CancelDate] >= '20000101', F.[CancelDate], NULL) AS [CancelledOn],
+               F.[UserID] AS [CreatedBy], F.[UserTerminal] COLLATE DATABASE_DEFAULT AS [CreatedTerminal],
+               CONVERT(datetime2(0), F.[UserDate] AT TIME ZONE @Zone AT TIME ZONE 'UTC') AS [CreatedAt]
+        INTO   #Flights
+        FROM   #Bookings AS B
+               INNER JOIN [HAPPYBOOKS].[books].[Flights] AS F
+                       ON  F.[BookingID] = B.[BookingID]
+                       AND F.[IsActive] = 1
+        WHERE  F.[Direction] IN (1, 2);
+        CREATE UNIQUE CLUSTERED INDEX [IX_Flights] ON #Flights ([BookingFlightID]);
+
+        -- Eskide aynı misafir bir uçuşta iki kez olabilir; koltuklarından biri geçerliyse uçuyordur.
+        SELECT P.[FlightsID] AS [BookingFlightID], P.[ClientID] AS [BookingGuestID],
+               CONVERT(tinyint, MIN(IIF(P.[Status] = 3, 3, 1))) AS [Status]
+        INTO   #FlightGuests
+        FROM   #Flights AS F
+               INNER JOIN [HAPPYBOOKS].[books].[FlightSeats] AS P
+                       ON  P.[FlightsID] = F.[BookingFlightID]
+                       AND P.[BookingID] = F.[BookingID]
+                       AND P.[IsActive] = 1
+               INNER JOIN #Guests AS G
+                       ON G.[BookingGuestID] = P.[ClientID]
+        GROUP BY P.[FlightsID], P.[ClientID];
+        CREATE UNIQUE CLUSTERED INDEX [IX_FlightGuests] ON #FlightGuests ([BookingFlightID], [BookingGuestID]);
+
+        /* ==================== Gözden geçirilecekler ==================== */
+        INSERT INTO @Warnings ([Kind], [Rows], [Detail])
+        SELECT 'OperatorMissing', COUNT(*),
+               CONCAT(N'Operator ', S.[OperatorID], N' has no card here; its bookings were skipped, e.g. booking ',
+                      MAX(S.[BookingID]), N'.')
+        FROM   #Scope AS S
+        WHERE  S.[Skip] = 'OperatorMissing'
+        GROUP BY S.[OperatorID]
+        UNION ALL
+        SELECT S.[Skip], COUNT(*), CONCAT(N'The bookings were skipped, e.g. booking ', MAX(S.[BookingID]), N'.')
+        FROM   #Scope AS S
+        WHERE  S.[Skip] <> 'OperatorMissing'
+        GROUP BY S.[Skip]
+        UNION ALL
+        SELECT S.[Skip], COUNT(*), CONCAT(N'The rooms were skipped, e.g. booking ', MAX(S.[BookingID]), N'.')
+        FROM   #RoomScope AS S
+        WHERE  S.[Skip] <> 'BookingSkipped'
+        GROUP BY S.[Skip]
+        UNION ALL
+        SELECT 'MultipleRooms', COUNT(*),
+               CONCAT(N'The row stands for more than one room, only one was imported, e.g. booking ',
+                      MAX(R.[BookingID]), N'.')
+        FROM   #Rooms AS R
+        WHERE  R.[OldRooms] > 1
+        HAVING COUNT(*) > 0
+        UNION ALL
+        SELECT 'RoomCardMissing', COUNT(*),
+               CONCAT(N'The room has no card here, the nights were not written, e.g. booking ',
+                      MAX(R.[BookingID]), N'.')
+        FROM   #Rooms AS R
+               INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+                       ON H.[HotelsID] = R.[BookingRoomID]
+        WHERE  R.[RoomID] IS NULL
+        AND    H.[RoomID] > 0
+        HAVING COUNT(*) > 0
+        UNION ALL
+        SELECT 'ContractMissing', COUNT(*),
+               CONCAT(N'The contract is not in this system, amounts are as in the old one, e.g. booking ',
+                      MAX(R.[BookingID]), N'.')
+        FROM   #Rooms AS R
+        WHERE  R.[RevisionID] IS NULL
+        AND    R.[OldRevisionID] > 0
+        HAVING COUNT(*) > 0
+        UNION ALL
+        SELECT 'CurrencyMissing', COUNT(*),
+               CONCAT(N'The amount has no currency and was skipped, e.g. booking ', MAX(A.[BookingID]), N'.')
+        FROM   #AmountSource AS A
+        WHERE  A.[Amount] <> 0
+        AND    NOT EXISTS (SELECT 1 FROM [system].[Financials] AS F WHERE F.[FinancialID] = A.[CurrencyID])
+        HAVING COUNT(*) > 0
+        UNION ALL
+        SELECT 'RateMissing', COUNT(*),
+               CONCAT(N'No central bank rate yet for the sold date, e.g. ', CONVERT(char(10), MIN(S.[SoldDate]), 104),
+                      N'. Import again when the rates are complete.')
+        FROM   #Amounts AS A
+               INNER JOIN #AmountSource AS S
+                       ON S.[BookingAmountID] = A.[BookingAmountID]
+        WHERE  A.[ExchangeRate] IS NULL
+        HAVING COUNT(*) > 0
+        UNION ALL
+        SELECT 'AmountTypeUnknown', COUNT(*),
+               CONCAT(N'Type ', A.[TypeID], N' was imported as it is, e.g. booking ', MAX(A.[BookingID]), N'.')
+        FROM   #Amounts AS A
+        WHERE  A.[TypeID] NOT IN (101, 201, 999, 530, 590)
+        GROUP BY A.[TypeID];
+
+        /* ==================== Yazma: denemede de yapılır, sonunda geri alınır ==================== */
+        BEGIN TRANSACTION;
+
+        /* Bookings */
+        UPDATE T
+        SET    [Active] = 9, [UpdatedBy] = 0, [UpdatedTerminal] = @Terminal, [UpdatedAt] = SYSUTCDATETIME()
+        FROM   [booking].[Bookings] AS T
+        WHERE  T.[BookingID] < @FirstNewID
+        AND    T.[Active] = 1
+        AND    NOT EXISTS (SELECT 1 FROM #Bookings AS S WHERE S.[BookingID] = T.[BookingID]);
+        INSERT INTO @Counts VALUES ('Bookings', 'Deleted', @@ROWCOUNT);
+
+        UPDATE T
+        SET    [OperatorID] = S.[OperatorID], [AgentID] = S.[AgentID], [Voucher] = S.[Voucher],
+               [SoldDate] = S.[SoldDate], [ArrivalDate] = S.[ArrivalDate], [DepartureDate] = S.[DepartureDate],
+               [MarketID] = S.[MarketID], [CountryID] = S.[CountryID], [ServiceID] = S.[ServiceID],
+               [ChannelID] = S.[ChannelID], [Status] = S.[Status], [CancelledOn] = S.[CancelledOn],
+               [CreatedBy] = S.[CreatedBy], [CreatedTerminal] = S.[CreatedTerminal], [CreatedAt] = S.[CreatedAt],
+               [Active] = 1, [UpdatedBy] = 0, [UpdatedTerminal] = @Terminal, [UpdatedAt] = SYSUTCDATETIME()
+        FROM   [booking].[Bookings] AS T
+               INNER JOIN #Bookings AS S
+                       ON S.[BookingID] = T.[BookingID]
+        WHERE  NOT EXISTS (SELECT T.[OperatorID], T.[AgentID], T.[Voucher], T.[SoldDate], T.[ArrivalDate],
+                                  T.[DepartureDate], T.[MarketID], T.[CountryID], T.[ServiceID], T.[ChannelID],
+                                  T.[Status], T.[CancelledOn], T.[CreatedBy], T.[CreatedTerminal], T.[CreatedAt],
+                                  T.[Active]
+                           INTERSECT
+                           SELECT S.[OperatorID], S.[AgentID], S.[Voucher], S.[SoldDate], S.[ArrivalDate],
+                                  S.[DepartureDate], S.[MarketID], S.[CountryID], S.[ServiceID], S.[ChannelID],
+                                  S.[Status], S.[CancelledOn], S.[CreatedBy], S.[CreatedTerminal], S.[CreatedAt], 1);
+        INSERT INTO @Counts VALUES ('Bookings', 'Updated', @@ROWCOUNT);
+
+        INSERT INTO [booking].[Bookings]
+               ([BookingID], [OperatorID], [AgentID], [Voucher], [SoldDate], [ArrivalDate], [DepartureDate],
+                [MarketID], [CountryID], [ServiceID], [ChannelID], [Status], [CancelledOn], [CreatedBy],
+                [CreatedTerminal], [CreatedAt], [UpdatedTerminal])
+        SELECT S.[BookingID], S.[OperatorID], S.[AgentID], S.[Voucher], S.[SoldDate], S.[ArrivalDate],
+               S.[DepartureDate], S.[MarketID], S.[CountryID], S.[ServiceID], S.[ChannelID], S.[Status],
+               S.[CancelledOn], S.[CreatedBy], S.[CreatedTerminal], S.[CreatedAt], @Terminal
+        FROM   #Bookings AS S
+        WHERE  NOT EXISTS (SELECT 1 FROM [booking].[Bookings] AS T
+                           WHERE T.[BookingID] = S.[BookingID]);
+        INSERT INTO @Counts VALUES ('Bookings', 'Inserted', @@ROWCOUNT);
+
+        /* BookingRooms */
+        UPDATE T
+        SET    [Active] = 9, [UpdatedBy] = 0, [UpdatedTerminal] = @Terminal, [UpdatedAt] = SYSUTCDATETIME()
+        FROM   [booking].[BookingRooms] AS T
+        WHERE  T.[BookingRoomID] < @FirstNewID
+        AND    T.[Active] = 1
+        AND    NOT EXISTS (SELECT 1 FROM #Rooms AS S WHERE S.[BookingRoomID] = T.[BookingRoomID]);
+        INSERT INTO @Counts VALUES ('BookingRooms', 'Deleted', @@ROWCOUNT);
+
+        UPDATE T
+        SET    [BookingID] = S.[BookingID], [HotelID] = S.[HotelID], [RoomID] = S.[RoomID], [BoardID] = S.[BoardID],
+               [RevisionID] = S.[RevisionID], [OldRevisionID] = S.[OldRevisionID], [SoldDate] = S.[SoldDate],
+               [ArrivalDate] = S.[ArrivalDate], [DepartureDate] = S.[DepartureDate], [Adult] = S.[Adult],
+               [Child] = S.[Child], [Infant] = S.[Infant], [IsSpecialPrice] = S.[IsSpecialPrice],
+               [IsDirectPayment] = S.[IsDirectPayment], [SpecialID] = S.[SpecialID], [InvoicingID] = S.[InvoicingID],
+               [Status] = S.[Status], [CancelledOn] = S.[CancelledOn], [CreatedBy] = S.[CreatedBy],
+               [CreatedTerminal] = S.[CreatedTerminal], [CreatedAt] = S.[CreatedAt], [Active] = 1, [UpdatedBy] = 0,
+               [UpdatedTerminal] = @Terminal, [UpdatedAt] = SYSUTCDATETIME()
+        FROM   [booking].[BookingRooms] AS T
+               INNER JOIN #Rooms AS S
+                       ON S.[BookingRoomID] = T.[BookingRoomID]
+        WHERE  NOT EXISTS (SELECT T.[BookingID], T.[HotelID], T.[RoomID], T.[BoardID], T.[RevisionID],
+                                  T.[OldRevisionID], T.[SoldDate], T.[ArrivalDate], T.[DepartureDate], T.[Adult],
+                                  T.[Child], T.[Infant], T.[IsSpecialPrice], T.[IsDirectPayment], T.[SpecialID],
+                                  T.[InvoicingID], T.[Status], T.[CancelledOn], T.[CreatedBy], T.[CreatedTerminal],
+                                  T.[CreatedAt], T.[Active]
+                           INTERSECT
+                           SELECT S.[BookingID], S.[HotelID], S.[RoomID], S.[BoardID], S.[RevisionID],
+                                  S.[OldRevisionID], S.[SoldDate], S.[ArrivalDate], S.[DepartureDate], S.[Adult],
+                                  S.[Child], S.[Infant], S.[IsSpecialPrice], S.[IsDirectPayment], S.[SpecialID],
+                                  S.[InvoicingID], S.[Status], S.[CancelledOn], S.[CreatedBy], S.[CreatedTerminal],
+                                  S.[CreatedAt], 1);
+        INSERT INTO @Counts VALUES ('BookingRooms', 'Updated', @@ROWCOUNT);
+
+        INSERT INTO [booking].[BookingRooms]
+               ([BookingRoomID], [BookingID], [HotelID], [RoomID], [BoardID], [RevisionID], [OldRevisionID],
+                [SoldDate], [ArrivalDate], [DepartureDate], [Adult], [Child], [Infant], [IsSpecialPrice],
+                [IsDirectPayment], [SpecialID], [InvoicingID], [Status], [CancelledOn], [CreatedBy],
+                [CreatedTerminal], [CreatedAt], [UpdatedTerminal])
+        SELECT S.[BookingRoomID], S.[BookingID], S.[HotelID], S.[RoomID], S.[BoardID], S.[RevisionID],
+               S.[OldRevisionID], S.[SoldDate], S.[ArrivalDate], S.[DepartureDate], S.[Adult], S.[Child], S.[Infant],
+               S.[IsSpecialPrice], S.[IsDirectPayment], S.[SpecialID], S.[InvoicingID], S.[Status], S.[CancelledOn],
+               S.[CreatedBy], S.[CreatedTerminal], S.[CreatedAt], @Terminal
+        FROM   #Rooms AS S
+        WHERE  NOT EXISTS (SELECT 1 FROM [booking].[BookingRooms] AS T
+                           WHERE T.[BookingRoomID] = S.[BookingRoomID]);
+        INSERT INTO @Counts VALUES ('BookingRooms', 'Inserted', @@ROWCOUNT);
+
+        /* BookingRoomNights: satırlar silinir, geçmişi temporal tablodadır */
+        DELETE T
+        FROM   [booking].[BookingRoomNights] AS T
+        WHERE  T.[BookingRoomID] < @FirstNewID
+        AND    NOT EXISTS (SELECT 1 FROM #Nights AS S
+                           WHERE S.[BookingRoomID] = T.[BookingRoomID] AND S.[StayDate] = T.[StayDate]);
+        INSERT INTO @Counts VALUES ('BookingRoomNights', 'Deleted', @@ROWCOUNT);
+
+        UPDATE T
+        SET    [BuyingRevisionID] = S.[BuyingRevisionID], [BuyingCurrencyID] = S.[BuyingCurrencyID],
+               [BuyingAmount] = S.[BuyingAmount], [SellingRevisionID] = S.[SellingRevisionID],
+               [SellingCurrencyID] = S.[SellingCurrencyID], [SellingAmount] = S.[SellingAmount]
+        FROM   [booking].[BookingRoomNights] AS T
+               INNER JOIN #Nights AS S
+                       ON  S.[BookingRoomID] = T.[BookingRoomID]
+                       AND S.[StayDate] = T.[StayDate]
+        WHERE  NOT EXISTS (SELECT T.[BuyingRevisionID], T.[BuyingCurrencyID], T.[BuyingAmount], T.[SellingRevisionID],
+                                  T.[SellingCurrencyID], T.[SellingAmount]
+                           INTERSECT
+                           SELECT S.[BuyingRevisionID], S.[BuyingCurrencyID], S.[BuyingAmount], S.[SellingRevisionID],
+                                  S.[SellingCurrencyID], S.[SellingAmount]);
+        INSERT INTO @Counts VALUES ('BookingRoomNights', 'Updated', @@ROWCOUNT);
+
+        INSERT INTO [booking].[BookingRoomNights]
+               ([BookingRoomID], [StayDate], [BuyingRevisionID], [BuyingCurrencyID], [BuyingAmount],
+                [SellingRevisionID], [SellingCurrencyID], [SellingAmount])
+        SELECT S.[BookingRoomID], S.[StayDate], S.[BuyingRevisionID], S.[BuyingCurrencyID], S.[BuyingAmount],
+               S.[SellingRevisionID], S.[SellingCurrencyID], S.[SellingAmount]
+        FROM   #Nights AS S
+        WHERE  NOT EXISTS (SELECT 1 FROM [booking].[BookingRoomNights] AS T
+                           WHERE S.[BookingRoomID] = T.[BookingRoomID] AND S.[StayDate] = T.[StayDate]);
+        INSERT INTO @Counts VALUES ('BookingRoomNights', 'Inserted', @@ROWCOUNT);
+
+        /* BookingAmounts */
+        UPDATE T
+        SET    [Active] = 9, [UpdatedBy] = 0, [UpdatedTerminal] = @Terminal, [UpdatedAt] = SYSUTCDATETIME()
+        FROM   [booking].[BookingAmounts] AS T
+        WHERE  T.[BookingAmountID] < @FirstNewID
+        AND    T.[Active] = 1
+        AND    NOT EXISTS (SELECT 1 FROM #Amounts AS S WHERE S.[BookingAmountID] = T.[BookingAmountID]);
+        INSERT INTO @Counts VALUES ('BookingAmounts', 'Deleted', @@ROWCOUNT);
+
+        UPDATE T
+        SET    [BookingID] = S.[BookingID], [BookingRoomID] = S.[BookingRoomID], [TypeID] = S.[TypeID],
+               [LineNo] = S.[LineNo], [ReferenceID] = S.[ReferenceID], [CurrencyID] = S.[CurrencyID],
+               [NetAmount] = S.[NetAmount], [VATRate] = S.[VATRate], [VATAmount] = S.[VATAmount],
+               [StayTaxRate] = S.[StayTaxRate], [StayTaxAmount] = S.[StayTaxAmount], [Amount] = S.[Amount],
+               [RateDate] = S.[RateDate], [ExchangeRate] = S.[ExchangeRate], [EuroRate] = S.[EuroRate],
+               [InvoiceAmount] = S.[InvoiceAmount], [InvoiceRate] = S.[InvoiceRate], [InvoiceDate] = S.[InvoiceDate],
+               [AccountingID] = S.[AccountingID], [CreatedBy] = S.[CreatedBy],
+               [CreatedTerminal] = S.[CreatedTerminal], [CreatedAt] = S.[CreatedAt], [Active] = 1, [UpdatedBy] = 0,
+               [UpdatedTerminal] = @Terminal, [UpdatedAt] = SYSUTCDATETIME()
+        FROM   [booking].[BookingAmounts] AS T
+               INNER JOIN #Amounts AS S
+                       ON S.[BookingAmountID] = T.[BookingAmountID]
+        WHERE  NOT EXISTS (SELECT T.[BookingID], T.[BookingRoomID], T.[TypeID], T.[LineNo], T.[ReferenceID],
+                                  T.[CurrencyID], T.[NetAmount], T.[VATRate], T.[VATAmount], T.[StayTaxRate],
+                                  T.[StayTaxAmount], T.[Amount], T.[RateDate], T.[ExchangeRate], T.[EuroRate],
+                                  T.[InvoiceAmount], T.[InvoiceRate], T.[InvoiceDate], T.[AccountingID],
+                                  T.[CreatedBy], T.[CreatedTerminal], T.[CreatedAt], T.[Active]
+                           INTERSECT
+                           SELECT S.[BookingID], S.[BookingRoomID], S.[TypeID], S.[LineNo], S.[ReferenceID],
+                                  S.[CurrencyID], S.[NetAmount], S.[VATRate], S.[VATAmount], S.[StayTaxRate],
+                                  S.[StayTaxAmount], S.[Amount], S.[RateDate], S.[ExchangeRate], S.[EuroRate],
+                                  S.[InvoiceAmount], S.[InvoiceRate], S.[InvoiceDate], S.[AccountingID],
+                                  S.[CreatedBy], S.[CreatedTerminal], S.[CreatedAt], 1);
+        INSERT INTO @Counts VALUES ('BookingAmounts', 'Updated', @@ROWCOUNT);
+
+        INSERT INTO [booking].[BookingAmounts]
+               ([BookingAmountID], [BookingID], [BookingRoomID], [TypeID], [LineNo], [ReferenceID], [CurrencyID],
+                [NetAmount], [VATRate], [VATAmount], [StayTaxRate], [StayTaxAmount], [Amount], [RateDate],
+                [ExchangeRate], [EuroRate], [InvoiceAmount], [InvoiceRate], [InvoiceDate], [AccountingID],
+                [CreatedBy], [CreatedTerminal], [CreatedAt], [UpdatedTerminal])
+        SELECT S.[BookingAmountID], S.[BookingID], S.[BookingRoomID], S.[TypeID], S.[LineNo], S.[ReferenceID],
+               S.[CurrencyID], S.[NetAmount], S.[VATRate], S.[VATAmount], S.[StayTaxRate], S.[StayTaxAmount],
+               S.[Amount], S.[RateDate], S.[ExchangeRate], S.[EuroRate], S.[InvoiceAmount], S.[InvoiceRate],
+               S.[InvoiceDate], S.[AccountingID], S.[CreatedBy], S.[CreatedTerminal], S.[CreatedAt], @Terminal
+        FROM   #Amounts AS S
+        WHERE  NOT EXISTS (SELECT 1 FROM [booking].[BookingAmounts] AS T
+                           WHERE T.[BookingAmountID] = S.[BookingAmountID]);
+        INSERT INTO @Counts VALUES ('BookingAmounts', 'Inserted', @@ROWCOUNT);
+
+        /* BookingGuests */
+        UPDATE T
+        SET    [Active] = 9, [UpdatedBy] = 0, [UpdatedTerminal] = @Terminal, [UpdatedAt] = SYSUTCDATETIME()
+        FROM   [booking].[BookingGuests] AS T
+        WHERE  T.[BookingGuestID] < @FirstNewID
+        AND    T.[Active] = 1
+        AND    NOT EXISTS (SELECT 1 FROM #Guests AS S WHERE S.[BookingGuestID] = T.[BookingGuestID]);
+        INSERT INTO @Counts VALUES ('BookingGuests', 'Deleted', @@ROWCOUNT);
+
+        UPDATE T
+        SET    [BookingID] = S.[BookingID], [GuestNo] = S.[GuestNo], [GuestType] = S.[GuestType],
+               [TitleID] = S.[TitleID], [NationalityID] = S.[NationalityID], [FirstName] = S.[FirstName],
+               [LastName] = S.[LastName], [BirthDate] = S.[BirthDate], [Age] = S.[Age], [Passport] = S.[Passport],
+               [Email] = S.[Email], [Phone] = S.[Phone], [CreatedBy] = S.[CreatedBy],
+               [CreatedTerminal] = S.[CreatedTerminal], [CreatedAt] = S.[CreatedAt], [Active] = 1, [UpdatedBy] = 0,
+               [UpdatedTerminal] = @Terminal, [UpdatedAt] = SYSUTCDATETIME()
+        FROM   [booking].[BookingGuests] AS T
+               INNER JOIN #Guests AS S
+                       ON S.[BookingGuestID] = T.[BookingGuestID]
+        WHERE  NOT EXISTS (SELECT T.[BookingID], T.[GuestNo], T.[GuestType], T.[TitleID], T.[NationalityID],
+                                  T.[FirstName], T.[LastName], T.[BirthDate], T.[Age], T.[Passport], T.[Email],
+                                  T.[Phone], T.[CreatedBy], T.[CreatedTerminal], T.[CreatedAt], T.[Active]
+                           INTERSECT
+                           SELECT S.[BookingID], S.[GuestNo], S.[GuestType], S.[TitleID], S.[NationalityID],
+                                  S.[FirstName], S.[LastName], S.[BirthDate], S.[Age], S.[Passport], S.[Email],
+                                  S.[Phone], S.[CreatedBy], S.[CreatedTerminal], S.[CreatedAt], 1);
+        INSERT INTO @Counts VALUES ('BookingGuests', 'Updated', @@ROWCOUNT);
+
+        INSERT INTO [booking].[BookingGuests]
+               ([BookingGuestID], [BookingID], [GuestNo], [GuestType], [TitleID], [NationalityID], [FirstName],
+                [LastName], [BirthDate], [Age], [Passport], [Email], [Phone], [CreatedBy], [CreatedTerminal],
+                [CreatedAt], [UpdatedTerminal])
+        SELECT S.[BookingGuestID], S.[BookingID], S.[GuestNo], S.[GuestType], S.[TitleID], S.[NationalityID],
+               S.[FirstName], S.[LastName], S.[BirthDate], S.[Age], S.[Passport], S.[Email], S.[Phone], S.[CreatedBy],
+               S.[CreatedTerminal], S.[CreatedAt], @Terminal
+        FROM   #Guests AS S
+        WHERE  NOT EXISTS (SELECT 1 FROM [booking].[BookingGuests] AS T
+                           WHERE T.[BookingGuestID] = S.[BookingGuestID]);
+        INSERT INTO @Counts VALUES ('BookingGuests', 'Inserted', @@ROWCOUNT);
+
+        /* BookingRoomGuests: satırlar silinir, geçmişi temporal tablodadır */
+        DELETE T
+        FROM   [booking].[BookingRoomGuests] AS T
+        WHERE  T.[BookingRoomID] < @FirstNewID
+        AND    NOT EXISTS (SELECT 1 FROM #RoomGuests AS S
+                           WHERE S.[BookingRoomID] = T.[BookingRoomID] AND S.[BookingGuestID] = T.[BookingGuestID]);
+        INSERT INTO @Counts VALUES ('BookingRoomGuests', 'Deleted', @@ROWCOUNT);
+
+        INSERT INTO [booking].[BookingRoomGuests]
+               ([BookingRoomID], [BookingGuestID])
+        SELECT S.[BookingRoomID], S.[BookingGuestID]
+        FROM   #RoomGuests AS S
+        WHERE  NOT EXISTS (SELECT 1 FROM [booking].[BookingRoomGuests] AS T
+                           WHERE S.[BookingRoomID] = T.[BookingRoomID] AND S.[BookingGuestID] = T.[BookingGuestID]);
+        INSERT INTO @Counts VALUES ('BookingRoomGuests', 'Inserted', @@ROWCOUNT);
+
+        /* BookingFlights */
+        UPDATE T
+        SET    [Active] = 9, [UpdatedBy] = 0, [UpdatedTerminal] = @Terminal, [UpdatedAt] = SYSUTCDATETIME()
+        FROM   [booking].[BookingFlights] AS T
+        WHERE  T.[BookingFlightID] < @FirstNewID
+        AND    T.[Active] = 1
+        AND    NOT EXISTS (SELECT 1 FROM #Flights AS S WHERE S.[BookingFlightID] = T.[BookingFlightID]);
+        INSERT INTO @Counts VALUES ('BookingFlights', 'Deleted', @@ROWCOUNT);
+
+        UPDATE T
+        SET    [BookingID] = S.[BookingID], [Direction] = S.[Direction], [FlightDate] = S.[FlightDate],
+               [FlightCode] = S.[FlightCode], [PortFrom] = S.[PortFrom], [PortTo] = S.[PortTo],
+               [TakeOff] = S.[TakeOff], [Landing] = S.[Landing], [IsNextDay] = S.[IsNextDay], [Status] = S.[Status],
+               [CancelledOn] = S.[CancelledOn], [CreatedBy] = S.[CreatedBy], [CreatedTerminal] = S.[CreatedTerminal],
+               [CreatedAt] = S.[CreatedAt], [Active] = 1, [UpdatedBy] = 0, [UpdatedTerminal] = @Terminal,
+               [UpdatedAt] = SYSUTCDATETIME()
+        FROM   [booking].[BookingFlights] AS T
+               INNER JOIN #Flights AS S
+                       ON S.[BookingFlightID] = T.[BookingFlightID]
+        WHERE  NOT EXISTS (SELECT T.[BookingID], T.[Direction], T.[FlightDate], T.[FlightCode], T.[PortFrom],
+                                  T.[PortTo], T.[TakeOff], T.[Landing], T.[IsNextDay], T.[Status], T.[CancelledOn],
+                                  T.[CreatedBy], T.[CreatedTerminal], T.[CreatedAt], T.[Active]
+                           INTERSECT
+                           SELECT S.[BookingID], S.[Direction], S.[FlightDate], S.[FlightCode], S.[PortFrom],
+                                  S.[PortTo], S.[TakeOff], S.[Landing], S.[IsNextDay], S.[Status], S.[CancelledOn],
+                                  S.[CreatedBy], S.[CreatedTerminal], S.[CreatedAt], 1);
+        INSERT INTO @Counts VALUES ('BookingFlights', 'Updated', @@ROWCOUNT);
+
+        INSERT INTO [booking].[BookingFlights]
+               ([BookingFlightID], [BookingID], [Direction], [FlightDate], [FlightCode], [PortFrom], [PortTo],
+                [TakeOff], [Landing], [IsNextDay], [Status], [CancelledOn], [CreatedBy], [CreatedTerminal],
+                [CreatedAt], [UpdatedTerminal])
+        SELECT S.[BookingFlightID], S.[BookingID], S.[Direction], S.[FlightDate], S.[FlightCode], S.[PortFrom],
+               S.[PortTo], S.[TakeOff], S.[Landing], S.[IsNextDay], S.[Status], S.[CancelledOn], S.[CreatedBy],
+               S.[CreatedTerminal], S.[CreatedAt], @Terminal
+        FROM   #Flights AS S
+        WHERE  NOT EXISTS (SELECT 1 FROM [booking].[BookingFlights] AS T
+                           WHERE T.[BookingFlightID] = S.[BookingFlightID]);
+        INSERT INTO @Counts VALUES ('BookingFlights', 'Inserted', @@ROWCOUNT);
+
+        /* BookingFlightGuests: satırlar silinir, geçmişi temporal tablodadır */
+        DELETE T
+        FROM   [booking].[BookingFlightGuests] AS T
+        WHERE  T.[BookingFlightID] < @FirstNewID
+        AND    NOT EXISTS (SELECT 1 FROM #FlightGuests AS S
+                           WHERE S.[BookingFlightID] = T.[BookingFlightID] AND S.[BookingGuestID] = T.[BookingGuestID]);
+        INSERT INTO @Counts VALUES ('BookingFlightGuests', 'Deleted', @@ROWCOUNT);
+
+        UPDATE T
+        SET    [Status] = S.[Status]
+        FROM   [booking].[BookingFlightGuests] AS T
+               INNER JOIN #FlightGuests AS S
+                       ON  S.[BookingFlightID] = T.[BookingFlightID]
+                       AND S.[BookingGuestID] = T.[BookingGuestID]
+        WHERE  NOT EXISTS (SELECT T.[Status]
+                           INTERSECT
+                           SELECT S.[Status]);
+        INSERT INTO @Counts VALUES ('BookingFlightGuests', 'Updated', @@ROWCOUNT);
+
+        INSERT INTO [booking].[BookingFlightGuests]
+               ([BookingFlightID], [BookingGuestID], [Status])
+        SELECT S.[BookingFlightID], S.[BookingGuestID], S.[Status]
+        FROM   #FlightGuests AS S
+        WHERE  NOT EXISTS (SELECT 1 FROM [booking].[BookingFlightGuests] AS T
+                           WHERE S.[BookingFlightID] = T.[BookingFlightID] AND S.[BookingGuestID] = T.[BookingGuestID]);
+        INSERT INTO @Counts VALUES ('BookingFlightGuests', 'Inserted', @@ROWCOUNT);
+        /* ==================== Toplamlar ==================== */
+        INSERT INTO @Totals ([ArrivalMonth], [Measure], [Old], [Skipped], [New])
+        SELECT X.[ArrivalMonth], X.[Measure], SUM(X.[Old]), SUM(X.[Skipped]), SUM(X.[New])
+        FROM  (SELECT CONVERT(char(7), B.[ArrivalDate], 126) AS [ArrivalMonth],
+                      CONCAT('Bookings, status ', B.[Status]) AS [Measure], 1 AS [Old],
+                      IIF(S.[Skip] IS NULL, 0, 1) AS [Skipped], 0 AS [New]
+               FROM   #Scope AS S
+                      INNER JOIN [HAPPYBOOKS].[books].[Bookings] AS B
+                              ON B.[BookingID] = S.[BookingID]
+               UNION ALL
+               SELECT CONVERT(char(7), T.[ArrivalDate], 126), CONCAT('Bookings, status ', T.[Status]), 0, 0, 1
+               FROM   [booking].[Bookings] AS T
+               WHERE  T.[Active] = 1 AND T.[BookingID] < @FirstNewID
+               UNION ALL
+               SELECT CONVERT(char(7), H.[ArrivalDate], 126), CONCAT('Rooms, status ', H.[Status]), 1,
+                      IIF(S.[Skip] IS NULL, 0, 1), 0
+               FROM   #RoomScope AS S
+                      INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+                              ON H.[HotelsID] = S.[BookingRoomID]
+               UNION ALL
+               SELECT CONVERT(char(7), T.[ArrivalDate], 126), CONCAT('Rooms, status ', T.[Status]), 0, 0, 1
+               FROM   [booking].[BookingRooms] AS T
+               WHERE  T.[Active] = 1 AND T.[BookingRoomID] < @FirstNewID
+               UNION ALL
+               SELECT CONVERT(char(7), S.[ArrivalDate], 126), 'Guests', 1, IIF(S.[Skip] IS NULL, 0, 1), 0
+               FROM   #Scope AS S
+                      INNER JOIN [HAPPYBOOKS].[books].[Clients] AS C
+                              ON  C.[BookingID] = S.[BookingID]
+                              AND C.[IsActive] = 1
+               UNION ALL
+               SELECT CONVERT(char(7), B.[ArrivalDate], 126), 'Guests', 0, 0, 1
+               FROM   [booking].[BookingGuests] AS T
+                      INNER JOIN [booking].[Bookings] AS B
+                              ON B.[BookingID] = T.[BookingID]
+               WHERE  T.[Active] = 1 AND T.[BookingGuestID] < @FirstNewID
+               UNION ALL
+               SELECT CONVERT(char(7), S.[ArrivalDate], 126), 'Flights', 1, IIF(S.[Skip] IS NULL, 0, 1), 0
+               FROM   #Scope AS S
+                      INNER JOIN [HAPPYBOOKS].[books].[Flights] AS F
+                              ON  F.[BookingID] = S.[BookingID]
+                              AND F.[IsActive] = 1
+               UNION ALL
+               SELECT CONVERT(char(7), B.[ArrivalDate], 126), 'Flights', 0, 0, 1
+               FROM   [booking].[BookingFlights] AS T
+                      INNER JOIN [booking].[Bookings] AS B
+                              ON B.[BookingID] = T.[BookingID]
+               WHERE  T.[Active] = 1 AND T.[BookingFlightID] < @FirstNewID
+               UNION ALL
+               SELECT CONVERT(char(7), O.[ArrivalDate], 126),
+                      CONCAT(CASE O.[Type] WHEN 101 THEN 'Buying' WHEN 201 THEN 'Selling'
+                                           ELSE CONCAT('Type ', O.[Type]) END, ' ', ISNULL(F.[FinancialCode], N'?')),
+                      O.[Amount], IIF(O.[Skip] IS NULL AND F.[FinancialID] IS NOT NULL, 0, O.[Amount]), 0
+               FROM  (SELECT S.[ArrivalDate], S.[Skip], K.[Type], K.[CurrencyID],
+                             CONVERT(decimal(17, 4), ISNULL(K.[AmountTotal], 0)) AS [Amount]
+                      FROM   #RoomScope AS S
+                             INNER JOIN [HAPPYBOOKS].[books].[Keeps] AS K
+                                     ON  K.[HotelsID] = S.[BookingRoomID]
+                                     AND K.[BookingID] = S.[BookingID]
+                                     AND K.[IsActive] = 1
+                      UNION ALL
+                      SELECT S.[ArrivalDate], S.[Skip], K.[Type], K.[CurrencyID],
+                             CONVERT(decimal(17, 4), ISNULL(K.[AmountTotal], 0))
+                      FROM   #Scope AS S
+                             INNER JOIN [HAPPYBOOKS].[books].[KeepsExtra] AS K
+                                     ON  K.[BookingID] = S.[BookingID]
+                                     AND K.[IsActive] = 1) AS O
+                      LEFT JOIN [system].[Financials] AS F
+                             ON F.[FinancialID] = O.[CurrencyID]
+               UNION ALL
+               SELECT CONVERT(char(7), ISNULL(R.[ArrivalDate], B.[ArrivalDate]), 126),
+                      CONCAT(CASE A.[TypeID] WHEN 101 THEN 'Buying' WHEN 201 THEN 'Selling'
+                                             ELSE CONCAT('Type ', A.[TypeID]) END, ' ', F.[FinancialCode]),
+                      0, 0, A.[Amount]
+               FROM   [booking].[BookingAmounts] AS A
+                      INNER JOIN [booking].[Bookings] AS B
+                              ON B.[BookingID] = A.[BookingID]
+                      LEFT JOIN [booking].[BookingRooms] AS R
+                             ON R.[BookingRoomID] = A.[BookingRoomID]
+                      INNER JOIN [system].[Financials] AS F
+                              ON F.[FinancialID] = A.[CurrencyID]
+               WHERE  A.[Active] = 1
+               AND    A.[BookingAmountID] < @FirstNewID) AS X
+        GROUP BY X.[ArrivalMonth], X.[Measure];
+
+        IF @Apply = 1
+            COMMIT TRANSACTION;
+        ELSE
+            ROLLBACK TRANSACTION;
+
+        EXECUTE sys.sp_releaseapplock @Resource = N'booking.import', @LockOwner = 'Session';
+
+        SELECT IIF(@Apply = 1, 'Applied', 'Trial') AS [Mode], C.[Table], C.[Action], C.[Rows]
+        FROM   @Counts AS C
+        ORDER BY C.[Table], C.[Action];
+
+        SELECT W.[Kind], W.[Rows], W.[Detail]
+        FROM   @Warnings AS W
+        ORDER BY W.[Kind], W.[Rows] DESC;
+
+        SELECT T.[ArrivalMonth], T.[Measure], T.[Old], T.[Skipped], T.[New],
+               T.[Old] - T.[Skipped] - T.[New] AS [Difference]
+        FROM   @Totals AS T
+        ORDER BY IIF(T.[Old] - T.[Skipped] - T.[New] = 0, 1, 0), T.[Measure], T.[ArrivalMonth];
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+        IF APPLOCK_MODE('public', N'booking.import', 'Session') <> 'NoLock'
+            EXECUTE sys.sp_releaseapplock @Resource = N'booking.import', @LockOwner = 'Session';
+        THROW;
+    END CATCH
+END
+GO

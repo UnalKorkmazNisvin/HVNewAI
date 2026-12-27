@@ -252,6 +252,7 @@
         <DCCReference Include="Source\Server\RealtimeService.pas"/>
         <DCCReference Include="Source\Server\RealtimeServiceImp.pas"/>
         <DCCReference Include="Source\Server\uNotificationDispatcher.pas"/>
+        <DCCReference Include="Source\Server\uExchangeRateLoader.pas"/>
         <DCCReference Include="Source\Server\uApiHost.pas"/>
         <DCCReference Include="Source\Server\sApiService.pas">
             <Form>HVApiService</Form>

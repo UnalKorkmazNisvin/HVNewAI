@@ -43,6 +43,7 @@ uses
   uApiRuntime,
   uApiSettings,
   uAiAssistant,
+  uExchangeRateLoader,
   uNotificationDispatcher,
   uSaleMemory,
   uRealtimeHub;
@@ -189,6 +190,9 @@ begin
   // çalışır; bildirimler listede görünür).
   TNotificationDispatcher.Launch;
   TApiLog.Info('Notifications dispatcher started');
+  // Merkez Bankası kurları: eksik günler arka planda alınır (kapatmak için sistem parametresi ExchangeRatesFrom = 0).
+  TExchangeRateLoader.Launch;
+  TApiLog.Info('Exchange rate loader started');
   if LSettings.SaleMemoryEnabled then
   begin
     TSaleMemory.Launch;
@@ -204,6 +208,7 @@ begin
     Exit;
   // Önce bildirim döngüsü, sonra soketler kapatılır: REST istekleri biterken artık olay gönderilmez.
   TNotificationDispatcher.Shutdown;
+  TExchangeRateLoader.Shutdown;
   TRealtimeHub.Stop;
   try
     FServer.Stop;
