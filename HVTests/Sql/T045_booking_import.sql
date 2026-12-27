@@ -6,7 +6,9 @@
      sqlcmd -S . -d HAPPYCORES -E -b -I -f 65001 -i T045_booking_import.sql
    Kapsam:
      - Adet     : eskinin kapsamdaki her kaydı ya gelmiştir ya da gelmeme nedeni bellidir
-     - Tutar    : gelen odaların tutarları tür ve dövize göre eskiyle kuruşuna aynıdır
+     - Tutar    : gelen odaların tutarları tür ve dövize göre eskiyle kuruşuna aynıdır; dövizi belli olmayan tutarın
+                 varsayılan dövizi kontratınkiyle aynıdır; gecelerin fiyatı ve dövizi tutar
+     - Bilgi    : varsayılan dövizler, atlanan tutarlar, gelmeyen rezervasyonlar, kartı olmayan otel ve odalar
      - Ayrıntı  : gece, misafir ve uçuş sayıları tutar; satış tarihi kesinleşmiş her tutarın kuru vardır
      - Koruma   : yeni sistemde rezervasyon girişi açıkken aktarım çalışmaz
    ============================================================================ */
@@ -27,6 +29,7 @@ DECLARE @ExtraOffset int  = 1000000000;
 DECLARE @PasTransfer int  = 100546;    -- ServiceID: eskinin OperatorID'sinde transfer firması durur
 DECLARE @FirstDate   date = '20250101';
 DECLARE @RatesTo     date = [system].[ExchangeRatesReadyTo]();
+DECLARE @Info        nvarchar(20) = N'information';
 DECLARE @Message     nvarchar(4000);
 
 /* ---------- Adet ---------- */
@@ -37,7 +40,7 @@ WHERE  T.[BookingID] < @FirstNewID
 AND    T.[Active] = 1;
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
-SELECT N'Every booking in scope is here or its operator or company has no card', N'0 without a reason',
+SELECT N'Every valid booking in scope with its cards is here', N'0 without a reason',
        CONCAT(COUNT(*), N' without a reason', N', e.g. ' + CONVERT(nvarchar(20), MAX(B.[BookingID]))),
        IIF(COUNT(*) = 0, 1, 0)
 FROM   [HAPPYBOOKS].[books].[Bookings] AS B
@@ -46,7 +49,12 @@ AND    B.[ArrivalDate] >= @FirstDate
 AND  ((B.[ServiceID] <> @PasTransfer
        AND EXISTS (SELECT 1 FROM [common].[Operators] AS O WHERE O.[OperatorID] = B.[OperatorID]))
       OR (B.[ServiceID] = @PasTransfer
-          AND EXISTS (SELECT 1 FROM [common].[Company] AS P WHERE P.[CompanyID] = B.[OperatorID])))
+          AND EXISTS (SELECT 1 FROM [common].[Company] AS P
+                      WHERE P.[CompanyID] IN (B.[OperatorID], B.[AgentID]))))
+AND    EXISTS (SELECT 1 FROM [system].[Commons] AS C WHERE C.[CommonID] = B.[ServiceID])
+AND    B.[SoldDate] IS NOT NULL
+AND    B.[ArrivalDate] <= B.[DepartureDate]
+AND    B.[Status] BETWEEN 1 AND 4
 AND    NOT EXISTS (SELECT 1 FROM [booking].[Bookings] AS T WHERE T.[BookingID] = B.[BookingID] AND T.[Active] = 1);
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
@@ -63,7 +71,11 @@ AND    NOT EXISTS (SELECT T.[OperatorID], T.[CompanyID], T.[SoldDate], T.[Arriva
                           T.[Status]
                    INTERSECT
                    SELECT IIF(B.[ServiceID] = @PasTransfer, NULL, B.[OperatorID]),
-                          IIF(B.[ServiceID] = @PasTransfer, B.[OperatorID], NULL), B.[SoldDate], B.[ArrivalDate],
+                          -- Firmanın kartı yoksa acentedeki firma alınır (128, Müşteri).
+                          CASE WHEN B.[ServiceID] = @PasTransfer
+                               THEN IIF(EXISTS (SELECT 1 FROM [common].[Company] AS P
+                                                WHERE P.[CompanyID] = B.[OperatorID]), B.[OperatorID], B.[AgentID])
+                          END, B.[SoldDate], B.[ArrivalDate],
                           B.[DepartureDate], B.[Status]);
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
@@ -114,60 +126,120 @@ AND    NOT EXISTS (SELECT R.[BookingID], R.[HotelID], ISNULL(R.[RoomID], 0), R.[
                    SELECT H.[BookingID], H.[HotelID], H.[RoomID], H.[ArrivalDate], H.[DepartureDate], H.[Adult],
                           H.[Child], H.[Infant], H.[Status]);
 
-/* ---------- Tutar: döviz ve tür başına bir satır, tutmayanlar üstte ---------- */
-INSERT @Results ([Test], [Expected], [Actual], [Passed])
-SELECT CONCAT(N'Total of type ', X.[TypeID], N' in ', F.[FinancialCode]), CONVERT(nvarchar(40), SUM(X.[Old])),
-       CONVERT(nvarchar(40), SUM(X.[New])), IIF(SUM(X.[Old]) = SUM(X.[New]), 1, 0)
-FROM  (SELECT K.[Type] AS [TypeID], ISNULL(A.[CurrencyID], K.[CurrencyID]) AS [CurrencyID],
-              CONVERT(decimal(19, 4), ISNULL(K.[AmountTotal], 0)) AS [Old], CONVERT(decimal(19, 4), 0) AS [New]
+/* ---------- Tutar: beklenen döviz burada 128'den bağımsız bulunur ---------- */
+-- Eskinin döviz numarası -> döviz kartı: kendi numarası ya da Truva numarası.
+SELECT X.[OldID], MIN(X.[CurrencyID]) AS [CurrencyID]
+INTO   #Cards
+FROM  (SELECT F.[FinancialID] AS [OldID], F.[FinancialID] AS [CurrencyID]
+       FROM   [system].[Financials] AS F WHERE F.[FinancialType] = 1132
+       UNION ALL
+       SELECT F.[TruvaID], F.[FinancialID]
+       FROM   [system].[Financials] AS F WHERE F.[FinancialType] = 1132 AND F.[TruvaID] > 0) AS X
+GROUP BY X.[OldID];
+
+SELECT X.[AmountID], X.[TypeID], X.[Amount], X.[OldCurrencyID], C.[CurrencyID] AS [CardID],
+       D.[CurrencyID] AS [ContractCurrencyID]
+INTO   #Old
+FROM  (SELECT K.[KeepsID] AS [AmountID], K.[Type] AS [TypeID], ISNULL(K.[CurrencyID], 0) AS [OldCurrencyID],
+              CONVERT(decimal(19, 4), ISNULL(K.[AmountTotal], 0)) AS [Amount], R.[OldRevisionID] AS [ContractID]
        FROM   [booking].[BookingRooms] AS R
               INNER JOIN [HAPPYBOOKS].[books].[Keeps] AS K
                       ON  K.[HotelsID] = R.[BookingRoomID]
                       AND K.[BookingID] = R.[BookingID]
                       AND K.[IsActive] = 1
-              LEFT JOIN [booking].[BookingAmounts] AS A
-                     ON  A.[BookingAmountID] = K.[KeepsID]
-                     AND A.[Active] = 1
        WHERE  R.[Active] = 1
        AND    R.[BookingRoomID] < @FirstNewID
        UNION ALL
-       SELECT K.[Type], ISNULL(A.[CurrencyID], K.[CurrencyID]), CONVERT(decimal(19, 4), ISNULL(K.[AmountTotal], 0)), 0
+       SELECT @ExtraOffset + K.[KeepsExtraID], K.[Type], ISNULL(K.[CurrencyID], 0),
+              CONVERT(decimal(19, 4), ISNULL(K.[AmountTotal], 0)), 0
        FROM   [booking].[Bookings] AS T
               INNER JOIN [HAPPYBOOKS].[books].[KeepsExtra] AS K
                       ON  K.[BookingID] = T.[BookingID]
                       AND K.[IsActive] = 1
-              LEFT JOIN [booking].[BookingAmounts] AS A
-                     ON  A.[BookingAmountID] = @ExtraOffset + K.[KeepsExtraID]
-                     AND A.[Active] = 1
        WHERE  T.[Active] = 1
-       AND    T.[BookingID] < @FirstNewID
-       UNION ALL
-       SELECT A.[TypeID], A.[CurrencyID], 0, A.[Amount]
-       FROM   [booking].[BookingAmounts] AS A
-       WHERE  A.[Active] = 1
-       AND    A.[BookingAmountID] < @FirstNewID) AS X
+       AND    T.[BookingID] < @FirstNewID) AS X
+       LEFT JOIN #Cards AS C
+              ON C.[OldID] = X.[OldCurrencyID]
+       LEFT JOIN [HAPPYCONTRACTS].[tscontract].[Contracts] AS N
+              ON  N.[ContractID] = X.[ContractID]
+              AND X.[ContractID] > 0
+       LEFT JOIN #Cards AS D
+              ON D.[OldID] = N.[CurrencyID];
+CREATE UNIQUE CLUSTERED INDEX [IX_Old] ON #Old ([AmountID]);
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT CONCAT(N'Total of type ', O.[TypeID], N' in ', F.[FinancialCode]), CONVERT(nvarchar(40), SUM(O.[Amount])),
+       CONVERT(nvarchar(40), SUM(ISNULL(A.[Amount], 0))), IIF(SUM(O.[Amount]) = SUM(ISNULL(A.[Amount], 0)), 1, 0)
+FROM   #Old AS O
        INNER JOIN [system].[Financials] AS F
-               ON F.[FinancialID] = X.[CurrencyID]
-GROUP BY X.[TypeID], F.[FinancialCode];
+               ON F.[FinancialID] = O.[CardID]
+       LEFT JOIN [booking].[BookingAmounts] AS A
+              ON  A.[BookingAmountID] = O.[AmountID]
+              AND A.[CurrencyID] = O.[CardID]
+              AND A.[Active] = 1
+GROUP BY O.[TypeID], F.[FinancialCode];
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Every imported amount is as in the old system', N'0 different',
        CONCAT(COUNT(*), N' different', N', e.g. booking ' + CONVERT(nvarchar(20), MAX(A.[BookingID]))),
        IIF(COUNT(*) = 0, 1, 0)
 FROM   [booking].[BookingAmounts] AS A
-       LEFT JOIN [HAPPYBOOKS].[books].[Keeps] AS K
-              ON  K.[KeepsID] = A.[BookingAmountID]
-              AND K.[IsActive] = 1
-       LEFT JOIN [HAPPYBOOKS].[books].[KeepsExtra] AS E
-              ON  E.[KeepsExtraID] = A.[BookingAmountID] - @ExtraOffset
-              AND E.[IsActive] = 1
+       LEFT JOIN #Old AS O
+              ON O.[AmountID] = A.[BookingAmountID]
 WHERE  A.[Active] = 1
 AND    A.[BookingAmountID] < @FirstNewID
-AND   (ISNULL(IIF(A.[BookingAmountID] > @ExtraOffset, E.[AmountTotal], K.[AmountTotal]), 0) <> A.[Amount]
-       -- Döviz yalnızca eskinin numarası bu sistemde yoksa farklı olabilir (128, Döviz).
-       OR EXISTS (SELECT 1 FROM [system].[Financials] AS F
-                  WHERE  F.[FinancialID] = IIF(A.[BookingAmountID] > @ExtraOffset, E.[CurrencyID], K.[CurrencyID])
-                  AND    F.[FinancialID] <> A.[CurrencyID]));
+AND   (O.[AmountID] IS NULL OR O.[Amount] <> A.[Amount] OR O.[CardID] <> A.[CurrencyID]);
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'An assumed currency is the currency of the contract', N'0 different',
+       CONCAT(COUNT(*), N' different', N', e.g. booking ' + CONVERT(nvarchar(20), MAX(A.[BookingID]))),
+       IIF(COUNT(*) = 0, 1, 0)
+FROM   [booking].[BookingAmounts] AS A
+       INNER JOIN #Old AS O
+               ON O.[AmountID] = A.[BookingAmountID]
+WHERE  A.[Active] = 1
+AND    O.[CardID] IS NULL
+AND    O.[ContractCurrencyID] <> A.[CurrencyID];
+
+-- Gecenin fiyatı: eskinin dövizi belli son satırı. Odanın tarihleri dışındaki günler gelmez.
+WITH [OldNights] AS
+(
+    SELECT D.[Type] AS [TypeID], C.[CurrencyID], CONVERT(decimal(19, 4), D.[TotalRate]) AS [Amount],
+           ROW_NUMBER() OVER (PARTITION BY D.[HotelsID], D.[Date], D.[Type] ORDER BY D.[DatesID] DESC) AS [RowNo]
+    FROM   [booking].[BookingRooms] AS R
+           INNER JOIN [HAPPYBOOKS].[books].[Dates] AS D
+                   ON  D.[HotelsID] = R.[BookingRoomID]
+                   AND D.[BookingID] = R.[BookingID]
+                   AND D.[IsActive] = 1
+                   AND D.[Date] >= R.[ArrivalDate]
+                   AND D.[Date] < R.[DepartureDate]
+           INNER JOIN #Cards AS C
+                   ON C.[OldID] = D.[CurrencyID]
+    WHERE  R.[Active] = 1
+    AND    R.[RoomID] IS NOT NULL
+    AND    R.[BookingRoomID] < @FirstNewID
+    AND    D.[Type] IN (101, 201)
+)
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT CONCAT(N'Nightly ', IIF(X.[TypeID] = 101, N'buying', N'selling'), N' in ', F.[FinancialCode]),
+       CONCAT(SUM(X.[OldRows]), N' nights, ', SUM(X.[Old])), CONCAT(SUM(X.[NewRows]), N' nights, ', SUM(X.[New])),
+       IIF(SUM(X.[OldRows]) = SUM(X.[NewRows]) AND SUM(X.[Old]) = SUM(X.[New]), 1, 0)
+FROM  (SELECT O.[TypeID], O.[CurrencyID], 1 AS [OldRows], O.[Amount] AS [Old], 0 AS [NewRows],
+              CONVERT(decimal(19, 4), 0) AS [New]
+       FROM   [OldNights] AS O
+       WHERE  O.[RowNo] = 1
+       AND    O.[Amount] IS NOT NULL
+       UNION ALL
+       SELECT V.[TypeID], V.[CurrencyID], 0, 0, 1, V.[Amount]
+       FROM   [booking].[BookingRoomNights] AS N
+              CROSS APPLY (VALUES (101, N.[BuyingCurrencyID], N.[BuyingAmount]),
+                                  (201, N.[SellingCurrencyID], N.[SellingAmount]))
+                          AS V ([TypeID], [CurrencyID], [Amount])
+       WHERE  N.[BookingRoomID] < @FirstNewID
+       AND    V.[Amount] IS NOT NULL) AS X
+       INNER JOIN [system].[Financials] AS F
+               ON F.[FinancialID] = X.[CurrencyID]
+GROUP BY X.[TypeID], F.[FinancialCode];
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Every amount with a final rate has its euro value', N'0 without',
@@ -218,11 +290,75 @@ FROM  (SELECT N'Guests' AS [Item], 1 AS [Old], 0 AS [New]
        WHERE  F.[Active] = 1 AND F.[BookingFlightID] < @FirstNewID) AS X
 GROUP BY X.[Item];
 
+/* ---------- Bilgi: varsayılan dövizler ve gelmeyen kayıtlar; test değildir ---------- */
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT CONCAT(N'Old currency ', O.[OldCurrencyID], ISNULL(N' imported as ' + F.[FinancialCode], N' skipped')), @Info,
+       CONCAT(COUNT(*), N' amounts, buying ', SUM(IIF(O.[TypeID] = 101, O.[Amount], 0)), N', selling ',
+              SUM(IIF(O.[TypeID] = 201, O.[Amount], 0))), 1
+FROM   #Old AS O
+       LEFT JOIN [booking].[BookingAmounts] AS A
+              ON  A.[BookingAmountID] = O.[AmountID]
+              AND A.[Active] = 1
+       LEFT JOIN [system].[Financials] AS F
+              ON F.[FinancialID] = A.[CurrencyID]
+WHERE  O.[CardID] IS NULL
+AND    O.[Amount] <> 0
+GROUP BY O.[OldCurrencyID], F.[FinancialCode];
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT CONCAT(N'Company ', B.[OperatorID], N' without a card, company ', T.[CompanyID], N' taken'), @Info,
+       CONCAT(COUNT(*), N' bookings'), 1
+FROM   [booking].[Bookings] AS T
+       INNER JOIN [HAPPYBOOKS].[books].[Bookings] AS B
+               ON B.[BookingID] = T.[BookingID]
+WHERE  T.[Active] = 1
+AND    T.[CompanyID] <> B.[OperatorID]
+GROUP BY B.[OperatorID], T.[CompanyID];
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT CONCAT(N'Bookings skipped: ', X.[Reason]), @Info, CONCAT(COUNT(*), N' bookings'), 1
+FROM  (SELECT CASE WHEN B.[ServiceID] = @PasTransfer AND P.[CompanyID] IS NULL
+                        THEN CONCAT(N'company ', B.[OperatorID], N' has no card')
+                   WHEN B.[ServiceID] <> @PasTransfer AND O.[OperatorID] IS NULL
+                        THEN CONCAT(N'operator ', B.[OperatorID], N' has no card')
+                   WHEN C.[CommonID] IS NULL THEN CONCAT(N'service ', B.[ServiceID], N' is not defined')
+                   ELSE N'dates or status are not valid' END AS [Reason]
+       FROM   [HAPPYBOOKS].[books].[Bookings] AS B
+              LEFT JOIN [common].[Operators] AS O
+                     ON O.[OperatorID] = B.[OperatorID]
+              LEFT JOIN [common].[Company] AS P
+                     ON P.[CompanyID] = B.[OperatorID]
+              LEFT JOIN [system].[Commons] AS C
+                     ON C.[CommonID] = B.[ServiceID]
+       WHERE  B.[IsActive] = 1
+       AND    B.[ArrivalDate] >= @FirstDate
+       AND    NOT EXISTS (SELECT 1 FROM [booking].[Bookings] AS T
+                          WHERE T.[BookingID] = B.[BookingID] AND T.[Active] = 1)) AS X
+GROUP BY X.[Reason];
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT CONCAT(X.[Item], N' without a card here'), @Info,
+       CONCAT(COUNT(DISTINCT X.[ItemID]), N' cards, ', COUNT(*), N' rooms of bookings'), 1
+FROM   [booking].[Bookings] AS T
+       INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+               ON  H.[BookingID] = T.[BookingID]
+               AND H.[IsActive] = 1
+       LEFT JOIN [common].[Hotels] AS Y
+              ON Y.[HotelID] = H.[HotelID]
+       LEFT JOIN [common].[Rooms] AS R
+              ON R.[RoomID] = H.[RoomID]
+       CROSS APPLY (SELECT N'Hotels' AS [Item], H.[HotelID] AS [ItemID] WHERE Y.[HotelID] IS NULL
+                    UNION ALL
+                    SELECT N'Room types', H.[RoomID] WHERE H.[RoomID] > 0 AND R.[RoomID] IS NULL) AS X
+WHERE  T.[Active] = 1
+AND    T.[BookingID] < @FirstNewID
+GROUP BY X.[Item];
+
 /* ---------- Koruma: giriş yalnızca bu transaction'ın içinde açılır, dışarıdan görünmez ---------- */
 BEGIN TRY
     BEGIN TRANSACTION;
     UPDATE [system].[SystemParameters] SET [IntValue] = 1 WHERE [Code] = 'BookingEntryOpen';
-    EXECUTE [booking].[ImportOldBookings];
+    EXECUTE [booking].[ImportOldBookings] @WithoutRates = 1;
 END TRY
 BEGIN CATCH
     SET @Message = CONCAT(ERROR_NUMBER(), N': ', ERROR_MESSAGE());
@@ -232,12 +368,13 @@ IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 INSERT @Results VALUES (N'The import is refused while bookings are entered here', N'50422',
                         ISNULL(LEFT(@Message, 400), N'imported'), IIF(@Message LIKE N'50422%', 1, 0));
 
-SELECT R.[TestNo], IIF(R.[Passed] = 1, 'OK', 'FAILED') AS [Result], R.[Test], R.[Expected], R.[Actual]
+SELECT R.[TestNo], IIF(R.[Expected] = @Info, 'INFO', IIF(R.[Passed] = 1, 'OK', 'FAILED')) AS [Result],
+       R.[Test], R.[Expected], R.[Actual]
 FROM   @Results AS R
-ORDER BY R.[Passed], R.[TestNo];
+ORDER BY R.[Passed], IIF(R.[Expected] = @Info, 0, 1), R.[TestNo];
 
 DECLARE @Failed int = (SELECT COUNT(*) FROM @Results WHERE [Passed] = 0);
-DECLARE @Total  int = (SELECT COUNT(*) FROM @Results);
+DECLARE @Total  int = (SELECT COUNT(*) FROM @Results WHERE [Expected] <> @Info);
 IF @Failed > 0
 BEGIN
     SET @Message = CONCAT(N'T045: ', @Failed, N' of ', @Total, N' tests failed.');

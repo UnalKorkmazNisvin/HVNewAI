@@ -7,6 +7,8 @@
 
    Kullanım : EXECUTE [booking].[ImportOldBookings];              -- deneme: aktarır, sayar ve geri alır
               EXECUTE [booking].[ImportOldBookings] @Apply = 1;   -- aktarır
+              Dünden eski okunmamış bülten varsa çalışmaz (422). Kurlar beklenmeden aktarmak için
+              @WithoutRates = 1; kuru eksik tutarlar aktarım yinelenince dolar.
    Zaman    : yoğun olmayan saatte çalıştırılır. Deneme de yazıp geri alır; o sürede booking tabloları kilitlidir ve
               eski veritabanının okunması eski ekranları kısa süre bekletebilir. Çalışırken eskide değişen kayıt
               3. sonuçta fark gösterebilir; aktarım yinelenince kaybolur.
@@ -16,6 +18,7 @@
               aktarılmış olanlar.
    Müşteri  : eski Pas Transfer ekranı transfer firmasının CompanyID'sini OperatorID ve AgentID'ye yazar. ServiceID
               100546 olan kayıtta bu numara CompanyID'ye alınır, OperatorID NULL, AgentID 0 olur.
+              Firmanın kartı yoksa AgentID'deki firma alınır (Truva'dan gelen 2025 başı 43 kayıt, hepsi 1142).
    Alınmayan: - operatörü, firması ya da oteli bu sistemde olmayan kayıt (2. sonuçta listelenir)
               - değişiklikten kalan iptal kopyası: aynı rezervasyonun etkin bir satırını gösteren iptal oda satırı
               - notlar, transfer planı, mail ve teyit durumu, kilitler (sonraki aşamalar)
@@ -25,8 +28,11 @@
               Payment) odada gecelerin fiyatı durur, tutarı 0'dır: eski sistem yalnızca toplamı sıfırlar.
    Kontrat  : 2026 yazından eski kontratlar bu sisteme aktarılmadı (094). O odalarda RevisionID NULL'dır; eski numara
               odada OldRevisionID'de, gecede OldBuyingRevisionID ve OldSellingRevisionID'de durur.
-   Döviz    : eskide 2025 kayıtlarının bir kısmı EUR'yu 1 ya da 1132000160 numarasıyla tutar, 30059'a çevrilir.
-              Dövizi 0 olan tutar aynı odanın öteki tutarlarının dövizini alır; o da yoksa atlanır (CurrencyMissing).
+   Döviz    : Truva'dan gelen kayıtların döviz numarası, döviz kartının TruvaID'siyle çevrilir (1132000160 = EUR).
+              2025'in bir kısım tutarında döviz 1 ya da 0'dır ve bu numaraların kartı yoktur: 1 EUR sayılır (Ünal'ın
+              kararı); 0 ise (VARSAYIM) sırayla odanın öteki tutarlarından, odanın kontratından, operatörün öteki
+              tutarlarından bulunur. CurrencyAssumed satırları adedini ve toplamını gösterir. Bulunamayan atlanır
+              (CurrencyMissing).
    Kur      : odanın (transferde rezervasyonun) satış tarihinde geçerli bülten (126). Satış tarihinden önceki bütün iş
               günleri okunmadan kur yazılmaz.
    Koruma   : 'BookingEntryOpen' = 1 ise çalışmaz (422); kapsamda hiç rezervasyon yoksa durur.
@@ -39,8 +45,9 @@ GO
 
 CREATE OR ALTER PROCEDURE [booking].[ImportOldBookings]
 (
-    @Apply     bit  = 0,
-    @FirstDate date = '20250101'
+    @Apply        bit  = 0,
+    @FirstDate    date = '20250101',
+    @WithoutRates bit  = 0
 )
 AS
 BEGIN
@@ -67,23 +74,36 @@ BEGIN
                WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
         EXECUTE [system].[RaiseError] 422, 0, N'Bookings are entered in this system now; the import is closed.';
 
+    IF @WithoutRates = 0
+       AND EXISTS (SELECT 1 FROM [system].[MissingExchangeRateDays]() AS M WHERE M.[RateDate] < @Today)
+        EXECUTE [system].[RaiseError] 422, 0, N'The central bank rates are not complete yet; import again later.';
+
     EXECUTE @Result = sys.sp_getapplock @Resource = N'booking.import', @LockMode = 'Exclusive',
                                         @LockOwner = 'Session', @LockTimeout = 0;
     IF @Result < 0
         EXECUTE [system].[RaiseError] 409, 0, N'The import is already running.';
 
-    -- Eskinin [system].[Financials]'ta olmayan döviz numaraları. Aynı odaların öteki tutarları 30059'dur (EUR).
+    -- Truva'dan gelen kayıtlar dövizi Truva numarasıyla tutar (1132000160 = EUR); karşılığı döviz kartındadır.
     CREATE TABLE #OldCurrencies ([OldID] int NOT NULL PRIMARY KEY, [CurrencyID] int NOT NULL);
     INSERT INTO #OldCurrencies ([OldID], [CurrencyID])
-    VALUES (1, 30059),
-           (1132000160, 30059);
+    SELECT F.[TruvaID], MIN(F.[FinancialID])
+    FROM   [system].[Financials] AS F
+    WHERE  F.[FinancialType] = 1132
+    AND    F.[TruvaID] > 0
+    AND    NOT EXISTS (SELECT 1 FROM [system].[Financials] AS X WHERE X.[FinancialID] = F.[TruvaID])
+    GROUP BY F.[TruvaID];
+
+    -- 1'in kartı yok, EUR sayılır (Ünal, 27.12.2026).
+    INSERT INTO #OldCurrencies ([OldID], [CurrencyID]) VALUES (1, 30059);
 
     BEGIN TRY
         /* ==================== Kaynak ==================== */
 
         /* ---------- Kapsamdaki rezervasyonlar; Skip dolu ise alınmaz ---------- */
         SELECT B.[BookingID], B.[OperatorID], B.[ArrivalDate],
+               IIF(B.[ServiceID] = @PasTransfer, ISNULL(P.[CompanyID], G.[CompanyID]), NULL) AS [CompanyID],
                CONVERT(varchar(40), CASE WHEN B.[ServiceID] = @PasTransfer AND P.[CompanyID] IS NULL
+                                              AND G.[CompanyID] IS NULL
                                               THEN 'CompanyMissing'
                                          WHEN B.[ServiceID] <> @PasTransfer AND O.[OperatorID] IS NULL
                                               THEN 'OperatorMissing'
@@ -98,6 +118,8 @@ BEGIN
                       ON O.[OperatorID] = B.[OperatorID]
                LEFT JOIN [common].[Company] AS P
                       ON P.[CompanyID] = B.[OperatorID]
+               LEFT JOIN [common].[Company] AS G
+                      ON G.[CompanyID] = B.[AgentID]
                LEFT JOIN [system].[Commons] AS C
                       ON C.[CommonID] = B.[ServiceID]
         WHERE  B.[IsActive] = 1
@@ -111,7 +133,7 @@ BEGIN
             EXECUTE [system].[RaiseError] 422, 0, N'The old system has no booking in scope. Nothing was imported.';
 
         SELECT B.[BookingID], IIF(B.[ServiceID] = @PasTransfer, NULL, B.[OperatorID]) AS [OperatorID],
-               IIF(B.[ServiceID] = @PasTransfer, B.[OperatorID], NULL) AS [CompanyID],
+               S.[CompanyID],
                IIF(B.[ServiceID] = @PasTransfer, 0, B.[AgentID]) AS [AgentID],
                CONVERT(varchar(40), TRIM(ISNULL(B.[Voucher], ''))) COLLATE DATABASE_DEFAULT AS [Voucher],
                B.[SoldDate], B.[ArrivalDate], B.[DepartureDate], M.[GeographicID] AS [MarketID],
@@ -246,7 +268,7 @@ BEGIN
         /* ---------- Tutarlar: odanınkiler Keeps, rezervasyonunkiler (transfer, handling) KeepsExtra ---------- */
         SELECT K.[KeepsID] AS [BookingAmountID], K.[BookingID], R.[BookingRoomID], K.[Type] AS [TypeID],
                K.[Order] AS [LineNo], 0 AS [ReferenceID], ISNULL(K.[CurrencyID], 0) AS [CurrencyID],
-               ISNULL(K.[CurrencyID], 0) AS [OldCurrencyID],
+               ISNULL(K.[CurrencyID], 0) AS [OldCurrencyID], CONVERT(varchar(10), NULL) AS [CurrencySource],
                CONVERT(decimal(17, 4), ISNULL(K.[NetTotal], 0)) AS [NetAmount], ISNULL(K.[VATRate], 0) AS [VATRate],
                CONVERT(decimal(17, 4), ISNULL(K.[VATTotal], 0)) AS [VATAmount],
                ISNULL(K.[ACTRate], 0) AS [StayTaxRate],
@@ -266,7 +288,7 @@ BEGIN
                        AND K.[IsActive] = 1
         UNION ALL
         SELECT @ExtraOffset + K.[KeepsExtraID], K.[BookingID], NULL, K.[Type], K.[Order], K.[ServiceID],
-               ISNULL(K.[CurrencyID], 0), ISNULL(K.[CurrencyID], 0),
+               ISNULL(K.[CurrencyID], 0), ISNULL(K.[CurrencyID], 0), NULL,
                CONVERT(decimal(17, 4), ISNULL(K.[NetTotal], 0)), ISNULL(K.[VATRate], 0),
                CONVERT(decimal(17, 4), ISNULL(K.[VATTotal], 0)), CONVERT(decimal(5, 2), ISNULL(K.[ACTRate], 0)),
                CONVERT(decimal(17, 4), ISNULL(K.[ACTTotal], 0)), CONVERT(decimal(17, 4), ISNULL(K.[AmountTotal], 0)),
@@ -282,14 +304,15 @@ BEGIN
         CREATE UNIQUE CLUSTERED INDEX [IX_AmountSource] ON #AmountSource ([BookingAmountID]);
 
         UPDATE A
-        SET    [CurrencyID] = M.[CurrencyID]
+        SET    [CurrencyID] = M.[CurrencyID], [CurrencySource] = IIF(A.[CurrencyID] = 1, 'rule', NULL)
         FROM   #AmountSource AS A
                INNER JOIN #OldCurrencies AS M
                        ON M.[OldID] = A.[CurrencyID];
 
-        -- Dövizi yazılmamış tutar: odanın öteki tutarları tek dövizdeyse o döviz.
+        /* Dövizi belli olmayan tutar (eskide 0): sırayla odanın öteki tutarları, odanın kontratı, operatörün
+           öteki tutarları. İlk ikisinde tek döviz, operatörde tutarların en az %99'u aynı döviz olmalıdır. */
         UPDATE A
-        SET    [CurrencyID] = X.[CurrencyID]
+        SET    [CurrencyID] = X.[CurrencyID], [CurrencySource] = 'room'
         FROM   #AmountSource AS A
                INNER JOIN (SELECT Q.[BookingRoomID], MIN(Q.[CurrencyID]) AS [CurrencyID]
                            FROM   #AmountSource AS Q
@@ -300,8 +323,49 @@ BEGIN
                            GROUP BY Q.[BookingRoomID]
                            HAVING MIN(Q.[CurrencyID]) = MAX(Q.[CurrencyID])) AS X
                        ON X.[BookingRoomID] = A.[BookingRoomID]
-        WHERE  A.[CurrencyID] = 0
-        AND    A.[Amount] <> 0;
+        WHERE  A.[Amount] <> 0
+        AND    NOT EXISTS (SELECT 1 FROM [system].[Financials] AS F WHERE F.[FinancialID] = A.[CurrencyID]);
+
+        UPDATE A
+        SET    [CurrencyID] = F.[FinancialID], [CurrencySource] = 'contract'
+        FROM   #AmountSource AS A
+               INNER JOIN #Rooms AS R
+                       ON R.[BookingRoomID] = A.[BookingRoomID]
+               INNER JOIN [HAPPYCONTRACTS].[tscontract].[Contracts] AS C
+                       ON C.[ContractID] = R.[OldRevisionID]
+               LEFT JOIN #OldCurrencies AS M
+                      ON M.[OldID] = C.[CurrencyID]
+               INNER JOIN [system].[Financials] AS F
+                       ON F.[FinancialID] = ISNULL(M.[CurrencyID], C.[CurrencyID])
+        WHERE  A.[Amount] <> 0
+        AND    R.[OldRevisionID] > 0
+        AND    NOT EXISTS (SELECT 1 FROM [system].[Financials] AS X WHERE X.[FinancialID] = A.[CurrencyID]);
+
+        WITH [OperatorCurrencies] AS
+        (
+            SELECT B.[OperatorID], Q.[CurrencyID], COUNT(*) AS [Rows],
+                   SUM(COUNT(*)) OVER (PARTITION BY B.[OperatorID]) AS [AllRows]
+            FROM   #AmountSource AS Q
+                   INNER JOIN #Bookings AS B
+                           ON B.[BookingID] = Q.[BookingID]
+                   INNER JOIN [system].[Financials] AS F
+                           ON F.[FinancialID] = Q.[CurrencyID]
+            WHERE  Q.[BookingRoomID] IS NOT NULL
+            AND    Q.[Amount] <> 0
+            AND    Q.[CurrencySource] IS NULL
+            GROUP BY B.[OperatorID], Q.[CurrencyID]
+        )
+        UPDATE A
+        SET    [CurrencyID] = O.[CurrencyID], [CurrencySource] = 'operator'
+        FROM   #AmountSource AS A
+               INNER JOIN #Bookings AS B
+                       ON B.[BookingID] = A.[BookingID]
+               INNER JOIN [OperatorCurrencies] AS O
+                       ON  O.[OperatorID] = B.[OperatorID]
+                       AND O.[Rows] >= 0.99 * O.[AllRows]
+        WHERE  A.[BookingRoomID] IS NOT NULL
+        AND    A.[Amount] <> 0
+        AND    NOT EXISTS (SELECT 1 FROM [system].[Financials] AS X WHERE X.[FinancialID] = A.[CurrencyID]);
 
         -- Kur, satış tarihinden önceki bütün iş günlerine bakıldıysa kesindir.
         -- Alım kapalıysa eldeki son bülten sınırdır.
@@ -421,6 +485,14 @@ BEGIN
         WHERE  S.[Skip] NOT IN ('OperatorMissing', 'CompanyMissing')
         GROUP BY S.[Skip]
         UNION ALL
+        SELECT 'CompanyFromAgent', COUNT(*),
+               CONCAT(N'Company ', S.[OperatorID], N' has no card, the agent ', S.[CompanyID],
+                      N' was taken, e.g. booking ', MAX(S.[BookingID]), N'.')
+        FROM   #Scope AS S
+        WHERE  S.[Skip] IS NULL
+        AND    S.[CompanyID] <> S.[OperatorID]
+        GROUP BY S.[OperatorID], S.[CompanyID]
+        UNION ALL
         SELECT S.[Skip], COUNT(*), CONCAT(N'The rooms were skipped, e.g. booking ', MAX(S.[BookingID]), N'.')
         FROM   #RoomScope AS S
         WHERE  S.[Skip] <> 'BookingSkipped'
@@ -452,20 +524,23 @@ BEGIN
         HAVING COUNT(*) > 0
         UNION ALL
         SELECT 'CurrencyMissing', COUNT(*),
-               CONCAT(N'The amount has no currency and was skipped, e.g. booking ', MAX(A.[BookingID]), N'.')
+               CONCAT(N'Type ', A.[TypeID], N' amounts have no currency and were skipped, total ', SUM(A.[Amount]),
+                      N', e.g. booking ', MAX(A.[BookingID]), N'.')
         FROM   #AmountSource AS A
         WHERE  A.[Amount] <> 0
         AND    NOT EXISTS (SELECT 1 FROM [system].[Financials] AS F WHERE F.[FinancialID] = A.[CurrencyID])
-        HAVING COUNT(*) > 0
+        GROUP BY A.[TypeID]
         UNION ALL
         SELECT 'CurrencyAssumed', COUNT(*),
-               CONCAT(N'The old currency number ', A.[OldCurrencyID], N' was imported as ', F.[FinancialCode],
-                      N', e.g. booking ', MAX(A.[BookingID]), N'.')
+               CONCAT(N'Old currency ', A.[OldCurrencyID], N' was imported as ', F.[FinancialCode],
+                      N', found from the ', A.[CurrencySource], N'; buying ',
+                      SUM(IIF(A.[TypeID] = 101, A.[Amount], 0)), N', selling ',
+                      SUM(IIF(A.[TypeID] = 201, A.[Amount], 0)), N', e.g. booking ', MAX(A.[BookingID]), N'.')
         FROM   #AmountSource AS A
                INNER JOIN [system].[Financials] AS F
                        ON F.[FinancialID] = A.[CurrencyID]
-        WHERE  A.[CurrencyID] <> A.[OldCurrencyID]
-        GROUP BY A.[OldCurrencyID], F.[FinancialCode]
+        WHERE  A.[CurrencySource] IS NOT NULL
+        GROUP BY A.[OldCurrencyID], F.[FinancialCode], A.[CurrencySource]
         UNION ALL
         SELECT 'RateMissing', COUNT(*),
                CONCAT(N'No central bank rate yet for the sold date, e.g. ', CONVERT(char(10), MIN(S.[SoldDate]), 104),
