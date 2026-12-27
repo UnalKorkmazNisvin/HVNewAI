@@ -37,6 +37,8 @@ export const C_PAGE_SIZE = 100;
 export interface Choice {
   id: number;
   name: string;
+  /** Yalnızca sezonlarda dolu (yyyy-mm-dd). */
+  dateTo: string;
 }
 
 /** Seçim listeleri tek istekle gelir (@View = 1): Kind -> seçenekler, sunucunun sırasıyla. */
@@ -74,10 +76,19 @@ export function parseChoices(AItems: EntityRow[]): ContractChoices {
   for (const LRow of AItems) {
     const LKind = text(LRow.Kind);
     const LList = LResult.get(LKind) ?? [];
-    LList.push({ id: Number(LRow.ID ?? 0), name: text(LRow.Name) });
+    LList.push({ id: Number(LRow.ID ?? 0), name: text(LRow.Name), dateTo: text(LRow.DateTo) });
     LResult.set(LKind, LList);
   }
   return LResult;
+}
+
+/**
+ * Ekranın açıldığı sezon (masaüstü TfrmContracts.CurrentSeasonID): bitmemiş sezonlardan ilk bitecek olanı. Bütün
+ * yılları kapsayan S9999 en son bittiği için başka sezon varken seçilmez. Bitmemiş sezon yoksa 0.
+ */
+export function currentSeasonId(AChoices: ContractChoices, AToday: string): number {
+  const LOpen = (AChoices.get('Season') ?? []).filter((C) => C.dateTo >= AToday);
+  return LOpen.sort((A, B) => A.dateTo.localeCompare(B.dateTo))[0]?.id ?? 0;
 }
 
 /** Seçim listesinde olmayan (ör. pasif) kayıt numarasıyla gösterilir. */

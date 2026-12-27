@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { C_NO_FILTER, actionAmountText, actionRuleText, addMonths, choiceName, comboText, contractFields, contractsRequest, firstMonth, limitText, monthDays, parseChoices, paymentText, priceTable, priceText, rangeText, ratePaxText, rateText, roomOf, yieldRows, yieldState } from './contracts';
+import { C_NO_FILTER, actionAmountText, actionRuleText, addMonths, choiceName, comboText, contractFields, contractsRequest, currentSeasonId, firstMonth, limitText, monthDays, parseChoices, paymentText, priceTable, priceText, rangeText, ratePaxText, rateText, roomOf, yieldRows, yieldState } from './contracts';
 
 const C_CHOICES = parseChoices([
   { Kind: 'Usage', ID: 13806, Name: 'Buying' },
@@ -17,6 +17,20 @@ describe('contracts', () => {
   it('shows the number of a record that is not in the choices', () => {
     expect(choiceName(C_CHOICES, 'Season', 77)).toBe('#77');
     expect(choiceName(C_CHOICES, 'Season', 0)).toBe('');
+  });
+
+  it('opens with the season that ends first, not with the one that covers all years', () => {
+    const LChoices = parseChoices([
+      { Kind: 'Season', ID: 9, Name: 'S9999', DateTo: '2099-12-31' },
+      { Kind: 'Season', ID: 3, Name: 'S2027', DateTo: '2027-10-31' },
+      { Kind: 'Season', ID: 2, Name: 'W2026', DateTo: '2027-03-31' },
+      { Kind: 'Season', ID: 1, Name: 'S2026', DateTo: '2026-10-31' },
+    ]);
+    expect(currentSeasonId(LChoices, '2026-12-27')).toBe(2);
+    expect(currentSeasonId(LChoices, '2027-03-31')).toBe(2);
+    expect(currentSeasonId(LChoices, '2027-04-01')).toBe(3);
+    expect(currentSeasonId(LChoices, '2100-01-01')).toBe(0);
+    expect(currentSeasonId(C_CHOICES, '2026-12-27')).toBe(0);
   });
 
   it('sends the filters and the page to the server', () => {

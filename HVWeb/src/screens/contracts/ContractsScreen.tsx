@@ -26,6 +26,7 @@ import {
   choiceName,
   contractFields,
   contractsRequest,
+  currentSeasonId,
   flagText,
   numberText,
   parseChoices,
@@ -38,6 +39,7 @@ import { ContractActions } from './ContractActions';
 import { ContractRates } from './ContractRates';
 import { ContractPeriods, ContractRooms } from './ContractRooms';
 import { ContractYield } from './ContractYield';
+import { todayIso } from '../excursion/stops';
 import type { CustomScreenProps } from '../types';
 
 const C_SEARCH_DELAY_MS = 400;
@@ -89,10 +91,12 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
   const [choices, setChoices] = useState<ContractChoices>(new Map());
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ContractFilter>(C_NO_FILTER);
+  // Ekran bugünün sezonuyla açılır; liste o seçilmeden okunmaz, kullanıcının sonraki seçimi de ezilmez.
+  const [seasonReady, setSeasonReady] = useState(false);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<EntityRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [selectedId, setSelectedId] = useState(0);
   const [detail, setDetail] = useState<ContractDetail | null>(null);
@@ -114,16 +118,28 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
 
   useEffect(() => {
     const LAbort = new AbortController();
+    if (!seasonReady) setLoading(true);
     api
       .list(C_ENTITY_CONTRACTS, { Language: listLanguage, View: C_VIEW_CHOICES }, LAbort.signal)
-      .then((R) => setChoices(parseChoices(R.items)))
+      .then((R) => {
+        if (LAbort.signal.aborted) return;
+        const LChoices = parseChoices(R.items);
+        setChoices(LChoices);
+        if (seasonReady) return;
+        setFilter((F) => ({ ...F, seasonId: currentSeasonId(LChoices, todayIso()) }));
+        setSeasonReady(true);
+      })
       .catch((E) => {
-        if (!LAbort.signal.aborted) setListError(errorText(E, 'The selection lists could not be loaded.'));
+        if (LAbort.signal.aborted) return;
+        setListError(errorText(E, 'The selection lists could not be loaded.'));
+        if (!seasonReady) setLoading(false);
       });
     return () => LAbort.abort();
+    // seasonReady bağımlılık değildir: sezon seçilince seçim listesi yeniden okunmaz.
   }, [api, listLanguage, reload]);
 
   useEffect(() => {
+    if (!seasonReady) return;
     const LAbort = new AbortController();
     setLoading(true);
     setListError('');
@@ -146,7 +162,7 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
         if (!LAbort.signal.aborted) setLoading(false);
       });
     return () => LAbort.abort();
-  }, [api, listLanguage, filter, page, reload]);
+  }, [api, listLanguage, seasonReady, filter, page, reload]);
 
   useEffect(() => {
     setDetail((D) => (D && Number(D.record.ContractID) === selectedId ? D : null));
