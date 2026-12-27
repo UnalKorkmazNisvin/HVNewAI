@@ -241,6 +241,7 @@ type
     function ChoiceName(const AKind: string; AID: Integer): string;
     procedure ChoicesLoaded(const AJson: string; const AError: string);
     procedure ClearRecord;
+    function CurrentSeasonID: Integer;
     procedure FillFilter(ABox: TComboBox; const ATitle: string; const AKind: string; var AIDs: TArray<Integer>);
     function FilterJson: string;
     procedure DeleteFinished(const AError: string);
@@ -1025,6 +1026,7 @@ var
   LIndex: Integer;
   LItems: TContractItems;
   LRoot: TJSONValue;
+  LSeasonID: Integer;
 begin
   if AError <> '' then
   begin
@@ -1055,10 +1057,39 @@ begin
     LRoot.Free;
   end;
   FillFilter(cmbSeason, TLocalizer.Caption(C_CAP_SEASON, 'Season'), C_KIND_SEASON, FSeasonIDs);
+  // Ekran bugünün sezonuyla açılır; seçim listesi bir kez okunduğu için kullanıcının sonraki seçimi ezilmez.
+  LSeasonID := CurrentSeasonID;
+  for LIndex := 0 to High(FSeasonIDs) do
+  begin
+    if FSeasonIDs[LIndex] = LSeasonID then
+      cmbSeason.ItemIndex := LIndex;
+  end;
   FillFilter(cmbOperator, TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator'), C_KIND_OPERATOR, FOperatorIDs);
   FillFilter(cmbUsage, TLocalizer.Caption(C_CAP_USAGE, 'Usage'), C_KIND_USAGE, FUsageIDs);
   FillFilter(cmbStatus, TLocalizer.Caption(C_CAP_STATUS, 'Status'), C_KIND_STATUS, FStatusIDs);
   LoadList;
+end;
+
+// Bitmemiş sezonlardan ilk bitecek olanı: bugünün sezonu, iki sezon arasındaki boşlukta sıradaki sezon. Bütün yılları
+// kapsayan S9999 en son bittiği için başka sezon varken seçilmez.
+function TfrmContracts.CurrentSeasonID: Integer;
+var
+  LChoice: TContractChoice;
+  LDateTo: string;
+  LToday: string;
+begin
+  Result  := C_NO_ID;
+  LDateTo := '';
+  LToday  := FormatDateTime('yyyy-mm-dd', Date);
+  for LChoice in FChoices do
+  begin
+    if (LChoice.Kind = C_KIND_SEASON) and (LChoice.DateTo >= LToday) and
+      ((LDateTo = '') or (LChoice.DateTo < LDateTo)) then
+    begin
+      LDateTo := LChoice.DateTo;
+      Result  := LChoice.ID;
+    end;
+  end;
 end;
 
 // Kutuyu doldurur; ilk satır "Season: All" gibi süzgecin adını da söyler. Seçili değer korunur.
