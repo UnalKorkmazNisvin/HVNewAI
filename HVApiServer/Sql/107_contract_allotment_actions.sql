@@ -814,6 +814,7 @@ BEGIN
     DECLARE @CreatedAt  datetime2(0);
     DECLARE @RowVer     bigint;
     DECLARE @ContractID int;
+    DECLARE @Message    nvarchar(400);
 
     SET @GrantLevel = CASE @Request WHEN 'CREATE' THEN 10443   -- Create
                                     WHEN 'UPDATE' THEN 10442   -- Update
@@ -938,12 +939,22 @@ BEGIN
             WHERE  X.[No] = 1;
 
             -- Seçilen her satırın en az bir karşılığı olmalı: olmayan oda ya da operatör sessizce atlanmaz.
-            IF EXISTS (SELECT 1 FROM #Items AS I
-                       WHERE  NOT EXISTS (SELECT 1 FROM #Rows AS R
-                                          WHERE  R.[ContractID] = I.[ContractID]
-                                          AND    I.[RoomID] IN (0, R.[RoomID])
-                                          AND    (I.[OperatorID] = -1 OR I.[OperatorID] = R.[OperatorID])))
-                EXECUTE [system].[RaiseError] 400, 0, N'One of the rooms or operators is not in the contract.';
+            SELECT TOP (1) @Message = CONCAT(N'This room and operator are not together in contract ', I.[ContractID],
+                                             N': ', ISNULL(NULLIF(K.[HotelCode], ''), K.[RoomCode]),
+                                             N' / ' + O.[OperatorCode], N'.')
+            FROM   #Items AS I
+                   LEFT JOIN [common].[Rooms] AS K
+                          ON K.[RoomID] = I.[RoomID]
+                   LEFT JOIN [common].[Operators] AS O
+                          ON O.[OperatorID] = I.[OperatorID]
+            WHERE  NOT EXISTS (SELECT 1 FROM #Rows AS R
+                               WHERE  R.[ContractID] = I.[ContractID]
+                               AND    I.[RoomID] IN (0, R.[RoomID])
+                               AND    (I.[OperatorID] = -1 OR I.[OperatorID] = R.[OperatorID]))
+            ORDER BY I.[ContractID], I.[RoomID], I.[OperatorID];
+
+            IF @Message IS NOT NULL
+                EXECUTE [system].[RaiseError] 400, 0, @Message;
 
             SELECT TOP (1) @ContractID = R.[ContractID] FROM #Rows AS R ORDER BY R.[ContractID];
             WHILE @ContractID IS NOT NULL      -- işlemdeki kontrat sayısı kadar (çoğunlukla 1)
@@ -1061,8 +1072,8 @@ END
 GO
 
 /* Stop sale'e otelin yanıtı: yalnızca UPDATE. @Confirmation 1 onay (günler kapanır), 3 ret. Bekleyen satır, ana kodu
-   aynı operatörlerin aynı oda satırlarıyla birlikte yanıtlanır; @AllItems 1 ise işlemin bekleyen bütün satırları
-   (@AllotmentActionID ile). Süre dolmadan 422. */
+   aynı operatörlerin aynı oda satırlarıyla birlikte yanıtlanır; @AllItems 1 ise işlemin aynı kontrattaki bekleyen bütün
+   satırları: aktarılan işlem birden çok kontratı kapsayabilir, ekran tek kontratı gösterir. Süre dolmadan 422. */
 CREATE OR ALTER PROCEDURE [contract].[CrudAllotmentActionItems]
 (
     @AllotmentActionItemID int,
@@ -1084,6 +1095,7 @@ BEGIN
     DECLARE @Now        datetime2(0) = SYSUTCDATETIME();
     DECLARE @Minutes    int          = 15;
     DECLARE @HotelID    int          = NULL;
+    DECLARE @ActionID   int          = NULL;
     DECLARE @SentAt     datetime2(0);
     DECLARE @ContractID int;
     DECLARE @RoomID     int;
@@ -1100,22 +1112,19 @@ BEGIN
     IF ISNULL(@Confirmation, 0) NOT IN (1, 3)
         EXECUTE [system].[RaiseError] 400, 0, N'The confirmation must be 1 (confirmed) or 3 (rejected).';
 
-    IF ISNULL(@AllItems, 0) = 0
-    BEGIN
-        SET @AllotmentActionID = NULL;
-        SELECT @AllotmentActionID = I.[AllotmentActionID],
-               @ContractID = I.[ContractID],
-               @RoomID     = I.[RoomID],
-               @OperatorID = I.[OperatorID]
-        FROM   [contract].[AllotmentActionItems] AS I
-        WHERE  I.[AllotmentActionItemID] = @AllotmentActionItemID
-        AND    I.[Active] = 1;
-    END;
+    SELECT @ActionID   = I.[AllotmentActionID],
+           @ContractID = I.[ContractID],
+           @RoomID     = I.[RoomID],
+           @OperatorID = I.[OperatorID]
+    FROM   [contract].[AllotmentActionItems] AS I
+    WHERE  I.[AllotmentActionItemID] = @AllotmentActionItemID
+    AND   (@AllotmentActionID IS NULL OR I.[AllotmentActionID] = @AllotmentActionID)
+    AND    I.[Active] = 1;
 
     SELECT @HotelID = A.[HotelID],
            @SentAt  = ISNULL(A.[SentAt], A.[CreatedAt])
     FROM   [contract].[AllotmentActions] AS A
-    WHERE  A.[AllotmentActionID] = @AllotmentActionID
+    WHERE  A.[AllotmentActionID] = @ActionID
     AND    A.[TypeID] = 14214
     AND    A.[Active] = 1;
 
@@ -1135,7 +1144,7 @@ BEGIN
         EXECUTE [contract].[LockContractHotel] 0, @HotelID;
 
         IF NOT EXISTS (SELECT 1 FROM [contract].[AllotmentActions] AS A
-                       WHERE A.[AllotmentActionID] = @AllotmentActionID AND A.[Active] = 1)
+                       WHERE A.[AllotmentActionID] = @ActionID AND A.[Active] = 1)
             EXECUTE [system].[RaiseError] 404, 0, N'Record not found.';
 
         IF ISNULL(@AllItems, 0) = 0
@@ -1155,11 +1164,12 @@ BEGIN
         INSERT INTO #ApplyItems ([AllotmentActionItemID])
         SELECT I.[AllotmentActionItemID]
         FROM   [contract].[AllotmentActionItems] AS I WITH (UPDLOCK)
-        WHERE  I.[AllotmentActionID] = @AllotmentActionID
+        WHERE  I.[AllotmentActionID] = @ActionID
         AND    I.[Active] = 1
         AND    I.[Confirmation] = 0
+        AND    I.[ContractID] = @ContractID
         AND    (@AllItems = 1
-                OR (I.[ContractID] = @ContractID AND I.[RoomID] = @RoomID
+                OR (I.[RoomID] = @RoomID
                     AND I.[OperatorID] IN (SELECT G.[OperatorID] FROM [contract].[OperatorGroup](@OperatorID) AS G)));
 
         IF NOT EXISTS (SELECT 1 FROM #ApplyItems)
@@ -1177,7 +1187,7 @@ BEGIN
                        ON X.[AllotmentActionItemID] = I.[AllotmentActionItemID];
 
         IF @Confirmation = 1
-            EXECUTE [contract].[ApplyAllotmentItems] @AllotmentActionID, @UserId;
+            EXECUTE [contract].[ApplyAllotmentItems] @ActionID, @UserId;
 
         COMMIT TRANSACTION;
 
