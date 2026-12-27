@@ -24,7 +24,7 @@ object frmContracts: TfrmContracts
     object lblTitle: TLabel
       Left = 24
       Top = 14
-      Width = 260
+      Width = 160
       Height = 25
       AutoSize = False
       Font.Charset = DEFAULT_CHARSET
@@ -35,14 +35,24 @@ object frmContracts: TfrmContracts
       ParentFont = False
     end
     object lblInfo: TLabel
-      Left = 296
+      Left = 192
       Top = 20
-      Width = 226
+      Width = 160
       Height = 17
       Alignment = taRightJustify
-      Anchors = [akTop, akRight]
+      Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
+    end
+    object btnContractFile: TButton
+      Left = 360
+      Top = 14
+      Width = 160
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Contract File'
+      TabOrder = 5
+      OnClick = btnContractFileClick
     end
     object btnPriceQuery: TButton
       Left = 530

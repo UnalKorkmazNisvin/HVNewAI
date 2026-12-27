@@ -63,6 +63,7 @@ type
     lblInfo: TLabel;
     btnPriceQuery: TButton;
     btnReports: TButton;
+    btnContractFile: TButton;
     btnDeleted: TButton;
     btnCopy: TButton;
     btnRefresh: TButton;
@@ -154,6 +155,7 @@ type
     procedure btnPaxFlagClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
     procedure btnAverageRatesClick(Sender: TObject);
+    procedure btnContractFileClick(Sender: TObject);
     procedure btnPriceQueryClick(Sender: TObject);
     procedure btnRateHistoryClick(Sender: TObject);
     procedure btnPrintClick(Sender: TObject);
@@ -339,6 +341,7 @@ uses
   uContractRows,
   fContractAction,
   fContractAverageRates,
+  fContractFile,
   fContractCopy,
   fContractEdit,
   fContractPriceQuery,
@@ -701,6 +704,8 @@ begin
   btnDeleted.Caption       := TLocalizer.Text('Contracts.Deleted', 'Deleted Contracts');
   btnDeleted.Visible       := TUserGrants.Can(C_FORM_CONTRACT_ENTRY, gaDelete);
   btnReports.Caption       := TLocalizer.Caption(C_CAP_REPORTS, 'Reports');
+  btnContractFile.Caption  := TLocalizer.Text('Contracts.File', 'Contract File');
+  btnContractFile.Visible  := btnCopy.Visible;
   btnPrint.Caption         := TLocalizer.Caption(C_CAP_PRINT, 'Print');
   btnPriceQuery.Caption    := TLocalizer.Text('Contracts.PriceQuery', 'Price Query');
   btnPrevious.Hint         := TLocalizer.Caption(C_CAP_PREVIOUS, 'Previous');
@@ -1798,6 +1803,12 @@ begin
   LContractID := TfrmContractReports.Execute(FChoices);
   if LContractID <> C_NO_ID then
     FindContract(LContractID);
+end;
+
+// Otelden gelen Excel dosyasının önizlemesi; sunucuya gitmez.
+procedure TfrmContracts.btnContractFileClick(Sender: TObject);
+begin
+  TfrmContractFile.Execute;
 end;
 
 // Seçili kontratın oteli, operatörü ve fiyatının başladığı gün önerilir; geçmiş gün yerine bugün gelir.
