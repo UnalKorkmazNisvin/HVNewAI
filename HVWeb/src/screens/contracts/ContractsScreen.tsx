@@ -131,7 +131,7 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
       .list(C_ENTITY_CONTRACTS, contractsRequest(listLanguage, filter, page), LAbort.signal)
       .then((R) => {
         setRows(R.items);
-        setTotal(Number(R.items[0]?.TotalCount ?? 0));
+        setTotal(R.total);
         // Listede kalmayan kontratın bilgileri de kapanır.
         setSelectedId((S) => (R.items.some((I) => Number(I.ContractID) === S) ? S : 0));
       })

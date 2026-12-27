@@ -51,7 +51,7 @@ const confirmationClass = (AValue: unknown) => `badge ${['badge-caution', 'badge
 function useList(AEntity: string, ARequest: ListRequest | null, AVersion: unknown) {
   const { authorizedRequest } = useAuth();
   const api = useMemo(() => entitiesApi(authorizedRequest), [authorizedRequest]);
-  const [loaded, setLoaded] = useState<{ key: string; items: EntityRow[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; items: EntityRow[]; total: number } | null>(null);
   const [error, setError] = useState('');
   const LKey = ARequest ? JSON.stringify(ARequest) : '';
 
@@ -62,7 +62,7 @@ function useList(AEntity: string, ARequest: ListRequest | null, AVersion: unknow
     api
       .list(AEntity, JSON.parse(LKey) as ListRequest, LAbort.signal)
       .then((R) => {
-        if (!LAbort.signal.aborted) setLoaded({ key: LKey, items: R.items });
+        if (!LAbort.signal.aborted) setLoaded({ key: LKey, items: R.items, total: R.total });
       })
       .catch((E) => {
         if (!LAbort.signal.aborted) setError(errorText(E));
@@ -70,7 +70,8 @@ function useList(AEntity: string, ARequest: ListRequest | null, AVersion: unknow
     return () => LAbort.abort();
   }, [api, AEntity, LKey, AVersion]);
 
-  return { items: loaded?.key === LKey ? loaded.items : null, error };
+  const LCurrent = loaded?.key === LKey ? loaded : null;
+  return { items: LCurrent?.items ?? null, total: LCurrent?.total ?? 0, error };
 }
 
 /**
@@ -108,7 +109,7 @@ export function ContractYield({ contractId, dateFrom, dateTo, shares, version, l
     LActionId > 0 ? { Language: listLanguage, AllotmentActionID: LActionId, ContractID: contractId } : null,
     version,
   );
-  const LTotal = Number(LActions.items?.[0]?.TotalCount ?? 0);
+  const LTotal = LActions.total;
   const LError = LAllotments.error || LHistory.error || LActions.error || LItems.error;
   const LRoom = LRows.find((R) => R.roomId === day?.roomId);
 
