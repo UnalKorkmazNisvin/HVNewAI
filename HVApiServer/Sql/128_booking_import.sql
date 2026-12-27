@@ -23,7 +23,8 @@
               - değişiklikten kalan iptal kopyası: aynı rezervasyonun etkin bir satırını gösteren iptal oda satırı
               - Truva'ya geçişten (25.03.2025) önce bu sisteme de yazılmış kopya kapak: odası yok, tutarı silinmiş
                 odaya bağlı, aynı operatörün aynı voucher'ında odası olan etkin rezervasyon var ve kapağın bütün
-                uçuşları onda da duruyor (BookingReplaced). Uçuşu yalnızca kapakta ise kapak da alınır; odasız
+                uçuşları onda da duruyor (BookingReplaced);
+                'FLXX 0000' yer tutucudur, uçuş sayılmaz. Uçuşu yalnızca kapakta ise kapak da alınır; odasız
                 gelen kesin rezervasyonlar tek tek listelenir (RoomMissing)
               - oda satırı artık olmayan tutar: rezervasyonun etkin odası varsa eski oda satırının tutarıdır
                 (RoomReplaced), yoksa RoomDeleted; tür 310 - 340 tur satışlarıdır, tur modülünde durur (Excursion)
@@ -154,6 +155,7 @@ BEGIN
                        AND    NOT EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Flights] AS F
                                           WHERE  F.[BookingID] = S.[BookingID]
                                           AND    F.[IsActive] = 1
+                                          AND    REPLACE(ISNULL(F.[FlightCode], ''), ' ', '') <> 'FLXX0000'
                                           AND    NOT EXISTS
                                                 (SELECT 1 FROM [HAPPYBOOKS].[books].[Flights] AS G
                                                  WHERE  G.[BookingID] = T.[BookingID]
@@ -760,6 +762,7 @@ BEGIN
                            FROM   #OldAmounts AS A
                            WHERE  A.[Skip] = 'RoomDeleted'
                            AND    A.[TypeID] IN (101, 201)
+                           AND    A.[Amount] <> 0
                            GROUP BY A.[BookingID]) AS O
                        ON O.[BookingID] = B.[BookingID]
                INNER JOIN [HAPPYBOOKS].[books].[Bookings] AS K

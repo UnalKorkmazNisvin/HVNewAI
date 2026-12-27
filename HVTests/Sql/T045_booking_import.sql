@@ -49,10 +49,11 @@ AND    EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Bookings] AS T
                AND    T.[BookingID] <> B.[BookingID]
                AND    T.[BookingID] IN (SELECT H.[BookingID] FROM [HAPPYBOOKS].[books].[Hotels] AS H
                                         WHERE H.[IsActive] = 1)
-               -- Kapağın uçuşlarından ikizde olmayan kalmamalı, yoksa kapak da gelmelidir.
+               -- Kapağın uçuşlarından ikizde olmayan kalmamalı, yoksa kapak da gelmelidir. Yer tutucu sayılmaz.
                AND    NOT EXISTS (SELECT F.[Direction], F.[Date], REPLACE(ISNULL(F.[FlightCode], ''), ' ', '')
                                   FROM   [HAPPYBOOKS].[books].[Flights] AS F
                                   WHERE  F.[BookingID] = B.[BookingID] AND F.[IsActive] = 1
+                                  AND    REPLACE(ISNULL(F.[FlightCode], ''), ' ', '') <> 'FLXX0000'
                                   EXCEPT
                                   SELECT G.[Direction], G.[Date], REPLACE(ISNULL(G.[FlightCode], ''), ' ', '')
                                   FROM   [HAPPYBOOKS].[books].[Flights] AS G
@@ -150,8 +151,10 @@ AND    R.[Active] = 1
 AND    NOT EXISTS (SELECT R.[BookingID], R.[HotelID], ISNULL(R.[RoomID], 0), R.[ArrivalDate], R.[DepartureDate],
                           R.[Adult], R.[Child], R.[Infant], R.[Status]
                    INTERSECT
-                   -- Sıfırdan küçük kişi sayısı 0 olarak gelir (128, Çeviri).
-                   SELECT H.[BookingID], H.[HotelID], H.[RoomID], H.[ArrivalDate], H.[DepartureDate],
+                   -- Kartı olmayan oda boş, sıfırdan küçük kişi sayısı 0 olarak gelir (128, Çeviri).
+                   SELECT H.[BookingID], H.[HotelID],
+                          IIF(EXISTS (SELECT 1 FROM [common].[Rooms] AS C WHERE C.[RoomID] = H.[RoomID]),
+                              H.[RoomID], 0), H.[ArrivalDate], H.[DepartureDate],
                           IIF(H.[Adult] < 0, 0, H.[Adult]), IIF(H.[Child] < 0, 0, H.[Child]),
                           IIF(H.[Infant] < 0, 0, H.[Infant]), H.[Status]);
 
