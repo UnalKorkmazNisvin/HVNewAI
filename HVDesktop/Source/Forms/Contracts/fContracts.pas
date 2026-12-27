@@ -202,9 +202,13 @@ type
     /// Birim fiyatları okunan (ya da istenen) revizyon ve kombinasyon fiyatları okunan kontrat odası.
     /// Actions sekmesinin türü: Special Offers formunda 14116, diğerlerinde 0 (hepsi).
     FActionCategoryID: Integer;
+    /// Listedeki aksiyonların türleri.
+    FActionCategories: TDictionary<Integer, Integer>;
     /// Aksiyonları okunan (ya da istenen) kontrat ve ayrıntısı okunan aksiyon.
     FLoadedActionsID: Integer;
     FLoadedActionID: Integer;
+    /// Kaydedilen aksiyon; liste yeniden okununca seçilir.
+    FSelectActionID: Integer;
     FListGrid: TRecordGrid;
     FGeneralGrid: TRecordGrid;
     FRevisionGrid: TRecordGrid;
@@ -241,6 +245,7 @@ type
     function FilterJson: string;
     procedure DeleteFinished(const AError: string);
     procedure DetailSelected(Sender: TObject);
+    procedure EditAction(AIsNew: Boolean);
     procedure EditRoom;
     procedure EditRow(AIsNew: Boolean);
     procedure FindContract(AID: Integer);
@@ -325,6 +330,7 @@ uses
   uNavPane,
   uShortcuts,
   uContractRows,
+  fContractAction,
   fContractCopy,
   fContractEdit,
   fContractPriceQuery,
@@ -364,6 +370,8 @@ const
   C_FORM_CONTRACT_RATES  = 10243;   // Contract Rates: birim ve kombinasyon fiyatları
   C_FORM_CONTRACT_ROOMS  = 10241;   // Contract Rooms: odalar, kombinasyonlar ve operatör payları
   C_FORM_CONTRACT_PERIODS = 10242;   // Contract Periods
+  C_FORM_CONTRACT_ACTIONS = 10244;   // Actions: bütün aksiyonlar
+  C_FORM_CONTRACT_OFFERS  = 10245;   // Special Offers: yalnızca Special Offer'lar
   C_MESSAGE_CONFIRM_DELETE = 20882;   // silme onayı (fBaseEdit ile aynı)
   C_CONFIRM_FOCUS_NO     = 2;
   C_VIEW_CHOICES         = 1;
@@ -598,6 +606,7 @@ begin
   if pgcDetails <> nil then
     pgcDetails.OnChange := nil;
   FRecord.Free;
+  FActionCategories.Free;
   FRevisions.Free;
   FPeriods.Free;
   FShares.Free;
@@ -705,6 +714,7 @@ begin
   BuildGrids;
   BuildRoomGrids;
   BuildRateGrids;
+  FActionCategories := TDictionary<Integer, Integer>.Create;
   BuildActionGrids;
   FYield := TfrmContractYield.CreateEmbedded(tabYield);
   FYield.OnBusy  := YieldChanged;
@@ -1319,13 +1329,16 @@ begin
   Result := (FRecord <> nil) and (TJsonHelper.Int(FRecord, 'EntryOpen') = C_FLAG_ON);
 end;
 
-// Dönemlerin yetkisi kendi formundadır, diğerleri kontratınkini kullanır (sunucudaki kural).
+// Dönemlerin, odaların ve aksiyonların yetkisi kendi formundadır, diğerleri kontratınkini kullanır (sunucudaki kural).
 function TfrmContracts.CanEntry(AAction: TGrantAction): Boolean;
 begin
   if pgcDetails.ActivePage = tabPeriods then
     Result := TUserGrants.Can(C_FORM_CONTRACT_PERIODS, AAction)
   else if pgcDetails.ActivePage = tabRooms then
     Result := TUserGrants.Can(C_FORM_CONTRACT_ROOMS, AAction)
+  else if pgcDetails.ActivePage = tabActions then
+    Result := TUserGrants.Can(C_FORM_CONTRACT_ACTIONS, AAction) or
+      ((FActionCategoryID = C_ACTION_SPECIAL_OFFER) and TUserGrants.Can(C_FORM_CONTRACT_OFFERS, AAction))
   else
     Result := TUserGrants.Can(C_FORM_CONTRACT_ENTRY, AAction);
 end;
@@ -1352,6 +1365,11 @@ begin
   begin
     AEntity := C_ENTITY_ROOMS;
     AGrid   := FRoomGrid;
+  end
+  else if pgcDetails.ActivePage = tabActions then
+  begin
+    AEntity := C_ENTITY_ACTIONS;
+    AGrid   := FActionGrid;
   end
   else if pgcDetails.ActivePage = tabShares then
   begin
@@ -1463,6 +1481,8 @@ procedure TfrmContracts.btnAddClick(Sender: TObject);
 begin
   if pgcDetails.ActivePage = tabRooms then
     LoadRoomCards
+  else if pgcDetails.ActivePage = tabActions then
+    EditAction(True)
   else
     EditRow(True);
 end;
@@ -1471,8 +1491,35 @@ procedure TfrmContracts.btnEditClick(Sender: TObject);
 begin
   if pgcDetails.ActivePage = tabRooms then
     EditRoom
+  else if pgcDetails.ActivePage = tabActions then
+    EditAction(False)
   else
     EditRow(False);
+end;
+
+// Aksiyonun penceresi güncel kaydı kendisi okur; Special Offers formunda tür sorulmaz.
+procedure TfrmContracts.EditAction(AIsNew: Boolean);
+var
+  LActionID: Integer;
+  LCategoryID: Integer;
+  LSavedID: Integer;
+begin
+  if Busy or (FRecord = nil) or (not AIsNew and (FActionGrid.CurrentID = C_NO_ID)) then
+    Exit;
+  LActionID   := C_NO_ID;
+  LCategoryID := FActionCategoryID;
+  if not AIsNew then
+  begin
+    LActionID   := FActionGrid.CurrentID;
+    LCategoryID := FActionCategories[LActionID];
+  end;
+  LSavedID := TfrmContractAction.Execute(FRecord, FChoices, LActionID, LCategoryID, IsEntryOpen);
+  if LSavedID <> C_NO_ID then
+  begin
+    FSelectActionID  := LSavedID;
+    FLoadedActionsID := C_NO_ID;
+    LoadActions;
+  end;
 end;
 
 // Seçim listesi: oda kodu ve adı, numarası RoomID.
@@ -2275,6 +2322,7 @@ end;
 procedure TfrmContracts.ActionSelected(Sender: TObject);
 begin
   LoadAction;
+  UpdateButtons;
 end;
 
 // Kontratın aksiyonları; yalnızca Actions sekmesi açıkken okunur. Aksiyon revizyona değil kontrata bağlıdır.
@@ -2292,6 +2340,9 @@ begin
   FLoadedActionsID := LID;
   // Önceki kontratın aksiyonları yeni kontratın altında görünmesin.
   LSelectID := FActionGrid.CurrentID;
+  if FSelectActionID <> C_NO_ID then
+    LSelectID := FSelectActionID;
+  FSelectActionID := C_NO_ID;
   FActionGrid.SetRows(nil, C_NO_ID);
   LoadAction;
   if LID = C_NO_ID then
@@ -2332,6 +2383,7 @@ var
 begin
   LSelectID := C_NO_ID;
   LRows     := nil;
+  FActionCategories.Clear;
   LRoot     := TJSONObject.ParseJSONValue(AJson);
   try
     LItems := ReadItems(LRoot, '');
@@ -2341,6 +2393,7 @@ begin
         // Yenilemede aynı aksiyon seçili kalır; kontratta yoksa ilk aksiyon seçilir.
         if (LSelectID = C_NO_ID) or (TJsonHelper.Int(LItem, 'ActionID') = ASelectID) then
           LSelectID := TJsonHelper.Int(LItem, 'ActionID');
+        FActionCategories.AddOrSetValue(TJsonHelper.Int(LItem, 'ActionID'), TJsonHelper.Int(LItem, 'CategoryID'));
         LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'ActionID'),
           [ChoiceName(C_KIND_ACTION_CATEGORY, TJsonHelper.Int(LItem, 'CategoryID')),
           ChoiceName(C_KIND_ACTION_STATUS, TJsonHelper.Int(LItem, 'Status')), TJsonHelper.Str(LItem, C_FIELD_DATE_FROM),
@@ -2360,6 +2413,7 @@ begin
   end;
   FActionGrid.SetRows(LRows, LSelectID);
   LoadAction;
+  UpdateButtons;
 end;
 
 // Seçili aksiyonun odaları, operatörleri, EB ödemeleri ve birleşemediği ya da çakıştığı aksiyonlar.

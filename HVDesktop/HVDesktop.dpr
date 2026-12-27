@@ -112,6 +112,8 @@ uses
   fContractRoom in 'Source\Forms\Contracts\fContractRoom.pas' {frmContractRoom},
   uContractRows in 'Source\Forms\Contracts\uContractRows.pas',
   uContractPrices in 'Source\Forms\Contracts\uContractPrices.pas',
+  uContractTickPanel in 'Source\Forms\Contracts\uContractTickPanel.pas',
+  fContractAction in 'Source\Forms\Contracts\fContractAction.pas' {frmContractAction},
   uContractSharePanel in 'Source\Forms\Contracts\uContractSharePanel.pas',
   fContractEdit in 'Source\Forms\Contracts\fContractEdit.pas' {frmContractEdit},
   fChannelEdit in 'Source\Forms\Workspace\fChannelEdit.pas' {frmChannelEdit},

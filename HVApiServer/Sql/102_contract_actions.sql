@@ -7,6 +7,8 @@
              [contract].[ContractActionOperators]  geçerli olduğu operatörler: alış / satış ve operatöre özel değerler
              [contract].[ContractActionPayments]   EB ödemesi: operatör ve tarafa göre, yalnızca karttan farklı olan
              [contract].[ContractActionCombos]     birlikte kullanılamayan aksiyon çiftleri; satır yoksa birleşir
+   Giriş   : aksiyon penceresi kartı, odaları, operatörleri, ödemeleri ve birleşmeyen aksiyonları tek kayıtta yazar
+             (CrudContractActions @Rooms, @Operators, @Payments, @Combos; iç yordam SetContractActionParts).
    Kurallar: - Aksiyon kontrata bağlıdır, revizyona değil: yeni revizyonda kopyalanmaz, hepsinde geçerlidir.
              - Operatör ve ödeme satırında NULL değer "karttaki değer" demektir. Operatöre özel tutar, tarih ve hesap
                sırası, eskisi gibi yalnızca satış fiyatında geçerlidir (Sql\104).
@@ -425,12 +427,14 @@ BEGIN
 END
 GO
 
-/* Aksiyonun odaları: kontratın bütün odaları; aksiyona dahil olmayanda [ActionRoomID] 0'dır. */
+/* Aksiyonun odaları: kontratın bütün odaları; aksiyona dahil olmayanda [ActionRoomID] 0'dır. @ActionID 0 iken
+   @ContractID kontratında açılacak yeni aksiyonun önerisidir: bütün odalar dahildir. */
 CREATE OR ALTER PROCEDURE [contract].[GetContractActionRoomsList]
 (
-    @UserId   int,
-    @Language varchar(3) = 'EN',
-    @ActionID int        = 0
+    @UserId     int,
+    @Language   varchar(3) = 'EN',
+    @ActionID   int        = 0,
+    @ContractID int        = 0
 )
 AS
 BEGIN
@@ -440,9 +444,18 @@ BEGIN
 
     SELECT ISNULL(X.[ActionRoomID], 0) AS [ActionRoomID], A.[ActionID], R.[RoomID], R.[ContractCode],
            ISNULL(NULLIF(N.TextUser, N''), ISNULL(N.TextEN, N'')) AS [RoomName],
-           IIF(X.[ActionRoomID] IS NULL, 0, 1) AS [IsApplied],
+           IIF(X.[ActionRoomID] IS NULL AND A.[ActionID] > 0, 0, 1) AS [IsApplied],
            ISNULL(CONVERT(bigint, X.[Version]), 0) AS [RowVersion]
-    FROM   [contract].[ContractActions] AS A
+    FROM  (SELECT Y.[ActionID], Y.[ContractID]
+           FROM   [contract].[ContractActions] AS Y
+           WHERE  Y.[ActionID] = @ActionID
+           AND    Y.[Active] = 1
+           UNION ALL
+           SELECT 0, C.[ContractID]
+           FROM   [contract].[Contracts] AS C
+           WHERE  C.[ContractID] = @ContractID
+           AND    C.[Active] = 1
+           AND    ISNULL(@ActionID, 0) <= 0) AS A
            CROSS APPLY (SELECT Y.[RoomID], Y.[ContractCode], Y.[Order],
                                ROW_NUMBER() OVER (PARTITION BY Y.[RoomID] ORDER BY V.[RevisionNo]) AS [No]
                         FROM   [contract].[ContractRevisions] AS V
@@ -458,20 +471,20 @@ BEGIN
                   ON  X.[ActionID] = A.[ActionID]
                   AND X.[RoomID] = R.[RoomID]
                   AND X.[Active] = 1
-    WHERE  A.[ActionID] = @ActionID
-    AND    A.[Active] = 1
-    AND    R.[No] = 1
+    WHERE  R.[No] = 1
     ORDER BY R.[Order], R.[RoomID];
 END
 GO
 
 /* Aksiyonun operatörleri: kontratın bütün operatörleri; aksiyona dahil olmayanda [ActionOperatorID] 0'dır. Değerler
-   geçerli olanlardır; [IsOwn] 1 ise en az biri karttan farklıdır. */
+   geçerli olanlardır; [IsOwn] 1 ise en az biri karttan farklıdır. @ActionID 0 iken @ContractID kontratında açılacak
+   yeni aksiyonun önerisidir: bütün operatörler alış ve satışta dahildir, değerleri boştur. */
 CREATE OR ALTER PROCEDURE [contract].[GetContractActionOperatorsList]
 (
-    @UserId   int,
-    @Language varchar(3) = 'EN',
-    @ActionID int        = 0
+    @UserId     int,
+    @Language   varchar(3) = 'EN',
+    @ActionID   int        = 0,
+    @ContractID int        = 0
 )
 AS
 BEGIN
@@ -482,8 +495,8 @@ BEGIN
     SELECT ISNULL(X.[ActionOperatorID], 0) AS [ActionOperatorID], A.[ActionID], O.[OperatorID],
            ISNULL(O.[OperatorCode], N'') AS [OperatorCode],
            ISNULL(NULLIF(N.TextUser, N''), ISNULL(N.TextEN, N'')) AS [OperatorName],
-           ISNULL(X.[IsBuying], 0) AS [IsBuying], ISNULL(X.[IsSelling], 0) AS [IsSelling],
-           ISNULL(X.[IsExporting], 0) AS [IsExporting], ISNULL(X.[Amount], A.[Amount]) AS [Amount],
+           ISNULL(X.[IsBuying], A.[IsNew]) AS [IsBuying], ISNULL(X.[IsSelling], A.[IsNew]) AS [IsSelling],
+           ISNULL(X.[IsExporting], A.[IsNew]) AS [IsExporting], ISNULL(X.[Amount], A.[Amount]) AS [Amount],
            ISNULL(X.[Calculation], A.[Calculation]) AS [Calculation],
            ISNULL(X.[CalculationEx], A.[CalculationEx]) AS [CalculationEx],
            ISNULL(X.[DateFrom], A.[DateFrom]) AS [DateFrom], ISNULL(X.[DateTo], A.[DateTo]) AS [DateTo],
@@ -491,7 +504,17 @@ BEGIN
            IIF(X.[Amount] IS NOT NULL OR X.[Calculation] IS NOT NULL OR X.[CalculationEx] IS NOT NULL
                OR COALESCE(X.[DateFrom], X.[DateTo], X.[SalesFrom], X.[SalesTo]) IS NOT NULL, 1, 0) AS [IsOwn],
            ISNULL(CONVERT(bigint, X.[Version]), 0) AS [RowVersion]
-    FROM   [contract].[ContractActions] AS A
+    FROM  (SELECT Y.[ActionID], Y.[ContractID], 0 AS [IsNew], Y.[Amount], Y.[Calculation], Y.[CalculationEx],
+                  Y.[DateFrom], Y.[DateTo], Y.[SalesFrom], Y.[SalesTo]
+           FROM   [contract].[ContractActions] AS Y
+           WHERE  Y.[ActionID] = @ActionID
+           AND    Y.[Active] = 1
+           UNION ALL
+           SELECT 0, K.[ContractID], 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+           FROM   [contract].[Contracts] AS K
+           WHERE  K.[ContractID] = @ContractID
+           AND    K.[Active] = 1
+           AND    ISNULL(@ActionID, 0) <= 0) AS A
            INNER JOIN [contract].[ContractOperators]() AS C
                    ON C.[ContractID] = A.[ContractID]
            INNER JOIN [common].[Operators] AS O
@@ -501,8 +524,6 @@ BEGIN
                   ON  X.[ActionID] = A.[ActionID]
                   AND X.[OperatorID] = O.[OperatorID]
                   AND X.[Active] = 1
-    WHERE  A.[ActionID] = @ActionID
-    AND    A.[Active] = 1
     ORDER BY O.[OperatorCode], O.[OperatorID];
 END
 GO
@@ -600,10 +621,304 @@ BEGIN
 END
 GO
 
+/* Aksiyonla birlikte kaydedilen parçalar (CrudContractActions). NULL gelen parça değişmez.
+     @Rooms    : aksiyonun geçerli olduğu odaların tamamı            [1041,1042]
+     @Operators: değişen operatörler                                 [{"OperatorID":10,"IsBuying":1,"IsSelling":0,
+                 "IsExporting":1,"Amount":12.5,"Calculation":5,"CalculationEx":5,"DateFrom":"2027-05-01", ...}]
+                 Alışa da satışa da kapalı operatör aksiyondan çıkar. Satır bütün değerleriyle gelir: olmayan, boş ya
+                 da karttakiyle aynı olan değer karta bağlıdır.
+     @Payments : değişen EB ödemeleri                                [{"OperatorID":10,"IsBuying":1,"PaymentRate":50,
+                 "PaymentDate":"2027-02-01","ReportDate":null,"StopDate":null}]
+                 Değerlerinin hepsi karttakiyle aynı olan satır kalkar.
+     @Combos   : aksiyonla birlikte kullanılamayan aksiyonların tamamı  [1000004,1000009]
+   İç yordam: transaction'ı, kilidi ve yetkiyi çağıran yönetir; kart önce yazılmış olmalıdır. */
+CREATE OR ALTER PROCEDURE [contract].[SetContractActionParts]
+(
+    @ActionID     int,
+    @Rooms        nvarchar(max),
+    @Operators    nvarchar(max),
+    @Payments     nvarchar(max),
+    @Combos       nvarchar(max),
+    @UserId       int,
+    @UserTerminal varchar(60)
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @ContractID int;
+    DECLARE @CategoryID int;
+    DECLARE @Now        datetime2(0) = SYSUTCDATETIME();
+
+    SELECT @ContractID = A.[ContractID],
+           @CategoryID = A.[CategoryID]
+    FROM   [contract].[ContractActions] AS A
+    WHERE  A.[ActionID] = @ActionID;
+
+    IF ISJSON(ISNULL(@Rooms, '[]')) = 0 OR ISJSON(ISNULL(@Operators, '[]')) = 0
+       OR ISJSON(ISNULL(@Payments, '[]')) = 0 OR ISJSON(ISNULL(@Combos, '[]')) = 0
+        EXECUTE [system].[RaiseError] 400, 0, N'The parts of the action are not valid JSON.';
+
+    /* ---------- Odalar ---------- */
+    IF @Rooms IS NOT NULL
+    BEGIN
+        CREATE TABLE #Rooms ([RoomID] int NOT NULL PRIMARY KEY);
+
+        INSERT INTO #Rooms ([RoomID])
+        SELECT DISTINCT ISNULL(TRY_CONVERT(int, J.[value]), 0)
+        FROM   OPENJSON(@Rooms) AS J;
+
+        IF EXISTS (SELECT 1
+                   FROM   #Rooms AS S
+                   WHERE  NOT EXISTS (SELECT 1
+                                      FROM   [contract].[ContractRevisions] AS R
+                                             INNER JOIN [contract].[ContractRooms] AS X
+                                                     ON  X.[RevisionID] = R.[RevisionID]
+                                                     AND X.[RoomID] = S.[RoomID]
+                                                     AND X.[Active] = 1
+                                      WHERE  R.[ContractID] = @ContractID
+                                      AND    R.[Active] = 1))
+            EXECUTE [system].[RaiseError] 400, 0, N'The room is not in this contract.';
+
+        UPDATE X
+        SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = @Now
+        FROM   [contract].[ContractActionRooms] AS X
+        WHERE  X.[ActionID] = @ActionID
+        AND    X.[Active] = 1
+        AND    NOT EXISTS (SELECT 1 FROM #Rooms AS S WHERE S.[RoomID] = X.[RoomID]);
+
+        INSERT INTO [contract].[ContractActionRooms] ([ActionID], [RoomID], [CreatedBy], [CreatedTerminal])
+        SELECT @ActionID, S.[RoomID], @UserId, @UserTerminal
+        FROM   #Rooms AS S
+        WHERE  NOT EXISTS (SELECT 1 FROM [contract].[ContractActionRooms] AS X
+                           WHERE X.[ActionID] = @ActionID AND X.[RoomID] = S.[RoomID] AND X.[Active] = 1);
+    END;
+
+    /* ---------- Operatörler ---------- */
+    IF @Operators IS NOT NULL
+    BEGIN
+        CREATE TABLE #Operators
+        (
+            [OperatorID]    int            NOT NULL,
+            [IsBuying]      tinyint        NOT NULL,
+            [IsSelling]     tinyint        NOT NULL,
+            [IsExporting]   tinyint        NOT NULL,
+            [Amount]        numeric(15, 2) NULL,
+            [Calculation]   tinyint        NULL,
+            [CalculationEx] tinyint        NULL,
+            [DateFrom]      date           NULL,
+            [DateTo]        date           NULL,
+            [SalesFrom]     date           NULL,
+            [SalesTo]       date           NULL
+        );
+
+        INSERT INTO #Operators
+        SELECT ISNULL(J.[OperatorID], 0), ISNULL(J.[IsBuying], 0), ISNULL(J.[IsSelling], 0), ISNULL(J.[IsExporting], 1),
+               NULLIF(J.[Amount], A.[Amount]), NULLIF(J.[Calculation], A.[Calculation]),
+               NULLIF(J.[CalculationEx], A.[CalculationEx]),
+               NULLIF(CONVERT(date, NULLIF(J.[DateFrom], ''), 23), A.[DateFrom]),
+               NULLIF(CONVERT(date, NULLIF(J.[DateTo], ''), 23), A.[DateTo]),
+               NULLIF(CONVERT(date, NULLIF(J.[SalesFrom], ''), 23), A.[SalesFrom]),
+               NULLIF(CONVERT(date, NULLIF(J.[SalesTo], ''), 23), A.[SalesTo])
+        FROM   OPENJSON(@Operators)
+               WITH ([OperatorID] int, [IsBuying] tinyint, [IsSelling] tinyint, [IsExporting] tinyint,
+                     [Amount] numeric(15, 2), [Calculation] tinyint, [CalculationEx] tinyint, [DateFrom] varchar(10),
+                     [DateTo] varchar(10), [SalesFrom] varchar(10), [SalesTo] varchar(10)) AS J
+               INNER JOIN [contract].[ContractActions] AS A
+                       ON A.[ActionID] = @ActionID;
+
+        IF EXISTS (SELECT 1 FROM #Operators AS S GROUP BY S.[OperatorID] HAVING COUNT(*) > 1)
+           OR EXISTS (SELECT 1 FROM #Operators AS S
+                      WHERE  S.[IsBuying] > 1 OR S.[IsSelling] > 1 OR S.[IsExporting] > 1)
+            EXECUTE [system].[RaiseError] 400, 0, N'The operator list is not valid.';
+
+        IF EXISTS (SELECT 1
+                   FROM   #Operators AS S
+                   WHERE  S.[IsBuying] + S.[IsSelling] > 0
+                   AND    NOT EXISTS (SELECT 1 FROM [contract].[ContractOperators]() AS O
+                                      WHERE O.[ContractID] = @ContractID AND O.[OperatorID] = S.[OperatorID]))
+            EXECUTE [system].[RaiseError] 400, 0, N'The operator does not use this contract.';
+
+        UPDATE X
+        SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = @Now
+        FROM   [contract].[ContractActionOperators] AS X
+               INNER JOIN #Operators AS S
+                       ON  S.[OperatorID] = X.[OperatorID]
+                       AND S.[IsBuying] = 0
+                       AND S.[IsSelling] = 0
+        WHERE  X.[ActionID] = @ActionID
+        AND    X.[Active] = 1;
+
+        UPDATE X
+        SET    [IsBuying]        = S.[IsBuying],
+               [IsSelling]       = S.[IsSelling],
+               [IsExporting]     = S.[IsExporting],
+               [Amount]          = S.[Amount],
+               [Calculation]     = S.[Calculation],
+               [CalculationEx]   = S.[CalculationEx],
+               [DateFrom]        = S.[DateFrom],
+               [DateTo]          = S.[DateTo],
+               [SalesFrom]       = S.[SalesFrom],
+               [SalesTo]         = S.[SalesTo],
+               [UpdatedBy]       = @UserId,
+               [UpdatedTerminal] = @UserTerminal,
+               [UpdatedAt]       = @Now
+        FROM   [contract].[ContractActionOperators] AS X
+               INNER JOIN #Operators AS S
+                       ON  S.[OperatorID] = X.[OperatorID]
+                       AND S.[IsBuying] + S.[IsSelling] > 0
+        WHERE  X.[ActionID] = @ActionID
+        AND    X.[Active] = 1;
+
+        INSERT INTO [contract].[ContractActionOperators]
+               ([ActionID], [OperatorID], [IsBuying], [IsSelling], [IsExporting], [Amount], [Calculation],
+                [CalculationEx], [DateFrom], [DateTo], [SalesFrom], [SalesTo], [CreatedBy], [CreatedTerminal])
+        SELECT @ActionID, S.[OperatorID], S.[IsBuying], S.[IsSelling], S.[IsExporting], S.[Amount], S.[Calculation],
+               S.[CalculationEx], S.[DateFrom], S.[DateTo], S.[SalesFrom], S.[SalesTo], @UserId, @UserTerminal
+        FROM   #Operators AS S
+        WHERE  S.[IsBuying] + S.[IsSelling] > 0
+        AND    NOT EXISTS (SELECT 1 FROM [contract].[ContractActionOperators] AS X
+                           WHERE  X.[ActionID] = @ActionID AND X.[OperatorID] = S.[OperatorID] AND X.[Active] = 1);
+    END;
+
+    /* ---------- Ödemeler ---------- */
+    IF @Payments IS NOT NULL
+    BEGIN
+        CREATE TABLE #Payments
+        (
+            [OperatorID]  int           NOT NULL,
+            [IsBuying]    tinyint       NOT NULL,
+            [PaymentRate] numeric(6, 2) NULL,
+            [PaymentDate] date          NULL,
+            [ReportDate]  date          NULL,
+            [StopDate]    date          NULL,
+            [IsOwn]       bit           NOT NULL
+        );
+
+        INSERT INTO #Payments
+        SELECT ISNULL(J.[OperatorID], 0), ISNULL(J.[IsBuying], 0), V.[PaymentRate], V.[PaymentDate], V.[ReportDate],
+               V.[StopDate],
+               IIF(V.[PaymentRate] IS NULL AND COALESCE(V.[PaymentDate], V.[ReportDate], V.[StopDate]) IS NULL, 0, 1)
+        FROM   OPENJSON(@Payments)
+               WITH ([OperatorID] int, [IsBuying] tinyint, [PaymentRate] numeric(6, 2), [PaymentDate] varchar(10),
+                     [ReportDate] varchar(10), [StopDate] varchar(10)) AS J
+               INNER JOIN [contract].[ContractActions] AS A
+                       ON A.[ActionID] = @ActionID
+               LEFT JOIN [contract].[ContractActionOperators] AS X
+                      ON  X.[ActionID] = @ActionID
+                      AND X.[OperatorID] = J.[OperatorID]
+                      AND X.[Active] = 1
+               CROSS APPLY (SELECT NULLIF(J.[PaymentRate], A.[PaymentRate]) AS [PaymentRate],
+                                   NULLIF(CONVERT(date, NULLIF(J.[PaymentDate], ''), 23), A.[PaymentDate])
+                                       AS [PaymentDate],
+                                   NULLIF(CONVERT(date, NULLIF(J.[ReportDate], ''), 23),
+                                          ISNULL(X.[SalesFrom], A.[SalesFrom])) AS [ReportDate],
+                                   NULLIF(CONVERT(date, NULLIF(J.[StopDate], ''), 23),
+                                          ISNULL(X.[DateFrom], A.[DateFrom])) AS [StopDate]) AS V;
+
+        IF @CategoryID NOT IN (14107, 14108) AND EXISTS (SELECT 1 FROM #Payments AS S WHERE S.[IsOwn] = 1)
+            EXECUTE [system].[RaiseError] 422, 0, N'Payments are used only in early booking actions.';
+
+        IF EXISTS (SELECT 1 FROM #Payments AS S GROUP BY S.[OperatorID], S.[IsBuying] HAVING COUNT(*) > 1)
+            EXECUTE [system].[RaiseError] 400, 0, N'The payment list is not valid.';
+
+        IF EXISTS (SELECT 1
+                   FROM   #Payments AS S
+                   WHERE  S.[IsOwn] = 1
+                   AND    NOT EXISTS (SELECT 1
+                                      FROM   [contract].[ContractActionOperators] AS X
+                                      WHERE  X.[ActionID] = @ActionID
+                                      AND    X.[OperatorID] = S.[OperatorID]
+                                      AND    X.[Active] = 1
+                                      AND    IIF(S.[IsBuying] = 1, X.[IsBuying], X.[IsSelling]) = 1))
+            EXECUTE [system].[RaiseError] 400, 0, N'The action does not apply to this operator.';
+
+        UPDATE P
+        SET    [Active]          = IIF(S.[IsOwn] = 1, 1, 9),
+               [PaymentRate]     = IIF(S.[IsOwn] = 1, S.[PaymentRate], P.[PaymentRate]),
+               [PaymentDate]     = IIF(S.[IsOwn] = 1, S.[PaymentDate], P.[PaymentDate]),
+               [ReportDate]      = IIF(S.[IsOwn] = 1, S.[ReportDate], P.[ReportDate]),
+               [StopDate]        = IIF(S.[IsOwn] = 1, S.[StopDate], P.[StopDate]),
+               [UpdatedBy]       = @UserId,
+               [UpdatedTerminal] = @UserTerminal,
+               [UpdatedAt]       = @Now
+        FROM   [contract].[ContractActionPayments] AS P
+               INNER JOIN #Payments AS S
+                       ON  S.[OperatorID] = P.[OperatorID]
+                       AND S.[IsBuying] = P.[IsBuying]
+        WHERE  P.[ActionID] = @ActionID
+        AND    P.[Active] = 1;
+
+        INSERT INTO [contract].[ContractActionPayments]
+               ([ActionID], [OperatorID], [IsBuying], [PaymentRate], [PaymentDate], [ReportDate], [StopDate],
+                [CreatedBy], [CreatedTerminal])
+        SELECT @ActionID, S.[OperatorID], S.[IsBuying], S.[PaymentRate], S.[PaymentDate], S.[ReportDate], S.[StopDate],
+               @UserId, @UserTerminal
+        FROM   #Payments AS S
+        WHERE  S.[IsOwn] = 1
+        AND    NOT EXISTS (SELECT 1 FROM [contract].[ContractActionPayments] AS P
+                           WHERE  P.[ActionID] = @ActionID AND P.[OperatorID] = S.[OperatorID]
+                           AND    P.[IsBuying] = S.[IsBuying] AND P.[Active] = 1);
+    END;
+
+    -- Aksiyondan çıkan operatörün ya da kapanan tarafın ödemesi de kalkar.
+    UPDATE P
+    SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = @Now
+    FROM   [contract].[ContractActionPayments] AS P
+    WHERE  P.[ActionID] = @ActionID
+    AND    P.[Active] = 1
+    AND    @Operators IS NOT NULL
+    AND    NOT EXISTS (SELECT 1
+                       FROM   [contract].[ContractActionOperators] AS X
+                       WHERE  X.[ActionID] = @ActionID
+                       AND    X.[OperatorID] = P.[OperatorID]
+                       AND    X.[Active] = 1
+                       AND    IIF(P.[IsBuying] = 1, X.[IsBuying], X.[IsSelling]) = 1);
+
+    /* ---------- Birleşme ---------- */
+    IF @Combos IS NOT NULL
+    BEGIN
+        CREATE TABLE #Combos ([ActionID] int NOT NULL, [OtherActionID] int NOT NULL,
+                              PRIMARY KEY ([ActionID], [OtherActionID]));
+
+        INSERT INTO #Combos ([ActionID], [OtherActionID])
+        SELECT DISTINCT IIF(V.[ID] < @ActionID, V.[ID], @ActionID), IIF(V.[ID] < @ActionID, @ActionID, V.[ID])
+        FROM   OPENJSON(@Combos) AS J
+               CROSS APPLY (SELECT ISNULL(TRY_CONVERT(int, J.[value]), 0) AS [ID]) AS V;
+
+        IF EXISTS (SELECT 1
+                   FROM   #Combos AS S
+                          CROSS APPLY (SELECT IIF(S.[ActionID] = @ActionID, S.[OtherActionID], S.[ActionID]) AS [ID])
+                              AS V
+                   WHERE  V.[ID] = @ActionID
+                   OR     NOT EXISTS (SELECT 1 FROM [contract].[ContractActions] AS A
+                                      WHERE A.[ActionID] = V.[ID] AND A.[ContractID] = @ContractID AND A.[Active] = 1))
+            EXECUTE [system].[RaiseError] 400, 0, N'The other action must be in the same contract.';
+
+        UPDATE X
+        SET    [Active] = 9, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = @Now
+        FROM   [contract].[ContractActionCombos] AS X
+        WHERE  @ActionID IN (X.[ActionID], X.[OtherActionID])
+        AND    X.[Active] = 1
+        AND    NOT EXISTS (SELECT 1 FROM #Combos AS S
+                           WHERE S.[ActionID] = X.[ActionID] AND S.[OtherActionID] = X.[OtherActionID]);
+
+        INSERT INTO [contract].[ContractActionCombos] ([ActionID], [OtherActionID], [CreatedBy], [CreatedTerminal])
+        SELECT S.[ActionID], S.[OtherActionID], @UserId, @UserTerminal
+        FROM   #Combos AS S
+        WHERE  NOT EXISTS (SELECT 1 FROM [contract].[ContractActionCombos] AS X
+                           WHERE  X.[ActionID] = S.[ActionID] AND X.[OtherActionID] = S.[OtherActionID]
+                           AND    X.[Active] = 1);
+    END;
+END
+GO
+
 /* @Request: CREATE | UPDATE | DELETE. NULL gelen alan değişmez. Numara alanlarında 0, tarihlerde (Signed, Released,
    PaymentDate) 1900-01-01 değeri temizler.
    CREATE: kontratın bütün odaları ve operatörleri dahil edilir (rehber ve katalog ücreti, Honeymooner, Company Card,
-     Expedient ve Group Reduction yalnızca alış tarafında). Hesap sırası verilmezse türün varsayılanıdır.
+     Expedient ve Group Reduction yalnızca alış tarafında). Hesap sırası verilmezse türün varsayılanıdır. @Rooms ya
+     da @Operators verilirse yalnızca verilenler dahil edilir.
+   @Rooms, @Operators, @Payments, @Combos: SetContractActionParts.
    UPDATE: tür ve kontrat değişmez. @Status 1 onaylar ve onay gününü yazar; çakışma varsa 409.
    DELETE: odaları, operatörleri, ödemeleri ve birleşme satırları da silinir. */
 CREATE OR ALTER PROCEDURE [contract].[CrudContractActions]
@@ -644,6 +959,10 @@ CREATE OR ALTER PROCEDURE [contract].[CrudContractActions]
     @Status        tinyint        = NULL,
     @DocumentNo    int            = NULL,
     @Notes         nvarchar(400)  = NULL,
+    @Rooms         nvarchar(max)  = NULL,
+    @Operators     nvarchar(max)  = NULL,
+    @Payments      nvarchar(max)  = NULL,
+    @Combos        nvarchar(max)  = NULL,
     @RowVersion    bigint         = NULL,
     @UserId        int,
     @UserTerminal  varchar(60),
@@ -757,6 +1076,7 @@ BEGIN
                            AND X.[Active] = 1
             WHERE  R.[ContractID] = @ContractID
             AND    R.[Active] = 1
+            AND    @Rooms IS NULL
             GROUP BY X.[RoomID];
 
             INSERT INTO [contract].[ContractActionOperators]
@@ -765,7 +1085,8 @@ BEGIN
                    IIF(@CategoryID IN (14114, 14115, 14123, 22317) OR @RelationID IN (14050, 14051), 0, 1), @UserId,
                    @UserTerminal
             FROM   [contract].[ContractOperators]() AS X
-            WHERE  X.[ContractID] = @ContractID;
+            WHERE  X.[ContractID] = @ContractID
+            AND    @Operators IS NULL;
         END
         ELSE
         BEGIN
@@ -866,11 +1187,31 @@ BEGIN
                                                   ELSE IIF(A.[RelationID] IS NULL, 1, 0) END = 0)
             EXECUTE [system].[RaiseError] 400, 0, N'The relation does not fit the category of the action.';
 
+        IF @Request <> 'DELETE' AND COALESCE(@Rooms, @Operators, @Payments, @Combos) IS NOT NULL
+            EXECUTE [contract].[SetContractActionParts] @ActionID, @Rooms, @Operators, @Payments, @Combos, @UserId,
+                                                        @UserTerminal;
+
+        -- Kartın tarihi değişince operatörün kendi tarihiyle de ters düşebilir.
+        IF @Request <> 'DELETE'
+           AND EXISTS (SELECT 1
+                       FROM   [contract].[ContractActions] AS A
+                              INNER JOIN [contract].[ContractActionOperators] AS X
+                                      ON  X.[ActionID] = A.[ActionID]
+                                      AND X.[Active] = 1
+                       WHERE  A.[ActionID] = @ActionID
+                       AND    COALESCE(X.[DateFrom], X.[DateTo], X.[SalesFrom], X.[SalesTo]) IS NOT NULL
+                       AND    (ISNULL(X.[DateFrom], A.[DateFrom]) > ISNULL(X.[DateTo], A.[DateTo])
+                               OR ISNULL(X.[SalesFrom], A.[SalesFrom]) > ISNULL(X.[SalesTo], A.[SalesTo])))
+           AND COALESCE(CONVERT(nvarchar(max), @DateFrom), CONVERT(nvarchar(max), @DateTo),
+                        CONVERT(nvarchar(max), @SalesFrom), CONVERT(nvarchar(max), @SalesTo), @Operators) IS NOT NULL
+            EXECUTE [system].[RaiseError] 400, 0, N'The start date cannot be after the end date.';
+
         -- Çakışmayı doğurabilecek bir alan değişmediyse bakılmaz: eskiden çakışarak gelen aksiyonun notu yazılabilir.
         IF @Request <> 'DELETE'
            AND (@Status IS NOT NULL OR @AllowOverlap IS NOT NULL OR @ApplicationID IS NOT NULL
                 OR @RelationID IS NOT NULL OR @BoardID IS NOT NULL OR @OptionID IS NOT NULL
-                OR COALESCE(@DateFrom, @DateTo, @SalesFrom, @SalesTo) IS NOT NULL)
+                OR COALESCE(@DateFrom, @DateTo, @SalesFrom, @SalesTo) IS NOT NULL
+                OR COALESCE(@Rooms, @Operators) IS NOT NULL)
             EXECUTE [contract].[RequireNoActionConflict] @ActionID;
 
         COMMIT TRANSACTION;
@@ -883,7 +1224,8 @@ BEGIN
         IF ERROR_NUMBER() = 547
             EXECUTE [system].[RaiseError] 400, 0, N'One of the values of the action is not valid.';
 
-        IF ERROR_NUMBER() IN (2628, 8152, 220, 8115)
+        -- 241, 245, 8114: @Operators ya da @Payments içinde çözülemeyen tarih veya sayı.
+        IF ERROR_NUMBER() IN (2628, 8152, 220, 8115, 241, 245, 8114)
             EXECUTE [system].[RaiseError] 400, 0, N'One of the values is too long or out of range.';
 
         -- 13535: temporal tabloda, bu transaction başladıktan sonra aynı satır başka bir oturumda değişmiş.

@@ -30,9 +30,13 @@ function ActionRuleText(ARow: TJSONObject; const AChoices: TArray<TContractChoic
 /// Seçim listesinde olmayan (ör. pasif) kayıt numarasıyla gösterilir; 0 boş metindir.
 function ChoiceText(const AChoices: TArray<TContractChoice>; const AKind: string; AID: Integer): string;
 function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;
+/// yyyy-mm-dd bilgisayarın kısa biçimiyle; tarih değilse (ör. henüz yazılmakta) olduğu gibi döner.
+function LocalDateText(const AIsoDate: string): string;
 /// 0 "belirtilmedi" demektir ve boş gösterilir.
 function NumberText(ARow: TJSONObject; const AField: string): string;
 function PriceText(ARow: TJSONObject; const AField: string): string;
+/// "7 kal 6 öde" satırları ([{"Stay":7,"Pay":6}]): "7/6, 14/12".
+function StayPayText(ARow: TJSONObject): string;
 
 implementation
 
@@ -52,7 +56,6 @@ const
   C_KIND_ACTION_RELATION = 'ActionRelation';
   C_KIND_ACTION_OPTION   = 'ActionOption';
 
-// "7 kal 6 öde" satırları ([{"Stay":7,"Pay":6}]): "7/6, 14/12".
 function StayPayText(ARow: TJSONObject): string;
 var
   LIndex: Integer;
@@ -83,6 +86,16 @@ begin
   if (ALeft <> '') and (ARight <> '') then
     Result := Result + ASeparator;
   Result := Result + ARight;
+end;
+
+function LocalDateText(const AIsoDate: string): string;
+var
+  LDate: TDateTime;
+begin
+  Result := AIsoDate;
+  if TryEncodeDate(StrToIntDef(Copy(AIsoDate, 1, 4), 0), StrToIntDef(Copy(AIsoDate, 6, 2), 0),
+    StrToIntDef(Copy(AIsoDate, 9, 2), 0), LDate) then
+    Result := FormatDateTime(FormatSettings.ShortDateFormat, LDate);
 end;
 
 function NumberText(ARow: TJSONObject; const AField: string): string;

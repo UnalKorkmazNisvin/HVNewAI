@@ -61,7 +61,6 @@ type
     procedure ShowRows;
     procedure ToggleExport(ARow: TContractShareRow);
     procedure ToggleShare(ARow: TContractShareRow);
-    class function DateText(const AIsoDate: string): string; static;
   protected
     procedure Resize; override;
   public
@@ -323,17 +322,6 @@ begin
   end;
 end;
 
-// yyyy-mm-dd bilgisayarın kısa biçimiyle görünür; yazılmakta olan (henüz çözülemeyen) tarih yazıldığı gibidir.
-class function TContractSharePanel.DateText(const AIsoDate: string): string;
-var
-  LDate: TDateTime;
-begin
-  Result := AIsoDate;
-  if TryEncodeDate(StrToIntDef(Copy(AIsoDate, 1, 4), 0), StrToIntDef(Copy(AIsoDate, 6, 2), 0),
-    StrToIntDef(Copy(AIsoDate, 9, 2), 0), LDate) then
-    Result := FormatDateTime(FormatSettings.ShortDateFormat, LDate);
-end;
-
 procedure TContractSharePanel.ShowRows;
 var
   LCells: TArray<string>;
@@ -347,8 +335,9 @@ begin
     begin
       LCells := [LRow.OperatorName, C_MARK_OFF, '', C_MARK_OFF];
       if LRow.IsShared then
-        LCells := [LRow.OperatorName, C_MARK_ON, SharingName(LRow.SharingID), C_MARK_OFF, DateText(LRow.DateFrom),
-          DateText(LRow.DateTo), DateText(LRow.SalesFrom), DateText(LRow.SalesTo), LRow.Remarks];
+        LCells := [LRow.OperatorName, C_MARK_ON, SharingName(LRow.SharingID), C_MARK_OFF,
+          LocalDateText(LRow.DateFrom), LocalDateText(LRow.DateTo), LocalDateText(LRow.SalesFrom),
+          LocalDateText(LRow.SalesTo), LRow.Remarks];
       if LRow.IsShared and LRow.IsExporting then
         LCells[C_COL_EXPORT] := C_MARK_ON;
       LRows := LRows + [TRecordRow.Create(LRow.OperatorID, LCells)];
