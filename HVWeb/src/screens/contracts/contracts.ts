@@ -185,6 +185,12 @@ export function paymentText(APayments: EntityRow[], AOperatorId: unknown, AIsBuy
   return LRow ? joined(' | ', `${priceText(LRow.PaymentRate)} %`, text(LRow.PaymentDate)) : '';
 }
 
+/** yyyy-mm-dd yılsız: "01.04". */
+export function dayMonth(AValue: unknown): string {
+  const LDate = text(AValue);
+  return LDate === '' ? '' : `${LDate.slice(8, 10)}.${LDate.slice(5, 7)}`;
+}
+
 export interface PriceTable {
   periods: { id: number; title: string }[];
   rows: { id: number; item: EntityRow; cells: ReadonlyMap<number, EntityRow> }[];
@@ -196,7 +202,7 @@ export function priceTable(AItems: EntityRow[], AKeyField: string): PriceTable {
   const LRows = new Map<number, { item: EntityRow; cells: Map<number, EntityRow> }>();
   for (const LItem of AItems) {
     const LPeriodId = Number(LItem.PeriodID);
-    if (!LPeriods.has(LPeriodId)) LPeriods.set(LPeriodId, `${text(LItem.Code)} | ${text(LItem.DateFrom)} - ${text(LItem.DateTo)}`);
+    if (!LPeriods.has(LPeriodId)) LPeriods.set(LPeriodId, `${text(LItem.Code)} | ${dayMonth(LItem.DateFrom)} - ${dayMonth(LItem.DateTo)}`);
     const LId = Number(LItem[AKeyField]);
     const LRow = LRows.get(LId) ?? { item: LItem, cells: new Map<number, EntityRow>() };
     LRow.cells.set(LPeriodId, LItem);
