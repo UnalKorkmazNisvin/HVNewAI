@@ -123,8 +123,10 @@ AND    R.[Active] = 1
 AND    NOT EXISTS (SELECT R.[BookingID], R.[HotelID], ISNULL(R.[RoomID], 0), R.[ArrivalDate], R.[DepartureDate],
                           R.[Adult], R.[Child], R.[Infant], R.[Status]
                    INTERSECT
-                   SELECT H.[BookingID], H.[HotelID], H.[RoomID], H.[ArrivalDate], H.[DepartureDate], H.[Adult],
-                          H.[Child], H.[Infant], H.[Status]);
+                   -- Sıfırdan küçük kişi sayısı 0 olarak gelir (128, Çeviri).
+                   SELECT H.[BookingID], H.[HotelID], H.[RoomID], H.[ArrivalDate], H.[DepartureDate],
+                          IIF(H.[Adult] < 0, 0, H.[Adult]), IIF(H.[Child] < 0, 0, H.[Child]),
+                          IIF(H.[Infant] < 0, 0, H.[Infant]), H.[Status]);
 
 /* ---------- Tutar: beklenen döviz burada 128'den bağımsız bulunur ---------- */
 -- Eskinin döviz numarası -> döviz kartı: kendi numarası ya da Truva numarası.
@@ -353,6 +355,16 @@ FROM   [booking].[Bookings] AS T
 WHERE  T.[Active] = 1
 AND    T.[BookingID] < @FirstNewID
 GROUP BY X.[Item];
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'Rooms with a negative guest count, imported as 0', @Info,
+       CONCAT(COUNT(*), N' rooms, e.g. booking ', MAX(H.[BookingID])), 1
+FROM   [booking].[BookingRooms] AS R
+       INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+               ON H.[HotelsID] = R.[BookingRoomID]
+WHERE  R.[Active] = 1
+AND   (H.[Adult] < 0 OR H.[Child] < 0 OR H.[Infant] < 0)
+HAVING COUNT(*) > 0;
 
 /* ---------- Koruma: giriş yalnızca bu transaction'ın içinde açılır, dışarıdan görünmez ---------- */
 BEGIN TRY

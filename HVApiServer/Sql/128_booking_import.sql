@@ -23,7 +23,8 @@
               - değişiklikten kalan iptal kopyası: aynı rezervasyonun etkin bir satırını gösteren iptal oda satırı
               - notlar, transfer planı, mail ve teyit durumu, kilitler (sonraki aşamalar)
    Çeviri   : Hotels satırı bir odadır; Rooms > 1 olan satır tek oda olarak gelir ve listelenir. Saatler UTC'ye
-              çevrilir. 1900 öncesi ve gelecekteki doğum tarihi boş bırakılır.
+              çevrilir. 1900 öncesi ve gelecekteki doğum tarihi boş bırakılır. Sıfırdan küçük kişi sayısı 0, sıfırdan
+              küçük yaş boş yazılır; hepsi eski değeriyle 2. sonuçta listelenir (GuestCountInvalid, GuestAgeInvalid).
    Geceler  : her konaklama gecesi yazılır; eskide fiyatı olmayan gecenin tutarı NULL'dır. Otele ödemeli (Direct
               Payment) odada gecelerin fiyatı durur, tutarı 0'dır: eski sistem yalnızca toplamı sıfırlar.
    Kontrat  : 2026 yazından eski kontratlar bu sisteme aktarılmadı (094). O odalarda RevisionID NULL'dır; eski numara
@@ -185,7 +186,9 @@ BEGIN
 
         SELECT H.[HotelsID] AS [BookingRoomID], H.[BookingID], H.[HotelID], R.[RoomID], C.[CommonID] AS [BoardID],
                V.[RevisionID], H.[ContractID] AS [OldRevisionID], ISNULL(H.[SoldDate], B.[SoldDate]) AS [SoldDate],
-               H.[ArrivalDate], H.[DepartureDate], H.[Adult], H.[Child], H.[Infant],
+               H.[ArrivalDate], H.[DepartureDate], CONVERT(smallint, IIF(H.[Adult] < 0, 0, H.[Adult])) AS [Adult],
+               CONVERT(smallint, IIF(H.[Child] < 0, 0, H.[Child])) AS [Child],
+               CONVERT(smallint, IIF(H.[Infant] < 0, 0, H.[Infant])) AS [Infant],
                CONVERT(tinyint, IIF(H.[PriceID] = 1, 1, 0)) AS [IsSpecialPrice],
                CONVERT(tinyint, IIF(H.[OptionID] = 1, 1, 0)) AS [IsDirectPayment],
                IIF(H.[SpecialID] = 15141, 15141, 15140) AS [SpecialID],
@@ -503,6 +506,41 @@ BEGIN
                       MAX(R.[BookingID]), N'.')
         FROM   #Rooms AS R
         WHERE  R.[OldRooms] > 1
+        HAVING COUNT(*) > 0
+        UNION ALL
+        -- Satır satır: eski değer yalnızca burada görünür.
+        SELECT 'GuestCountInvalid', 1,
+               CONCAT(N'Booking ', H.[BookingID], N' had ', H.[Adult], N' adults, ', H.[Child], N' children, ',
+                      H.[Infant], N' infants; the negative ones were imported as 0.')
+        FROM   #Rooms AS R
+               INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+                       ON H.[HotelsID] = R.[BookingRoomID]
+        WHERE  H.[Adult] < 0 OR H.[Child] < 0 OR H.[Infant] < 0
+        UNION ALL
+        SELECT 'GuestAgeInvalid', COUNT(*),
+               CONCAT(N'The age is negative (', MIN(C.[Age]), N' - ', MAX(C.[Age]),
+                      N') and was left empty, e.g. booking ', MAX(C.[BookingID]), N'.')
+        FROM   #Guests AS G
+               INNER JOIN [HAPPYBOOKS].[books].[Clients] AS C
+                       ON C.[ClientID] = G.[BookingGuestID]
+        WHERE  C.[Age] < 0
+        HAVING COUNT(*) > 0
+        UNION ALL
+        SELECT 'BirthDateInvalid', COUNT(*),
+               CONCAT(N'The birth date is in the future and was left empty, e.g. booking ', MAX(C.[BookingID]), N'.')
+        FROM   #Guests AS G
+               INNER JOIN [HAPPYBOOKS].[books].[Clients] AS C
+                       ON C.[ClientID] = G.[BookingGuestID]
+        WHERE  C.[BirthDate] > @Today
+        HAVING COUNT(*) > 0
+        UNION ALL
+        SELECT 'FlightTimeInvalid', COUNT(*),
+               CONCAT(N'The time is not valid and was left empty, e.g. booking ', MAX(F.[BookingID]), N'.')
+        FROM   #Flights AS S
+               INNER JOIN [HAPPYBOOKS].[books].[Flights] AS F
+                       ON F.[FlightsID] = S.[BookingFlightID]
+        WHERE (S.[TakeOff] IS NULL AND TRIM(F.[TimeFrom]) <> '')
+        OR    (S.[Landing] IS NULL AND TRIM(F.[TimeTo]) <> '')
         HAVING COUNT(*) > 0
         UNION ALL
         SELECT 'RoomCardMissing', COUNT(*),
