@@ -569,13 +569,22 @@ object frmContracts: TfrmContracts
             Caption = 'Revision'
           end
           object lblRateLegend: TLabel
-            Left = 400
+            Left = 680
             Top = 9
-            Width = 780
+            Width = 500
             Height = 17
             Anchors = [akLeft, akTop, akRight]
             AutoSize = False
             Caption = '* multiplier of the period, ! price typed by hand'
+            EllipsisPosition = epEndEllipsis
+          end
+          object lblRateView: TLabel
+            Left = 400
+            Top = 9
+            Width = 80
+            Height = 17
+            AutoSize = False
+            Caption = 'View'
             EllipsisPosition = epEndEllipsis
           end
           object cmbRateRevision: TComboBox
@@ -587,12 +596,20 @@ object frmContracts: TfrmContracts
             TabOrder = 0
             OnChange = cmbRevisionChange
           end
+          object cmbRateView: TComboBox
+            Left = 486
+            Top = 6
+            Width = 180
+            Height = 25
+            Style = csDropDownList
+            TabOrder = 1
+          end
         end
         object grdRates: TDrawGrid
           Left = 0
           Top = 37
           Width = 1192
-          Height = 122
+          Height = 85
           Align = alClient
           BorderStyle = bsNone
           ColCount = 2
@@ -605,25 +622,69 @@ object frmContracts: TfrmContracts
         object splRates: TSplitter
           Cursor = crVSplit
           Left = 0
-          Top = 159
+          Top = 122
           Width = 1192
           Height = 5
           Align = alBottom
           OnMoved = FormResize
         end
-        object grdRatePaxes: TDrawGrid
+        object pnlRatePaxes: TPanel
           Left = 0
-          Top = 164
+          Top = 127
           Width = 1192
-          Height = 160
+          Height = 197
           Align = alBottom
-          BorderStyle = bsNone
-          ColCount = 2
-          DefaultDrawing = False
-          DefaultRowHeight = 26
-          FixedCols = 1
-          Options = [goFixedHorzLine, goHorzLine, goThumbTracking]
+          BevelOuter = bvNone
           TabOrder = 2
+          object pnlPaxView: TPanel
+            Left = 0
+            Top = 0
+            Width = 1192
+            Height = 37
+            Align = alTop
+            BevelOuter = bvNone
+            TabOrder = 0
+            object lblPaxView: TLabel
+              Left = 8
+              Top = 9
+              Width = 90
+              Height = 17
+              AutoSize = False
+              Caption = 'View'
+              EllipsisPosition = epEndEllipsis
+            end
+            object cmbPaxView: TComboBox
+              Left = 104
+              Top = 6
+              Width = 180
+              Height = 25
+              Style = csDropDownList
+              TabOrder = 0
+            end
+            object chkAllPeriods: TCheckBox
+              Left = 300
+              Top = 8
+              Width = 300
+              Height = 21
+              Caption = 'Apply to All Periods'
+              TabOrder = 1
+              Visible = False
+            end
+          end
+          object grdRatePaxes: TDrawGrid
+            Left = 0
+            Top = 37
+            Width = 1192
+            Height = 160
+            Align = alClient
+            BorderStyle = bsNone
+            ColCount = 2
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 1
+            Options = [goFixedHorzLine, goHorzLine, goThumbTracking]
+            TabOrder = 1
+          end
         end
       end
       object tabActions: TTabSheet

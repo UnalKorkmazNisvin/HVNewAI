@@ -13,6 +13,7 @@ uses
   Vcl.ExtCtrls,
   Vcl.ComCtrls,
   Vcl.Grids,
+  uContractPrices,
   uContractTexts,
   uFieldPanel,
   uRecordGrid,
@@ -51,7 +52,8 @@ type
   /// (uContractPrint, Sql\119).
   /// Add, Update ve Delete açık sekmenin kaydınadır: kontrat (fContractEdit; Sql\093, 120), revizyon, dönem, paylaşım
   /// ve iptal koşulu (fContractRow, uContractRows; Sql\093, 096), oda (fContractRoom; Sql\096, 121). Kişi kombinasyonu
-  /// ve operatör payı kendi tablolarının üstündeki düğmelerle değişir. Fiyatlar ve aksiyonlar yalnızca görüntülenir.
+  /// ve operatör payı kendi tablolarının üstündeki düğmelerle değişir. Fiyat, tablonun hücresine yazılır
+  /// (uContractPrices; Sql\099). Aksiyonlar yalnızca görüntülenir.
   /// Kontrat girişi geçişe kadar eski sistemdedir (karar 25.12.2026): sunucu girişi, bu işler dahil,
   /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
   TfrmContracts = class(TForm)
@@ -111,6 +113,13 @@ type
     lblRateLegend: TLabel;
     grdRates: TDrawGrid;
     splRates: TSplitter;
+    lblRateView: TLabel;
+    cmbRateView: TComboBox;
+    pnlRatePaxes: TPanel;
+    pnlPaxView: TPanel;
+    lblPaxView: TLabel;
+    cmbPaxView: TComboBox;
+    chkAllPeriods: TCheckBox;
     grdRatePaxes: TDrawGrid;
     tabActions: TTabSheet;
     grdActions: TDrawGrid;
@@ -156,6 +165,7 @@ type
     FPending: Integer;
     /// Son hatalı isteğin durum paneli karşılığı.
     FErrorState: TViewState;
+    FPrices: TContractPrices;
     FChoices: TArray<TContractChoice>;
     /// Süzgeç kutularının satırlarındaki numaralar (ilk satır 0 = hepsi).
     FSeasonIDs: TArray<Integer>;
@@ -190,8 +200,6 @@ type
     /// Kombinasyonları ve payları okunan (ya da istenen) kontrat odası (ContractRoomID).
     FLoadedRoomID: Integer;
     /// Birim fiyatları okunan (ya da istenen) revizyon ve kombinasyon fiyatları okunan kontrat odası.
-    FLoadedRatesID: Integer;
-    FLoadedRatePaxesID: Integer;
     /// Actions sekmesinin türü: Special Offers formunda 14116, diğerlerinde 0 (hepsi).
     FActionCategoryID: Integer;
     /// Aksiyonları okunan (ya da istenen) kontrat ve ayrıntısı okunan aksiyon.
@@ -204,8 +212,6 @@ type
     FRoomGrid: TRecordGrid;
     FPaxGrid: TRecordGrid;
     FRoomShareGrid: TRecordGrid;
-    FRateGrid: TRecordGrid;
-    FRatePaxGrid: TRecordGrid;
     FActionGrid: TRecordGrid;
     FActionRoomGrid: TRecordGrid;
     FActionOperatorGrid: TRecordGrid;
@@ -220,8 +226,6 @@ type
     procedure ActionSelected(Sender: TObject);
     procedure ApplyAction(const AJson: string);
     procedure ApplyActions(const AJson: string; ASelectID: Integer);
-    procedure ApplyRatePaxes(const AJson: string);
-    procedure ApplyRates(const AJson: string);
     procedure ApplyRecord(const AJson: string);
     procedure ApplyRoom(const AJson: string);
     procedure BuildActionGrids;
@@ -249,7 +253,6 @@ type
     procedure LoadActions;
     procedure LoadChoices;
     procedure LoadList;
-    procedure LoadRatePaxes;
     procedure LoadRates;
     procedure LoadRecord(AID: Integer);
     procedure LoadRoom;
@@ -275,9 +278,6 @@ type
     procedure ShowGeneral(ARecord: TJSONObject);
     procedure ShowInfo(const AText: string);
     procedure ShowPeriods;
-    procedure ShowPrices(AGrid: TRecordGrid; AItems: TContractItems; const AKeyField: string;
-      const ATitles: TArray<string>; const AInfo: TFunc<TJSONObject, TArray<string>>;
-      const ACell: TFunc<TJSONObject, string>; ASelectID: Integer);
     procedure ShowRemarks;
     procedure ShowRevision;
     procedure ShowRevisions(ARoot: TJSONValue);
@@ -345,8 +345,6 @@ const
   C_ENTITY_ROOM_CARDS    = 'contractroomcards';
   C_ENTITY_ROOM_PAXES    = 'contractroompaxes';
   C_ENTITY_ROOM_SHARES   = 'contractroomshares';
-  C_ENTITY_RATES         = 'contractrates';
-  C_ENTITY_RATE_PAXES    = 'contractratepaxes';
   C_ENTITY_ACTIONS         = 'contractactions';
   C_ENTITY_ACTION_ROOMS    = 'contractactionrooms';
   C_ENTITY_ACTION_OPERATORS = 'contractactionoperators';
@@ -363,6 +361,7 @@ const
   C_ACTION_SPECIAL_OFFER = 14116;
   C_KEY_CONTRACT         = 'ContractID';
   C_FORM_CONTRACT_ENTRY  = 10240;   // Contract Entry: yeni kontratın, revizyonun ve geri almanın yetkisi
+  C_FORM_CONTRACT_RATES  = 10243;   // Contract Rates: birim ve kombinasyon fiyatları
   C_FORM_CONTRACT_ROOMS  = 10241;   // Contract Rooms: odalar, kombinasyonlar ve operatör payları
   C_FORM_CONTRACT_PERIODS = 10242;   // Contract Periods
   C_MESSAGE_CONFIRM_DELETE = 20882;   // silme onayı (fBaseEdit ile aynı)
@@ -405,7 +404,6 @@ const
   C_FIELD_ROOM_ID        = 'RoomID';
   C_FIELD_PERIOD_ID      = 'PeriodID';
   C_FIELD_CONTRACT_PAX   = 'ContractPaxID';
-  C_FIELD_CHILD_RATE     = 'ChildRate';
   C_FIELD_CONTRACT_ROOM  = 'ContractRoomID';
   C_FIELD_CONTRACT_CODE  = 'ContractCode';
   C_FIELD_ROOM_SHARE     = 'RoomShareID';
@@ -431,11 +429,6 @@ const
   C_PART_PAYMENTS        = 'payments';
   C_PART_COMBOS          = 'combos';
   // Fiyat tabloları: iki tablonun dönem kolonları alt alta gelsin diye genişlikler ortaktır.
-  C_WIDTH_RATE_NAME      = 300;
-  C_WIDTH_RATE_INFO      = 120;
-  C_WIDTH_RATE_PERIOD    = 200;
-  C_MARK_MULTIPLY        = '*';
-  C_MARK_MANUAL          = '!';
 
   C_CAP_ALL              = 10155;   // All (Hepsi)
   C_CAP_YES              = 10002;   // Yes (Evet)
@@ -559,27 +552,6 @@ begin
   end;
 end;
 
-// Birim fiyat; dönemin kendi formülü varsa yanında gösterilir: "125.00 (*1.25)".
-function RateText(ARow: TJSONObject): string;
-begin
-  Result := PriceText(ARow, 'UnitRate');
-  if TJsonHelper.Int(ARow, 'IsOwnFormula') = C_FLAG_ON then
-    Result := Result + ' (' + TJsonHelper.Str(ARow, 'BaseFormula') + ')';
-end;
-
-// Kombinasyonun fiyatı; çocuk fiyatı varsa "225.00 (150.00 + 75.00)". İşaret, döneme özel çarpanı ya da
-// elle yazılan fiyatı söyler.
-function RatePaxText(ARow: TJSONObject): string;
-begin
-  Result := PriceText(ARow, 'TotalRate');
-  if StrToFloatDef(TJsonHelper.Str(ARow, C_FIELD_CHILD_RATE), 0, TFormatSettings.Invariant) <> 0 then
-    Result := Result + ' (' + PriceText(ARow, 'AdultRate') + ' + ' + PriceText(ARow, C_FIELD_CHILD_RATE) + ')';
-  if TJsonHelper.Int(ARow, 'IsManual') = C_FLAG_ON then
-    Result := Result + ' ' + C_MARK_MANUAL
-  else if TJsonHelper.Int(ARow, 'IsOwnMultiply') = C_FLAG_ON then
-    Result := Result + ' ' + C_MARK_MULTIPLY;
-end;
-
 // Revizyon 0 kontratın ilk fiyatıdır.
 function RevisionText(ARevisionNo: Integer): string;
 begin
@@ -678,6 +650,8 @@ begin
   TNavPane.ColorPanel(pnlRoom, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRoomRows, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRateRevision, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlRatePaxes, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlPaxView, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlAction, C_NAV_COLOR_CONTENT);
   lblTitle.Caption         := ATitle;
   lblInfo.Font.Color       := C_NAV_COLOR_SUBTLE;
@@ -690,6 +664,8 @@ begin
   lblPeriodRevision.Caption := TLocalizer.Text('Contracts.Revision', 'Revision');
   lblRoomRevision.Caption   := lblPeriodRevision.Caption;
   lblRateRevision.Caption   := lblPeriodRevision.Caption;
+  lblRateView.Caption       := TLocalizer.Text('Contracts.View', 'View');
+  lblPaxView.Caption        := lblRateView.Caption;
   lblRateLegend.Font.Color  := C_NAV_COLOR_SUBTLE;
   lblRateLegend.Caption     := TLocalizer.Text('Contracts.PriceLegend',
     '* multiplier of the period, ! price typed by hand');
@@ -811,14 +787,11 @@ begin
   FRoomShareGrid.OnSelect := DetailSelected;
 end;
 
-// Dönem kolonları okunan fiyatlardan gelir (ApplyRates, ApplyRatePaxes).
 procedure TfrmContracts.BuildRateGrids;
 begin
-  FRateGrid := TRecordGrid.CreateFor(grdRates, [TLocalizer.Caption(C_CAP_ROOM, 'Room'),
-    TLocalizer.Caption(C_CAP_BASE_ROOM, 'Base Room')], [C_WIDTH_RATE_NAME, C_WIDTH_RATE_INFO], []);
-  FRateGrid.OnSelect := RateSelected;
-  FRatePaxGrid := TRecordGrid.CreateFor(grdRatePaxes, [TLocalizer.Caption(C_CAP_COMBINATIONS, 'Combinations'),
-    TLocalizer.Caption(C_CAP_OPEN, 'Open')], [C_WIDTH_RATE_NAME, C_WIDTH_RATE_INFO], []);
+  FPrices := TContractPrices.CreateFor(grdRates, grdRatePaxes, cmbRateView, cmbPaxView, chkAllPeriods, RunRequest);
+  FPrices.OnInfo       := ShowInfo;
+  FPrices.OnRoomSelect := RateSelected;
 end;
 
 procedure TfrmContracts.BuildActionGrids;
@@ -860,8 +833,7 @@ begin
   FRoomGrid.SizeColumns;
   FPaxGrid.SizeColumns;
   FRoomShareGrid.SizeColumns;
-  FRateGrid.SizeColumns;
-  FRatePaxGrid.SizeColumns;
+  FPrices.SizeColumns;
   FActionGrid.SizeColumns;
   FActionRoomGrid.SizeColumns;
   FActionOperatorGrid.SizeColumns;
@@ -1850,8 +1822,6 @@ begin
   FCancellations.Clear;
   FSelectGrid        := nil;
   FLoadedRoomID      := C_NO_ID;
-  FLoadedRatesID     := C_NO_ID;
-  FLoadedRatePaxesID := C_NO_ID;
   FLoadedActionsID   := C_NO_ID;
   FLoadedActionID    := C_NO_ID;
   cmbPeriodRevision.Items.Clear;
@@ -1868,8 +1838,8 @@ begin
   FRoomGrid.SetRows(nil, C_NO_ID);
   FPaxGrid.SetRows(nil, C_NO_ID);
   FRoomShareGrid.SetRows(nil, C_NO_ID);
-  FRateGrid.SetRows(nil, C_NO_ID);
-  FRatePaxGrid.SetRows(nil, C_NO_ID);
+  if FPrices <> nil then
+    FPrices.Clear;
   FActionGrid.SetRows(nil, C_NO_ID);
   FActionRoomGrid.SetRows(nil, C_NO_ID);
   FActionOperatorGrid.SetRows(nil, C_NO_ID);
@@ -1941,8 +1911,7 @@ begin
       FreeAndNil(FRooms);
       FRooms := ReadItems(LRoot, C_PART_ROOMS);
       FLoadedRoomID      := C_NO_ID;
-      FLoadedRatesID     := C_NO_ID;
-      FLoadedRatePaxesID := C_NO_ID;
+      FPrices.Invalidate;
       FLoadedActionsID   := C_NO_ID;
       // Yeni oda, hangi revizyon açıksa orada seçilir.
       LRoom := nil;
@@ -2182,7 +2151,7 @@ end;
 
 procedure TfrmContracts.RateSelected(Sender: TObject);
 begin
-  SelectRoom(FRateGrid.CurrentID);
+  SelectRoom(FPrices.CurrentRoomID);
 end;
 
 // Oda seçimi Rooms ve Prices sekmelerinde ortaktır.
@@ -2196,9 +2165,9 @@ begin
       FRoomID := TJsonHelper.Int(LItem, C_FIELD_ROOM_ID);
   end;
   FRoomGrid.SelectID(AContractRoomID);
-  FRateGrid.SelectID(AContractRoomID);
+  FPrices.SelectRoom(AContractRoomID);
   LoadRoom;
-  LoadRatePaxes;
+  LoadRates;
 end;
 
 // Seçili odanın kombinasyonları ve operatör payları; yalnızca Rooms sekmesi açıkken okunur.
@@ -2289,205 +2258,12 @@ begin
   UpdateButtons;
 end;
 
-// Seçili revizyonun birim fiyatları; yalnızca Prices sekmesi açıkken okunur.
+// Seçili revizyonun ve odanın fiyatları; yalnızca Prices sekmesi açıkken okunur (uContractPrices).
 procedure TfrmContracts.LoadRates;
-var
-  LClient: THVApiClient;
-  LFilterJson: string;
-  LID: Integer;
-  LSelf: TfrmContracts;
 begin
-  if pgcDetails.ActivePage <> tabRates then
-    Exit;
-  LID := FRevisionGrid.CurrentID;
-  if LID = FLoadedRatesID then
-  begin
-    LoadRatePaxes;
-    Exit;
-  end;
-  FLoadedRatesID     := LID;
-  FLoadedRatePaxesID := C_NO_ID;
-  FRateGrid.SetRows(nil, C_NO_ID);
-  FRatePaxGrid.SetRows(nil, C_NO_ID);
-  if LID = C_NO_ID then
-    Exit;
-  LFilterJson := Format('{"Language":"%s","ContractID":%d,"RevisionID":%d}', [TLocalizer.Language, FRecordID, LID]);
-  LClient     := TAppContext.Client;
-  LSelf       := Self;
-  RunRequest(
-    function: string
-    begin
-      Result := LClient.EntityList(C_ENTITY_RATES, LFilterJson);
-    end,
-    procedure(AJson: string; AError: string)
-    begin
-      // Beklerken başka revizyona geçildiyse yanıt atılır.
-      if LSelf.FLoadedRatesID = LID then
-      begin
-        if AError <> '' then
-        begin
-          LSelf.FLoadedRatesID := C_NO_ID;
-          LSelf.ShowInfo(AError);
-        end
-        else
-          LSelf.ApplyRates(AJson);
-      end;
-    end);
-end;
-
-procedure TfrmContracts.ApplyRates(const AJson: string);
-var
-  LItems: TContractItems;
-  LRoot: TJSONValue;
-begin
-  LRoot := TJSONObject.ParseJSONValue(AJson);
-  try
-    LItems := ReadItems(LRoot, '');
-    try
-      ShowPrices(FRateGrid, LItems, C_FIELD_CONTRACT_ROOM,
-        [TLocalizer.Caption(C_CAP_ROOM, 'Room'), TLocalizer.Caption(C_CAP_BASE_ROOM, 'Base Room')],
-        function(ARow: TJSONObject): TArray<string>
-        begin
-          Result := [JoinText(TJsonHelper.Str(ARow, 'ContractCode'), ' | ', TJsonHelper.Str(ARow, 'RoomName')),
-            JoinText(TJsonHelper.Str(ARow, 'BaseCode'), ' ', TJsonHelper.Str(ARow, 'RoomFormula'))];
-        end,
-        function(ARow: TJSONObject): string
-        begin
-          Result := RateText(ARow);
-        end, FRoomGrid.CurrentID);
-    finally
-      LItems.Free;
-    end;
-  finally
-    LRoot.Free;
-  end;
-  LoadRatePaxes;
-end;
-
-// Seçili odanın kombinasyon fiyatları.
-procedure TfrmContracts.LoadRatePaxes;
-var
-  LClient: THVApiClient;
-  LFilterJson: string;
-  LID: Integer;
-  LSelf: TfrmContracts;
-begin
-  LID := FRoomGrid.CurrentID;
-  if (pgcDetails.ActivePage <> tabRates) or (LID = FLoadedRatePaxesID) then
-    Exit;
-  FLoadedRatePaxesID := LID;
-  FRatePaxGrid.SetRows(nil, C_NO_ID);
-  if LID = C_NO_ID then
-    Exit;
-  LFilterJson := Format('{"Language":"%s","ContractRoomID":%d}', [TLocalizer.Language, LID]);
-  LClient     := TAppContext.Client;
-  LSelf       := Self;
-  RunRequest(
-    function: string
-    begin
-      Result := LClient.EntityList(C_ENTITY_RATE_PAXES, LFilterJson);
-    end,
-    procedure(AJson: string; AError: string)
-    begin
-      // Beklerken başka odaya geçildiyse yanıt atılır.
-      if LSelf.FLoadedRatePaxesID = LID then
-      begin
-        if AError <> '' then
-        begin
-          LSelf.FLoadedRatePaxesID := C_NO_ID;
-          LSelf.ShowInfo(AError);
-        end
-        else
-          LSelf.ApplyRatePaxes(AJson);
-      end;
-    end);
-end;
-
-procedure TfrmContracts.ApplyRatePaxes(const AJson: string);
-var
-  LItems: TContractItems;
-  LRoot: TJSONValue;
-begin
-  LRoot := TJSONObject.ParseJSONValue(AJson);
-  try
-    LItems := ReadItems(LRoot, '');
-    try
-      ShowPrices(FRatePaxGrid, LItems, C_FIELD_CONTRACT_PAX,
-        [TLocalizer.Caption(C_CAP_COMBINATIONS, 'Combinations'), TLocalizer.Caption(C_CAP_OPEN, 'Open')],
-        function(ARow: TJSONObject): TArray<string>
-        begin
-          Result := [JoinText(JoinText(TJsonHelper.Str(ARow, 'Adult'), ' + ', NumberText(ARow, 'Child')), ' | ',
-            TJsonHelper.Str(ARow, 'ChildText')), FlagText(ARow, 'IsOpen')];
-        end,
-        function(ARow: TJSONObject): string
-        begin
-          Result := RatePaxText(ARow);
-        end, C_NO_ID);
-    finally
-      LItems.Free;
-    end;
-  finally
-    LRoot.Free;
-  end;
-end;
-
-// Satırları AKeyField'e, kolonları döneme göre toplar. İlk kolonlar ATitles ile AInfo'dan, dönem kolonları ACell'den
-// gelir. Yalnızca kendi fiyatı olan dönemler listelenir; fiyatı ortak dönemler Periods sekmesinde aynı kodu taşır.
-procedure TfrmContracts.ShowPrices(AGrid: TRecordGrid; AItems: TContractItems; const AKeyField: string;
-  const ATitles: TArray<string>; const AInfo: TFunc<TJSONObject, TArray<string>>;
-  const ACell: TFunc<TJSONObject, string>; ASelectID: Integer);
-var
-  LCells: TArray<string>;
-  LCol: Integer;
-  LColumns: TDictionary<Integer, Integer>;
-  LID: Integer;
-  LItem: TJSONObject;
-  LPeriodID: Integer;
-  LRight: TRecordColumns;
-  LRowIndex: TDictionary<Integer, Integer>;
-  LRows: TArray<TRecordRow>;
-  LTitles: TArray<string>;
-  LWidths: TArray<Integer>;
-begin
-  LTitles   := ATitles;
-  LWidths   := [C_WIDTH_RATE_NAME, C_WIDTH_RATE_INFO];
-  LRight    := [];
-  LRows     := nil;
-  LColumns  := TDictionary<Integer, Integer>.Create;
-  LRowIndex := TDictionary<Integer, Integer>.Create;
-  try
-    for LItem in AItems do
-    begin
-      LPeriodID := TJsonHelper.Int(LItem, C_FIELD_PERIOD_ID);
-      if not LColumns.ContainsKey(LPeriodID) then
-      begin
-        LCol := Length(LTitles);
-        LColumns.Add(LPeriodID, LCol);
-        LTitles := LTitles + [JoinText(TJsonHelper.Str(LItem, 'Code'), ' | ',
-          TJsonHelper.Str(LItem, C_FIELD_DATE_FROM) + ' - ' + TJsonHelper.Str(LItem, C_FIELD_DATE_TO))];
-        LWidths := LWidths + [C_WIDTH_RATE_PERIOD];
-        if LCol <= High(Byte) then
-          Include(LRight, LCol);
-      end;
-    end;
-    for LItem in AItems do
-    begin
-      LID := TJsonHelper.Int(LItem, AKeyField);
-      if not LRowIndex.ContainsKey(LID) then
-      begin
-        LCells := AInfo(LItem);
-        SetLength(LCells, Length(LTitles));
-        LRowIndex.Add(LID, Length(LRows));
-        LRows := LRows + [TRecordRow.Create(LID, LCells)];
-      end;
-      LRows[LRowIndex[LID]].Cells[LColumns[TJsonHelper.Int(LItem, C_FIELD_PERIOD_ID)]] := ACell(LItem);
-    end;
-  finally
-    LRowIndex.Free;
-    LColumns.Free;
-  end;
-  AGrid.SetColumns(LTitles, LWidths, LRight);
-  AGrid.SetRows(LRows, ASelectID);
+  FPrices.CanEdit := IsEntryOpen and TUserGrants.Can(C_FORM_CONTRACT_RATES, gaUpdate);
+  if pgcDetails.ActivePage = tabRates then
+    FPrices.Load(FRecordID, FRevisionGrid.CurrentID, FRoomGrid.CurrentID);
 end;
 
 { Aksiyonlar }
