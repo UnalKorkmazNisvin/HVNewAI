@@ -1028,9 +1028,13 @@ begin
       SetLength(FChoices, LItems.Count);
       for LIndex := 0 to LItems.Count - 1 do
       begin
-        FChoices[LIndex].Kind := TJsonHelper.Str(LItems[LIndex], 'Kind');
-        FChoices[LIndex].ID   := TJsonHelper.Int(LItems[LIndex], 'ID');
-        FChoices[LIndex].Name := TJsonHelper.Str(LItems[LIndex], 'Name');
+        FChoices[LIndex].Kind          := TJsonHelper.Str(LItems[LIndex], 'Kind');
+        FChoices[LIndex].ID            := TJsonHelper.Int(LItems[LIndex], 'ID');
+        FChoices[LIndex].Name          := TJsonHelper.Str(LItems[LIndex], 'Name');
+        FChoices[LIndex].Code          := TJsonHelper.Str(LItems[LIndex], 'Code');
+        FChoices[LIndex].IconID        := TJsonHelper.Int(LItems[LIndex], 'IconID');
+        FChoices[LIndex].IsOperational := TJsonHelper.Int(LItems[LIndex], 'IsOperational') = C_FLAG_ON;
+        FChoices[LIndex].CountryIDs    := TJsonHelper.Str(LItems[LIndex], 'CountryIDs');
       end;
     finally
       LItems.Free;

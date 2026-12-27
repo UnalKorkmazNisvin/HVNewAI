@@ -103,6 +103,7 @@ uses
   fContractRevision in 'Source\Forms\Contracts\fContractRevision.pas' {frmContractRevision},
   fDeletedContracts in 'Source\Forms\Contracts\fDeletedContracts.pas' {frmDeletedContracts},
   uContractTexts in 'Source\Forms\Contracts\uContractTexts.pas',
+  uContractMarkets in 'Source\Forms\Contracts\uContractMarkets.pas',
   uContractPrint in 'Source\Forms\Contracts\uContractPrint.pas',
   fContractPrint in 'Source\Forms\Contracts\fContractPrint.pas' {frmContractPrint},
   fContractReports in 'Source\Forms\Contracts\fContractReports.pas' {frmContractReports},

@@ -577,7 +577,9 @@ GO
      @SortBy     : Hotel (varsayılan), Operator, Date, Sales, Status, Id; başına '-' azalan sıra.
      @Page       : 1'den başlar. @PageSize: boş ya da <= 0 ise sayfalama yok; en çok 500.
    @View = 1: ekranın seçim listeleri. Kolonlar: Kind (Season, Board, Currency, Market, Country, Operator, Company ve
-     [contract].[ContractOptions] türleri), ID, Code, Name, DateFrom / DateTo (sezonun dönemi). */
+     [contract].[ContractOptions] türleri), ID, Code, Name, DateFrom / DateTo (sezonun dönemi). Market ve Country
+     satırlarında ayrıca IconID, IsOperational (operasyonel ülke: Geographics.IsSpecial; pazar grubunda 1) ve pazar
+     grubunun CountryIDs'i (virgülle). Pazar grupları ülkelerden önce gelir. */
 CREATE OR ALTER PROCEDURE [contract].[GetContractsList]
 (
     @UserId      int,
@@ -605,7 +607,8 @@ BEGIN
 
     IF @View = 1
     BEGIN
-        SELECT L.[Kind], L.[ID], L.[Code], L.[Name], L.[DateFrom], L.[DateTo]
+        SELECT L.[Kind], L.[ID], L.[Code], L.[Name], L.[DateFrom], L.[DateTo], ISNULL(M.[IconID], 0) AS [IconID],
+               ISNULL(M.[IsOperational], 0) AS [IsOperational], ISNULL(M.[CountryIDs], '') AS [CountryIDs]
         FROM  (SELECT IIF(C.[CommonType] = 1197, 'Season', 'Board') AS [Kind], C.[CommonID] AS [ID],
                       ISNULL(C.[CommonCode], N'') AS [Code],
                       COALESCE(NULLIF(N.TextUser, N''), NULLIF(N.TextEN, N''), C.[CommonCode], N'') AS [Name],
@@ -629,7 +632,8 @@ BEGIN
                UNION ALL
                -- Pazar ülke ya da pazar grubu olabilir; ülke listesi (Country) kontratın geçerli olduğu ülkelerdir.
                SELECT K.[Kind], G.[GeographicID], ISNULL(G.[GeographicCode], N''),
-                      COALESCE(NULLIF(N.TextUser, N''), NULLIF(N.TextEN, N''), G.[GeographicCode], N''), '', '', 0
+                      COALESCE(NULLIF(N.TextUser, N''), NULLIF(N.TextEN, N''), G.[GeographicCode], N''), '', '',
+                      IIF(K.[Type] = 1123, 0, 1)
                FROM   [system].[Geographics] AS G
                       CROSS APPLY [system].[CaptionTexts](G.[GeographicName], @Language) AS N
                       CROSS JOIN (VALUES ('Market', 1112), ('Market', 1123), ('Country', 1112)) AS K ([Kind], [Type])
@@ -654,6 +658,24 @@ BEGIN
                       LEFT JOIN [system].[Captions] AS T
                              ON T.[CaptionID] = P.[CaptionID]
                       OUTER APPLY [system].[CaptionTexts](T.[CaptionName], @Language) AS N) AS L
+               -- Pazar grubunun ülkeleri kartındaki kodlardır (["AT","DE"]; Sql\120 ile aynı kural).
+               OUTER APPLY (SELECT G.[IconID],
+                                   IIF(G.[GeographicType] = 1123 OR G.[IsSpecial] = 1, 1, 0) AS [IsOperational],
+                                   (SELECT STRING_AGG(CONVERT(varchar(max), X.[GeographicID]), ',')
+                                               WITHIN GROUP (ORDER BY X.[GeographicCode])
+                                    FROM   [system].[Geographics] AS X
+                                    WHERE  G.[GeographicType] = 1123
+                                    AND    X.[GeographicType] = 1112
+                                    AND    X.[Active] = 1
+                                    AND    EXISTS (SELECT 1
+                                                   FROM   OPENJSON(IIF(ISJSON(G.[Details]) = 1, G.[Details],
+                                                                       N'[]')) AS E
+                                                   WHERE  E.[type] = 1
+                                                   AND    E.[value] = X.[GeographicCode]
+                                                              COLLATE DATABASE_DEFAULT)) AS [CountryIDs]
+                            FROM   [system].[Geographics] AS G
+                            WHERE  L.[Kind] IN ('Market', 'Country')
+                            AND    G.[GeographicID] = L.[ID]) AS M
         ORDER BY L.[Kind], L.[Order], L.[Name], L.[ID];
 
         RETURN;

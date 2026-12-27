@@ -12,6 +12,12 @@ type
     Kind: string;
     ID: Integer;
     Name: string;
+    Code: string;
+    IconID: Integer;
+    /// Market ve Country satırlarında: operasyonel ülke ya da pazar grubu.
+    IsOperational: Boolean;
+    /// Pazar grubunun ülkeleri (virgüllü numaralar); ülke pazarında boş.
+    CountryIDs: string;
   end;
 
 // Kontrat ekranı ve raporlarının ortak hücre metinleri.
@@ -31,8 +37,8 @@ function PriceText(ARow: TJSONObject; const AField: string): string;
 implementation
 
 uses
-  System.SysUtils,
   System.Generics.Collections,
+  System.SysUtils,
   uJsonHelper;
 
 const

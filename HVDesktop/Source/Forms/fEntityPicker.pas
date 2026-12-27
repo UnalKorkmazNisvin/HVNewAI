@@ -58,12 +58,18 @@ type
     procedure Reload;
     procedure RowsLoaded(const ARows: TArray<TEntityLookupRow>; const AError: string);
     procedure SetBusy(ABusy: Boolean);
+    procedure FitColumns;
+    procedure LoadIcons;
     procedure SetRows(const ARows: TArray<TEntityLookupRow>);
     procedure SetupColumns;
   public
     /// AID listede seçili gelir. Seçim yapılırsa True döner ve AID seçilen kaydın numarası olur
     /// (seçim kaldırıldıysa 0). ATitle pencere başlığıdır (alanın etiketi).
     class function Execute(const ALookup: TEntityLookup; const ATitle: string; var AID: Integer): Boolean; static;
+    /// Çağıranın verdiği satırlardan seçtirir; satırlar verildikleri sırayla gösterilir, sunucudan okunmaz ve
+    /// seçim kaldırılamaz. AColumns: satırların Cells dizisinin sütunları.
+    class function ExecuteRows(const AColumns: TArray<TEntityColumn>; const ARows: TArray<TEntityLookupRow>;
+      const ATitle: string; var AID: Integer): Boolean; static;
   end;
 
 implementation
@@ -126,8 +132,43 @@ begin
   end;
 end;
 
-// Sütunlar tablonun liste tanımından gelir; ad sütunları kalan genişliği paylaşır.
+class function TfrmEntityPicker.ExecuteRows(const AColumns: TArray<TEntityColumn>;
+  const ARows: TArray<TEntityLookupRow>; const ATitle: string; var AID: Integer): Boolean;
+var
+  LForm: TfrmEntityPicker;
+begin
+  LForm := TfrmEntityPicker.Create(nil);
+  try
+    TAppTheme.ApplyTo(LForm);
+    TLocalizer.Apply(LForm);
+    LForm.Caption            := ATitle;
+    LForm.lblInfo.Font.Color := C_COLOR_TEXT_SECONDARY;
+    TAppVersion.ApplyTo(LForm.lblVersion);
+    LForm.btnRemove.Visible  := False;
+    LForm.btnRefresh.Visible := False;
+    LForm.FSelected := AID;
+    LForm.FColumns  := AColumns;
+    LForm.FRows     := ARows;
+    LForm.FitColumns;
+    LForm.LoadIcons;
+    LForm.ApplyFilter(AID);
+    Result := LForm.ShowModal = mrOk;
+    if Result then
+      AID := LForm.FSelected;
+  finally
+    LForm.Free;
+  end;
+end;
+
+// Sütunlar tablonun liste tanımından gelir.
 procedure TfrmEntityPicker.SetupColumns;
+begin
+  FColumns := TEntityLookups.Columns(FLookup);
+  FitColumns;
+end;
+
+// Ad sütunları kalan genişliği paylaşır.
+procedure TfrmEntityPicker.FitColumns;
 var
   LCol: Integer;
   LExtra: Integer;
@@ -135,7 +176,6 @@ var
   LTotal: Integer;
   LWidth: Integer;
 begin
-  FColumns := TEntityLookups.Columns(FLookup);
   FNameCol := C_NO_COLUMN;
   if Length(FColumns) = 0 then
     Exit;
@@ -209,6 +249,13 @@ begin
         if Result = 0 then
           Result := ALeft.ID - ARight.ID;
       end));
+  LoadIcons;
+end;
+
+procedure TfrmEntityPicker.LoadIcons;
+var
+  LIndex: Integer;
+begin
   FHasIcons := False;
   for LIndex := 0 to High(FRows) do
     FHasIcons := FHasIcons or (FRows[LIndex].IconID > 0);

@@ -20,6 +20,7 @@ type
   /// Kontratın kartı (form 10240 Contract Entry; Sql\093 CrudContracts): yeni kontrat ya da kayıtlı kontratın genel
   /// bilgileri. Yeni kontratta sezon, operatör, otel ve pazar seçildikçe tarihler, ödeme koşulları, imzalayanlar,
   /// döviz ve ülkeler onların kartından önerilir (Sql\120 GetContractDefaultsList; eski sistemin kuralları).
+  /// Pazar aranabilir listeden seçilir; ülkeleri yanındadır (uContractMarkets).
   /// Kontratı paylaşan operatörler (uContractSharePanel) ve iptal kuralları da buradadır, kontratla tek işlemde
   /// kaydedilir (Sql\093 SetContractShares, SetContractCancellations).
   /// Kayıtlı kontratın tarihleri, durumu ve notları revizyondadır, burada gösterilmez; oteli değişmez.
@@ -35,7 +36,10 @@ type
     pnlCancellations: TPanel;
     lblCancellations: TLabel;
     grdCancellations: TStringGrid;
-    pnlCountries: TPanel;
+    pnlMarket: TPanel;
+    lblMarket: TLabel;
+    edtMarket: TEdit;
+    btnMarket: TButton;
     lblCountries: TLabel;
     clbCountries: TCheckListBox;
     pnlFlags: TPanel;
@@ -51,6 +55,7 @@ type
     btnSave: TButton;
     btnCancel: TButton;
     procedure btnHotelClick(Sender: TObject);
+    procedure btnMarketClick(Sender: TObject);
     procedure btnSaveClick(Sender: TObject);
     procedure clbCountriesClickCheck(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
@@ -60,13 +65,13 @@ type
     FCancellationsDirty: Boolean;
     FChoices: TArray<TContractChoice>;
     FContractID: Integer;
-    FCountryIDs: string;
     /// Yeni kontratın tarihleri, durumu ve notu
     FDates: TFieldPanel;
     FDirty: Boolean;
     FEntryOpen: Boolean;
     FHotelID: Integer;
     FMain: TFieldPanel;
+    FMarketID: Integer;
     FPayment: TFieldPanel;
     FResultID: Integer;
     FRowVersion: string;
@@ -79,17 +84,17 @@ type
     function TryReadCancellations(out AJson: string; out AMessage: string): Boolean;
     procedure ShowHotelInfo(ARow: TJSONObject);
     procedure SharesChanged(Sender: TObject);
-    function CheckedCountries: string;
     function DataJson: string;
     procedure DatesChanged(Sender: TObject);
     procedure DefaultsLoaded(const AJson: string; const AError: string; const ASource: string);
-    procedure FillCountries(const ACountryIDs: string);
     procedure LoadRecord(ASource: TJSONObject);
     procedure MainChanged(Sender: TObject);
     procedure PaymentChanged(Sender: TObject);
     procedure SaveFinished(AID: Integer; const AError: string);
     procedure Setup(ASource: TJSONObject; const AChoices: TArray<TContractChoice>;
       AShares: TObjectList<TJSONObject>; ACancellations: TObjectList<TJSONObject>);
+    /// Pazarı ve ülke listesini gösterir; ACountryIDs (virgüllü numaralar) işaretli gelir.
+    procedure ShowMarket(AMarketID: Integer; const ACountryIDs: string);
     procedure ShowState;
     procedure StartDefaults(const ASource: string);
     procedure StartSave(const ADataJson: string);
@@ -116,6 +121,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uContractMarkets,
   uEntityLookups,
   uJsonHelper,
   uLocalizer,
@@ -132,7 +138,6 @@ const
   C_CAP_BOARD            = 10672;   // Board (Pansiyon Tipi)
   C_CAP_CURRENCY         = 11890;   // Currency (Döviz)
   C_CAP_USAGE            = 11352;   // Usage (Kullanım)
-  C_CAP_MARKET           = 10549;   // Market (Pazar)
   C_CAP_COMPANY          = 10766;   // Company (Şirket)
   C_CAP_BUYING_CONTRACT  = 13716;   // Buying Contract (Alış Kontratı)
   C_CAP_DATE_FROM        = 10747;   // Date From (Başlama Tarihi)
@@ -183,7 +188,6 @@ const
   C_FIELD_SIGNED_BY      = 'SignedBy';
   C_COMPANY_SUNTALYA     = 1381;    // yeni kontratta önerilen şirket (karar 25.12.2026)
   C_KIND_COMPANY         = 'Company';
-  C_KIND_COUNTRY         = 'Country';
   // Yeni kontratın başlangıç değerleri: CrudContracts'ın varsayılanları (Sql\093). İki durum da Waiting'dir.
   C_NEW_MAIN             = '{"UsageID":13806}';
   C_NEW_DATES            = '{"Status":3,"HotelStatus":3}';
@@ -195,7 +199,7 @@ const
   C_NO_ID                = 0;
   C_FORMAT_JSON          = 'yyyy-mm-dd';
   C_LAST_TOP             = 20000;   // alTop paneller Top sırasıyla dizilir: alan panellerinin altında kalır
-  C_CHOICE_FIELDS: array[0..14] of string = ('SeasonID', 'OperatorID', 'MarketID', 'CurrencyID', 'BoardID',
+  C_CHOICE_FIELDS: array[0..13] of string = ('SeasonID', 'OperatorID', 'CurrencyID', 'BoardID',
     'UsageID', 'CompanyID', 'PaymentID', 'PaymentDayID', 'PricingID', 'ApplicationID', 'DurationID', 'ChildrenID',
     'Status', 'HotelStatus');
   C_CANCELLATION_ROWS    = 5;       // eski ekrandaki satır sayısı
@@ -261,13 +265,14 @@ begin
   TNavPane.ColorPanel(pnlRight, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlCancellations, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlHotel, C_NAV_COLOR_CONTENT);
-  TNavPane.ColorPanel(pnlCountries, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlMarket, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlFlags, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRemarks, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlFooter, C_NAV_COLOR_CONTENT);
   lblHotel.Font.Color         := C_NAV_COLOR_SUBTLE;
   lblHotelInfo.Font.Color     := C_NAV_COLOR_SUBTLE;
   lblCancellations.Font.Color := C_NAV_COLOR_SUBTLE;
+  lblMarket.Font.Color        := C_NAV_COLOR_SUBTLE;
   lblCountries.Font.Color     := C_NAV_COLOR_SUBTLE;
   lblRemarks.Font.Color       := C_NAV_COLOR_SUBTLE;
   lblInfo.Font.Color          := C_NAV_COLOR_SUBTLE;
@@ -334,7 +339,6 @@ begin
   FMain := TFieldPanel.CreateIn(Self, pnlBody, alTop, MainChanged);
   AddChoice(FMain, 'Season', C_CAP_SEASON, 'Season', 150);
   AddChoice(FMain, 'Operator', C_CAP_OPERATOR, 'Tour Operator', 240);
-  AddChoice(FMain, 'Market', C_CAP_MARKET, 'Market', 180);
   AddChoice(FMain, 'Currency', C_CAP_CURRENCY, 'Currency', 130);
   AddChoice(FMain, 'Board', C_CAP_BOARD, 'Board', 180);
   AddChoice(FMain, 'Usage', C_CAP_USAGE, 'Usage', 130);
@@ -373,6 +377,7 @@ begin
     fkText, 300, C_MAX_SIGNER);
   FPayment.Arrange;
   Place(FMain);
+  Place(pnlMarket);
   if FDates <> nil then
     Place(FDates);
   Place(FPayment);
@@ -399,7 +404,7 @@ begin
     chkDirectPayment.Checked := TJsonHelper.Int(ASource, 'IsDirectPayment') = C_FLAG_ON;
     chkShareable.Checked     := TJsonHelper.Int(ASource, 'IsShareable') = C_FLAG_ON;
     chkSharing.Checked       := TJsonHelper.Int(ASource, 'IsSharing') = C_FLAG_ON;
-    FCountryIDs              := TJsonHelper.Str(ASource, C_FIELD_COUNTRIES);
+    ShowMarket(TJsonHelper.Int(ASource, C_FIELD_MARKET), TJsonHelper.Str(ASource, C_FIELD_COUNTRIES));
   end
   else
   begin
@@ -411,8 +416,8 @@ begin
       if (LChoice.Kind = C_KIND_COMPANY) and (LChoice.ID = C_COMPANY_SUNTALYA) then
         FMain.SetChoiceID(C_KIND_COMPANY + 'ID', LChoice.ID);
     end;
+    ShowMarket(C_NO_ID, '');
   end;
-  FillCountries(FCountryIDs);
 end;
 
 // Bilgi satırı: otelin toplam odası ve bu alış kontratına bağlı satış kontratı. ARow nil ise boşalır.
@@ -512,54 +517,29 @@ begin
   end;
 end;
 
-{ Ülkeler }
+{ Pazar ve ülkeler }
 
-// Seçili ülkeler listenin başındadır.
-procedure TfrmContractEdit.FillCountries(const ACountryIDs: string);
-var
-  LChoice: TContractChoice;
-  LCount: Integer;
-  LList: string;
+procedure TfrmContractEdit.ShowMarket(AMarketID: Integer; const ACountryIDs: string);
 begin
-  LCount := 0;
-  LList  := ',' + ACountryIDs.Replace(' ', '') + ',';
-  clbCountries.Items.BeginUpdate;
-  try
-    clbCountries.Items.Clear;
-    for LChoice in FChoices do
-    begin
-      if LChoice.Kind = C_KIND_COUNTRY then
-      begin
-        if LList.Contains(',' + IntToStr(LChoice.ID) + ',') then
-        begin
-          clbCountries.Items.InsertObject(LCount, LChoice.Name, TObject(NativeInt(LChoice.ID)));
-          clbCountries.Checked[LCount] := True;
-          Inc(LCount);
-        end
-        else
-          clbCountries.Items.AddObject(LChoice.Name, TObject(NativeInt(LChoice.ID)));
-      end;
-    end;
-  finally
-    clbCountries.Items.EndUpdate;
-  end;
+  FMarketID      := AMarketID;
+  edtMarket.Text := TContractMarkets.MarketName(FChoices, AMarketID);
+  TContractMarkets.Fill(clbCountries, FChoices, AMarketID, ACountryIDs);
 end;
 
-function TfrmContractEdit.CheckedCountries: string;
+// Eski sistemdeki gibi seçilen pazarın bütün ülkeleri işaretlenir; yeni kontratta dövizi de önerilir.
+procedure TfrmContractEdit.btnMarketClick(Sender: TObject);
 var
-  LIDs: TStringList;
-  LIndex: Integer;
+  LMarketID: Integer;
 begin
-  LIDs := TStringList.Create;
-  try
-    for LIndex := 0 to clbCountries.Items.Count - 1 do
-    begin
-      if clbCountries.Checked[LIndex] then
-        LIDs.Add(IntToStr(NativeInt(clbCountries.Items.Objects[LIndex])));
-    end;
-    Result := string.Join(',', LIDs.ToStringArray);
-  finally
-    LIDs.Free;
+  if FBusy then
+    Exit;
+  LMarketID := FMarketID;
+  if TContractMarkets.Pick(FChoices, LMarketID) then
+  begin
+    FDirty := True;
+    ShowMarket(LMarketID, TContractMarkets.CountryIDs(FChoices, LMarketID));
+    if FContractID = C_NO_ID then
+      StartDefaults(C_FIELD_MARKET);
   end;
 end;
 
@@ -591,9 +571,7 @@ begin
   LField := FMain.LastField;
   if SameText(LField, C_FIELD_OPERATOR) then
     FShares.SetOperator(FMain.ChoiceID(C_FIELD_OPERATOR));
-  // Kayıtlı kontratta yalnızca pazarın ülkeleri yenilenir.
-  if SameText(LField, C_FIELD_MARKET) or ((FContractID = C_NO_ID) and
-    (SameText(LField, C_FIELD_SEASON) or SameText(LField, C_FIELD_OPERATOR))) then
+  if (FContractID = C_NO_ID) and (SameText(LField, C_FIELD_SEASON) or SameText(LField, C_FIELD_OPERATOR)) then
     StartDefaults(LField);
 end;
 
@@ -637,7 +615,7 @@ begin
     Exit;
   LMarketID := C_NO_ID;
   if SameText(ASource, C_FIELD_MARKET) then
-    LMarketID := FMain.ChoiceID(C_FIELD_MARKET);
+    LMarketID := FMarketID;
   LFilterJson := Format('{"Language":"%s","SeasonID":%d,"OperatorID":%d,"HotelID":%d,"MarketID":%d}',
     [TLocalizer.Language, FMain.ChoiceID(C_FIELD_SEASON), FMain.ChoiceID(C_FIELD_OPERATOR), FHotelID, LMarketID]);
   LClient := TAppContext.Client;
@@ -746,6 +724,8 @@ procedure TfrmContractEdit.ApplyDefaults(ARow: TJSONObject; const ASource: strin
     FDates.SetDate(C_FIELD_SIGNED, LToday);
   end;
 
+var
+  LMarketID: Integer;
 begin
   FEntryOpen := TJsonHelper.Int(ARow, C_FIELD_ENTRY_OPEN) = C_FLAG_ON;
   ShowState;
@@ -765,16 +745,15 @@ begin
     begin
       ApplyPayment([C_FIELD_SIGNED_BY, C_FIELD_PAYMENT_DAY]);
       FShares.CheckOperators(TJsonHelper.Str(ARow, 'ShareOperatorIDs'));
-      ApplyChoice(FMain, C_FIELD_MARKET);
+      LMarketID := TJsonHelper.Int(ARow, C_FIELD_MARKET);
+      if LMarketID <> C_NO_ID then
+        ShowMarket(LMarketID, TJsonHelper.Str(ARow, C_FIELD_COUNTRIES));
       ApplyChoice(FMain, 'UsageID');
       ApplyChoice(FPayment, 'ApplicationID');
       ApplyChoice(FPayment, 'PaymentID');
       ApplyChoice(FPayment, 'PaymentDayID');
     end;
-    if FContractID = C_NO_ID then
-      ApplyChoice(FMain, C_FIELD_CURRENCY);
-    if TJsonHelper.Str(ARow, C_FIELD_COUNTRIES) <> '' then
-      FillCountries(TJsonHelper.Str(ARow, C_FIELD_COUNTRIES));
+    ApplyChoice(FMain, C_FIELD_CURRENCY);
   end;
 end;
 
@@ -797,6 +776,7 @@ begin
   btnSave.Enabled   := FEntryOpen and not FBusy;
   btnCancel.Enabled := not FBusy;
   btnHotel.Enabled  := not FBusy;
+  btnMarket.Enabled := not FBusy;
   // Öneriler beklenirken başka alan değişirse onun önerisi atlanırdı.
   FMain.Editable := not FBusy;
 end;
@@ -817,7 +797,7 @@ begin
   AMessage := '';
   if FHotelID = C_NO_ID then
     AMessage := TLocalizer.Text('Contracts.HotelRequired', 'Select the hotel.')
-  else if CheckedCountries = '' then
+  else if TContractMarkets.CheckedIDs(clbCountries) = '' then
     AMessage := TLocalizer.Text('Contracts.CountryRequired', 'Select at least one country.');
   Result := (AMessage = '') and FMain.TryValidate(AMessage) and
     ((FDates = nil) or FDates.TryValidate(AMessage)) and FPayment.TryValidate(AMessage) and
@@ -847,6 +827,8 @@ begin
       if TJsonHelper.Int(LJson, LField) = C_NO_ID then
         LJson.RemovePair(LField).Free;
     end;
+    if FMarketID <> C_NO_ID then
+      LJson.AddPair(C_FIELD_MARKET, TJSONNumber.Create(FMarketID));
     // Boş kutu alış kontratı bağını kaldırır.
     if FMain.Value('BuyingContractID') = '' then
       SetPair(LJson, 'BuyingContractID', TJSONNumber.Create(C_NO_ID));
@@ -855,7 +837,7 @@ begin
     LJson.AddPair('IsDirectPayment', TJSONNumber.Create(Ord(chkDirectPayment.Checked)));
     LJson.AddPair('IsShareable', TJSONNumber.Create(Ord(chkShareable.Checked)));
     LJson.AddPair('IsSharing', TJSONNumber.Create(Ord(chkSharing.Checked)));
-    LJson.AddPair(C_FIELD_COUNTRIES, CheckedCountries);
+    LJson.AddPair(C_FIELD_COUNTRIES, TContractMarkets.CheckedIDs(clbCountries));
     // Değişmeyen bölüm gönderilmez, sunucuda olduğu gibi kalır.
     LText := FShares.ChangesJson(FContractID = C_NO_ID);
     if LText <> '' then

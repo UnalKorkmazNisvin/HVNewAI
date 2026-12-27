@@ -153,14 +153,23 @@ object frmContractCopy: TfrmContractCopy
     Caption = 'Market'
     EllipsisPosition = epEndEllipsis
   end
-  object cmbMarket: TComboBox
+  object edtMarket: TEdit
     Left = 16
     Top = 232
-    Width = 288
+    Width = 250
     Height = 25
-    Style = csDropDownList
-    DropDownCount = 24
+    ReadOnly = True
+    TabStop = False
+    TabOrder = 20
+  end
+  object btnMarket: TButton
+    Left = 272
+    Top = 231
+    Width = 32
+    Height = 27
+    Caption = '...'
     TabOrder = 6
+    OnClick = btnMarketClick
   end
   object lblSigned: TLabel
     Tag = 22224

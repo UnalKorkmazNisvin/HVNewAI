@@ -32,7 +32,8 @@ type
     lblCurrency: TLabel;
     cmbCurrency: TComboBox;
     lblMarket: TLabel;
-    cmbMarket: TComboBox;
+    edtMarket: TEdit;
+    btnMarket: TButton;
     lblSigned: TLabel;
     dtpSigned: TDateTimePicker;
     lblPriceRate: TLabel;
@@ -55,6 +56,7 @@ type
     clbCountries: TCheckListBox;
     btnSave: TButton;
     btnCancel: TButton;
+    procedure btnMarketClick(Sender: TObject);
     procedure btnSaveClick(Sender: TObject);
     procedure chkPricesClick(Sender: TObject);
     procedure cmbSeasonChange(Sender: TObject);
@@ -67,18 +69,20 @@ type
     FCanCopyActions: Boolean;
     FContractID: Integer;
     /// Kaynağın pazarı ve ülkeleri: değişmediyse gönderilmez, sunucu kaynağınkileri kopyalar.
-    FMarketID: Integer;
+    FSourceMarketID: Integer;
     FCountryIDs: string;
+    FChoices: TArray<TContractChoice>;
+    /// Seçili pazar
+    FMarketID: Integer;
     FResultID: Integer;
-    function CheckedCountries: string;
     function DataJson(APriceRate: Double): string;
     procedure FillBox(ABox: TComboBox; const AChoices: TArray<TContractChoice>; const AKind: string;
       ASelectID: Integer);
-    procedure FillCountries(const AChoices: TArray<TContractChoice>; const ACountryIDs: string);
     procedure ProposalLoaded(const AJson: string; const AError: string);
     procedure SaveFinished(AID: Integer; const AError: string);
     procedure SelectBox(ABox: TComboBox; AID: Integer);
     procedure Setup(ASource: TJSONObject; const AChoices: TArray<TContractChoice>; ARevisionID: Integer);
+    procedure ShowMarket(AMarketID: Integer; const ACountryIDs: string);
     procedure ShowProposal(ARow: TJSONObject);
     procedure StartProposal(ASeasonID: Integer);
     procedure StartSave(const ADataJson: string);
@@ -103,6 +107,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uContractMarkets,
   uJsonHelper,
   uLocalizer,
   uNavPane,
@@ -113,7 +118,6 @@ const
   C_ENTITY_COPIES   = 'contractcopies';
   C_FORM_ACTIONS    = 10244;   // Actions: aksiyonları kopyalamak da onun Create yetkisini ister
   C_FIELD_ITEMS     = 'items';
-  C_KIND_COUNTRY    = 'Country';
   C_FLAG_ON         = 1;
   C_NO_ID           = 0;
   C_DATE_LENGTH     = 10;
@@ -170,7 +174,8 @@ procedure TfrmContractCopy.Setup(ASource: TJSONObject; const AChoices: TArray<TC
   ARevisionID: Integer);
 begin
   FContractID     := TJsonHelper.Int(ASource, 'ContractID');
-  FMarketID       := TJsonHelper.Int(ASource, 'MarketID');
+  FSourceMarketID := TJsonHelper.Int(ASource, 'MarketID');
+  FChoices        := AChoices;
   FCanCopyActions := TUserGrants.Can(C_FORM_ACTIONS, gaCreate);
   TAppTheme.ApplyTo(Self);
   TLocalizer.Apply(Self);
@@ -189,9 +194,8 @@ begin
   FillBox(cmbUsage, AChoices, 'Usage', TJsonHelper.Int(ASource, 'UsageID'));
   FillBox(cmbBoard, AChoices, 'Board', TJsonHelper.Int(ASource, 'BoardID'));
   FillBox(cmbCurrency, AChoices, 'Currency', TJsonHelper.Int(ASource, 'CurrencyID'));
-  FillBox(cmbMarket, AChoices, 'Market', FMarketID);
-  FillCountries(AChoices, TJsonHelper.Str(ASource, 'CountryIDs'));
-  FCountryIDs := CheckedCountries;
+  ShowMarket(FSourceMarketID, TJsonHelper.Str(ASource, 'CountryIDs'));
+  FCountryIDs := TContractMarkets.CheckedIDs(clbCountries);
   StartProposal(C_NO_ID);
 end;
 
@@ -231,53 +235,20 @@ begin
   ABox.ItemIndex := LIndex;
 end;
 
-// Kaynağın ülkeleri işaretli ve en üsttedir.
-procedure TfrmContractCopy.FillCountries(const AChoices: TArray<TContractChoice>; const ACountryIDs: string);
-var
-  LChoice: TContractChoice;
-  LCount: Integer;
-  LList: string;
+procedure TfrmContractCopy.ShowMarket(AMarketID: Integer; const ACountryIDs: string);
 begin
-  LCount := 0;
-  LList  := ',' + ACountryIDs.Replace(' ', '') + ',';
-  clbCountries.Items.BeginUpdate;
-  try
-    clbCountries.Items.Clear;
-    for LChoice in AChoices do
-    begin
-      if LChoice.Kind = C_KIND_COUNTRY then
-      begin
-        if LList.Contains(',' + IntToStr(LChoice.ID) + ',') then
-        begin
-          clbCountries.Items.InsertObject(LCount, LChoice.Name, TObject(NativeInt(LChoice.ID)));
-          clbCountries.Checked[LCount] := True;
-          Inc(LCount);
-        end
-        else
-          clbCountries.Items.AddObject(LChoice.Name, TObject(NativeInt(LChoice.ID)));
-      end;
-    end;
-  finally
-    clbCountries.Items.EndUpdate;
-  end;
+  FMarketID      := AMarketID;
+  edtMarket.Text := TContractMarkets.MarketName(FChoices, AMarketID);
+  TContractMarkets.Fill(clbCountries, FChoices, AMarketID, ACountryIDs);
 end;
 
-function TfrmContractCopy.CheckedCountries: string;
+procedure TfrmContractCopy.btnMarketClick(Sender: TObject);
 var
-  LIDs: TStringList;
-  LIndex: Integer;
+  LMarketID: Integer;
 begin
-  LIDs := TStringList.Create;
-  try
-    for LIndex := 0 to clbCountries.Items.Count - 1 do
-    begin
-      if clbCountries.Checked[LIndex] then
-        LIDs.Add(IntToStr(NativeInt(clbCountries.Items.Objects[LIndex])));
-    end;
-    Result := string.Join(',', LIDs.ToStringArray);
-  finally
-    LIDs.Free;
-  end;
+  LMarketID := FMarketID;
+  if TContractMarkets.Pick(FChoices, LMarketID) then
+    ShowMarket(LMarketID, TContractMarkets.CountryIDs(FChoices, LMarketID));
 end;
 
 procedure TfrmContractCopy.UpdateState;
@@ -396,7 +367,7 @@ var
   LCountryIDs: string;
   LJson: TJSONObject;
 begin
-  LCountryIDs := CheckedCountries;
+  LCountryIDs := TContractMarkets.CheckedIDs(clbCountries);
   LJson := TJSONObject.Create;
   try
     LJson.AddPair('SourceContractID', TJSONNumber.Create(FContractID));
@@ -406,8 +377,8 @@ begin
     LJson.AddPair('BoardID', TJSONNumber.Create(BoxID(cmbBoard)));
     LJson.AddPair('CurrencyID', TJSONNumber.Create(BoxID(cmbCurrency)));
     LJson.AddPair('UsageID', TJSONNumber.Create(BoxID(cmbUsage)));
-    LJson.AddPair('MarketID', TJSONNumber.Create(BoxID(cmbMarket)));
-    if (BoxID(cmbMarket) <> FMarketID) or (LCountryIDs <> FCountryIDs) then
+    LJson.AddPair('MarketID', TJSONNumber.Create(FMarketID));
+    if (FMarketID <> FSourceMarketID) or (LCountryIDs <> FCountryIDs) then
       LJson.AddPair('CountryIDs', LCountryIDs);
     LJson.AddPair('DateFrom', IsoDate(dtpDateFrom));
     LJson.AddPair('DateTo', IsoDate(dtpDateTo));

@@ -7,6 +7,7 @@
      - Metinler : ekranın metinleri label'larda (1003) İngilizce ve Türkçe olarak vardır
      - Yetki    : bilinmeyen kullanıcı öneri okuyamaz (403); giriş kapalıyken kayıt 422 döner
      - Öneriler : sezonun tarihleri, pazarın dövizi, operatörün pazarı kartlarındakiyle aynıdır
+     - Pazar    : pazar listesinin operasyonel ülkeleri ve grupların ülkeleri
      - Pencere  : kontratla birlikte kaydedilen paylaşımlar ve iptal koşulları
      - Kayıt    : önerilerle açılan kontrat; güncelleme, revizyon, dönem, paylaşım, iptal koşulu ve silme
    ============================================================================ */
@@ -141,6 +142,31 @@ SELECT N'The currency is that of the market', @CurrencyID, D.[CurrencyID],
 FROM   @Defaults AS D;
 
 SELECT @Countries = NULLIF(LEFT(D.[CountryIDs], 4000), '') FROM @Defaults AS D;
+
+-- Pazar listesi: operasyonel ülkeler ve pazar grupları; grubun ülkeleri önerilenlerle aynıdır.
+DECLARE @Choices TABLE ([Kind] varchar(30), [ID] int, [Code] nvarchar(50), [Name] nvarchar(max), [DateFrom] varchar(10),
+                        [DateTo] varchar(10), [IconID] int, [IsOperational] int, [CountryIDs] varchar(max));
+INSERT @Choices
+EXECUTE [contract].[GetContractsList] @UserId = @User, @View = 1;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'Markets: groups and operational countries only are operational', V.[Expected], V.[Actual],
+       IIF(V.[Expected] = V.[Actual] AND V.[Actual] > 0 AND V.[Wrong] = 0, 1, 0)
+FROM  (SELECT (SELECT COUNT(*) FROM [system].[Geographics] AS G
+               WHERE  G.[Active] = 1 AND G.[Status] = 1
+               AND   (G.[GeographicType] = 1123 OR (G.[GeographicType] = 1112 AND G.[IsSpecial] = 1))) AS [Expected],
+              (SELECT COUNT(*) FROM @Choices AS C WHERE C.[Kind] = 'Market' AND C.[IsOperational] = 1) AS [Actual],
+              (SELECT COUNT(*) FROM @Choices AS C
+                      INNER JOIN [system].[Geographics] AS G ON G.[GeographicID] = C.[ID]
+               WHERE  C.[Kind] = 'Country' AND C.[IsOperational] <> G.[IsSpecial]) AS [Wrong]) AS V;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'Markets: the countries of the market are the proposed ones', LEFT(@Countries, 400), LEFT(V.[IDs], 400),
+       IIF(V.[IDs] = @Countries, 1, 0)
+FROM  (SELECT MAX(IIF(C.[CountryIDs] = '', CONVERT(varchar(max), C.[ID]), C.[CountryIDs])) AS [IDs]
+       FROM   @Choices AS C
+       WHERE  C.[Kind] = 'Market'
+       AND    C.[ID] = @MarketID) AS V;
 SELECT @Countries = ISNULL(@Countries, CONVERT(varchar(20), MIN(G.[GeographicID])))
 FROM   [system].[Geographics] AS G
 WHERE  G.[GeographicType] = 1112
