@@ -127,6 +127,7 @@ describe('contracts', () => {
     ]);
     expect(LTable.periods.map((P) => P.id)).toEqual([1, 2]);
     expect(LTable.periods.map((P) => P.title)).toEqual(['A | 01.04 - 30.04', 'A | 05.06 - 06.06 / 10.06 - 13.06']);
+    expect(LTable.periods[1]?.lines).toEqual(['A | 05.06 - 06.06', '10.06 - 13.06']);
     expect(LTable.rows.map((R) => [R.id, R.cells.size])).toEqual([[7, 2], [3, 1]]);
   });
 });

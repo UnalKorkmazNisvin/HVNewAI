@@ -152,7 +152,6 @@ type
 implementation
 
 uses
-  System.Math,
   uApiClient,
   uAppContext,
   uContractTexts,
@@ -195,7 +194,6 @@ const
   C_WIDTH_NAME          = 300;
   C_WIDTH_INFO          = 120;
   C_WIDTH_PERIOD        = 200;
-  C_WIDTH_CHAR          = 7;       // uzun dönem başlığının karakter başına payı
   C_MARK_MULTIPLY       = '*';
   C_MARK_MANUAL         = '!';
   C_JOIN                = #9;
@@ -318,7 +316,6 @@ var
   LRight: TRecordColumns;
   LRowIndex: TDictionary<Integer, Integer>;
   LRows: TArray<TRecordRow>;
-  LTitle: string;
   LTitles: TArray<string>;
   LWidths: TArray<Integer>;
 begin
@@ -339,9 +336,8 @@ begin
         LCol := Length(LTitles);
         LColumns.Add(LPeriodID, LCol);
         FPeriodIDs := FPeriodIDs + [LPeriodID];
-        LTitle     := PeriodTitle(LItem);
-        LTitles    := LTitles + [LTitle];
-        LWidths    := LWidths + [Max(C_WIDTH_PERIOD, Length(LTitle) * C_WIDTH_CHAR)];
+        LTitles    := LTitles + [PeriodTitle(LItem)];
+        LWidths    := LWidths + [C_WIDTH_PERIOD];
         if LCol <= High(Byte) then
           Include(LRight, LCol);
       end;

@@ -80,7 +80,7 @@ export function ContractRates({ contractId, revisionId, version, periods, roomId
             <tr>
               <th>Room</th>
               <th>Base Room</th>
-              {LTable.periods.map((P) => <th key={P.id} className="num" translate="no">{P.title}</th>)}
+              {LTable.periods.map((P) => <th key={P.id} className="num" translate="no">{P.lines.map((L) => <div key={L}>{L}</div>)}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -121,7 +121,7 @@ export function ContractRates({ contractId, revisionId, version, periods, roomId
                 <tr>
                   <th>Combinations</th>
                   <th>Open</th>
-                  {LPaxTable.periods.map((P) => <th key={P.id} className="num" translate="no">{P.title}</th>)}
+                  {LPaxTable.periods.map((P) => <th key={P.id} className="num" translate="no">{P.lines.map((L) => <div key={L}>{L}</div>)}</th>)}
                 </tr>
               </thead>
               <tbody>

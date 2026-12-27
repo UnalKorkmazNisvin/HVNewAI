@@ -27,7 +27,8 @@ type
 
   /// Salt okunur kayıt tablosu: TDrawGrid'in çizimini ve satır seçimini üstlenir. Genişliği 0 olan kolon kalan yeri
   /// doldurur. Bileşen tablonun formuna aittir; form boyut değiştirince SizeColumns çağrılır. Sabit kolonlu tabloda
-  /// (FixedCols > 0; ör. fiyat tablosu) kayıt, sabit kolona tıklanarak da seçilir.
+  /// (FixedCols > 0; ör. fiyat tablosu) kayıt, sabit kolona tıklanarak da seçilir. Başlık sLineBreak ile birden çok
+  /// satır olabilir; başlık satırının yüksekliği en çok satırlı başlığa göredir.
   TRecordGrid = class(TComponent)
   strict private
     FCurrentID: Integer;
@@ -39,14 +40,17 @@ type
     FRightColumns: TRecordColumns;
     FRows: TArray<TRecordRow>;
     FTitles: TArray<string>;
+    FTallHeader: Boolean;
     FUpdating: Boolean;
     FWidths: TArray<Integer>;
     procedure ChooseRow(ARow: Integer);
+    procedure DrawLines(const AText: string; const ARect: TRect; AAlign: Cardinal);
     procedure GridClick(Sender: TObject);
     procedure GridMouseDown(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; AX, AY: Integer);
     procedure GridDrawCell(Sender: TObject; ACol, ARow: LongInt; ARect: TRect; AState: TGridDrawState);
     function RowOf(AID: Integer): Integer;
     procedure ShowCurrent;
+    procedure SizeHeader;
   protected
     procedure Notification(AComponent: TComponent; AOperation: TOperation); override;
   public
@@ -76,15 +80,17 @@ implementation
 uses
   Winapi.Windows,
   System.Math,
+  System.SysUtils,
   uNavPane;
 
 const
-  C_BASE_PPI   = 96;
-  C_FIXED_ROWS = 1;
-  C_NO_ID      = 0;
-  C_NO_ROW     = -1;
-  C_TEXT_PAD   = 6;
-  C_MIN_WIDTH  = 80;
+  C_BASE_PPI    = 96;
+  C_FIXED_ROWS  = 1;
+  C_NO_ID       = 0;
+  C_NO_ROW      = -1;
+  C_TEXT_PAD    = 6;
+  C_MIN_WIDTH   = 80;
+  C_TEXT_SAMPLE = 'Wg';
 
 constructor TRecordRow.Create(AID: Integer; const ACells: TArray<string>);
 begin
@@ -162,6 +168,29 @@ begin
   end;
   if LFill <> C_NO_ROW then
     FGrid.ColWidths[LFill] := Max(MulDiv(C_MIN_WIDTH, FGrid.CurrentPPI, C_BASE_PPI), LRest);
+  SizeHeader;
+end;
+
+// Tek satırlı başlıkta tablonun kendi satır yüksekliğine dokunulmaz.
+procedure TRecordGrid.SizeHeader;
+var
+  LHeight: Integer;
+  LLines: Integer;
+  LTitle: string;
+begin
+  LLines := 1;
+  for LTitle in FTitles do
+    LLines := Max(LLines, Length(LTitle.Split([sLineBreak])));
+  if (LLines = 1) and not FTallHeader then
+    Exit;
+  FTallHeader := LLines > 1;
+  LHeight     := FGrid.DefaultRowHeight;
+  if FTallHeader then
+  begin
+    FGrid.Canvas.Font.Assign(FGrid.Font);
+    Inc(LHeight, (LLines - 1) * FGrid.Canvas.TextHeight(C_TEXT_SAMPLE));
+  end;
+  FGrid.RowHeights[0] := LHeight;
 end;
 
 function TRecordGrid.RowOf(AID: Integer): Integer;
@@ -311,8 +340,32 @@ begin
   LTextRect := ARect;
   LTextRect.Inflate(-MulDiv(C_TEXT_PAD, FGrid.CurrentPPI, C_BASE_PPI), 0);
   FGrid.Canvas.Brush.Style := bsClear;
-  DrawText(FGrid.Canvas.Handle, PChar(LText), Length(LText), LTextRect,
-    DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX or LAlign);
+  if LRow < 0 then
+    DrawLines(LText, LTextRect, LAlign)
+  else
+    DrawText(FGrid.Canvas.Handle, PChar(LText), Length(LText), LTextRect,
+      DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX or LAlign);
+end;
+
+// Başlığın satırları alt alta, hepsi birden hücrenin ortasında; sığmayan satırın sonu "..." olur.
+procedure TRecordGrid.DrawLines(const AText: string; const ARect: TRect; AAlign: Cardinal);
+var
+  LHeight: Integer;
+  LLine: string;
+  LLines: TArray<string>;
+  LRect: TRect;
+begin
+  LLines  := AText.Split([sLineBreak]);
+  LHeight := FGrid.Canvas.TextHeight(C_TEXT_SAMPLE);
+  LRect   := ARect;
+  LRect.Top := ARect.Top + (ARect.Height - Length(LLines) * LHeight) div 2;
+  for LLine in LLines do
+  begin
+    LRect.Bottom := LRect.Top + LHeight;
+    DrawText(FGrid.Canvas.Handle, PChar(LLine), Length(LLine), LRect,
+      DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX or AAlign);
+    LRect.Top := LRect.Bottom;
+  end;
 end;
 
 end.

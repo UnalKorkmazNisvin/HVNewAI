@@ -60,7 +60,7 @@ end;
 
 procedure TContractTextsTests.PeriodDatesText_SamePrice_ListsAllDates;
 begin
-  Assert.AreEqual('05.06 - 06.06 / 10.06 - 13.06', DatesOf(C_PERIOD_H));
+  Assert.AreEqual('05.06 - 06.06' + sLineBreak + '10.06 - 13.06', DatesOf(C_PERIOD_H));
 end;
 
 procedure TContractTextsTests.PeriodDatesText_SinglePeriod_IsOneRange;

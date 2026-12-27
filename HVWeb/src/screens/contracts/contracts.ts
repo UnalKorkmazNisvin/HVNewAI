@@ -191,32 +191,36 @@ export function dayMonth(AValue: unknown): string {
   return LDate === '' ? '' : `${LDate.slice(8, 10)}.${LDate.slice(5, 7)}`;
 }
 
-/** Kendi fiyatı olan dönemin ve fiyatını ondan alan (aynı kodlu) dönemlerin tarihleri: "05.06 - 06.06 / 10.06 - 13.06". */
-export function periodDates(APeriods: EntityRow[], APeriodId: number): string {
+/** Kendi fiyatı olan dönemin ve fiyatını ondan alan (aynı kodlu) dönemlerin tarihleri: "05.06 - 06.06", "10.06 - 13.06". */
+export function periodDates(APeriods: EntityRow[], APeriodId: number): string[] {
   return APeriods.filter((P) => Number(P.PeriodID) === APeriodId || Number(P.MainPeriodID) === APeriodId)
-    .map((P) => `${dayMonth(P.DateFrom)} - ${dayMonth(P.DateTo)}`)
-    .join(' / ');
+    .map((P) => `${dayMonth(P.DateFrom)} - ${dayMonth(P.DateTo)}`);
 }
 
 export interface PriceTable {
-  periods: { id: number; title: string }[];
+  /** lines: kolon başlığının satırları (kod ilk tarihin önünde); title: tek satırlık hali. */
+  periods: { id: number; title: string; lines: string[] }[];
   rows: { id: number; item: EntityRow; cells: ReadonlyMap<number, EntityRow> }[];
 }
 
 /** Fiyat satırlarını AKeyField'e, kolonlarını döneme göre toplar; sıra sunucunun sırasıdır. Başlıkların tarihleri APeriods'tandır. */
 export function priceTable(AItems: EntityRow[], AKeyField: string, APeriods: EntityRow[]): PriceTable {
-  const LPeriods = new Map<number, string>();
+  const LPeriods = new Map<number, string[]>();
   const LRows = new Map<number, { item: EntityRow; cells: Map<number, EntityRow> }>();
   for (const LItem of AItems) {
     const LPeriodId = Number(LItem.PeriodID);
-    if (!LPeriods.has(LPeriodId)) LPeriods.set(LPeriodId, `${text(LItem.Code)} | ${periodDates(APeriods, LPeriodId) || periodDates([LItem], LPeriodId)}`);
+    if (!LPeriods.has(LPeriodId)) {
+      const LDates = periodDates(APeriods, LPeriodId);
+      const [LFirst, ...LOthers] = LDates.length > 0 ? LDates : periodDates([LItem], LPeriodId);
+      LPeriods.set(LPeriodId, [`${text(LItem.Code)} | ${LFirst}`, ...LOthers]);
+    }
     const LId = Number(LItem[AKeyField]);
     const LRow = LRows.get(LId) ?? { item: LItem, cells: new Map<number, EntityRow>() };
     LRow.cells.set(LPeriodId, LItem);
     LRows.set(LId, LRow);
   }
   return {
-    periods: [...LPeriods].map(([id, title]) => ({ id, title })),
+    periods: [...LPeriods].map(([id, lines]) => ({ id, title: lines.join(' / '), lines })),
     rows: [...LRows].map(([id, R]) => ({ id, ...R })),
   };
 }
