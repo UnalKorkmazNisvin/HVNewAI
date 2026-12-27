@@ -448,7 +448,7 @@ object frmContracts: TfrmContracts
           Left = 0
           Top = 37
           Width = 1192
-          Height = 142
+          Height = 101
           Align = alClient
           BorderStyle = bsNone
           ColCount = 14
@@ -461,7 +461,7 @@ object frmContracts: TfrmContracts
         object splRooms: TSplitter
           Cursor = crVSplit
           Left = 0
-          Top = 179
+          Top = 138
           Width = 1192
           Height = 5
           Align = alBottom
@@ -469,15 +469,52 @@ object frmContracts: TfrmContracts
         end
         object pnlRoom: TPanel
           Left = 0
-          Top = 184
+          Top = 143
           Width = 1192
-          Height = 140
+          Height = 181
           Align = alBottom
           BevelOuter = bvNone
           TabOrder = 2
-          object grdPaxes: TDrawGrid
+          object pnlRoomRows: TPanel
             Left = 0
             Top = 0
+            Width = 1192
+            Height = 41
+            Align = alTop
+            BevelOuter = bvNone
+            TabOrder = 0
+            object btnPaxOpen: TButton
+              Left = 8
+              Top = 7
+              Width = 130
+              Height = 27
+              Caption = 'Open / Close'
+              TabOrder = 0
+              OnClick = btnPaxFlagClick
+            end
+            object btnPaxVisible: TButton
+              Tag = 22157
+              Left = 146
+              Top = 7
+              Width = 130
+              Height = 27
+              Caption = 'Show / Hide'
+              TabOrder = 1
+              OnClick = btnPaxFlagClick
+            end
+            object btnRoomShare: TButton
+              Left = 633
+              Top = 7
+              Width = 210
+              Height = 27
+              Caption = 'Edit Operator Share'
+              TabOrder = 2
+              OnClick = btnRoomShareClick
+            end
+          end
+          object grdPaxes: TDrawGrid
+            Left = 0
+            Top = 41
             Width = 620
             Height = 140
             Align = alLeft
@@ -487,18 +524,18 @@ object frmContracts: TfrmContracts
             DefaultRowHeight = 26
             FixedCols = 0
             Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
-            TabOrder = 0
+            TabOrder = 1
           end
           object splRoom: TSplitter
             Left = 620
-            Top = 0
+            Top = 41
             Width = 5
             Height = 140
             OnMoved = FormResize
           end
           object grdRoomShares: TDrawGrid
             Left = 625
-            Top = 0
+            Top = 41
             Width = 567
             Height = 140
             Align = alClient
@@ -508,7 +545,7 @@ object frmContracts: TfrmContracts
             DefaultRowHeight = 26
             FixedCols = 0
             Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
-            TabOrder = 1
+            TabOrder = 2
           end
         end
       end

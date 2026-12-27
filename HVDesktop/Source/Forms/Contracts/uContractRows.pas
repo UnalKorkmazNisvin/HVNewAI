@@ -18,10 +18,16 @@ type
       const ATitle: string; AItem: TJSONObject): TContractRowSetup; static;
     class function Choices(const AChoices: TArray<TContractChoice>; const AKind: string): TArray<TFieldChoice>; static;
     class function DateFields: TArray<TContractRowField>; static;
+    class function YesNo(const AName: string; const ACaption: string): TContractRowField; static;
   public
     class function Revision(const AChoices: TArray<TContractChoice>; AItem: TJSONObject): TContractRowSetup; static;
     class function Share(const AChoices: TArray<TContractChoice>; AItem: TJSONObject): TContractRowSetup; static;
     class function Cancellation(AItem: TJSONObject): TContractRowSetup; static;
+    /// Kontrata eklenecek oda; ACards: otelin kontratta olmayan odaları (Sql\121). Var olan oda fContractRoom'dadır.
+    class function Room(const ACards: TArray<TFieldChoice>): TContractRowSetup; static;
+    /// Operatörün odadaki payı; AContractCode odanın kontrat kodudur.
+    class function RoomShare(const AChoices: TArray<TContractChoice>; AItem: TJSONObject;
+      const AContractCode: string): TContractRowSetup; static;
     /// AMainPeriods: fiyatı alınabilecek dönemler (aynı revizyonun kendi fiyatı olan dönemleri). AIsFirst:
     /// revizyonun ilk dönemi açılıyor; o, revizyonun bütün tarihlerini kaplar ve kendi fiyatı vardır.
     class function Period(const AChoices: TArray<TContractChoice>; const AMainPeriods: TArray<TFieldChoice>;
@@ -31,6 +37,7 @@ type
 implementation
 
 uses
+  System.SysUtils,
   uJsonHelper,
   uLocalizer;
 
@@ -53,6 +60,12 @@ const
   C_CAP_MIN_STAY      = 14207;   // Minimum Stay (Minimum Konaklama)
   C_CAP_RELEASE_DAYS  = 14382;   // Release Days (Opsiyon Günleri)
   C_CAP_PERIOD_CHANGE = 14311;   // Pricing on Season Change (Sezon Değişiminde Fiyatlandırma)
+  C_CAP_NONE          = 15158;   // None (Yok)
+  C_CAP_ROOM          = 10691;   // Room (Oda)
+  C_CAP_ROOM_CODE     = 12085;   // Room Code (Oda Kodu)
+  C_CAP_OPEN          = 12235;   // Open (Açık)
+  C_CAP_ALLOTMENT     = 13934;   // Allotment (Kontenjan)
+  C_CAP_SINGLE_USE    = 12086;   // Single Use (Single Kullanım)
   C_FIELD_CONTRACT    = 'ContractID';
   C_FIELD_REVISION    = 'RevisionID';
   C_WIDTH_DATE        = 120;
@@ -60,6 +73,7 @@ const
   C_WIDTH_CHOICE      = 200;
   C_MAX_NOTES         = 400;
   C_MAX_SHARE_REMARKS = 200;
+  C_MAX_ROOM_CODE     = 20;
 
 class function TContractRows.BaseSetup(const AEntity: string; const AParentField: string; const AKeyField: string;
   const ATitle: string; AItem: TJSONObject): TContractRowSetup;
@@ -102,6 +116,13 @@ begin
     TContractRowField.Create('SalesTo', TLocalizer.Caption(C_CAP_SALES_TO, 'Sales End Date'), fkDate, C_WIDTH_DATE)];
 end;
 
+class function TContractRows.YesNo(const AName: string; const ACaption: string): TContractRowField;
+begin
+  Result := TContractRowField.CreateChoice(AName, ACaption, C_WIDTH_NUMBER,
+    [TFieldChoice.Create(1, TLocalizer.Caption(C_CAP_YES, 'Yes')),
+    TFieldChoice.Create(0, TLocalizer.Caption(C_CAP_NO, 'No'))]);
+end;
+
 class function TContractRows.Revision(const AChoices: TArray<TContractChoice>;
   AItem: TJSONObject): TContractRowSetup;
 begin
@@ -137,9 +158,7 @@ begin
   Result.Fields := Result.Fields + [
     TContractRowField.CreateChoice('SharingID', TLocalizer.Caption(C_CAP_SHARING, 'Sharing'), C_WIDTH_CHOICE,
       Choices(AChoices, 'Sharing')),
-    TContractRowField.CreateChoice('IsExporting', TLocalizer.Caption(C_CAP_EXPORTABLE, 'Exportable'), C_WIDTH_NUMBER,
-      [TFieldChoice.Create(1, TLocalizer.Caption(C_CAP_YES, 'Yes')),
-      TFieldChoice.Create(0, TLocalizer.Caption(C_CAP_NO, 'No'))])] + DateFields +
+    YesNo('IsExporting', TLocalizer.Caption(C_CAP_EXPORTABLE, 'Exportable'))] + DateFields +
     [TContractRowField.Create('Remarks', TLocalizer.Caption(C_CAP_NOTES, 'Notes'), fkText, 640, C_MAX_SHARE_REMARKS)];
 end;
 
@@ -151,6 +170,56 @@ begin
     TContractRowField.Create('DaysBefore', TLocalizer.Text('Contracts.DaysBefore', 'Days Before Arrival'), fkInteger,
       180),
     TContractRowField.Create('Nights', TLocalizer.Text('Contracts.PenaltyNights', 'Penalty Nights'), fkInteger, 180)];
+end;
+
+// Yeni oda, kartındaki kapasiteyle kontratın bütün revizyonlarına eklenir.
+class function TContractRows.Room(const ACards: TArray<TFieldChoice>): TContractRowSetup;
+begin
+  Result := BaseSetup('contractrooms', C_FIELD_CONTRACT, 'ContractRoomID', TLocalizer.Caption(C_CAP_ROOM, 'Room'),
+    nil);
+  Result.Fields := [TContractRowField.CreateChoice('RoomID', TLocalizer.Caption(C_CAP_ROOM, 'Room'), 560, ACards)];
+end;
+
+// Kendi kodu olmayan pay listede odanın kontrat koduyla gelir. O kod kutuya yazılmaz: kaydedilirse oda kodu
+// sonradan değişince pay eski kodda kalırdı.
+class function TContractRows.RoomShare(const AChoices: TArray<TContractChoice>; AItem: TJSONObject;
+  const AContractCode: string): TContractRowSetup;
+var
+  LChoice: TFieldChoice;
+  LPools: TArray<TFieldChoice>;
+  LValues: TJSONObject;
+begin
+  LPools := [TFieldChoice.Create(0, TLocalizer.Caption(C_CAP_NONE, 'None'))];
+  for LChoice in Choices(AChoices, 'Operator') do
+  begin
+    if LChoice.ID <> TJsonHelper.Int(AItem, 'OperatorID') then
+      LPools := LPools + [LChoice];
+  end;
+  Result := BaseSetup('contractroomshares', '', 'RoomShareID',
+    AContractCode + ' | ' + TJsonHelper.Str(AItem, 'OperatorName'), AItem);
+  if SameText(TJsonHelper.Str(AItem, 'RoomCode'), AContractCode) then
+  begin
+    LValues := TJSONObject(AItem.Clone);
+    try
+      LValues.RemovePair('RoomCode').Free;
+      Result.Values := LValues.ToJSON;
+    finally
+      LValues.Free;
+    end;
+  end;
+  Result.Fields := [
+    TContractRowField.Create('RoomCode', TLocalizer.Caption(C_CAP_ROOM_CODE, 'Room Code'), fkText, C_WIDTH_NUMBER,
+      C_MAX_ROOM_CODE),
+    YesNo('IsOpen', TLocalizer.Caption(C_CAP_OPEN, 'Open')),
+    YesNo('IsExporting', TLocalizer.Caption(C_CAP_EXPORTABLE, 'Exportable')),
+    TContractRowField.Create('Allotment', TLocalizer.Caption(C_CAP_ALLOTMENT, 'Allotment'), fkInteger,
+      C_WIDTH_NUMBER),
+    TContractRowField.Create('Guaranteed', TLocalizer.Text('Contracts.Guaranteed', 'Guaranteed'), fkInteger,
+      C_WIDTH_NUMBER),
+    TContractRowField.Create('SingleUse', TLocalizer.Caption(C_CAP_SINGLE_USE, 'Single Use'), fkInteger,
+      C_WIDTH_NUMBER),
+    TContractRowField.CreateChoice('PoolOperatorID', TLocalizer.Text('Contracts.AllotmentPool', 'Allotment Pool'),
+      260, LPools)];
 end;
 
 // Yeni dönem, başladığı günü kapsayan dönemi böler; boş bırakılan değerler o dönemden gelir.
