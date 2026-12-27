@@ -1,11 +1,13 @@
 object frmContractAllotment: TfrmContractAllotment
   Left = 0
   Top = 0
-  BorderStyle = bsDialog
+  BorderIcons = [biSystemMenu, biMaximize]
   Caption = 'New Allotment Action'
   ClientHeight = 584
-  ClientWidth = 876
+  ClientWidth = 1180
   Color = clBtnFace
+  Constraints.MinHeight = 480
+  Constraints.MinWidth = 900
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -13
@@ -17,8 +19,9 @@ object frmContractAllotment: TfrmContractAllotment
   object lblContract: TLabel
     Left = 16
     Top = 14
-    Width = 844
+    Width = 1148
     Height = 17
+    Anchors = [akLeft, akTop, akRight]
     AutoSize = False
     EllipsisPosition = epEndEllipsis
     Font.Charset = DEFAULT_CHARSET
@@ -109,8 +112,9 @@ object frmContractAllotment: TfrmContractAllotment
     Tag = 10243
     Left = 16
     Top = 98
-    Width = 844
+    Width = 1148
     Height = 17
+    Anchors = [akLeft, akTop, akRight]
     AutoSize = False
     Caption = 'Notes'
     EllipsisPosition = epEndEllipsis
@@ -118,25 +122,28 @@ object frmContractAllotment: TfrmContractAllotment
   object edtNotes: TEdit
     Left = 16
     Top = 118
-    Width = 844
+    Width = 1148
     Height = 25
+    Anchors = [akLeft, akTop, akRight]
     MaxLength = 400
     TabOrder = 4
   end
   object pnlRooms: TPanel
     Left = 16
     Top = 156
-    Width = 418
+    Width = 740
     Height = 336
+    Anchors = [akLeft, akTop, akRight, akBottom]
     BevelOuter = bvNone
     ShowCaption = False
     TabOrder = 5
   end
   object pnlOperators: TPanel
-    Left = 442
+    Left = 764
     Top = 156
-    Width = 418
+    Width = 400
     Height = 336
+    Anchors = [akTop, akRight, akBottom]
     BevelOuter = bvNone
     ShowCaption = False
     TabOrder = 6
@@ -144,17 +151,19 @@ object frmContractAllotment: TfrmContractAllotment
   object lblInfo: TLabel
     Left = 16
     Top = 502
-    Width = 844
+    Width = 1148
     Height = 34
+    Anchors = [akLeft, akRight, akBottom]
     AutoSize = False
     WordWrap = True
   end
   object btnSave: TButton
     Tag = 10177
-    Left = 640
+    Left = 944
     Top = 540
     Width = 108
     Height = 30
+    Anchors = [akRight, akBottom]
     Caption = 'Save'
     Default = True
     OnClick = btnSaveClick
@@ -162,10 +171,11 @@ object frmContractAllotment: TfrmContractAllotment
   end
   object btnCancel: TButton
     Tag = 10236
-    Left = 752
+    Left = 1056
     Top = 540
     Width = 108
     Height = 30
+    Anchors = [akRight, akBottom]
     Cancel = True
     Caption = 'Cancel'
     ModalResult = 2

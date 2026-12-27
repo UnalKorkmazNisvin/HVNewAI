@@ -126,6 +126,7 @@ type
     procedure LoadItems;
     procedure LoadNotes;
     procedure MoveMonth(AStep: Integer);
+    function NoteRooms(ANote: TJSONObject): string;
     procedure NoteSelected(Sender: TObject);
     class function ReadItems(const AJson: string): TYieldItems; static;
     procedure ReloadContract;
@@ -1278,6 +1279,33 @@ begin
   UpdateButtons;
 end;
 
+// Notun odaları alt alta, kodu ve adıyla. Kontrattan sonradan çıkmış odanın yalnızca kodu görünür.
+function TfrmContractYield.NoteRooms(ANote: TJSONObject): string;
+var
+  LChoice: TAllotmentChoice;
+  LCodes: TArray<string>;
+  LIDs: TArray<string>;
+  LIndex: Integer;
+  LName: string;
+begin
+  // Sunucu numaraları ve kodları aynı sırada verir (Sql\124).
+  LIDs   := TJsonHelper.Str(ANote, 'RoomIDs').Split([',']);
+  LCodes := TJsonHelper.Str(ANote, 'Rooms').Split([', ']);
+  if Length(LIDs) <> Length(LCodes) then
+    Exit(TJsonHelper.Str(ANote, 'Rooms'));
+  Result := '';
+  for LIndex := 0 to High(LIDs) do
+  begin
+    LName := '';
+    for LChoice in FStart.Rooms do
+    begin
+      if IntToStr(LChoice.ID) = LIDs[LIndex] then
+        LName := ' | ' + LChoice.Name;
+    end;
+    Result := Result + sLineBreak + '  ' + LCodes[LIndex] + LName;
+  end;
+end;
+
 // Seçili notun metni, odaları, operatörleri ve kaydedeni.
 procedure TfrmContractYield.ShowNote;
 var
@@ -1300,7 +1328,7 @@ begin
         mmoNote.Lines.Add(TJsonHelper.Str(LNote, C_FIELD_NOTES) + sLineBreak);
       AddLine(C_CAP_SOLD_DATE, 'New Sold Date', TJsonHelper.Str(LNote, C_FIELD_SOLD_DATE));
       AddLine(C_CAP_WITH_PRICES, 'Send With Prices', YesNo(TJsonHelper.Int(LNote, 'IsPriced')));
-      AddLine(C_CAP_ROOMS, 'Rooms', TJsonHelper.Str(LNote, 'Rooms'));
+      AddLine(C_CAP_ROOMS, 'Rooms', NoteRooms(LNote));
       AddLine(C_CAP_OPERATORS, 'Operators', TJsonHelper.Str(LNote, 'Operators'));
       AddLine(C_CAP_USER, 'User', TJsonHelper.Str(LNote, 'UpdatedByName'));
       AddLine(C_CAP_CHANGED_AT, 'Changed at', TimeText(TJsonHelper.Str(LNote, 'UpdatedAt')) + ' (UTC)');

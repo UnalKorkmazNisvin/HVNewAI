@@ -53,6 +53,7 @@ type
     FRowGrid: TRecordGrid;
     FRows: TObjectList<TTickRow>;
     FTextCount: Integer;
+    FTextWidths: TArray<Integer>;
     FTickCount: Integer;
     function CanLeave: Boolean;
     function CurrentRow: TTickRow;
@@ -80,6 +81,9 @@ type
     procedure ShowRows;
     function TryValidate(out AMessage: string): Boolean;
     function HasChanges: Boolean;
+    /// Satırları gösterilmiş panelin penceresini, kalan yeri dolduran kolonun en uzun metni kesilmeyecek kadar
+    /// genişletir. Pencere ekranın çalışma alanını aşmaz; panel genişliğini pencereyle birlikte değiştirmelidir.
+    procedure FitForm(AForm: TForm);
     property Fields: TArray<TTickField> read FDefs;
     property Rows: TObjectList<TTickRow> read FRows;
   end;
@@ -89,7 +93,9 @@ implementation
 uses
   Winapi.Windows,
   System.JSON,
+  System.Math,
   System.SysUtils,
+  System.Types,
   uContractTexts,
   uNavPane;
 
@@ -103,6 +109,7 @@ const
   C_HINT_HEIGHT  = 24;
   C_ROW_HEIGHT   = 26;
   C_WIDTH_TICK   = 80;
+  C_TEXT_PAD     = 20;   // hücrenin iki yanındaki boşluk ve çizgi payı
 
 { TTickField }
 
@@ -141,6 +148,7 @@ begin
   FOnRowChange := AOnChange;
   FDefs        := AFields;
   FTextCount   := Length(ATextTitles);
+  FTextWidths  := Copy(ATextWidths);
   FTickCount   := Length(ATickTitles);
   BevelOuter   := bvNone;
   ShowCaption  := False;
@@ -420,6 +428,38 @@ begin
   Result := False;
   for LRow in FRows do
     Result := Result or LRow.IsChanged;
+end;
+
+procedure TContractTickPanel.FitForm(AForm: TForm);
+var
+  LArea: TRect;
+  LCol: Integer;
+  LMissing: Integer;
+  LNeed: Integer;
+  LRow: TTickRow;
+begin
+  LMissing := 0;
+  FGrid.Canvas.Font.Assign(FGrid.Font);
+  for LCol := 0 to FTextCount - 1 do
+  begin
+    if FTextWidths[LCol] = 0 then
+    begin
+      LNeed := 0;
+      for LRow in FRows do
+      begin
+        if LCol <= High(LRow.Texts) then
+          LNeed := Max(LNeed, FGrid.Canvas.TextWidth(LRow.Texts[LCol]));
+      end;
+      // Dikey kaydırma çubuğu pencere açılınca belirebilir; yeri ayrılır.
+      LMissing := LNeed + MulDiv(C_TEXT_PAD, CurrentPPI, C_BASE_PPI) + GetSystemMetrics(SM_CXVSCROLL) -
+        FGrid.ColWidths[LCol];
+    end;
+  end;
+  LArea := Screen.WorkAreaRect;
+  if Application.MainForm <> nil then
+    LArea := Application.MainForm.Monitor.WorkareaRect;
+  AForm.Width  := Min(AForm.Width + Max(0, LMissing), LArea.Width);
+  AForm.Height := Min(AForm.Height, LArea.Height);
 end;
 
 end.

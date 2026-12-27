@@ -213,7 +213,7 @@ object frmContractYield: TfrmContractYield
       object grdActions: TDrawGrid
         Left = 0
         Top = 35
-        Width = 779
+        Width = 619
         Height = 163
         Align = alClient
         BorderStyle = bsNone
@@ -225,7 +225,7 @@ object frmContractYield: TfrmContractYield
         TabOrder = 0
       end
       object splItems: TSplitter
-        Left = 779
+        Left = 619
         Top = 35
         Width = 5
         Height = 163
@@ -233,9 +233,9 @@ object frmContractYield: TfrmContractYield
         OnMoved = FormResize
       end
       object grdItems: TDrawGrid
-        Left = 784
+        Left = 624
         Top = 35
-        Width = 400
+        Width = 560
         Height = 163
         Align = alRight
         BorderStyle = bsNone
@@ -292,7 +292,7 @@ object frmContractYield: TfrmContractYield
       object grdNotes: TDrawGrid
         Left = 0
         Top = 35
-        Width = 839
+        Width = 739
         Height = 163
         Align = alClient
         BorderStyle = bsNone
@@ -305,7 +305,7 @@ object frmContractYield: TfrmContractYield
         OnDblClick = btnEditNoteClick
       end
       object splNotes: TSplitter
-        Left = 839
+        Left = 739
         Top = 35
         Width = 5
         Height = 163
@@ -313,9 +313,9 @@ object frmContractYield: TfrmContractYield
         OnMoved = FormResize
       end
       object mmoNote: TMemo
-        Left = 844
+        Left = 744
         Top = 35
-        Width = 340
+        Width = 440
         Height = 163
         Align = alRight
         ReadOnly = True

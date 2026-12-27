@@ -1,11 +1,13 @@
 object frmContractYieldNote: TfrmContractYieldNote
   Left = 0
   Top = 0
-  BorderStyle = bsDialog
+  BorderIcons = [biSystemMenu, biMaximize]
   Caption = 'Yield Notes'
   ClientHeight = 646
-  ClientWidth = 876
+  ClientWidth = 1180
   Color = clBtnFace
+  Constraints.MinHeight = 480
+  Constraints.MinWidth = 900
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -13
@@ -17,8 +19,9 @@ object frmContractYieldNote: TfrmContractYieldNote
   object lblContract: TLabel
     Left = 16
     Top = 14
-    Width = 844
+    Width = 1148
     Height = 17
+    Anchors = [akLeft, akTop, akRight]
     AutoSize = False
     EllipsisPosition = epEndEllipsis
     Font.Charset = DEFAULT_CHARSET
@@ -146,8 +149,9 @@ object frmContractYieldNote: TfrmContractYieldNote
     Tag = 10243
     Left = 16
     Top = 98
-    Width = 844
+    Width = 1148
     Height = 17
+    Anchors = [akLeft, akTop, akRight]
     AutoSize = False
     Caption = 'Notes'
     EllipsisPosition = epEndEllipsis
@@ -155,8 +159,9 @@ object frmContractYieldNote: TfrmContractYieldNote
   object mmoNotes: TMemo
     Left = 16
     Top = 118
-    Width = 844
+    Width = 1148
     Height = 76
+    Anchors = [akLeft, akTop, akRight]
     MaxLength = 480
     ScrollBars = ssVertical
     TabOrder = 6
@@ -183,17 +188,19 @@ object frmContractYieldNote: TfrmContractYieldNote
   object pnlRooms: TPanel
     Left = 16
     Top = 232
-    Width = 418
+    Width = 740
     Height = 322
+    Anchors = [akLeft, akTop, akRight, akBottom]
     BevelOuter = bvNone
     ShowCaption = False
     TabOrder = 9
   end
   object pnlOperators: TPanel
-    Left = 442
+    Left = 764
     Top = 232
-    Width = 418
+    Width = 400
     Height = 322
+    Anchors = [akTop, akRight, akBottom]
     BevelOuter = bvNone
     ShowCaption = False
     TabOrder = 10
@@ -201,27 +208,30 @@ object frmContractYieldNote: TfrmContractYieldNote
   object lblInfo: TLabel
     Left = 16
     Top = 564
-    Width = 844
+    Width = 1148
     Height = 34
+    Anchors = [akLeft, akRight, akBottom]
     AutoSize = False
     WordWrap = True
   end
   object btnSave: TButton
     Tag = 10177
-    Left = 640
+    Left = 944
     Top = 602
     Width = 108
     Height = 30
+    Anchors = [akRight, akBottom]
     Caption = 'Save'
     OnClick = btnSaveClick
     TabOrder = 11
   end
   object btnCancel: TButton
     Tag = 10236
-    Left = 752
+    Left = 1056
     Top = 602
     Width = 108
     Height = 30
+    Anchors = [akRight, akBottom]
     Cancel = True
     Caption = 'Cancel'
     ModalResult = 2

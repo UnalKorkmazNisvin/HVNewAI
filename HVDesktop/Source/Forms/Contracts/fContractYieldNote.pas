@@ -235,6 +235,7 @@ begin
   for LChoice in FStart.Operators do
     FOperators.AddRow(LChoice.ID, [LChoice.Name], [HasID(LOperatorIDs, LChoice.ID)]);
   FOperators.ShowRows;
+  FRooms.FitForm(Self);
 end;
 
 procedure TfrmContractYieldNote.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
