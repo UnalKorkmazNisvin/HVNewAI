@@ -42,13 +42,15 @@ type
   /// Aksiyonlar revizyona değil kontrata bağlıdır.
   /// Copy Contract seçili kontrattan yeni taslak (fContractCopy; Sql\115), New Revision ona yeni bir fiyat revizyonu
   /// açar (fContractRevision; Sql\093); Deleted Contracts silineni geri alır (fDeletedContracts; Sql\116); Reports
-  /// kontrat raporlarını açar (fContractReports; Sql\117). Bunların dışında ekran görüntüler: kontrat girişi
+  /// kontrat raporlarını, Price Query fiyat sorgusunu açar (fContractReports, Sql\117; fContractPriceQuery, Sql\118).
+  /// Bunların dışında ekran görüntüler: kontrat girişi
   /// geçişe kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi, bu işler dahil,
   /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
   TfrmContracts = class(TForm)
     pnlHeader: TPanel;
     lblTitle: TLabel;
     lblInfo: TLabel;
+    btnPriceQuery: TButton;
     btnReports: TButton;
     btnDeleted: TButton;
     btnCopy: TButton;
@@ -118,6 +120,7 @@ type
     procedure btnDeletedClick(Sender: TObject);
     procedure btnNextClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
+    procedure btnPriceQueryClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
     procedure btnReportsClick(Sender: TObject);
     procedure btnRevisionClick(Sender: TObject);
@@ -273,6 +276,7 @@ uses
   uShortcuts,
   uUserGrants,
   fContractCopy,
+  fContractPriceQuery,
   fContractReports,
   fContractRevision,
   fDeletedContracts;
@@ -629,6 +633,7 @@ begin
   btnDeleted.Caption       := TLocalizer.Text('Contracts.Deleted', 'Deleted Contracts');
   btnDeleted.Visible       := TUserGrants.Can(C_FORM_CONTRACT_ENTRY, gaDelete);
   btnReports.Caption       := TLocalizer.Caption(C_CAP_REPORTS, 'Reports');
+  btnPriceQuery.Caption    := TLocalizer.Text('Contracts.PriceQuery', 'Price Query');
   btnPrevious.Hint         := TLocalizer.Caption(C_CAP_PREVIOUS, 'Previous');
   btnNext.Hint             := TLocalizer.Caption(C_CAP_NEXT, 'Next');
   FRevisions := TContractItems.Create(True);
@@ -823,6 +828,7 @@ begin
   btnRevision.Enabled := btnCopy.Enabled;
   btnDeleted.Enabled  := LIdle;
   btnReports.Enabled  := LIdle and (Length(FChoices) > 0);
+  btnPriceQuery.Enabled := btnReports.Enabled;
   btnPrevious.Enabled := LIdle and (FPage > C_FIRST_PAGE);
   btnNext.Enabled     := LIdle and (FPage * C_PAGE_SIZE < FTotal);
 end;
@@ -1251,6 +1257,31 @@ begin
   if Busy then
     Exit;
   LContractID := TfrmContractReports.Execute(FChoices);
+  if LContractID <> C_NO_ID then
+    FindContract(LContractID);
+end;
+
+// Seçili kontratın oteli, operatörü ve fiyatının başladığı gün önerilir; geçmiş gün yerine bugün gelir.
+procedure TfrmContracts.btnPriceQueryClick(Sender: TObject);
+var
+  LContractID: Integer;
+  LItem: TJSONObject;
+  LStart: TPriceQueryStart;
+begin
+  if Busy then
+    Exit;
+  LStart := Default(TPriceQueryStart);
+  if FRecord <> nil then
+  begin
+    LStart.HotelID    := TJsonHelper.Int(FRecord, 'HotelID');
+    LStart.OperatorID := TJsonHelper.Int(FRecord, 'OperatorID');
+  end;
+  for LItem in FRevisions do
+  begin
+    if TJsonHelper.Int(LItem, C_FIELD_REVISION_ID) = FRevisionGrid.CurrentID then
+      LStart.ArrivalDate := TJsonHelper.Str(LItem, C_FIELD_DATE_FROM);
+  end;
+  LContractID := TfrmContractPriceQuery.Execute(FChoices, LStart);
   if LContractID <> C_NO_ID then
     FindContract(LContractID);
 end;

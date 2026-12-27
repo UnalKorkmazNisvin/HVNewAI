@@ -28,6 +28,7 @@
               ilk kontratınkidir, pansiyonlar farklı olabilir (karar 26.12.2026). Her kontrat kendi gecelerinde satışa
               izin vermelidir. Üç kontrata yayılan konaklama bulunmaz. Fiyatı bulan kombinasyon her kontratın kendi yaş
               sınırlarıyladır; aksiyonlardaki yetişkin ve çocuk sayısı eski sistemdeki gibi ilk kontratınkidir.
+   Ayrıntı  : @IsDetailed 1 ise fiyatın geceleri ve uygulanan aksiyonlar da yazılır (fiyat sorgusu, Sql\118).
    Eski karşılığı: HAPPYBOOKS.calculation.Rates ve HAPPYCONTRACTS.shares.GetBookingRestrictions. Karşılaştırma:
               HVTests\Sql\K112_compare_old_stay_offers.sql
    ============================================================================ */
@@ -37,7 +38,9 @@ SET XACT_ABORT ON;
 GO
 
 /* Çağıran #StayOffers'ı oluşturur (sütunlar [GetStayOffers]'taki gibidir). @RoomID NULL: bütün odalar. @BoardID NULL:
-   kontratın pansiyonu. @AdultAges boş olabilir; doluysa yetişkin sayısı kadar yaş taşır (Senior indirimi için). */
+   kontratın pansiyonu. @AdultAges boş olabilir; doluysa yetişkin sayısı kadar yaş taşır (Senior indirimi için).
+   @IsDetailed 1: çağıranın oluşturduğu #StayNights ve #StayActions da doldurulur (sütunlar [CalcStayPrices] @View 2 ve
+   3'teki gibidir); [StayID] satışta OfferID * 2 - 1, alışta OfferID * 2'dir. */
 CREATE OR ALTER PROCEDURE [contract].[FillStayOffers]
 (
     @OperatorID    int,
@@ -54,7 +57,8 @@ CREATE OR ALTER PROCEDURE [contract].[FillStayOffers]
     @ChildAges     varchar(100) = '',
     @IsHoneymoon   tinyint      = 0,
     @IsCompanyCard tinyint      = 0,
-    @IsExpedient   tinyint      = 0
+    @IsExpedient   tinyint      = 0,
+    @IsDetailed    bit          = 0
 )
 AS
 BEGIN
@@ -388,6 +392,16 @@ BEGIN
            LEFT JOIN #Totals AS B
                   ON  B.[StayID] = O.[OfferID] * 2
                   AND B.[IsPriced] = 1;
+
+    IF @IsDetailed = 1
+    BEGIN
+        INSERT INTO #StayNights ([StayID], [StayDate], [BaseRate], [AdultRate], [ChildRate], [FinalRate])
+        EXECUTE [contract].[CalcStayPrices] @Stays, @View = 2, @Nexts = @Nexts;
+
+        INSERT INTO #StayActions ([StayID], [StepNo], [ActionID], [CategoryID], [AmountTypeID], [AffectingID],
+                                  [Calculation], [Amount], [ChildAmount], [Nights], [DateFrom], [DateTo])
+        EXECUTE [contract].[CalcStayPrices] @Stays, @View = 3, @Nexts = @Nexts;
+    END;
 
     /* ---------- Pansiyon: kontratınkinden farklıysa onu veren bir aksiyon uygulanmış olmalıdır ---------- */
     IF EXISTS (SELECT 1 FROM #StayOffers AS O INNER JOIN #Revisions AS R ON R.[RevisionID] = O.[RevisionID]
