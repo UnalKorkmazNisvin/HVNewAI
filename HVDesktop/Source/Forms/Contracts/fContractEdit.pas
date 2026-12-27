@@ -276,8 +276,9 @@ begin
   TAppTheme.ApplyTo(Self);
   TLocalizer.Apply(Self);
   Color := C_NAV_COLOR_CONTENT;
-  sbxBody.StyleElements := sbxBody.StyleElements - [seClient];
-  sbxBody.Color         := C_NAV_COLOR_CONTENT;
+  sbxBody.StyleElements        := sbxBody.StyleElements - [seClient];
+  sbxBody.Color                := C_NAV_COLOR_CONTENT;
+  sbxBody.UseWheelForScrolling := True;
   TNavPane.ColorPanel(pnlTerms, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlCancellations, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlMarket, C_NAV_COLOR_CONTENT);
