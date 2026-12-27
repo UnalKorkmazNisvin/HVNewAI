@@ -1,0 +1,143 @@
+﻿unit uContractTexts;
+
+interface
+
+uses
+  System.JSON;
+
+type
+  /// Sunucunun verdiği seçim listesi satırı (Sql\093 GetContractsList @View 1; Sql\117 GetContractReportsList
+  /// @Report 0).
+  TContractChoice = record
+    Kind: string;
+    ID: Integer;
+    Name: string;
+  end;
+
+// Kontrat ekranı ve raporlarının ortak hücre metinleri.
+
+/// Aksiyonun tutarı: "15.00 %" ya da "7.50 + 3.50" (yetişkin + çocuk). Yönünü "Affect to Rate" söyler. APrefix alan
+/// adlarının önekidir (ör. çakışma raporunda 'Other').
+function ActionAmountText(ARow: TJSONObject; const APrefix: string = ''): string;
+/// Aksiyonun koşulu: kural, pansiyon, seçenek, gün sınırı ve "7/6, 14/12" satırları.
+function ActionRuleText(ARow: TJSONObject; const AChoices: TArray<TContractChoice>): string;
+/// Seçim listesinde olmayan (ör. pasif) kayıt numarasıyla gösterilir; 0 boş metindir.
+function ChoiceText(const AChoices: TArray<TContractChoice>; const AKind: string; AID: Integer): string;
+function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;
+/// 0 "belirtilmedi" demektir ve boş gösterilir.
+function NumberText(ARow: TJSONObject; const AField: string): string;
+function PriceText(ARow: TJSONObject; const AField: string): string;
+
+implementation
+
+uses
+  System.SysUtils,
+  uJsonHelper;
+
+const
+  // Commons numaraları (Sql\102, 104)
+  C_AMOUNT_PERCENT       = 14041;
+  C_RELATION_BETWEEN     = 13982;
+  C_NO_ID                = 0;
+  C_FORMAT_PRICE         = '0.00#';
+  C_SEPARATOR            = ' | ';
+  C_KIND_BOARD           = 'Board';
+  C_KIND_ACTION_RELATION = 'ActionRelation';
+  C_KIND_ACTION_OPTION   = 'ActionOption';
+
+// "7 kal 6 öde" satırları ([{"Stay":7,"Pay":6}]): "7/6, 14/12".
+function StayPayText(ARow: TJSONObject): string;
+var
+  LIndex: Integer;
+  LItem: TJSONValue;
+  LRoot: TJSONValue;
+begin
+  Result := '';
+  LRoot  := TJSONObject.ParseJSONValue(TJsonHelper.Str(ARow, 'StayPay'));
+  try
+    if LRoot is TJSONArray then
+    begin
+      for LIndex := 0 to TJSONArray(LRoot).Count - 1 do
+      begin
+        LItem := TJSONArray(LRoot).Items[LIndex];
+        if LItem is TJSONObject then
+          Result := JoinText(Result, ', ', TJsonHelper.Str(TJSONObject(LItem), 'Stay') + '/' +
+            TJsonHelper.Str(TJSONObject(LItem), 'Pay'));
+      end;
+    end;
+  finally
+    LRoot.Free;
+  end;
+end;
+
+function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;
+begin
+  Result := ALeft;
+  if (ALeft <> '') and (ARight <> '') then
+    Result := Result + ASeparator;
+  Result := Result + ARight;
+end;
+
+function NumberText(ARow: TJSONObject; const AField: string): string;
+begin
+  Result := TJsonHelper.Str(ARow, AField);
+  if Result = '0' then
+    Result := '';
+end;
+
+function PriceText(ARow: TJSONObject; const AField: string): string;
+begin
+  Result := FormatFloat(C_FORMAT_PRICE, StrToFloatDef(TJsonHelper.Str(ARow, AField), 0, TFormatSettings.Invariant),
+    TFormatSettings.Invariant);
+end;
+
+function ChoiceText(const AChoices: TArray<TContractChoice>; const AKind: string;
+  AID: Integer): string;
+var
+  LChoice: TContractChoice;
+begin
+  Result := '';
+  if AID = C_NO_ID then
+    Exit;
+  for LChoice in AChoices do
+  begin
+    if (LChoice.ID = AID) and (LChoice.Kind = AKind) then
+      Result := LChoice.Name;
+  end;
+  if Result = '' then
+    Result := '#' + IntToStr(AID);
+end;
+
+function ActionAmountText(ARow: TJSONObject; const APrefix: string): string;
+var
+  LChildField: string;
+begin
+  LChildField := APrefix + 'ChildAmount';
+  Result      := PriceText(ARow, APrefix + 'Amount');
+  if TJsonHelper.Int(ARow, APrefix + 'AmountTypeID') = C_AMOUNT_PERCENT then
+    Result := Result + ' %'
+  else if StrToFloatDef(TJsonHelper.Str(ARow, LChildField), 0, TFormatSettings.Invariant) <> 0 then
+    Result := Result + ' + ' + PriceText(ARow, LChildField);
+end;
+
+function ActionRuleText(ARow: TJSONObject; const AChoices: TArray<TContractChoice>): string;
+var
+  LLimit: string;
+begin
+  LLimit := NumberText(ARow, 'DayAgeMax');
+  if LLimit <> '' then
+  begin
+    if TJsonHelper.Int(ARow, 'RelationID') = C_RELATION_BETWEEN then
+      LLimit := TJsonHelper.Str(ARow, 'DayAgeMin') + ' - ' + LLimit
+    else
+      LLimit := '>= ' + LLimit;
+  end;
+  Result := ChoiceText(AChoices, C_KIND_ACTION_RELATION, TJsonHelper.Int(ARow, 'RelationID'));
+  Result := JoinText(Result, C_SEPARATOR, ChoiceText(AChoices, C_KIND_BOARD, TJsonHelper.Int(ARow, 'BoardID')));
+  Result := JoinText(Result, C_SEPARATOR,
+    ChoiceText(AChoices, C_KIND_ACTION_OPTION, TJsonHelper.Int(ARow, 'OptionID')));
+  Result := JoinText(Result, C_SEPARATOR, LLimit);
+  Result := JoinText(Result, C_SEPARATOR, StayPayText(ARow));
+end;
+
+end.

@@ -37,12 +37,22 @@ object frmContracts: TfrmContracts
     object lblInfo: TLabel
       Left = 420
       Top = 20
-      Width = 336
+      Width = 226
       Height = 17
       Alignment = taRightJustify
       Anchors = [akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
+    end
+    object btnReports: TButton
+      Left = 660
+      Top = 14
+      Width = 100
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Reports'
+      TabOrder = 3
+      OnClick = btnReportsClick
     end
     object btnDeleted: TButton
       Left = 770

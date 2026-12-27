@@ -13,18 +13,15 @@ uses
   Vcl.ExtCtrls,
   Vcl.ComCtrls,
   Vcl.Grids,
+  uContractTexts,
   uRecordGrid,
   uStatePanel,
   uViewState,
   fContractYield;
 
 type
-  /// Sunucunun verdiği seçim listesi satırı (Sql\093 GetContractsList @View 1).
-  TContractChoice = record
-    Kind: string;
-    ID: Integer;
-    Name: string;
-  end;
+  /// Seçim listesi satırı; ayrı birimdedir ki raporlar da kullansın.
+  TContractChoice = uContractTexts.TContractChoice;
 
   TContractItems = TObjectList<TJSONObject>;
 
@@ -39,17 +36,20 @@ type
   /// kontrat listesi:
   /// arama, sezon, operatör, kullanım ve durum süzgeçleri, sunucuda sayfalama. Altta seçili kontratın bilgileri:
   /// General, Revisions, Periods, Rooms, Prices, Actions, Yield Management (fContractYield), Contract Sharing ve
-  /// Cancellation Terms sekmeleri; Periods, Rooms, Rates, Actions ve Yield formları ekranı kendi sekmesiyle açar. Special Offers da Actions sekmesidir, yalnızca
-  /// SPO'ları listeler. Dönemler, odalar ve fiyatlar seçili revizyonun; kişi kombinasyonları ve operatör payları seçili
-  /// odanındır. Aksiyonlar revizyona değil kontrata bağlıdır.
+  /// Cancellation Terms sekmeleri; Periods, Rooms, Rates, Actions ve Yield formları ekranı kendi sekmesiyle açar.
+  /// Special Offers da Actions sekmesidir, yalnızca SPO'ları listeler. Dönemler, odalar ve fiyatlar seçili
+  /// revizyonun; kişi kombinasyonları ve operatör payları seçili odanındır.
+  /// Aksiyonlar revizyona değil kontrata bağlıdır.
   /// Copy Contract seçili kontrattan yeni taslak (fContractCopy; Sql\115), New Revision ona yeni bir fiyat revizyonu
-  /// açar (fContractRevision; Sql\093); Deleted Contracts silineni geri alır (fDeletedContracts; Sql\116). Bunların
-  /// dışında ekran görüntüler: kontrat girişi geçişe kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi, bu üç
-  /// iş dahil, 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
+  /// açar (fContractRevision; Sql\093); Deleted Contracts silineni geri alır (fDeletedContracts; Sql\116); Reports
+  /// kontrat raporlarını açar (fContractReports; Sql\117). Bunların dışında ekran görüntüler: kontrat girişi
+  /// geçişe kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi, bu işler dahil,
+  /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
   TfrmContracts = class(TForm)
     pnlHeader: TPanel;
     lblTitle: TLabel;
     lblInfo: TLabel;
+    btnReports: TButton;
     btnDeleted: TButton;
     btnCopy: TButton;
     btnRefresh: TButton;
@@ -119,6 +119,7 @@ type
     procedure btnNextClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
+    procedure btnReportsClick(Sender: TObject);
     procedure btnRevisionClick(Sender: TObject);
     procedure cmbRevisionChange(Sender: TObject);
     procedure edtSearchChange(Sender: TObject);
@@ -179,7 +180,6 @@ type
     /// Yield sekmesi: günlük kontenjan, geçmişi ve kontenjan işlemleri.
     FYield: TfrmContractYield;
     procedure ActionSelected(Sender: TObject);
-    function ActionRuleText(ARow: TJSONObject): string;
     procedure ApplyAction(const AJson: string);
     procedure ApplyActions(const AJson: string; ASelectID: Integer);
     procedure ApplyRatePaxes(const AJson: string);
@@ -246,7 +246,8 @@ type
     /// Sayfa bu ekranda açılıyor mu: contracts tablosunun sayfaları (10239 - 10245 ve 10247).
     class function Supports(const AEntity: string): Boolean; static;
     /// Ekranı AParent içine gömülü açar; ARecordType sayfanın türüdür (2 = Periods, 3 = Rooms, 4 = Prices, 5 ve
-    /// 6 = Actions, 7 = Yield sekmesiyle). Dönen formun sahibi AParent'tır; çağıran, Busy True iken formu serbest bırakmamalıdır.
+    /// 6 = Actions, 7 = Yield sekmesiyle). Dönen formun sahibi AParent'tır; çağıran, Busy True iken formu
+    /// serbest bırakmamalıdır.
     class function CreateEmbedded(AParent: TWinControl; AFormID: Integer; ARecordType: Integer;
       const ATitle: string): TfrmContracts; static;
     procedure AfterConstruction; override;
@@ -272,6 +273,7 @@ uses
   uShortcuts,
   uUserGrants,
   fContractCopy,
+  fContractReports,
   fContractRevision,
   fDeletedContracts;
 
@@ -300,8 +302,6 @@ const
   C_TYPE_YIELD           = 7;
   // Aksiyonun türü, tutar türü ve uzun konaklama kuralı (Commons numaraları; Sql\102, 104).
   C_ACTION_SPECIAL_OFFER = 14116;
-  C_AMOUNT_PERCENT       = 14041;
-  C_RELATION_BETWEEN     = 13982;
   C_KEY_CONTRACT         = 'ContractID';
   C_FORM_CONTRACT_ENTRY  = 10240;   // Contract Entry: yeni kontratın, revizyonun ve geri almanın yetkisi
   C_VIEW_CHOICES         = 1;
@@ -329,8 +329,6 @@ const
   C_KIND_ACTION_CATEGORY    = 'ActionCategory';
   C_KIND_ACTION_APPLICATION = 'ActionApplication';
   C_KIND_ACTION_AFFECTING   = 'ActionAffecting';
-  C_KIND_ACTION_RELATION    = 'ActionRelation';
-  C_KIND_ACTION_OPTION      = 'ActionOption';
   C_KIND_ACTION_STATUS      = 'ActionStatus';
   C_FIELD_ITEMS          = 'items';
   C_FIELD_ITEM           = 'item';
@@ -347,8 +345,6 @@ const
   C_FIELD_CHILD_RATE     = 'ChildRate';
   C_FIELD_CONTRACT_ROOM  = 'ContractRoomID';
   C_FIELD_AMOUNT         = 'Amount';
-  C_FIELD_CHILD_AMOUNT   = 'ChildAmount';
-  C_FIELD_STAY_MAX       = 'DayAgeMax';
   C_FIELD_IS_BUYING      = 'IsBuying';
   C_FIELD_ALLOTMENT      = 'Allotment';
   C_FIELD_GUARANTEED     = 'Guaranteed';
@@ -373,7 +369,6 @@ const
   C_WIDTH_RATE_NAME      = 300;
   C_WIDTH_RATE_INFO      = 120;
   C_WIDTH_RATE_PERIOD    = 200;
-  C_FORMAT_PRICE         = '0.00#';
   C_MARK_MULTIPLY        = '*';
   C_MARK_MANUAL          = '!';
 
@@ -444,6 +439,7 @@ const
   C_CAP_BUYING           = 12386;   // Buying (Alış)
   C_CAP_SELLING          = 12387;   // Selling (Satış)
   C_CAP_PAYMENTS         = 14652;   // Payments (Ödemeler)
+  C_CAP_REPORTS          = 10573;   // Reports (Raporlar)
   C_CAP_PREVIOUS         = 10191;   // Previous (Önceki)
   C_CAP_NEXT             = 10189;   // Next (Sonraki)
   C_CAP_LOADING          = 23713;   // Loading... (035)
@@ -475,69 +471,12 @@ begin
   Result := YesNo(TJsonHelper.Int(ARow, AField) = C_FLAG_ON);
 end;
 
-// 0 "belirtilmedi" demektir ve boş gösterilir.
-function NumberText(ARow: TJSONObject; const AField: string): string;
-begin
-  Result := TJsonHelper.Str(ARow, AField);
-  if Result = '0' then
-    Result := '';
-end;
-
-function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;
-begin
-  Result := ALeft;
-  if (ALeft <> '') and (ARight <> '') then
-    Result := Result + ASeparator;
-  Result := Result + ARight;
-end;
-
 // Kapasite sınırları: "1 - 3"; ikisi aynıysa tek sayı.
 function LimitText(ARow: TJSONObject; const AName: string): string;
 begin
   Result := TJsonHelper.Str(ARow, AName + 'Max');
   if TJsonHelper.Str(ARow, AName + 'Min') <> Result then
     Result := TJsonHelper.Str(ARow, AName + 'Min') + ' - ' + Result;
-end;
-
-function PriceText(ARow: TJSONObject; const AField: string): string;
-begin
-  Result := FormatFloat(C_FORMAT_PRICE, StrToFloatDef(TJsonHelper.Str(ARow, AField), 0, TFormatSettings.Invariant),
-    TFormatSettings.Invariant);
-end;
-
-// Aksiyonun tutarı: "15 %" ya da "7.50 + 3.50" (yetişkin + çocuk). Yönünü "Affect to Rate" söyler.
-function ActionAmountText(ARow: TJSONObject): string;
-begin
-  Result := PriceText(ARow, C_FIELD_AMOUNT);
-  if TJsonHelper.Int(ARow, 'AmountTypeID') = C_AMOUNT_PERCENT then
-    Result := Result + ' %'
-  else if StrToFloatDef(TJsonHelper.Str(ARow, C_FIELD_CHILD_AMOUNT), 0, TFormatSettings.Invariant) <> 0 then
-    Result := Result + ' + ' + PriceText(ARow, C_FIELD_CHILD_AMOUNT);
-end;
-
-// "7 kal 6 öde" satırları ([{"Stay":7,"Pay":6}]): "7/6, 14/12".
-function StayPayText(ARow: TJSONObject): string;
-var
-  LIndex: Integer;
-  LItem: TJSONValue;
-  LRoot: TJSONValue;
-begin
-  Result := '';
-  LRoot  := TJSONObject.ParseJSONValue(TJsonHelper.Str(ARow, 'StayPay'));
-  try
-    if LRoot is TJSONArray then
-    begin
-      for LIndex := 0 to TJSONArray(LRoot).Count - 1 do
-      begin
-        LItem := TJSONArray(LRoot).Items[LIndex];
-        if LItem is TJSONObject then
-          Result := JoinText(Result, ', ', TJsonHelper.Str(TJSONObject(LItem), 'Stay') + '/' +
-            TJsonHelper.Str(TJSONObject(LItem), 'Pay'));
-      end;
-    end;
-  finally
-    LRoot.Free;
-  end;
 end;
 
 // Operatörün EB ödemesi: "30 % | 2026-12-31". Yanıtta operatörün alış ve satış satırları ayrıdır.
@@ -689,6 +628,7 @@ begin
   pnlRevisions.Visible     := btnCopy.Visible;
   btnDeleted.Caption       := TLocalizer.Text('Contracts.Deleted', 'Deleted Contracts');
   btnDeleted.Visible       := TUserGrants.Can(C_FORM_CONTRACT_ENTRY, gaDelete);
+  btnReports.Caption       := TLocalizer.Caption(C_CAP_REPORTS, 'Reports');
   btnPrevious.Hint         := TLocalizer.Caption(C_CAP_PREVIOUS, 'Previous');
   btnNext.Hint             := TLocalizer.Caption(C_CAP_NEXT, 'Next');
   FRevisions := TContractItems.Create(True);
@@ -882,6 +822,7 @@ begin
   btnCopy.Enabled     := LIdle and (FRecord <> nil);
   btnRevision.Enabled := btnCopy.Enabled;
   btnDeleted.Enabled  := LIdle;
+  btnReports.Enabled  := LIdle and (Length(FChoices) > 0);
   btnPrevious.Enabled := LIdle and (FPage > C_FIRST_PAGE);
   btnNext.Enabled     := LIdle and (FPage * C_PAGE_SIZE < FTotal);
 end;
@@ -1070,21 +1011,9 @@ begin
     Result := AIDs[ABox.ItemIndex];
 end;
 
-// Seçim listesinde olmayan (ör. pasif) kayıt numarasıyla gösterilir.
 function TfrmContracts.ChoiceName(const AKind: string; AID: Integer): string;
-var
-  LChoice: TContractChoice;
 begin
-  Result := '';
-  if AID = C_NO_ID then
-    Exit;
-  for LChoice in FChoices do
-  begin
-    if (LChoice.ID = AID) and (LChoice.Kind = AKind) then
-      Result := LChoice.Name;
-  end;
-  if Result = '' then
-    Result := '#' + IntToStr(AID);
+  Result := ChoiceText(FChoices, AKind, AID);
 end;
 
 { Liste }
@@ -1311,6 +1240,17 @@ begin
   if Busy then
     Exit;
   LContractID := TfrmDeletedContracts.Execute(FChoices);
+  if LContractID <> C_NO_ID then
+    FindContract(LContractID);
+end;
+
+procedure TfrmContracts.btnReportsClick(Sender: TObject);
+var
+  LContractID: Integer;
+begin
+  if Busy then
+    Exit;
+  LContractID := TfrmContractReports.Execute(FChoices);
   if LContractID <> C_NO_ID then
     FindContract(LContractID);
 end;
@@ -2037,25 +1977,6 @@ begin
 end;
 
 // Aksiyonun koşulu: kuralı, pansiyonu, seçeneği, gece (Senior'da yaş) sınırı ve "7/6" satırları.
-function TfrmContracts.ActionRuleText(ARow: TJSONObject): string;
-var
-  LLimit: string;
-begin
-  LLimit := NumberText(ARow, C_FIELD_STAY_MAX);
-  if LLimit <> '' then
-  begin
-    if TJsonHelper.Int(ARow, 'RelationID') = C_RELATION_BETWEEN then
-      LLimit := TJsonHelper.Str(ARow, 'DayAgeMin') + ' - ' + LLimit
-    else
-      LLimit := '>= ' + LLimit;
-  end;
-  Result := ChoiceName(C_KIND_ACTION_RELATION, TJsonHelper.Int(ARow, 'RelationID'));
-  Result := JoinText(Result, ' | ', ChoiceName(C_KIND_BOARD, TJsonHelper.Int(ARow, 'BoardID')));
-  Result := JoinText(Result, ' | ', ChoiceName(C_KIND_ACTION_OPTION, TJsonHelper.Int(ARow, 'OptionID')));
-  Result := JoinText(Result, ' | ', LLimit);
-  Result := JoinText(Result, ' | ', StayPayText(ARow));
-end;
-
 procedure TfrmContracts.ApplyActions(const AJson: string; ASelectID: Integer);
 var
   LItem: TJSONObject;
@@ -2082,7 +2003,7 @@ begin
           TJsonHelper.Str(LItem, C_FIELD_SALES_TO),
           ChoiceName(C_KIND_ACTION_APPLICATION, TJsonHelper.Int(LItem, 'ApplicationID')),
           ChoiceName(C_KIND_ACTION_AFFECTING, TJsonHelper.Int(LItem, 'AffectingID')), ActionAmountText(LItem),
-          ActionRuleText(LItem), TJsonHelper.Str(LItem, 'Calculation'), TJsonHelper.Str(LItem, 'RoomCount'),
+          ActionRuleText(LItem, FChoices), TJsonHelper.Str(LItem, 'Calculation'), TJsonHelper.Str(LItem, 'RoomCount'),
           TJsonHelper.Str(LItem, 'OperatorCount'), NumberText(LItem, 'ConflictCount'),
           TJsonHelper.Str(LItem, 'Notes')])];
       end;
