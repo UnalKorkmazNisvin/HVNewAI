@@ -14,8 +14,9 @@
               Aktarımdan sonraki deneme 0 fark gösterir (o arada eskide değişenler dışında).
    Kapsam   : girişi @FirstDate'te ya da sonra olan etkin rezervasyonlar (varsayılan 01.01.2026) ve daha önce
               aktarılmış olanlar.
-   Alınmayan: - operatörü ya da oteli bu sistemde olmayan kayıt (2. sonuçta listelenir); eksik operatörler 129 ile
-                taşınır
+   Müşteri  : eski Pas Transfer ekranı transfer firmasının CompanyID'sini OperatorID ve AgentID'ye yazar. ServiceID
+              100546 olan kayıtta bu numara CompanyID'ye alınır, OperatorID NULL, AgentID 0 olur.
+   Alınmayan: - operatörü, firması ya da oteli bu sistemde olmayan kayıt (2. sonuçta listelenir)
               - değişiklikten kalan iptal kopyası: aynı rezervasyonun etkin bir satırını gösteren iptal oda satırı
               - notlar, transfer planı, mail ve teyit durumu, kilitler (sonraki aşamalar)
    Çeviri   : Hotels satırı bir odadır; Rooms > 1 olan satır tek oda olarak gelir ve listelenir. Saatler UTC'ye
@@ -44,6 +45,7 @@ BEGIN
 
     DECLARE @FirstNewID  int         = 2000000001;    -- 127
     DECLARE @ExtraOffset int         = 1000000000;    -- KeepsExtra numaraları Keeps ile çakışmasın
+    DECLARE @PasTransfer int         = 100546;        -- ServiceID: OperatorID'de transfer firması durur
     DECLARE @Terminal    varchar(60) = 'IMPORT';
     DECLARE @Zone        varchar(40) = 'Turkey Standard Time';
     DECLARE @Today       date        = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC'
@@ -71,7 +73,10 @@ BEGIN
 
         /* ---------- Kapsamdaki rezervasyonlar; Skip dolu ise alınmaz ---------- */
         SELECT B.[BookingID], B.[OperatorID], B.[ArrivalDate],
-               CONVERT(varchar(40), CASE WHEN O.[OperatorID] IS NULL THEN 'OperatorMissing'
+               CONVERT(varchar(40), CASE WHEN B.[ServiceID] = @PasTransfer AND P.[CompanyID] IS NULL
+                                              THEN 'CompanyMissing'
+                                         WHEN B.[ServiceID] <> @PasTransfer AND O.[OperatorID] IS NULL
+                                              THEN 'OperatorMissing'
                                          WHEN C.[CommonID] IS NULL THEN 'ServiceMissing'
                                          WHEN B.[SoldDate] IS NULL OR B.[DepartureDate] IS NULL
                                               OR B.[ArrivalDate] > B.[DepartureDate] THEN 'BookingDatesInvalid'
@@ -81,6 +86,8 @@ BEGIN
         FROM   [HAPPYBOOKS].[books].[Bookings] AS B
                LEFT JOIN [common].[Operators] AS O
                       ON O.[OperatorID] = B.[OperatorID]
+               LEFT JOIN [common].[Company] AS P
+                      ON P.[CompanyID] = B.[OperatorID]
                LEFT JOIN [system].[Commons] AS C
                       ON C.[CommonID] = B.[ServiceID]
         WHERE  B.[IsActive] = 1
@@ -93,7 +100,9 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM #Scope AS S WHERE S.[Skip] IS NULL)
             EXECUTE [system].[RaiseError] 422, 0, N'The old system has no booking in scope. Nothing was imported.';
 
-        SELECT B.[BookingID], B.[OperatorID], B.[AgentID],
+        SELECT B.[BookingID], IIF(B.[ServiceID] = @PasTransfer, NULL, B.[OperatorID]) AS [OperatorID],
+               IIF(B.[ServiceID] = @PasTransfer, B.[OperatorID], NULL) AS [CompanyID],
+               IIF(B.[ServiceID] = @PasTransfer, 0, B.[AgentID]) AS [AgentID],
                CONVERT(varchar(40), TRIM(ISNULL(B.[Voucher], ''))) COLLATE DATABASE_DEFAULT AS [Voucher],
                B.[SoldDate], B.[ArrivalDate], B.[DepartureDate], M.[GeographicID] AS [MarketID],
                G.[GeographicID] AS [CountryID], B.[ServiceID], ISNULL(K.[CaptionID], 10018) AS [ChannelID],
@@ -359,16 +368,17 @@ BEGIN
 
         /* ==================== Gözden geçirilecekler ==================== */
         INSERT INTO @Warnings ([Kind], [Rows], [Detail])
-        SELECT 'OperatorMissing', COUNT(*),
-               CONCAT(N'Operator ', S.[OperatorID], N' has no card here; its bookings were skipped, e.g. booking ',
+        SELECT S.[Skip], COUNT(*),
+               CONCAT(IIF(S.[Skip] = 'CompanyMissing', N'Company ', N'Operator '), S.[OperatorID],
+                      N' has no card here; its bookings were skipped, e.g. booking ',
                       MAX(S.[BookingID]), N'.')
         FROM   #Scope AS S
-        WHERE  S.[Skip] = 'OperatorMissing'
-        GROUP BY S.[OperatorID]
+        WHERE  S.[Skip] IN ('OperatorMissing', 'CompanyMissing')
+        GROUP BY S.[Skip], S.[OperatorID]
         UNION ALL
         SELECT S.[Skip], COUNT(*), CONCAT(N'The bookings were skipped, e.g. booking ', MAX(S.[BookingID]), N'.')
         FROM   #Scope AS S
-        WHERE  S.[Skip] <> 'OperatorMissing'
+        WHERE  S.[Skip] NOT IN ('OperatorMissing', 'CompanyMissing')
         GROUP BY S.[Skip]
         UNION ALL
         SELECT S.[Skip], COUNT(*), CONCAT(N'The rooms were skipped, e.g. booking ', MAX(S.[BookingID]), N'.')
@@ -436,30 +446,32 @@ BEGIN
         INSERT INTO @Counts VALUES ('Bookings', 'Deleted', @@ROWCOUNT);
 
         UPDATE T
-        SET    [OperatorID] = S.[OperatorID], [AgentID] = S.[AgentID], [Voucher] = S.[Voucher],
-               [SoldDate] = S.[SoldDate], [ArrivalDate] = S.[ArrivalDate], [DepartureDate] = S.[DepartureDate],
-               [MarketID] = S.[MarketID], [CountryID] = S.[CountryID], [ServiceID] = S.[ServiceID],
-               [ChannelID] = S.[ChannelID], [Status] = S.[Status], [CancelledOn] = S.[CancelledOn],
-               [CreatedBy] = S.[CreatedBy], [CreatedTerminal] = S.[CreatedTerminal], [CreatedAt] = S.[CreatedAt],
-               [Active] = 1, [UpdatedBy] = 0, [UpdatedTerminal] = @Terminal, [UpdatedAt] = SYSUTCDATETIME()
+        SET    [OperatorID] = S.[OperatorID], [CompanyID] = S.[CompanyID], [AgentID] = S.[AgentID],
+               [Voucher] = S.[Voucher], [SoldDate] = S.[SoldDate], [ArrivalDate] = S.[ArrivalDate],
+               [DepartureDate] = S.[DepartureDate], [MarketID] = S.[MarketID], [CountryID] = S.[CountryID],
+               [ServiceID] = S.[ServiceID], [ChannelID] = S.[ChannelID], [Status] = S.[Status],
+               [CancelledOn] = S.[CancelledOn], [CreatedBy] = S.[CreatedBy], [CreatedTerminal] = S.[CreatedTerminal],
+               [CreatedAt] = S.[CreatedAt], [Active] = 1, [UpdatedBy] = 0, [UpdatedTerminal] = @Terminal,
+               [UpdatedAt] = SYSUTCDATETIME()
         FROM   [booking].[Bookings] AS T
                INNER JOIN #Bookings AS S
                        ON S.[BookingID] = T.[BookingID]
-        WHERE  NOT EXISTS (SELECT T.[OperatorID], T.[AgentID], T.[Voucher], T.[SoldDate], T.[ArrivalDate],
-                                  T.[DepartureDate], T.[MarketID], T.[CountryID], T.[ServiceID], T.[ChannelID],
-                                  T.[Status], T.[CancelledOn], T.[CreatedBy], T.[CreatedTerminal], T.[CreatedAt],
-                                  T.[Active]
+        WHERE  NOT EXISTS (SELECT T.[OperatorID], T.[CompanyID], T.[AgentID], T.[Voucher], T.[SoldDate],
+                                  T.[ArrivalDate], T.[DepartureDate], T.[MarketID], T.[CountryID], T.[ServiceID],
+                                  T.[ChannelID], T.[Status], T.[CancelledOn], T.[CreatedBy], T.[CreatedTerminal],
+                                  T.[CreatedAt], T.[Active]
                            INTERSECT
-                           SELECT S.[OperatorID], S.[AgentID], S.[Voucher], S.[SoldDate], S.[ArrivalDate],
-                                  S.[DepartureDate], S.[MarketID], S.[CountryID], S.[ServiceID], S.[ChannelID],
-                                  S.[Status], S.[CancelledOn], S.[CreatedBy], S.[CreatedTerminal], S.[CreatedAt], 1);
+                           SELECT S.[OperatorID], S.[CompanyID], S.[AgentID], S.[Voucher], S.[SoldDate],
+                                  S.[ArrivalDate], S.[DepartureDate], S.[MarketID], S.[CountryID], S.[ServiceID],
+                                  S.[ChannelID], S.[Status], S.[CancelledOn], S.[CreatedBy], S.[CreatedTerminal],
+                                  S.[CreatedAt], 1);
         INSERT INTO @Counts VALUES ('Bookings', 'Updated', @@ROWCOUNT);
 
         INSERT INTO [booking].[Bookings]
-               ([BookingID], [OperatorID], [AgentID], [Voucher], [SoldDate], [ArrivalDate], [DepartureDate],
-                [MarketID], [CountryID], [ServiceID], [ChannelID], [Status], [CancelledOn], [CreatedBy],
-                [CreatedTerminal], [CreatedAt], [UpdatedTerminal])
-        SELECT S.[BookingID], S.[OperatorID], S.[AgentID], S.[Voucher], S.[SoldDate], S.[ArrivalDate],
+               ([BookingID], [OperatorID], [CompanyID], [AgentID], [Voucher], [SoldDate], [ArrivalDate],
+                [DepartureDate], [MarketID], [CountryID], [ServiceID], [ChannelID], [Status], [CancelledOn],
+                [CreatedBy], [CreatedTerminal], [CreatedAt], [UpdatedTerminal])
+        SELECT S.[BookingID], S.[OperatorID], S.[CompanyID], S.[AgentID], S.[Voucher], S.[SoldDate], S.[ArrivalDate],
                S.[DepartureDate], S.[MarketID], S.[CountryID], S.[ServiceID], S.[ChannelID], S.[Status],
                S.[CancelledOn], S.[CreatedBy], S.[CreatedTerminal], S.[CreatedAt], @Terminal
         FROM   #Bookings AS S

@@ -4,7 +4,7 @@
    Tekrar çalıştırılabilir. Önce 093, 096 ve 126 çalışmış olmalıdır. Bu script yalnızca tabloları kurar: kayıt
    yordamları 2. aşamadadır, eski rezervasyonlar 128 ile gelir.
 
-   Tablolar: [booking].[Bookings]            kapak: operatör, voucher, satış tarihi, kanal, durum
+   Tablolar: [booking].[Bookings]            kapak: operatör ya da firma, voucher, satış tarihi, kanal, durum
              [booking].[BookingRooms]        satır başına BİR oda: otel, oda, pansiyon, tarihler, kişi sayısı
              [booking].[BookingRoomNights]   konaklanan gece başına alış ve satış
              [booking].[BookingAmounts]      tutarlar; satış gününün kuru satırda durur
@@ -12,6 +12,8 @@
              [booking].[BookingRoomGuests]   odada kalan misafirler
              [booking].[BookingFlights]      uçuşlar
              [booking].[BookingFlightGuests] uçuştaki misafirler
+   Müşteri : OperatorID ile CompanyID'den tam biri doludur. CompanyID yalnızca başka bir transfer firmasından alınan
+             transferlerdedir (ServiceID 100546, Pas Transfer); firmanın kartı [common].[Company]'dedir.
    Status  : 1 kesin, 2 istek, 3 iptal, 4 test, 5 opsiyon (OptionUntil zorunlu)
    Channel : ChannelID 10018 elle, 10019 dosya aktarımı, 10020 online, 23283 Labor, 23284 Truva
    TypeID  : tutarın türü, eski Keeps.Type: 101 alış, 201 satış, 999 operatörün gönderdiği satış, 530 transfer,
@@ -48,7 +50,8 @@ IF OBJECT_ID(N'[booking].[Bookings]', N'U') IS NULL
     CREATE TABLE [booking].[Bookings]
     (
         [BookingID]        int            NOT NULL DEFAULT (NEXT VALUE FOR [booking].[BookingID]),
-        [OperatorID]       int            NOT NULL,
+        [OperatorID]       int            NULL,
+        [CompanyID]        int            NULL,          -- Pas Transfer'i gönderen firma; o zaman OperatorID NULL
         [AgentID]          int            NOT NULL DEFAULT ((0)),
         [Voucher]          varchar(40)    NOT NULL DEFAULT (''),
         [SoldDate]         date           NOT NULL,
@@ -74,6 +77,8 @@ IF OBJECT_ID(N'[booking].[Bookings]', N'U') IS NULL
         CONSTRAINT [PK_booking_Bookings] PRIMARY KEY CLUSTERED ([BookingID]) WITH (DATA_COMPRESSION = PAGE),
         CONSTRAINT [FK_booking_Bookings_Operators] FOREIGN KEY ([OperatorID])
             REFERENCES [common].[Operators] ([OperatorID]),
+        CONSTRAINT [FK_booking_Bookings_Company] FOREIGN KEY ([CompanyID])
+            REFERENCES [common].[Company] ([CompanyID]),
         CONSTRAINT [FK_booking_Bookings_Market] FOREIGN KEY ([MarketID])
             REFERENCES [system].[Geographics] ([GeographicID]),
         CONSTRAINT [FK_booking_Bookings_Country] FOREIGN KEY ([CountryID])
@@ -82,6 +87,9 @@ IF OBJECT_ID(N'[booking].[Bookings]', N'U') IS NULL
             REFERENCES [system].[Commons] ([CommonID]),
         CONSTRAINT [FK_booking_Bookings_Channel] FOREIGN KEY ([ChannelID])
             REFERENCES [system].[Captions] ([CaptionID]),
+        CONSTRAINT [CK_booking_Bookings_Customer]
+            CHECK (([OperatorID] IS NOT NULL AND [CompanyID] IS NULL)
+                   OR ([OperatorID] IS NULL AND [CompanyID] IS NOT NULL)),
         CONSTRAINT [CK_booking_Bookings_Dates] CHECK ([ArrivalDate] <= [DepartureDate]),
         CONSTRAINT [CK_booking_Bookings_Status]
             CHECK ([Status] BETWEEN 1 AND 5 AND ([Status] <> 5 OR [OptionUntil] IS NOT NULL)),
@@ -91,6 +99,7 @@ IF OBJECT_ID(N'[booking].[Bookings]', N'U') IS NULL
             WITH (DATA_COMPRESSION = PAGE),
         INDEX [IX_booking_Bookings_Sold] ([SoldDate], [OperatorID]) INCLUDE ([Status], [Active])
             WITH (DATA_COMPRESSION = PAGE),
+        INDEX [IX_booking_Bookings_Company] ([CompanyID], [ArrivalDate]) WHERE [CompanyID] IS NOT NULL,
         INDEX [IX_booking_Bookings_Option] ([OptionUntil]) WHERE [Status] = 5 AND [Active] = 1,
         PERIOD FOR SYSTEM_TIME ([ValidFrom], [ValidTo])
     )

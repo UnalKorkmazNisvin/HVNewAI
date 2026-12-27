@@ -24,6 +24,7 @@ DECLARE @Results TABLE
 );
 DECLARE @FirstNewID  int  = 2000000001;
 DECLARE @ExtraOffset int  = 1000000000;
+DECLARE @PasTransfer int  = 100546;    -- ServiceID: eskinin OperatorID'sinde transfer firması durur
 DECLARE @FirstDate   date = '20260101';
 DECLARE @RatesTo     date = [system].[ExchangeRatesReadyTo]();
 DECLARE @Message     nvarchar(4000);
@@ -36,13 +37,16 @@ WHERE  T.[BookingID] < @FirstNewID
 AND    T.[Active] = 1;
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
-SELECT N'Every booking in scope is here or its operator has no card', N'0 without a reason',
+SELECT N'Every booking in scope is here or its operator or company has no card', N'0 without a reason',
        CONCAT(COUNT(*), N' without a reason', N', e.g. ' + CONVERT(nvarchar(20), MAX(B.[BookingID]))),
        IIF(COUNT(*) = 0, 1, 0)
 FROM   [HAPPYBOOKS].[books].[Bookings] AS B
 WHERE  B.[IsActive] = 1
 AND    B.[ArrivalDate] >= @FirstDate
-AND    EXISTS (SELECT 1 FROM [common].[Operators] AS O WHERE O.[OperatorID] = B.[OperatorID])
+AND  ((B.[ServiceID] <> @PasTransfer
+       AND EXISTS (SELECT 1 FROM [common].[Operators] AS O WHERE O.[OperatorID] = B.[OperatorID]))
+      OR (B.[ServiceID] = @PasTransfer
+          AND EXISTS (SELECT 1 FROM [common].[Company] AS P WHERE P.[CompanyID] = B.[OperatorID])))
 AND    NOT EXISTS (SELECT 1 FROM [booking].[Bookings] AS T WHERE T.[BookingID] = B.[BookingID] AND T.[Active] = 1);
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
@@ -55,9 +59,12 @@ FROM   [booking].[Bookings] AS T
               AND B.[IsActive] = 1
 WHERE  T.[BookingID] < @FirstNewID
 AND    T.[Active] = 1
-AND    NOT EXISTS (SELECT T.[OperatorID], T.[SoldDate], T.[ArrivalDate], T.[DepartureDate], T.[Status]
+AND    NOT EXISTS (SELECT T.[OperatorID], T.[CompanyID], T.[SoldDate], T.[ArrivalDate], T.[DepartureDate],
+                          T.[Status]
                    INTERSECT
-                   SELECT B.[OperatorID], B.[SoldDate], B.[ArrivalDate], B.[DepartureDate], B.[Status]);
+                   SELECT IIF(B.[ServiceID] = @PasTransfer, NULL, B.[OperatorID]),
+                          IIF(B.[ServiceID] = @PasTransfer, B.[OperatorID], NULL), B.[SoldDate], B.[ArrivalDate],
+                          B.[DepartureDate], B.[Status]);
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Every active room is here or its hotel has no card', N'0 without a reason',
