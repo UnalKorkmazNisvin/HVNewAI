@@ -82,7 +82,8 @@ type
     function TryValidate(out AMessage: string): Boolean;
     function HasChanges: Boolean;
     /// Satırları gösterilmiş panelin penceresini, kalan yeri dolduran kolonun en uzun metni kesilmeyecek kadar
-    /// genişletir. Pencere ekranın çalışma alanını aşmaz; panel genişliğini pencereyle birlikte değiştirmelidir.
+    /// genişletir ve ana pencerenin ortasına koyar. Pencere ekranın çalışma alanından taşmaz; panel genişliğini
+    /// pencereyle birlikte değiştirmelidir.
     procedure FitForm(AForm: TForm);
     property Fields: TArray<TTickField> read FDefs;
     property Rows: TObjectList<TTickRow> read FRows;
@@ -433,6 +434,7 @@ end;
 procedure TContractTickPanel.FitForm(AForm: TForm);
 var
   LArea: TRect;
+  LCenter: TPoint;
   LCol: Integer;
   LMissing: Integer;
   LNeed: Integer;
@@ -455,11 +457,19 @@ begin
         FGrid.ColWidths[LCol];
     end;
   end;
-  LArea := Screen.WorkAreaRect;
+  LArea   := Screen.WorkAreaRect;
+  LCenter := LArea.CenterPoint;
   if Application.MainForm <> nil then
-    LArea := Application.MainForm.Monitor.WorkareaRect;
+  begin
+    LArea   := Application.MainForm.Monitor.WorkareaRect;
+    LCenter := Application.MainForm.BoundsRect.CenterPoint;
+  end;
   AForm.Width  := Min(AForm.Width + Max(0, LMissing), LArea.Width);
   AForm.Height := Min(AForm.Height, LArea.Height);
+  // poMainFormCenter, kenara dayalı ana pencerede formu ekrandan taşırır.
+  AForm.Position := poDesigned;
+  AForm.Left     := Max(LArea.Left, Min(LCenter.X - AForm.Width div 2, LArea.Right - AForm.Width));
+  AForm.Top      := Max(LArea.Top, Min(LCenter.Y - AForm.Height div 2, LArea.Bottom - AForm.Height));
 end;
 
 end.

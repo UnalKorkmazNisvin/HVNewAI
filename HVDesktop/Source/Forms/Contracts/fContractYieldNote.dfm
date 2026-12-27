@@ -6,7 +6,7 @@ object frmContractYieldNote: TfrmContractYieldNote
   ClientHeight = 646
   ClientWidth = 1180
   Color = clBtnFace
-  Constraints.MinHeight = 480
+  Constraints.MinHeight = 600
   Constraints.MinWidth = 900
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
