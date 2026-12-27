@@ -29,7 +29,7 @@ type
   TContractItems = TObjectList<TJSONObject>;
 
 const
-  /// Kopyalama penceresine verilen seçim listesine eklenen tür: kaynağın revizyonları (fContractCopy).
+  /// Kopyalama ve revizyon pencerelerine verilen seçim listesindeki tür: kontratın revizyonları.
   C_KIND_REVISION = 'Revision';
 
 type
@@ -42,13 +42,15 @@ type
   /// Cancellation Terms sekmeleri; Periods, Rooms, Rates, Actions ve Yield formları ekranı kendi sekmesiyle açar. Special Offers da Actions sekmesidir, yalnızca
   /// SPO'ları listeler. Dönemler, odalar ve fiyatlar seçili revizyonun; kişi kombinasyonları ve operatör payları seçili
   /// odanındır. Aksiyonlar revizyona değil kontrata bağlıdır.
-  /// Copy Contract seçili kontrattan yeni taslak açar (fContractCopy; Sql\115). Bunun dışında ekran görüntüler:
-  /// kontrat girişi geçişe kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi, kopyalama dahil,
-  /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
+  /// Copy Contract seçili kontrattan yeni taslak (fContractCopy; Sql\115), New Revision ona yeni bir fiyat revizyonu
+  /// açar (fContractRevision; Sql\093); Deleted Contracts silineni geri alır (fDeletedContracts; Sql\116). Bunların
+  /// dışında ekran görüntüler: kontrat girişi geçişe kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi, bu üç
+  /// iş dahil, 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
   TfrmContracts = class(TForm)
     pnlHeader: TPanel;
     lblTitle: TLabel;
     lblInfo: TLabel;
+    btnDeleted: TButton;
     btnCopy: TButton;
     btnRefresh: TButton;
     pnlFilter: TPanel;
@@ -69,6 +71,8 @@ type
     grdGeneral: TDrawGrid;
     mmoCountries: TMemo;
     tabRevisions: TTabSheet;
+    pnlRevisions: TPanel;
+    btnRevision: TButton;
     grdRevisions: TDrawGrid;
     mmoRemarks: TMemo;
     tabPeriods: TTabSheet;
@@ -111,9 +115,11 @@ type
     lblViewOnly: TLabel;
     tmrSearch: TTimer;
     procedure btnCopyClick(Sender: TObject);
+    procedure btnDeletedClick(Sender: TObject);
     procedure btnNextClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
+    procedure btnRevisionClick(Sender: TObject);
     procedure cmbRevisionChange(Sender: TObject);
     procedure edtSearchChange(Sender: TObject);
     procedure FormResize(Sender: TObject);
@@ -137,6 +143,8 @@ type
     FRecord: TJSONObject;
     /// Liste okununca seçilecek kontrat (yeni açılan kopya).
     FSelectID: Integer;
+    /// Kontrat okununca seçilecek revizyon (yeni açılan revizyon).
+    FSelectRevisionID: Integer;
     FRevisions: TContractItems;
     FPeriods: TContractItems;
     FRooms: TContractItems;
@@ -203,6 +211,7 @@ type
     function ReadItems(ARoot: TJSONValue; const AName: string): TContractItems;
     procedure RateSelected(Sender: TObject);
     procedure RetryList(Sender: TObject);
+    function RevisionChoices: TArray<TContractChoice>;
     procedure RevisionSelected(Sender: TObject);
     procedure RoomSelected(Sender: TObject);
     procedure RunRequest(const AWork: TFunc<string>; const ADone: TProc<string, string>);
@@ -262,7 +271,9 @@ uses
   uNavPane,
   uShortcuts,
   uUserGrants,
-  fContractCopy;
+  fContractCopy,
+  fContractRevision,
+  fDeletedContracts;
 
 const
   C_ENTITY_CONTRACTS     = 'contracts';
@@ -292,7 +303,7 @@ const
   C_AMOUNT_PERCENT       = 14041;
   C_RELATION_BETWEEN     = 13982;
   C_KEY_CONTRACT         = 'ContractID';
-  C_FORM_CONTRACT_ENTRY  = 10240;   // Contract Entry: yeni kontratın yetkisi
+  C_FORM_CONTRACT_ENTRY  = 10240;   // Contract Entry: yeni kontratın, revizyonun ve geri almanın yetkisi
   C_VIEW_CHOICES         = 1;
   C_NO_ID                = 0;
   C_FIRST_PAGE           = 1;
@@ -652,6 +663,7 @@ begin
   TNavPane.ColorPanel(pnlHeader, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlFilter, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlDetail, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlRevisions, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlPeriodRevision, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRoomRevision, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRoom, C_NAV_COLOR_CONTENT);
@@ -673,6 +685,10 @@ begin
     '* multiplier of the period, ! price typed by hand');
   btnCopy.Caption          := TLocalizer.Text('Contracts.Copy', 'Copy Contract');
   btnCopy.Visible          := TUserGrants.Can(C_FORM_CONTRACT_ENTRY, gaCreate);
+  btnRevision.Caption      := TLocalizer.Text('Contracts.NewRevision', 'New Revision');
+  pnlRevisions.Visible     := btnCopy.Visible;
+  btnDeleted.Caption       := TLocalizer.Text('Contracts.Deleted', 'Deleted Contracts');
+  btnDeleted.Visible       := TUserGrants.Can(C_FORM_CONTRACT_ENTRY, gaDelete);
   btnPrevious.Hint         := TLocalizer.Caption(C_CAP_PREVIOUS, 'Previous');
   btnNext.Hint             := TLocalizer.Caption(C_CAP_NEXT, 'Next');
   FRevisions := TContractItems.Create(True);
@@ -864,6 +880,8 @@ begin
   LIdle := not Busy;
   btnRefresh.Enabled  := LIdle;
   btnCopy.Enabled     := LIdle and (FRecord <> nil);
+  btnRevision.Enabled := btnCopy.Enabled;
+  btnDeleted.Enabled  := LIdle;
   btnPrevious.Enabled := LIdle and (FPage > C_FIRST_PAGE);
   btnNext.Enabled     := LIdle and (FPage * C_PAGE_SIZE < FTotal);
 end;
@@ -1234,32 +1252,67 @@ begin
     LoadRecord(FRecordID);
 end;
 
-// Seçili kontratın kopyası; kopyalama penceresi kaynağın revizyonlarını da seçim listesi olarak alır.
-procedure TfrmContracts.btnCopyClick(Sender: TObject);
+// Seçili kontratın revizyonları, FRevisions sırasıyla (ilk fiyat başta).
+function TfrmContracts.RevisionChoices: TArray<TContractChoice>;
 var
   LChoice: TContractChoice;
-  LChoices: TArray<TContractChoice>;
-  LFirstID: Integer;
   LItem: TJSONObject;
-  LNewID: Integer;
 begin
-  if Busy or (FRecord = nil) then
-    Exit;
-  LChoices := Copy(FChoices);
-  LFirstID := C_NO_ID;
+  Result := nil;
   for LItem in FRevisions do
   begin
     LChoice.Kind := C_KIND_REVISION;
     LChoice.ID   := TJsonHelper.Int(LItem, C_FIELD_REVISION_ID);
     LChoice.Name := Format('%s | %s - %s', [RevisionText(TJsonHelper.Int(LItem, C_FIELD_REVISION_NO)),
       TJsonHelper.Str(LItem, C_FIELD_DATE_FROM), TJsonHelper.Str(LItem, C_FIELD_DATE_TO)]);
-    LChoices := LChoices + [LChoice];
-    if TJsonHelper.Int(LItem, C_FIELD_REVISION_NO) = 0 then
-      LFirstID := LChoice.ID;
+    Result := Result + [LChoice];
   end;
-  LNewID := TfrmContractCopy.Execute(FRecord, LChoices, LFirstID);
+end;
+
+// Seçili kontratın kopyası; kopyalama penceresi kaynağın revizyonlarını da seçim listesi olarak alır.
+procedure TfrmContracts.btnCopyClick(Sender: TObject);
+var
+  LFirstID: Integer;
+  LItem: TJSONObject;
+  LNewID: Integer;
+begin
+  if Busy or (FRecord = nil) then
+    Exit;
+  LFirstID := C_NO_ID;
+  for LItem in FRevisions do
+  begin
+    if TJsonHelper.Int(LItem, C_FIELD_REVISION_NO) = 0 then
+      LFirstID := TJsonHelper.Int(LItem, C_FIELD_REVISION_ID);
+  end;
+  LNewID := TfrmContractCopy.Execute(FRecord, FChoices + RevisionChoices, LFirstID);
   if LNewID <> C_NO_ID then
     FindContract(LNewID);
+end;
+
+// Seçili kontrata yeni revizyon; kaynak olarak Revisions sekmesinde seçili revizyon önerilir.
+procedure TfrmContracts.btnRevisionClick(Sender: TObject);
+var
+  LNewID: Integer;
+begin
+  if Busy or (FRecord = nil) then
+    Exit;
+  LNewID := TfrmContractRevision.Execute(FRecord, FRevisions, RevisionChoices, FRevisionGrid.CurrentID);
+  if LNewID <> C_NO_ID then
+  begin
+    FSelectRevisionID := LNewID;
+    btnRefreshClick(Sender);
+  end;
+end;
+
+procedure TfrmContracts.btnDeletedClick(Sender: TObject);
+var
+  LContractID: Integer;
+begin
+  if Busy then
+    Exit;
+  LContractID := TfrmDeletedContracts.Execute(FChoices);
+  if LContractID <> C_NO_ID then
+    FindContract(LContractID);
 end;
 
 // Kontratı süzgeçlere takılmadan gösterir: liste onun numarasıyla aranır, okununca seçilir (ListLoaded).
@@ -1502,6 +1555,9 @@ var
   LSelectID: Integer;
 begin
   LSelectID := FRevisionGrid.CurrentID;
+  if FSelectRevisionID <> C_NO_ID then
+    LSelectID := FSelectRevisionID;
+  FSelectRevisionID := C_NO_ID;
   FreeAndNil(FRevisions);
   FRevisions := ReadItems(ARoot, C_PART_REVISIONS);
   LRows := nil;

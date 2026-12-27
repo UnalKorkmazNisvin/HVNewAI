@@ -19,7 +19,8 @@
              - Revizyonun konaklama tarihleri ilk fiyatın tarihleri içinde kalır; yayındaki revizyonların satış
                tarihleri birbiriyle çakışamaz (ilk fiyat bu karşılaştırmaya girmez).
              - Kaydedilen kontratın oteli değişmez. Satış kontratı bağlı olan alış kontratı silinemez.
-             - Dönemler ve odalar 096'dadır: yeni revizyon bir önceki revizyonun dönem ve odalarıyla başlar; revizyonun
+             - Dönemler ve odalar 096'dadır: yeni revizyon seçilen (yoksa bir önceki) revizyonun dönem, oda ve
+               fiyatlarıyla başlar; fiyatlar yüzdeyle değişebilir (115). Silineni geri alma 116'dadır. Revizyonun
                tarihi değişince dönemler yeni tarihlere uyar; paylaşım değişince odaların operatörleri güncellenir.
    Kayıt   : kontrat girişi 5. aşamaya kadar eski sistemdedir (karar 25.12.2026). [system].[SystemParameters]
              'ContractEntryOpen' = 0 iken Crud yordamları 422 döner; 1 olunca aktarım (094) çalışmaz.
@@ -1157,24 +1158,28 @@ END
 GO
 
 /* @Request: CREATE | UPDATE | DELETE. CREATE sıradaki revizyon numarasını alır; verilmeyen konaklama tarihleri ilk
-   fiyattan gelir. UPDATE'te NULL gelen alan değişmez. İlk fiyat (RevisionNo 0) silinemez (422). */
+   fiyattan gelir. UPDATE'te NULL gelen alan değişmez. İlk fiyat (RevisionNo 0) silinemez (422).
+   Yalnızca CREATE'te: @SourceRevisionID dönemleri, odaları ve fiyatları kopyalanacak revizyondur (verilmezse
+   sonuncusu); @PriceRate fiyatların değişim yüzdesidir (5 = yüzde 5 artar), -99 ile 900 arası (Sql\115). */
 CREATE OR ALTER PROCEDURE [contract].[CrudContractRevisions]
 (
-    @RevisionID   int,
-    @ContractID   int            = NULL,
-    @DateFrom     date           = NULL,
-    @DateTo       date           = NULL,
-    @SalesFrom    date           = NULL,
-    @SalesTo      date           = NULL,
-    @Signed       date           = NULL,
-    @Status       tinyint        = NULL,
-    @HotelStatus  tinyint        = NULL,
-    @Notes        nvarchar(400)  = NULL,
-    @Remarks      nvarchar(3200) = NULL,
-    @RowVersion   bigint         = NULL,
-    @UserId       int,
-    @UserTerminal varchar(60),
-    @Request      varchar(12)
+    @RevisionID       int,
+    @ContractID       int            = NULL,
+    @DateFrom         date           = NULL,
+    @DateTo           date           = NULL,
+    @SalesFrom        date           = NULL,
+    @SalesTo          date           = NULL,
+    @Signed           date           = NULL,
+    @Status           tinyint        = NULL,
+    @HotelStatus      tinyint        = NULL,
+    @Notes            nvarchar(400)  = NULL,
+    @Remarks          nvarchar(3200) = NULL,
+    @SourceRevisionID int            = NULL,
+    @PriceRate        numeric(7, 3)  = 0,
+    @RowVersion       bigint         = NULL,
+    @UserId           int,
+    @UserTerminal     varchar(60),
+    @Request          varchar(12)
 )
 AS
 BEGIN
@@ -1200,6 +1205,9 @@ BEGIN
 
     IF @Request = 'CREATE' AND (@SalesFrom IS NULL OR @SalesTo IS NULL)
         EXECUTE [system].[RaiseError] 400, 0, N'The sales dates are required.';
+
+    IF @Request = 'CREATE' AND @PriceRate NOT BETWEEN -99 AND 900
+        EXECUTE [system].[RaiseError] 400, 0, N'One of the values is too long or out of range.';
 
     BEGIN TRY
         BEGIN TRANSACTION;
@@ -1227,6 +1235,20 @@ BEGIN
             AND    R.[RevisionNo] = 0
             AND    R.[Active] = 1;
 
+            SET @SourceRevisionID = NULLIF(@SourceRevisionID, 0);
+            IF @SourceRevisionID IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM [contract].[ContractRevisions] AS R
+                               WHERE R.[RevisionID] = @SourceRevisionID AND R.[ContractID] = @ContractID
+                               AND   R.[Active] = 1)
+                EXECUTE [system].[RaiseError] 404, 0, N'Record not found.';
+
+            IF @SourceRevisionID IS NULL
+                SELECT TOP (1) @SourceRevisionID = R.[RevisionID]
+                FROM   [contract].[ContractRevisions] AS R
+                WHERE  R.[ContractID] = @ContractID
+                AND    R.[Active] = 1
+                ORDER BY R.[RevisionNo] DESC;
+
             -- Silinen revizyonun numarası yeniden kullanılmaz.
             SELECT @RowNo = MAX(R.[RevisionNo]) + 1
             FROM   [contract].[ContractRevisions] AS R
@@ -1242,7 +1264,17 @@ BEGIN
                     ISNULL(@Status, 3), ISNULL(@HotelStatus, 3), ISNULL(@Notes, N''), ISNULL(@Remarks, N''), @UserId,
                     @UserTerminal);
 
-            EXECUTE [contract].[CopyRevisionRows] @RevisionID, @UserId, @UserTerminal;
+            EXECUTE [contract].[CopyRevisionRows] @RevisionID, @UserId, @UserTerminal, @SourceRevisionID;
+
+            IF NOT EXISTS (SELECT 1 FROM [contract].[ContractPeriods] AS P
+                           WHERE P.[RevisionID] = @RevisionID AND P.[Active] = 1)
+               AND EXISTS (SELECT 1 FROM [contract].[ContractPeriods] AS P
+                           WHERE P.[RevisionID] = @SourceRevisionID AND P.[Active] = 1)
+                EXECUTE [system].[RaiseError] 422, 0,
+                    N'None of the periods of the source revision is within the new dates.';
+
+            IF ISNULL(@PriceRate, 0) <> 0
+                EXECUTE [contract].[ChangeRevisionPrices] @RevisionID, @PriceRate, @UserId, @UserTerminal;
         END
         ELSE
         BEGIN

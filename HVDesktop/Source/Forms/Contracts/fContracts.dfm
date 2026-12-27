@@ -35,14 +35,24 @@ object frmContracts: TfrmContracts
       ParentFont = False
     end
     object lblInfo: TLabel
-      Left = 500
+      Left = 420
       Top = 20
-      Width = 416
+      Width = 336
       Height = 17
       Alignment = taRightJustify
       Anchors = [akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
+    end
+    object btnDeleted: TButton
+      Left = 770
+      Top = 14
+      Width = 150
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Deleted Contracts'
+      TabOrder = 2
+      OnClick = btnDeletedClick
     end
     object btnCopy: TButton
       Left = 930
@@ -253,11 +263,29 @@ object frmContracts: TfrmContracts
       end
       object tabRevisions: TTabSheet
         Caption = 'Revisions'
-        object grdRevisions: TDrawGrid
+        object pnlRevisions: TPanel
           Left = 0
           Top = 0
           Width = 1192
-          Height = 272
+          Height = 41
+          Align = alTop
+          BevelOuter = bvNone
+          TabOrder = 0
+          object btnRevision: TButton
+            Left = 8
+            Top = 7
+            Width = 150
+            Height = 27
+            Caption = 'New Revision'
+            TabOrder = 0
+            OnClick = btnRevisionClick
+          end
+        end
+        object grdRevisions: TDrawGrid
+          Left = 0
+          Top = 41
+          Width = 1192
+          Height = 231
           Align = alClient
           BorderStyle = bsNone
           ColCount = 9
@@ -265,7 +293,7 @@ object frmContracts: TfrmContracts
           DefaultRowHeight = 26
           FixedCols = 0
           Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
-          TabOrder = 0
+          TabOrder = 1
         end
         object mmoRemarks: TMemo
           Left = 0
@@ -276,7 +304,7 @@ object frmContracts: TfrmContracts
           BorderStyle = bsNone
           ReadOnly = True
           ScrollBars = ssVertical
-          TabOrder = 1
+          TabOrder = 2
         end
       end
       object tabPeriods: TTabSheet

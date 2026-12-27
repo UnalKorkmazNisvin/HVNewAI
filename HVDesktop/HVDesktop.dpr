@@ -99,6 +99,8 @@ uses
   fContracts in 'Source\Forms\Contracts\fContracts.pas' {frmContracts},
   fContractYield in 'Source\Forms\Contracts\fContractYield.pas' {frmContractYield},
   fContractCopy in 'Source\Forms\Contracts\fContractCopy.pas' {frmContractCopy},
+  fContractRevision in 'Source\Forms\Contracts\fContractRevision.pas' {frmContractRevision},
+  fDeletedContracts in 'Source\Forms\Contracts\fDeletedContracts.pas' {frmDeletedContracts},
   fChannelEdit in 'Source\Forms\Workspace\fChannelEdit.pas' {frmChannelEdit},
   fChat in 'Source\Forms\Workspace\fChat.pas' {frmChat},
   fNotifications in 'Source\Forms\Workspace\fNotifications.pas' {frmNotifications},
