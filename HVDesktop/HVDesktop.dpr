@@ -99,6 +99,7 @@ uses
   fHotelFactsheets in 'Source\Forms\Common\fHotelFactsheets.pas' {frmHotelFactsheets},
   fContracts in 'Source\Forms\Contracts\fContracts.pas' {frmContracts},
   fContractYield in 'Source\Forms\Contracts\fContractYield.pas' {frmContractYield},
+  fContractAllotment in 'Source\Forms\Contracts\fContractAllotment.pas' {frmContractAllotment},
   fContractCopy in 'Source\Forms\Contracts\fContractCopy.pas' {frmContractCopy},
   fContractRevision in 'Source\Forms\Contracts\fContractRevision.pas' {frmContractRevision},
   fDeletedContracts in 'Source\Forms\Contracts\fDeletedContracts.pas' {frmDeletedContracts},

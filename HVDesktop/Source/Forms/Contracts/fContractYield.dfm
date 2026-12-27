@@ -101,7 +101,7 @@ object frmContractYield: TfrmContractYield
     Left = 0
     Top = 37
     Width = 1192
-    Height = 218
+    Height = 188
     Align = alClient
     BorderStyle = bsNone
     ColCount = 2
@@ -114,7 +114,7 @@ object frmContractYield: TfrmContractYield
   object splMain: TSplitter
     Cursor = crVSplit
     Left = 0
-    Top = 255
+    Top = 225
     Width = 1192
     Height = 5
     Align = alBottom
@@ -122,20 +122,99 @@ object frmContractYield: TfrmContractYield
   end
   object pgcBottom: TPageControl
     Left = 0
-    Top = 260
+    Top = 230
     Width = 1192
-    Height = 200
+    Height = 230
     ActivePage = tabActions
     Align = alBottom
     TabOrder = 2
     OnChange = FormResize
     object tabActions: TTabSheet
       Caption = 'Allotment Actions'
-      object grdActions: TDrawGrid
+      object pnlActions: TPanel
         Left = 0
         Top = 0
+        Width = 1184
+        Height = 35
+        Align = alTop
+        BevelOuter = bvNone
+        ShowCaption = False
+        TabOrder = 2
+        object lblReply: TLabel
+          Left = 476
+          Top = 9
+          Width = 130
+          Height = 17
+          Alignment = taRightJustify
+          Anchors = [akTop, akRight]
+          AutoSize = False
+          Caption = 'Reply of the Hotel'
+          EllipsisPosition = epEndEllipsis
+        end
+        object btnNewAction: TButton
+          Left = 8
+          Top = 4
+          Width = 110
+          Height = 27
+          Caption = 'New'
+          TabOrder = 0
+          OnClick = btnNewActionClick
+        end
+        object btnDeleteAction: TButton
+          Tag = 22585
+          Left = 126
+          Top = 4
+          Width = 110
+          Height = 27
+          Caption = 'Delete'
+          TabOrder = 1
+          OnClick = btnDeleteActionClick
+        end
+        object edtReply: TEdit
+          Left = 614
+          Top = 5
+          Width = 190
+          Height = 25
+          Anchors = [akTop, akRight]
+          MaxLength = 400
+          TabOrder = 2
+        end
+        object chkAllRows: TCheckBox
+          Left = 814
+          Top = 9
+          Width = 154
+          Height = 17
+          Anchors = [akTop, akRight]
+          Caption = 'All Waiting Rows'
+          TabOrder = 3
+          OnClick = chkAllRowsClick
+        end
+        object btnConfirm: TButton
+          Left = 974
+          Top = 4
+          Width = 100
+          Height = 27
+          Anchors = [akTop, akRight]
+          Caption = 'Confirm'
+          TabOrder = 4
+          OnClick = btnAnswerClick
+        end
+        object btnReject: TButton
+          Left = 1080
+          Top = 4
+          Width = 100
+          Height = 27
+          Anchors = [akTop, akRight]
+          Caption = 'Reject'
+          TabOrder = 5
+          OnClick = btnAnswerClick
+        end
+      end
+      object grdActions: TDrawGrid
+        Left = 0
+        Top = 35
         Width = 779
-        Height = 168
+        Height = 163
         Align = alClient
         BorderStyle = bsNone
         ColCount = 12
@@ -147,17 +226,17 @@ object frmContractYield: TfrmContractYield
       end
       object splItems: TSplitter
         Left = 779
-        Top = 0
+        Top = 35
         Width = 5
-        Height = 168
+        Height = 163
         Align = alRight
         OnMoved = FormResize
       end
       object grdItems: TDrawGrid
         Left = 784
-        Top = 0
+        Top = 35
         Width = 400
-        Height = 168
+        Height = 163
         Align = alRight
         BorderStyle = bsNone
         ColCount = 4
@@ -183,7 +262,7 @@ object frmContractYield: TfrmContractYield
         Left = 0
         Top = 17
         Width = 1184
-        Height = 151
+        Height = 181
         Align = alClient
         BorderStyle = bsNone
         ColCount = 8

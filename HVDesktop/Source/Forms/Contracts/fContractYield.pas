@@ -14,7 +14,9 @@ uses
   Vcl.ExtCtrls,
   Vcl.ComCtrls,
   Vcl.Grids,
-  uRecordGrid;
+  uRecordGrid,
+  uUserGrants,
+  fContractAllotment;
 
 type
   TYieldItems = TObjectList<TJSONObject>;
@@ -24,8 +26,9 @@ type
   /// Kontratın günlük kontenjanı ve satış durumu: fContracts'ın Yield Management sekmesi (form 10247; Sql\107). Üstte
   /// seçilen ayın oda x gün tablosu: bütün kontrat ya da bir operatör; gösterilen değer seçilir (kalan, kontenjan,
   /// satılan, release, minimum konaklama). Satışı kapalı gün kırmızı, odası kalmayan gün sarıdır. Altta kontratın
-  /// kontenjan işlemleri satırlarıyla ve tıklanan günün değişiklik geçmişi. Kontrat girişi eski sistemde olduğu sürece
-  /// yalnızca görüntüler. Web karşılığı: HVWeb\src\screens\contracts\ContractYield.tsx.
+  /// kontenjan işlemleri satırlarıyla ve tıklanan günün değişiklik geçmişi. İşlem buradan girilir (fContractAllotment),
+  /// süresi içinde silinir; bekleyen stop sale'e otelin yanıtı da buradan yazılır. Kontrat girişi eski sistemde olduğu
+  /// sürece ('ContractEntryOpen' = 0) kayıt kapalıdır. Web karşılığı: HVWeb\src\screens\contracts\ContractYield.tsx.
   TfrmContractYield = class(TForm)
     pnlTool: TPanel;
     lblOperator: TLabel;
@@ -40,14 +43,26 @@ type
     splMain: TSplitter;
     pgcBottom: TPageControl;
     tabActions: TTabSheet;
+    pnlActions: TPanel;
+    btnNewAction: TButton;
+    btnDeleteAction: TButton;
+    lblReply: TLabel;
+    edtReply: TEdit;
+    chkAllRows: TCheckBox;
+    btnConfirm: TButton;
+    btnReject: TButton;
     grdActions: TDrawGrid;
     splItems: TSplitter;
     grdItems: TDrawGrid;
     tabHistory: TTabSheet;
     lblHistory: TLabel;
     grdHistory: TDrawGrid;
+    procedure btnAnswerClick(Sender: TObject);
+    procedure btnDeleteActionClick(Sender: TObject);
+    procedure btnNewActionClick(Sender: TObject);
     procedure btnNextClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
+    procedure chkAllRowsClick(Sender: TObject);
     procedure cmbOperatorChange(Sender: TObject);
     procedure cmbShowChange(Sender: TObject);
     procedure FormResize(Sender: TObject);
@@ -61,6 +76,11 @@ type
     /// cmbOperator satırlarındaki numaralar; ilki 0 = bütün kontrat.
     FOperatorIDs: TArray<Integer>;
     FItems: TYieldItems;
+    /// Okunan işlemler ve seçili işlemin satırları.
+    FActions: TYieldItems;
+    FActionItems: TYieldItems;
+    /// Yeni işlem penceresinin kontrata bağlı değerleri.
+    FStart: TAllotmentStart;
     /// (oda, ayın günü) -> FItems'taki satır.
     FCells: TDictionary<Int64, TJSONObject>;
     /// Son istenen sorgular: yanıt geldiğinde aynı değilse atılır.
@@ -72,6 +92,7 @@ type
     FActionGrid: TRecordGrid;
     FItemGrid: TRecordGrid;
     FHistoryGrid: TRecordGrid;
+    function ActionOf(AItems: TYieldItems; const AField: string; AID: Integer): TJSONObject;
     procedure ActionSelected(Sender: TObject);
     procedure ApplyActions(const AJson: string);
     procedure ApplyDays(const AJson: string);
@@ -79,20 +100,27 @@ type
     procedure ApplyItems(const AJson: string);
     procedure BuildGrids;
     function CellOf(ARoomID: Integer; ADay: Integer): TJSONObject;
+    function CanChange(AAction: TGrantAction): Boolean;
     procedure DayClicked(Sender: TObject);
     procedure DayColor(AID: Integer; ACol: Integer; var ABack: TColor; var AText: TColor);
+    procedure ItemSelected(Sender: TObject);
     procedure LoadActions;
     procedure LoadDays;
     procedure LoadItems;
     procedure MoveMonth(AStep: Integer);
     class function ReadItems(const AJson: string): TYieldItems; static;
+    procedure ReloadContract;
     procedure RunList(const AEntity: string; const AFilterJson: string; const ADone: TProc<string, string>);
+    procedure RunSave(const AWork: TProc);
+    procedure RunWork(const AWork: TFunc<string>; const ADone: TProc<string, string>);
     function SelectedOperatorID: Integer;
     procedure SetPending(ADelta: Integer);
     procedure Setup;
     procedure ShowDays;
     procedure ShowError(const AText: string);
     procedure SizeGrids;
+    procedure UpdateButtons;
+    function WaitingItemID: Integer;
   strict private
     // Açık formlar: arka plandaki isteğin sonucu, form bu arada serbest kaldıysa uygulanmaz.
     class var FLive: TList<TfrmContractYield>;
@@ -104,8 +132,9 @@ type
     procedure AfterConstruction; override;
     destructor Destroy; override;
     procedure Clear;
-    /// Gösterilecek kontrat; AShares kontratı kullanan operatörlerdir (contractshares). Load çağrılınca okunur.
-    procedure SetContract(AContractID: Integer; const ADateFrom: string; const ADateTo: string; AShares: TYieldItems);
+    /// Gösterilecek kontrat (GetContractsItem kaydı); AShares kontratı kullanan operatörler (contractshares), ARooms
+    /// bütün revizyonlarının odalarıdır (contractrooms). Load çağrılınca okunur.
+    procedure SetContract(ARecord: TJSONObject; AShares: TYieldItems; ARooms: TYieldItems);
     /// Sekme açıksa (AIsVisible) ve kontrat henüz okunmadıysa okur.
     procedure Load(AIsVisible: Boolean);
     function Busy: Boolean;
@@ -128,13 +157,15 @@ uses
   uDesignTokens,
   uJsonHelper,
   uLocalizer,
-  uNavPane;
+  uNavPane,
+  fMessage;
 
 const
   C_ENTITY_ALLOTMENTS   = 'allotments';
   C_ENTITY_ACTIONS      = 'allotmentactions';
   C_ENTITY_ACTION_ITEMS = 'allotmentactionitems';
   C_ENTITY_HISTORY      = 'allotmenthistory';
+  C_FORM_YIELD          = 10247;   // Yield Management
   C_NO_ID               = 0;
   C_FLAG_ON             = 1;
   // Kontenjan işlemlerinin en yenileri; sunucunun sayfa sınırı.
@@ -161,9 +192,14 @@ const
   C_FIELD_ACTION_ID     = 'AllotmentActionID';
   C_FIELD_QUANTITY      = 'Quantity';
   C_FIELD_OPERATOR_ID   = 'OperatorID';
+  C_FIELD_ITEM_ID       = 'AllotmentActionItemID';
+  C_FIELD_CONFIRMATION  = 'Confirmation';
   // cmbShow'un satır sırası.
   C_SHOW_FIELDS: array[0..4] of string = (C_FIELD_FREE, C_FIELD_ALLOTMENT, C_FIELD_SOLD, C_FIELD_RELEASE,
     C_FIELD_MIN_STAY);
+
+  C_MESSAGE_CONFIRM_DELETE = 20882;   // silme onayı (fContracts ile aynı)
+  C_CONFIRM_FOCUS_NO       = 2;
 
   C_CAP_YES          = 10002;   // Yes (Evet)
   C_CAP_NO           = 10003;   // No (Hayır)
@@ -172,6 +208,7 @@ const
   C_CAP_NEXT         = 10189;   // Next (Sonraki)
   C_CAP_NOTES        = 10243;   // Notes (Notlar)
   C_CAP_USER         = 10344;   // User (Kullanıcı)
+  C_CAP_NEW          = 10612;   // New (Yeni)
   C_CAP_ROOM         = 10691;   // Room (Oda)
   C_CAP_DATE         = 10741;   // Date (Tarih)
   C_CAP_DATE_FROM    = 10747;   // Date From (Başlama Tarihi)
@@ -274,6 +311,8 @@ begin
   OnResize := nil;
   FCells.Free;
   FItems.Free;
+  FActions.Free;
+  FActionItems.Free;
   inherited;
 end;
 
@@ -299,12 +338,20 @@ end;
 
 procedure TfrmContractYield.Setup;
 begin
-  FItems := TYieldItems.Create(True);
+  FItems       := TYieldItems.Create(True);
+  FActions     := TYieldItems.Create(True);
+  FActionItems := TYieldItems.Create(True);
   FCells := TDictionary<Int64, TJSONObject>.Create;
   FMonth := StartOfTheMonth(Date);
   TAppTheme.ApplyTo(Self);
   TLocalizer.Apply(Self);
   TNavPane.ColorPanel(pnlTool, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlActions, C_NAV_COLOR_CONTENT);
+  btnNewAction.Caption := TLocalizer.Caption(C_CAP_NEW, 'New');
+  lblReply.Caption     := TLocalizer.Text('Contracts.HotelReply', 'Reply of the Hotel');
+  chkAllRows.Caption   := TLocalizer.Text('Contracts.AllWaitingRows', 'All Waiting Rows');
+  btnConfirm.Caption   := TLocalizer.Text('Contracts.ConfirmStopSale', 'Confirm');
+  btnReject.Caption    := TLocalizer.Text('Contracts.RejectStopSale', 'Reject');
   btnPrevious.Hint     := TLocalizer.Caption(C_CAP_PREVIOUS, 'Previous');
   btnNext.Hint         := TLocalizer.Caption(C_CAP_NEXT, 'Next');
   lblLegend.Font.Color := C_NAV_COLOR_SUBTLE;
@@ -342,6 +389,7 @@ begin
   FItemGrid := TRecordGrid.CreateFor(grdItems, [TLocalizer.Caption(C_CAP_ROOM, 'Room'),
     TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator'), TLocalizer.Caption(C_CAP_ALLOTMENT, 'Allotment'),
     TLocalizer.Caption(C_CAP_CONFIRMATION, 'Confirmation')], [0, 100, 70, 90], [2]);
+  FItemGrid.OnSelect := ItemSelected;
   FHistoryGrid := TRecordGrid.CreateFor(grdHistory, [TLocalizer.Caption(C_CAP_CHANGED_AT, 'Changed at') + ' (UTC)',
     TLocalizer.Caption(C_CAP_ACTION, 'Action'), TLocalizer.Caption(C_CAP_ALLOTMENT, 'Allotment'),
     TLocalizer.Caption(C_CAP_SOLD, 'Sold'), TLocalizer.Caption(C_CAP_RELEASE_DAYS, 'Release Days'),
@@ -369,6 +417,7 @@ end;
 procedure TfrmContractYield.SetPending(ADelta: Integer);
 begin
   FPending := Max(0, FPending + ADelta);
+  UpdateButtons;
   if Assigned(FOnBusy) then
     FOnBusy(Self);
 end;
@@ -384,10 +433,20 @@ procedure TfrmContractYield.RunList(const AEntity: string; const AFilterJson: st
   const ADone: TProc<string, string>);
 var
   LClient: THVApiClient;
-  LSelf: TfrmContractYield;
 begin
   LClient := TAppContext.Client;
-  LSelf   := Self;
+  RunWork(
+    function: string
+    begin
+      Result := LClient.EntityList(AEntity, AFilterJson);
+    end, ADone);
+end;
+
+procedure TfrmContractYield.RunWork(const AWork: TFunc<string>; const ADone: TProc<string, string>);
+var
+  LSelf: TfrmContractYield;
+begin
+  LSelf := Self;
   SetPending(1);
   TTask.Run(
     procedure
@@ -398,7 +457,7 @@ begin
       LError  := '';
       LResult := '';
       try
-        LResult := LClient.EntityList(AEntity, AFilterJson);
+        LResult := AWork();
       except
         on E: Exception do
           LError := E.Message;
@@ -457,40 +516,78 @@ begin
   FHistoryJson := '';
   FCells.Clear;
   FItems.Clear;
+  FActions.Clear;
+  FActionItems.Clear;
+  FStart := Default(TAllotmentStart);
   ShowDays;
   FActionGrid.SetRows(nil, C_NO_ID);
   FItemGrid.SetRows(nil, C_NO_ID);
   FHistoryGrid.SetRows(nil, C_NO_ID);
   lblHistory.Caption := '';
+  edtReply.Text      := '';
+  UpdateButtons;
 end;
 
-procedure TfrmContractYield.SetContract(AContractID: Integer; const ADateFrom: string; const ADateTo: string;
-  AShares: TYieldItems);
+procedure TfrmContractYield.SetContract(ARecord: TJSONObject; AShares: TYieldItems; ARooms: TYieldItems);
 var
+  LContractID: Integer;
+  LDateFrom: string;
+  LDateTo: string;
+  LDay: TDateTime;
   LFirst: TDateTime;
   LItem: TJSONObject;
   LLast: TDateTime;
   LMonth: TDateTime;
   LOperatorID: Integer;
+  LRoomID: Integer;
+  LRoomIDs: TList<Integer>;
 begin
+  LContractID := TJsonHelper.Int(ARecord, 'ContractID');
+  LDateFrom   := TJsonHelper.Str(ARecord, 'DateFrom');
+  LDateTo     := TJsonHelper.Str(ARecord, 'DateTo');
   LOperatorID := C_NO_ID;
   // Yenilemede (aynı kontrat) seçilen ay ve operatör kalır.
   LMonth := FMonth;
-  if AContractID = FContractID then
+  if LContractID = FContractID then
     LOperatorID := SelectedOperatorID
   else
   begin
     LMonth := StartOfTheMonth(Date);
-    LFirst := MonthOf(ADateFrom, LMonth);
-    LLast  := MonthOf(ADateTo, LMonth);
+    LFirst := MonthOf(LDateFrom, LMonth);
+    LLast  := MonthOf(LDateTo, LMonth);
     if LMonth < LFirst then
       LMonth := LFirst
     else if LMonth > LLast then
       LMonth := LLast;
   end;
   Clear;
-  FContractID  := AContractID;
+  FContractID  := LContractID;
   FMonth       := LMonth;
+  FStart.HotelID     := TJsonHelper.Int(ARecord, 'HotelID');
+  FStart.ContractID  := LContractID;
+  FStart.Title       := Format('%d | %s | %s', [LContractID, TJsonHelper.Str(ARecord, 'HotelName'),
+    TJsonHelper.Str(ARecord, 'OperatorName')]);
+  FStart.IsEntryOpen := TJsonHelper.Int(ARecord, 'EntryOpen') = C_FLAG_ON;
+  if TryISO8601ToDate(Copy(LDateFrom, 1, C_DATE_LENGTH), LDay) then
+    FStart.DateFrom := DateOf(LDay);
+  if TryISO8601ToDate(Copy(LDateTo, 1, C_DATE_LENGTH), LDay) then
+    FStart.DateTo := DateOf(LDay);
+  // Aynı oda her revizyonda bir satırdır; kontenjan revizyona bağlı değildir.
+  LRoomIDs := TList<Integer>.Create;
+  try
+    for LItem in ARooms do
+    begin
+      LRoomID := TJsonHelper.Int(LItem, C_FIELD_ROOM_ID);
+      if not LRoomIDs.Contains(LRoomID) then
+      begin
+        LRoomIDs.Add(LRoomID);
+        FStart.Rooms := FStart.Rooms + [TAllotmentChoice.Create(LRoomID, TJsonHelper.Str(LItem, 'ContractCode'),
+          TJsonHelper.Str(LItem, 'RoomName'))];
+      end;
+    end;
+  finally
+    LRoomIDs.Free;
+  end;
   FOperatorIDs := [C_NO_ID];
   cmbOperator.Items.BeginUpdate;
   try
@@ -501,6 +598,8 @@ begin
     begin
       FOperatorIDs := FOperatorIDs + [TJsonHelper.Int(LItem, C_FIELD_OPERATOR_ID)];
       cmbOperator.Items.Add(TJsonHelper.Str(LItem, 'OperatorName'));
+      FStart.Operators := FStart.Operators + [TAllotmentChoice.Create(FOperatorIDs[High(FOperatorIDs)], '',
+        TJsonHelper.Str(LItem, 'OperatorName'))];
       if (LOperatorID <> C_NO_ID) and (FOperatorIDs[High(FOperatorIDs)] = LOperatorID) then
         cmbOperator.ItemIndex := High(FOperatorIDs);
     end;
@@ -508,6 +607,7 @@ begin
     cmbOperator.Items.EndUpdate;
   end;
   ShowDays;
+  UpdateButtons;
 end;
 
 procedure TfrmContractYield.Load(AIsVisible: Boolean);
@@ -788,26 +888,22 @@ var
   LFirstID: Integer;
   LID: Integer;
   LItem: TJSONObject;
-  LItems: TYieldItems;
   LRows: TArray<TRecordRow>;
 begin
   LFirstID := C_NO_ID;
   LRows    := nil;
-  LItems   := ReadItems(AJson);
-  try
-    for LItem in LItems do
-    begin
-      LID := TJsonHelper.Int(LItem, C_FIELD_ACTION_ID);
-      if LFirstID = C_NO_ID then
-        LFirstID := LID;
-      LRows := LRows + [TRecordRow.Create(LID, [TJsonHelper.Str(LItem, 'TypeName'),
-        TJsonHelper.Str(LItem, 'ActionDate'), TJsonHelper.Str(LItem, 'DateFrom'), TJsonHelper.Str(LItem, 'DateTo'), TJsonHelper.Str(LItem, C_FIELD_QUANTITY),
-        TJsonHelper.Str(LItem, 'Rooms'), TJsonHelper.Str(LItem, 'Operators'), CountText(LItem, 'Waiting'),
-        CountText(LItem, 'Confirmed'), CountText(LItem, 'Rejected'), TJsonHelper.Str(LItem, 'CreatedByName'),
-        TJsonHelper.Str(LItem, 'Notes')])];
-    end;
-  finally
-    LItems.Free;
+  FreeAndNil(FActions);
+  FActions := ReadItems(AJson);
+  for LItem in FActions do
+  begin
+    LID := TJsonHelper.Int(LItem, C_FIELD_ACTION_ID);
+    if LFirstID = C_NO_ID then
+      LFirstID := LID;
+    LRows := LRows + [TRecordRow.Create(LID, [TJsonHelper.Str(LItem, 'TypeName'),
+      TJsonHelper.Str(LItem, 'ActionDate'), TJsonHelper.Str(LItem, 'DateFrom'), TJsonHelper.Str(LItem, 'DateTo'),
+      TJsonHelper.Str(LItem, C_FIELD_QUANTITY), TJsonHelper.Str(LItem, 'Rooms'), TJsonHelper.Str(LItem, 'Operators'),
+      CountText(LItem, 'Waiting'), CountText(LItem, 'Confirmed'), CountText(LItem, 'Rejected'),
+      TJsonHelper.Str(LItem, 'CreatedByName'), TJsonHelper.Str(LItem, 'Notes')])];
   end;
   FActionGrid.SetRows(LRows, LFirstID);
   LoadItems;
@@ -825,7 +921,9 @@ var
   LSelf: TfrmContractYield;
 begin
   FItemsJson := '';
+  FActionItems.Clear;
   FItemGrid.SetRows(nil, C_NO_ID);
+  UpdateButtons;
   if FActionGrid.CurrentID = C_NO_ID then
     Exit;
   LFilterJson := Format('{"Language":"%s","AllotmentActionID":%d,"ContractID":%d}', [TLocalizer.Language,
@@ -848,26 +946,191 @@ end;
 procedure TfrmContractYield.ApplyItems(const AJson: string);
 var
   LItem: TJSONObject;
-  LItems: TYieldItems;
   LOperator: string;
   LRows: TArray<TRecordRow>;
 begin
-  LRows  := nil;
-  LItems := ReadItems(AJson);
-  try
-    for LItem in LItems do
-    begin
-      LOperator := TJsonHelper.Str(LItem, 'OperatorCode');
-      if TJsonHelper.Int(LItem, C_FIELD_OPERATOR_ID) = C_NO_ID then
-        LOperator := WholeContract;
-      LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'AllotmentActionItemID'),
-        [TJsonHelper.Str(LItem, 'RoomCode') + ' | ' + TJsonHelper.Str(LItem, 'RoomName'), LOperator,
-        TJsonHelper.Str(LItem, C_FIELD_QUANTITY), ConfirmationText(TJsonHelper.Int(LItem, 'Confirmation'))])];
-    end;
-  finally
-    LItems.Free;
+  LRows := nil;
+  FreeAndNil(FActionItems);
+  FActionItems := ReadItems(AJson);
+  for LItem in FActionItems do
+  begin
+    LOperator := TJsonHelper.Str(LItem, 'OperatorCode');
+    if TJsonHelper.Int(LItem, C_FIELD_OPERATOR_ID) = C_NO_ID then
+      LOperator := WholeContract;
+    LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, C_FIELD_ITEM_ID),
+      [TJsonHelper.Str(LItem, 'RoomCode') + ' | ' + TJsonHelper.Str(LItem, 'RoomName'), LOperator,
+      TJsonHelper.Str(LItem, C_FIELD_QUANTITY), ConfirmationText(TJsonHelper.Int(LItem, C_FIELD_CONFIRMATION))])];
   end;
   FItemGrid.SetRows(LRows, C_NO_ID);
+  UpdateButtons;
+end;
+
+procedure TfrmContractYield.ItemSelected(Sender: TObject);
+begin
+  UpdateButtons;
+end;
+
+{ İşlem girişi }
+
+function TfrmContractYield.ActionOf(AItems: TYieldItems; const AField: string; AID: Integer): TJSONObject;
+var
+  LItem: TJSONObject;
+begin
+  Result := nil;
+  for LItem in AItems do
+  begin
+    if (AID <> C_NO_ID) and (TJsonHelper.Int(LItem, AField) = AID) then
+      Result := LItem;
+  end;
+end;
+
+function TfrmContractYield.CanChange(AAction: TGrantAction): Boolean;
+begin
+  Result := (FContractID <> C_NO_ID) and FStart.IsEntryOpen and not Busy and TUserGrants.Can(C_FORM_YIELD, AAction);
+end;
+
+// Yanıtlanacak satır: seçili bekleyen satır ya da "bütün bekleyenler" işaretliyse bekleyenlerin ilki; yoksa 0.
+function TfrmContractYield.WaitingItemID: Integer;
+var
+  LID: Integer;
+  LItem: TJSONObject;
+begin
+  Result := C_NO_ID;
+  for LItem in FActionItems do
+  begin
+    LID := TJsonHelper.Int(LItem, C_FIELD_ITEM_ID);
+    if (Result = C_NO_ID) and (TJsonHelper.Int(LItem, C_FIELD_CONFIRMATION) = C_WAITING) and
+      (chkAllRows.Checked or (LID = FItemGrid.CurrentID)) then
+      Result := LID;
+  end;
+end;
+
+// Pencere, kontrat girişi kapalıyken de açılır (kayıt orada kapalıdır). Silme süresini sunucu söyler (CanDelete).
+procedure TfrmContractYield.UpdateButtons;
+var
+  LAction: TJSONObject;
+begin
+  // Kurulum bitmeden (Setup) çağrılır.
+  if FHistoryGrid = nil then
+    Exit;
+  LAction := ActionOf(FActions, C_FIELD_ACTION_ID, FActionGrid.CurrentID);
+  btnNewAction.Enabled    := (FContractID <> C_NO_ID) and not Busy and TUserGrants.Can(C_FORM_YIELD, gaCreate);
+  btnDeleteAction.Enabled := CanChange(gaDelete) and (LAction <> nil) and
+    (TJsonHelper.Int(LAction, 'CanDelete') = C_FLAG_ON);
+  btnConfirm.Enabled      := CanChange(gaUpdate) and (WaitingItemID <> C_NO_ID);
+  btnReject.Enabled       := btnConfirm.Enabled;
+end;
+
+procedure TfrmContractYield.chkAllRowsClick(Sender: TObject);
+begin
+  UpdateButtons;
+end;
+
+procedure TfrmContractYield.ReloadContract;
+begin
+  if FContractID = C_NO_ID then
+    Exit;
+  LoadDays;
+  LoadActions;
+end;
+
+procedure TfrmContractYield.RunSave(const AWork: TProc);
+var
+  LSelf: TfrmContractYield;
+begin
+  LSelf := Self;
+  ShowError('');
+  RunWork(
+    function: string
+    begin
+      AWork();
+      Result := '';
+    end,
+    procedure(AJson: string; AError: string)
+    begin
+      LSelf.ShowError(AError);
+      if AError = '' then
+        LSelf.edtReply.Text := '';
+      // Hatada da okunur: kayıt başka bir kullanıcının işlemiyle değişmiş olabilir.
+      LSelf.ReloadContract;
+    end);
+end;
+
+// Tabloda seçili gün, oda ve operatör pencereye gelir.
+procedure TfrmContractYield.btnNewActionClick(Sender: TObject);
+var
+  LNotice: string;
+  LStart: TAllotmentStart;
+begin
+  if (FContractID = C_NO_ID) or Busy then
+    Exit;
+  LStart := FStart;
+  LStart.OperatorID := SelectedOperatorID;
+  if (FHistoryJson <> '') and (CellOf(FDayGrid.CurrentID, grdDays.Col) <> nil) then
+  begin
+    LStart.RoomID := FDayGrid.CurrentID;
+    LStart.Day    := DateOf(FMonth + grdDays.Col - 1);
+  end;
+  if TfrmContractAllotment.Execute(LStart, LNotice) then
+  begin
+    ShowError(LNotice);
+    pgcBottom.ActivePage := tabActions;
+    ReloadContract;
+  end;
+end;
+
+procedure TfrmContractYield.btnDeleteActionClick(Sender: TObject);
+var
+  LClient: THVApiClient;
+  LID: Integer;
+begin
+  LID := FActionGrid.CurrentID;
+  if not CanChange(gaDelete) or (LID = C_NO_ID) or not TfrmMessage.Confirm(C_MESSAGE_CONFIRM_DELETE,
+    C_CONFIRM_FOCUS_NO, TLocalizer.Text('Contracts.DeleteAllotmentAction',
+    'The action is deleted and its effect on the days is undone. Delete it?')) then
+    Exit;
+  LClient := TAppContext.Client;
+  RunSave(
+    procedure
+    begin
+      LClient.EntityDelete(C_ENTITY_ACTIONS, LID);
+    end);
+end;
+
+// Otelin stop sale yanıtı. Seçili satır, ana kodu aynı operatörlerin aynı oda satırlarıyla birlikte yanıtlanır.
+procedure TfrmContractYield.btnAnswerClick(Sender: TObject);
+var
+  LClient: THVApiClient;
+  LDataJson: string;
+  LID: Integer;
+  LJson: TJSONObject;
+  LState: Integer;
+begin
+  LID := WaitingItemID;
+  if not CanChange(gaUpdate) or (LID = C_NO_ID) then
+    Exit;
+  LState := C_REJECTED;
+  if Sender = btnConfirm then
+    LState := C_CONFIRMED;
+  LJson := TJSONObject.Create;
+  try
+    LJson.AddPair(C_FIELD_CONFIRMATION, TJSONNumber.Create(LState));
+    LJson.AddPair('Reply', Trim(edtReply.Text));
+    if chkAllRows.Checked then
+    begin
+      LJson.AddPair('AllItems', TJSONNumber.Create(C_FLAG_ON));
+      LJson.AddPair(C_FIELD_ACTION_ID, TJSONNumber.Create(FActionGrid.CurrentID));
+    end;
+    LDataJson := LJson.ToJSON;
+  finally
+    LJson.Free;
+  end;
+  LClient := TAppContext.Client;
+  RunSave(
+    procedure
+    begin
+      LClient.EntitySave(C_ENTITY_ACTION_ITEMS, LID, LDataJson);
+    end);
 end;
 
 end.

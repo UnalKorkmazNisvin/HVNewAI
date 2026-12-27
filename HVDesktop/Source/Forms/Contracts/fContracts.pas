@@ -2062,8 +2062,7 @@ begin
       ShowShares(LRoot);
       ShowCancellations(LRoot);
       LoadActions;
-      FYield.SetContract(FRecordID, TJsonHelper.Str(TJSONObject(LItem), C_FIELD_DATE_FROM),
-        TJsonHelper.Str(TJSONObject(LItem), C_FIELD_DATE_TO), FShares);
+      FYield.SetContract(TJSONObject(LItem), FShares, FRooms);
       FYield.Load(pgcDetails.ActivePage = tabYield);
       if FSelectGrid <> nil then
         FSelectGrid.SelectID(FSelectRowID);
