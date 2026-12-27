@@ -32,6 +32,7 @@ implementation
 
 uses
   System.SysUtils,
+  System.Generics.Collections,
   uJsonHelper;
 
 const

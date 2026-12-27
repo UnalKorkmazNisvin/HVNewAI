@@ -76,6 +76,7 @@ uses
 const
   C_ENV_TEST_DB      = 'HV_TEST_DB';
   C_DRIVER_ID        = 'MSSQL';
+  C_SQL_PROC_ID      = 'SELECT OBJECT_ID(:ProcName, ''P'')';
   C_ENTITY_PATTERN   = '\(Name:\s*''(\w+)'';\s*Schema:';
   C_PARAM_USER_ID    = 'UserId';
   C_PARAM_REQUEST    = 'Request';
@@ -173,6 +174,12 @@ var
   begin
     if AProc = '' then
       Exit;
+    // Eksik yordam, parametre istenmedikçe TApiStoredProc'ta hata vermez; varlığı ayrıca sorulur.
+    if VarIsNull(FConnection.ExecSQLScalar(C_SQL_PROC_ID, [Format('[%s].[%s]', [LInfo.Schema, AProc])])) then
+    begin
+      LErrors.AppendFormat('%s: [%s].[%s] does not exist; ', [LName, LInfo.Schema, AProc]);
+      Exit;
+    end;
     try
       LProc := TApiStoredProc.New(FConnection, LInfo.Schema, AProc);
       try
