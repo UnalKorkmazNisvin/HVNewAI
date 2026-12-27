@@ -8,6 +8,7 @@ uses
   System.JSON,
   Vcl.Controls,
   Vcl.ExtCtrls,
+  Vcl.Forms,
   Vcl.Grids,
   Vcl.StdCtrls,
   uContractTexts,
