@@ -7,6 +7,9 @@
 
    Kullanım : EXECUTE [booking].[ImportOldBookings];              -- deneme: aktarır, sayar ve geri alır
               EXECUTE [booking].[ImportOldBookings] @Apply = 1;   -- aktarır
+   Zaman    : yoğun olmayan saatte çalıştırılır. Deneme de yazıp geri alır; o sürede booking tabloları kilitlidir ve
+              eski veritabanının okunması eski ekranları kısa süre bekletebilir. Çalışırken eskide değişen kayıt
+              3. sonuçta fark gösterebilir; aktarım yinelenince kaybolur.
    Yön      : tek yön, istendiği kadar yinelenir; yalnızca değişen satır yazılır. Eski sisteme hiçbir şey yazılmaz.
               Aktarımdan sonraki deneme 0 fark gösterir (o arada eskide değişenler dışında).
    Kapsam   : girişi @FirstDate'te ya da sonra olan etkin rezervasyonlar (varsayılan 01.01.2026) ve daha önce

@@ -4,30 +4,33 @@ interface
 
 uses
   System.Classes,
-  System.SyncObjs,
-  FireDAC.Comp.Client;
+  System.SyncObjs;
 
 type
   /// Merkez Bankası kurlarının günlük alımı. Servisle birlikte başlar ve durur.
   ///
   /// Her turda [system].[GetMissingExchangeRateDays] eksik iş günlerini verir; her günün bülteni tcmb.gov.tr'den
   /// alınır ve [system].[SaveExchangeRateBulletin] ile yazılır (XML'i yordam çözer). İlk çalışmada geçmiş günler
-  /// de böyle dolar. Bülteni olmayan geçmiş gün (resmi tatil, HTTP 404) yayımlanmadı diye yazılır ve bir daha
-  /// sorulmaz; bugünün bülteni henüz yoksa sonraki turda yeniden denenir. Alımı kapatmak için: sistem parametresi
-  /// ExchangeRatesFrom = 0.
+  /// de böyle dolar. Alımı kapatmak için: sistem parametresi ExchangeRatesFrom = 0.
   ///
-  /// Hata döngüyü durdurmaz: siteye ya da veritabanına ulaşılamazsa tur biter, ilk hata loglanır ve düzelince bir
-  /// kez daha loglanır.
+  /// Günler yeniden eskiye alınır. HTTP 404 tek başına "o gün bülten yok" demek değildir (site arızası, adres
+  /// değişikliği): gün, yalnızca aynı turda daha yeni bir günün bülteni alınabildiyse yayımlanmadı diye kapatılır ve
+  /// loglanır. Kapatılmayan gün eksik kalır, sonraki turlarda yeniden sorulur; o gün kapanana kadar sonraki satış
+  /// tarihlerinin kuru kesinleşmez ([system].[ExchangeRatesReadyTo]).
+  ///
+  /// Alınamayan ya da yazılamayan gün ötekileri engellemez. Art arda C_MAX_FAILURES gün alınamazsa siteye
+  /// ulaşılamıyordur, tur biter. Hatalı ilk tur bir kez loglanır, düzelince bir kez daha loglanır.
   TExchangeRateLoader = class(TThread)
   strict private
     class var FInstance: TExchangeRateLoader;
     FFailed: Boolean;
     FStopEvent: TEvent;
     procedure LoadMissingDays;
-    /// Bir grup günü alır; yazılan gün sayısını döndürür (0: yapılacak iş kalmadı ya da ilerlenemiyor).
-    function LoadBatch(AConnection: TFDConnection): Integer;
-    function LoadDay(AConnection: TFDConnection; ADay: TDate; AIsToday: Boolean): Boolean;
-    procedure SaveDay(AConnection: TFDConnection; ADay: TDate; const ABulletin: string);
+    /// Eksik iş günleri, eskiden yeniye.
+    function MissingDays: TArray<TDate>;
+    /// Bir günü alıp yazar. ASiteAnswers: bu turda bir bülten alındı mı; alınınca True yapılır.
+    function LoadDay(ADay: TDate; var ASiteAnswers: Boolean): Boolean;
+    procedure SaveDay(ADay: TDate; const ABulletin: string);
     /// Bülten yoksa (HTTP 404) boş metin döner; başka her hata exception'dır.
     class function Download(ADay: TDate): string; static;
   protected
@@ -49,6 +52,7 @@ uses
   System.Generics.Collections,
   System.Net.HttpClient,
   System.Variants,
+  FireDAC.Comp.Client,
   FireDAC.Stan.Param,
   uApiDatabase,
   uApiLog,
@@ -60,8 +64,12 @@ type
 const
   C_INTERVAL_MS        = 30 * 60 * 1000;
   C_PAUSE_MS           = 500;
-  C_CONNECT_TIMEOUT_MS = 10000;
-  C_READ_TIMEOUT_MS    = 20000;
+  // Süreler kısa tutulur: servis dururken süren isteğin bitmesi beklenir.
+  C_CONNECT_TIMEOUT_MS = 5000;
+  C_SEND_TIMEOUT_MS    = 5000;
+  C_READ_TIMEOUT_MS    = 10000;
+  C_MAX_FAILURES       = 3;
+  C_MAX_DAYS           = 5000;
   C_HTTP_OK            = 200;
   C_HTTP_NOT_FOUND     = 404;
   C_URL                = 'https://www.tcmb.gov.tr/kurlar/%s/%s.xml';
@@ -118,112 +126,129 @@ end;
 
 procedure TExchangeRateLoader.LoadMissingDays;
 var
-  LConnection: TFDConnection;
+  LDays: TArray<TDate>;
+  LFailures: Integer;
+  LFirstError: string;
+  LIndex: Integer;
+  LInARow: Integer;
   LSaved: Integer;
-  LTotal: Integer;
+  LSiteAnswers: Boolean;
 begin
-  LTotal := 0;
+  LFailures    := 0;
+  LFirstError  := '';
+  LInARow      := 0;
+  LSaved       := 0;
+  LSiteAnswers := False;
   try
-    LConnection := TApiDatabase.NewConnection;
-    try
-      repeat
-        LSaved := LoadBatch(LConnection);
-        Inc(LTotal, LSaved);
-      until (LSaved = 0) or Terminated;
-    finally
-      LConnection.Free;
-    end;
-    if FFailed then
+    LDays  := MissingDays;
+    LIndex := High(LDays);
+    while (LIndex >= 0) and (LInARow < C_MAX_FAILURES) and not Terminated do
     begin
-      FFailed := False;
-      TApiLog.Info('Exchange rates: loading works again.');
+      try
+        if LoadDay(LDays[LIndex], LSiteAnswers) then
+          Inc(LSaved);
+        LInARow := 0;
+      except
+        on E: Exception do
+        begin
+          Inc(LFailures);
+          Inc(LInARow);
+          if LFirstError = '' then
+            LFirstError := FormatDateTime('yyyy-mm-dd', LDays[LIndex]) + ': ' + E.ClassName + ': ' + E.Message;
+        end;
+      end;
+      Dec(LIndex);
+      // Siteyi yormamak için istekler arasında beklenir (servis dururken beklenmez).
+      FStopEvent.WaitFor(C_PAUSE_MS);
     end;
   except
     on E: Exception do
     begin
-      if not FFailed then
-        TApiLog.Error('Exchange rates: loading failed: ' + E.ClassName + ': ' + E.Message);
-      FFailed := True;
+      Inc(LFailures);
+      LFirstError := E.ClassName + ': ' + E.Message;
     end;
   end;
-  if LTotal > 0 then
-    TApiLog.Info(Format('Exchange rates: %d day(s) loaded.', [LTotal]));
+  if LSaved > 0 then
+    TApiLog.Info(Format('Exchange rates: %d day(s) loaded.', [LSaved]));
+  if (LFailures > 0) and not FFailed then
+    TApiLog.Error(Format('Exchange rates: %d day(s) failed; they will be tried again. First error: %s',
+      [LFailures, LFirstError]))
+  else if (LFailures = 0) and FFailed and not Terminated then
+    TApiLog.Info('Exchange rates: loading works again.');
+  if not Terminated then
+    FFailed := LFailures > 0;
 end;
 
-function TExchangeRateLoader.LoadBatch(AConnection: TFDConnection): Integer;
+function TExchangeRateLoader.MissingDays: TArray<TDate>;
 var
-  LDay: TPair<TDate, Boolean>;
-  LDays: TList<TPair<TDate, Boolean>>;
+  LConnection: TFDConnection;
+  LDays: TList<TDate>;
   LProc: TFDStoredProc;
 begin
-  Result := 0;
-  LDays  := TList<TPair<TDate, Boolean>>.Create;
+  LDays := TList<TDate>.Create;
   try
-    LProc := TApiStoredProc.New(AConnection, C_SCHEMA, C_PROC_MISSING);
+    LConnection := TApiDatabase.NewConnection;
     try
-      LProc.Open;
-      while not LProc.Eof do
-      begin
-        LDays.Add(TPair<TDate, Boolean>.Create(LProc.FieldByName('RateDate').AsDateTime,
-          LProc.FieldByName('IsToday').AsBoolean));
-        LProc.Next;
+      LProc := TApiStoredProc.New(LConnection, C_SCHEMA, C_PROC_MISSING);
+      try
+        TApiStoredProc.Param(LProc, 'MaxDays').Value := C_MAX_DAYS;
+        LProc.Open;
+        while not LProc.Eof do
+        begin
+          LDays.Add(LProc.FieldByName('RateDate').AsDateTime);
+          LProc.Next;
+        end;
+      finally
+        LProc.Free;
       end;
     finally
-      LProc.Free;
+      LConnection.Free;
     end;
-    for LDay in LDays do
-    begin
-      if not Terminated then
-      begin
-        if LoadDay(AConnection, LDay.Key, LDay.Value) then
-          Inc(Result);
-        // Siteyi yormamak için istekler arasında beklenir (servis dururken beklenmez).
-        FStopEvent.WaitFor(C_PAUSE_MS);
-      end;
-    end;
+    Result := LDays.ToArray;
   finally
     LDays.Free;
   end;
 end;
 
-function TExchangeRateLoader.LoadDay(AConnection: TFDConnection; ADay: TDate; AIsToday: Boolean): Boolean;
+function TExchangeRateLoader.LoadDay(ADay: TDate; var ASiteAnswers: Boolean): Boolean;
 var
   LBulletin: string;
 begin
   LBulletin := Download(ADay);
-  Result    := (LBulletin <> '') or not AIsToday;
+  Result    := (LBulletin <> '') or ASiteAnswers;
   if Result then
   begin
-    try
-      SaveDay(AConnection, ADay, LBulletin);
-    except
-      on E: Exception do
-      begin
-        // Okunamayan bülten sonraki günlerin alımını engellemez; gün eksik kalır ve sonraki turda yeniden denenir.
-        TApiLog.Error(Format('Exchange rates: %s cannot be saved: %s: %s',
-          [FormatDateTime('yyyy-mm-dd', ADay), E.ClassName, E.Message]));
-        Result := False;
-      end;
-    end;
+    SaveDay(ADay, LBulletin);
+    // Yazılabilen bülten, sitenin doğru yanıt verdiğini gösterir (200 dönen bir hata sayfasını yordam reddeder).
+    if LBulletin <> '' then
+      ASiteAnswers := True
+    else
+      TApiLog.Info(Format('Exchange rates: no bulletin was published on %s.', [FormatDateTime('yyyy-mm-dd', ADay)]));
   end;
 end;
 
-procedure TExchangeRateLoader.SaveDay(AConnection: TFDConnection; ADay: TDate; const ABulletin: string);
+procedure TExchangeRateLoader.SaveDay(ADay: TDate; const ABulletin: string);
 var
+  LConnection: TFDConnection;
   LProc: TFDStoredProc;
 begin
-  LProc := TApiStoredProc.New(AConnection, C_SCHEMA, C_PROC_SAVE);
+  LConnection := TApiDatabase.NewConnection;
   try
-    TApiStoredProc.Param(LProc, 'RateDate').Value := ADay;
-    if ABulletin = '' then
-      TApiStoredProc.Param(LProc, 'Bulletin').Value := Null
-    else
-      TApiStoredProc.Param(LProc, 'Bulletin').Value := ABulletin;
-    LProc.Open;
-    TApiLog.Debug(Format('Exchange rates: %s saved. Currencies=%d',
-      [FormatDateTime('yyyy-mm-dd', ADay), LProc.Fields[0].AsInteger]));
+    LProc := TApiStoredProc.New(LConnection, C_SCHEMA, C_PROC_SAVE);
+    try
+      TApiStoredProc.Param(LProc, 'RateDate').Value := ADay;
+      if ABulletin = '' then
+        TApiStoredProc.Param(LProc, 'Bulletin').Value := Null
+      else
+        TApiStoredProc.Param(LProc, 'Bulletin').Value := ABulletin;
+      LProc.Open;
+      TApiLog.Debug(Format('Exchange rates: %s saved. Currencies=%d',
+        [FormatDateTime('yyyy-mm-dd', ADay), LProc.Fields[0].AsInteger]));
+    finally
+      LProc.Free;
+    end;
   finally
-    LProc.Free;
+    LConnection.Free;
   end;
 end;
 
@@ -238,6 +263,7 @@ begin
   LClient := THTTPClient.Create;
   try
     LClient.ConnectionTimeout := C_CONNECT_TIMEOUT_MS;
+    LClient.SendTimeout       := C_SEND_TIMEOUT_MS;
     LClient.ResponseTimeout   := C_READ_TIMEOUT_MS;
     LResponse := LClient.Get(LUrl);
     if LResponse.StatusCode = C_HTTP_OK then
