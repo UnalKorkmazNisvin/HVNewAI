@@ -89,6 +89,7 @@ implementation
 uses
   Winapi.Windows,
   System.DateUtils,
+  System.Generics.Collections,
   System.Math,
   System.SysUtils,
   System.Threading,
