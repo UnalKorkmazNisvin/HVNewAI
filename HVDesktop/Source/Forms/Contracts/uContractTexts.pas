@@ -35,6 +35,14 @@ function ChoiceText(const AChoices: TArray<TContractChoice>; const AKind: string
 /// Kayıtta seçtirilecek satır mı: dövizlerden operasyonel olanlar, sezonlardan bitmemiş olanlar (süren ve gelecek).
 /// Kaydın kendi değeri (ASelectedID) her zaman listededir.
 function IsEntryChoice(const AChoice: TContractChoice; ASelectedID: Integer): Boolean;
+/// Sayı bilgisayarın biçimiyle ve binlik ayracıyla ("1.234,50"); yalnızca okunan tablolar içindir.
+function AmountText(ARow: TJSONObject; const AField: string): string;
+/// AmountText'in adet için olanı: kuruş hanesi yalnızca varsa yazılır ("1.234").
+function CountText(ARow: TJSONObject; const AField: string): string;
+/// yyyy-mm-dd aralığı yılsız: "01.04 - 25.04".
+function DayMonthRange(const AIsoFrom: string; const AIsoTo: string): string;
+/// yyyy-mm-dd yılsız: "01.04".
+function DayMonthText(const AIsoDate: string): string;
 function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;
 /// yyyy-mm-dd bilgisayarın kısa biçimiyle; tarih değilse (ör. henüz yazılmakta) olduğu gibi döner.
 function LocalDateText(const AIsoDate: string): string;
@@ -59,6 +67,8 @@ const
   C_RELATION_BETWEEN     = 13982;
   C_NO_ID                = 0;
   C_FORMAT_PRICE         = '0.00#';
+  C_FORMAT_AMOUNT        = '#,##0.00#';
+  C_FORMAT_COUNT         = '#,##0.##';
   C_SEPARATOR            = ' | ';
   C_KIND_BOARD           = 'Board';
   C_KIND_ACTION_RELATION = 'ActionRelation';
@@ -96,6 +106,28 @@ begin
   else if AChoice.Kind = C_KIND_SEASON then
     Result := (AChoice.DateTo = '') or (AChoice.DateTo >= FormatDateTime('yyyy-mm-dd', Date));
   Result := Result or (AChoice.ID = ASelectedID);
+end;
+
+function AmountText(ARow: TJSONObject; const AField: string): string;
+begin
+  Result := FormatFloat(C_FORMAT_AMOUNT, StrToFloatDef(TJsonHelper.Str(ARow, AField), 0, TFormatSettings.Invariant));
+end;
+
+function CountText(ARow: TJSONObject; const AField: string): string;
+begin
+  Result := FormatFloat(C_FORMAT_COUNT, StrToFloatDef(TJsonHelper.Str(ARow, AField), 0, TFormatSettings.Invariant));
+end;
+
+function DayMonthRange(const AIsoFrom: string; const AIsoTo: string): string;
+begin
+  Result := DayMonthText(AIsoFrom) + ' - ' + DayMonthText(AIsoTo);
+end;
+
+function DayMonthText(const AIsoDate: string): string;
+begin
+  Result := '';
+  if AIsoDate <> '' then
+    Result := Copy(AIsoDate, 9, 2) + '.' + Copy(AIsoDate, 6, 2);
 end;
 
 function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;

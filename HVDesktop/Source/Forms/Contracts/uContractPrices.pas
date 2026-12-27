@@ -318,7 +318,7 @@ begin
         LColumns.Add(LPeriodID, LCol);
         FPeriodIDs := FPeriodIDs + [LPeriodID];
         LTitles    := LTitles + [JoinText(TJsonHelper.Str(LItem, 'Code'), ' | ',
-          TJsonHelper.Str(LItem, 'DateFrom') + ' - ' + TJsonHelper.Str(LItem, 'DateTo'))];
+          DayMonthRange(TJsonHelper.Str(LItem, 'DateFrom'), TJsonHelper.Str(LItem, 'DateTo')))];
         LWidths := LWidths + [C_WIDTH_PERIOD];
         if LCol <= High(Byte) then
           Include(LRight, LCol);

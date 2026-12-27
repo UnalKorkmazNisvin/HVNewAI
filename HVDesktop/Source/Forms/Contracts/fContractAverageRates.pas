@@ -266,15 +266,15 @@ begin
       LID := TJsonHelper.Int(LItem, C_FIELD_PERIOD);
       if not LRowIndex.ContainsKey(LID) then
       begin
-        LCells := [TJsonHelper.Str(LItem, 'Code'), TJsonHelper.Str(LItem, 'DateFrom'),
-          TJsonHelper.Str(LItem, 'DateTo'), TJsonHelper.Str(LItem, 'Days')];
+        LCells := [TJsonHelper.Str(LItem, 'Code'), DayMonthText(TJsonHelper.Str(LItem, 'DateFrom')),
+          DayMonthText(TJsonHelper.Str(LItem, 'DateTo')), CountText(LItem, 'Days')];
         SetLength(LCells, Length(LTitles));
-        LCells[High(LCells) - 1] := PriceText(LItem, 'PeriodTurnover');
-        LCells[High(LCells)]     := PriceText(LItem, 'DayTurnover');
+        LCells[High(LCells) - 1] := AmountText(LItem, 'PeriodTurnover');
+        LCells[High(LCells)]     := AmountText(LItem, 'DayTurnover');
         LRowIndex.Add(LID, Length(LRows));
         LRows := LRows + [TRecordRow.Create(LID, LCells)];
       end;
-      LRows[LRowIndex[LID]].Cells[LCols[TJsonHelper.Int(LItem, C_FIELD_ROOM)]] := PriceText(LItem, 'UnitRate');
+      LRows[LRowIndex[LID]].Cells[LCols[TJsonHelper.Int(LItem, C_FIELD_ROOM)]] := AmountText(LItem, 'UnitRate');
     end;
   finally
     LRowIndex.Free;
@@ -284,8 +284,8 @@ begin
   SetLength(LCells, 0);
   SetLength(LCells, Length(LTitles));
   LCells[0]                    := TLocalizer.Caption(C_CAP_TOTAL, 'Total');
-  LCells[C_PERIOD_COLUMNS - 1] := TJsonHelper.Str(AItems[0], 'TotalDays');
-  LCells[High(LCells) - 1]     := PriceText(AItems[0], 'TotalTurnover');
+  LCells[C_PERIOD_COLUMNS - 1] := CountText(AItems[0], 'TotalDays');
+  LCells[High(LCells) - 1]     := AmountText(AItems[0], 'TotalTurnover');
   LRows := LRows + [TRecordRow.Create(C_NO_ID, LCells)];
   FPeriodGrid.SetColumns(LTitles, LWidths, LRight);
   FPeriodGrid.SetRows(LRows, C_NO_ID);
@@ -306,15 +306,15 @@ begin
     LID := TJsonHelper.Int(LItem, C_FIELD_ROOM);
     if LID <> LLastID then
       LRows := LRows + [TRecordRow.Create(LID, [TJsonHelper.Str(LItem, 'ContractCode'),
-        TJsonHelper.Str(LItem, 'RoomName'), PriceText(LItem, 'RoomPersonTurnover'), PriceText(LItem, 'RoomAverage'),
-        TJsonHelper.Str(LItem, 'Allotment'), TJsonHelper.Str(LItem, 'StandardBeds'), TJsonHelper.Str(LItem, 'Beds'),
-        PriceText(LItem, 'RoomTurnover')])];
+        TJsonHelper.Str(LItem, 'RoomName'), AmountText(LItem, 'RoomPersonTurnover'), AmountText(LItem, 'RoomAverage'),
+        CountText(LItem, 'Allotment'), CountText(LItem, 'StandardBeds'), CountText(LItem, 'Beds'),
+        AmountText(LItem, 'RoomTurnover')])];
     LLastID := LID;
   end;
   LItem := AItems[0];
   LRows := LRows + [TRecordRow.Create(C_NO_ID, [TLocalizer.Caption(C_CAP_TOTAL, 'Total'), '',
-    PriceText(LItem, 'PersonTurnover'), PriceText(LItem, 'AverageRate'), TJsonHelper.Str(LItem, 'TotalRooms'), '',
-    TJsonHelper.Str(LItem, 'TotalBeds'), PriceText(LItem, 'TotalTurnover')])];
+    AmountText(LItem, 'PersonTurnover'), AmountText(LItem, 'AverageRate'), CountText(LItem, 'TotalRooms'), '',
+    CountText(LItem, 'TotalBeds'), AmountText(LItem, 'TotalTurnover')])];
   FRoomGrid.SetRows(LRows, C_NO_ID);
 end;
 
