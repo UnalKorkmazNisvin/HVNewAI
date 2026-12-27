@@ -7,6 +7,8 @@
      - Yapı      : her çıktıda bir başlık vardır, hücreler geçerli JSON'dır
      - Fiyatlar  : odaların dönem fiyatları [contract].[RoomPrices] ile aynıdır
      - Eksiksiz  : her oda fiyat, oda ve çocuk sayfalarında, her dönem dönemler sayfasında bir kez vardır
+     - Seçenekler: kapatılan bölümler ve ortalamalar çıkmaz
+     - Operatör  : belge paylaşılan operatörün adına, ona açık odalar ve onun EB aksiyonlarıyla hazırlanır
    ============================================================================ */
 SET NOCOUNT ON;
 SET XACT_ABORT OFF;
@@ -186,10 +188,96 @@ BEGIN TRY
     OR     A.[PeriodRows] <> E.[Periods];
     INSERT @Results VALUES (N'No room and no period is lost or repeated', N'0 printouts',
                             CONCAT(@Actual, N' printouts'), IIF(@Actual = 0, 1, 0));
+
+    /* Seçenekler: hepsi kapalı */
+    TRUNCATE TABLE #Prints;
+    INSERT #Prints ([LineID], [Block], [Cells], [RowHeight])
+    EXECUTE [contract].[GetContractPrintsList] @UserId = @User, @ContractID = @Contract, @Combinations = 0, @Rooms = 0,
+            @Periods = 0, @ChildPolicies = 0, @OtherTerms = 0, @RoomFeatures = 0, @Averages = 0, @HotelChain = 0;
+    SELECT @Actual = COUNT(*)
+    FROM   #Prints AS P
+    WHERE  P.[Block] IN ('RatePax', 'RoomsTitle', 'RoomsRow', 'PeriodsTitle', 'PeriodsRow', 'ChildTitle', 'ChildRoom',
+                         'ChildAges', 'TermsEN', 'TermsTR', 'FeaturesTitle', 'FeaturesRow')
+    OR     ISNULL(JSON_VALUE(P.[Cells], '$.AverageTitle'), N'') <> N''
+    OR     JSON_VALUE(P.[Cells], '$.Average') IS NOT NULL
+    OR     ISNULL(JSON_VALUE(P.[Cells], '$.ChainTitle'), N'') <> N'';
+    SELECT @Rows = COUNT(*) FROM #Prints AS P WHERE P.[Block] IN ('Header', 'RateRoom', 'Remarks');
+    INSERT @Results VALUES (N'Unselected parts are not printed', N'0 lines', CONCAT(@Actual, N' lines'),
+                            IIF(@Actual = 0 AND @Rows > 2, 1, 0));
+
+    /* Tur operatörü bazlı: önce ona kapalı odası olan paylaşımlar */
+    TRUNCATE TABLE #Prints;
+    SELECT TOP (12) S.[ShareID], S.[ContractID], S.[OperatorID], R.[RevisionID], N.[Rooms], E.[Early]
+    INTO   #Shares
+    FROM   [contract].[ContractShares] AS S
+           INNER JOIN [contract].[Contracts] AS C
+                   ON  C.[ContractID] = S.[ContractID]
+                   AND C.[Active] = 1
+           INNER JOIN [contract].[ContractRevisions] AS R
+                   ON  R.[ContractID] = S.[ContractID]
+                   AND R.[RevisionNo] = 0
+                   AND R.[Active] = 1
+           CROSS APPLY (SELECT COUNT(*) AS [All], SUM(IIF(H.[IsOpen] = 0, 0, 1)) AS [Rooms]
+                        FROM   [contract].[ContractRooms] AS O
+                               LEFT JOIN [contract].[ContractRoomShares] AS H
+                                      ON  H.[ContractID] = S.[ContractID]
+                                      AND H.[RoomID] = O.[RoomID]
+                                      AND H.[OperatorID] = S.[OperatorID]
+                                      AND H.[Active] = 1
+                        WHERE  O.[RevisionID] = R.[RevisionID]
+                        AND    O.[Active] = 1) AS N
+           CROSS APPLY (SELECT COUNT(*) AS [Early]
+                        FROM   [contract].[ContractActions] AS A
+                               INNER JOIN [contract].[ContractActionOperators] AS O
+                                       ON  O.[ActionID] = A.[ActionID]
+                                       AND O.[OperatorID] = S.[OperatorID]
+                                       AND O.[IsBuying] = 1
+                                       AND O.[Active] = 1
+                        WHERE  A.[ContractID] = S.[ContractID]
+                        AND    A.[Active] = 1
+                        AND    A.[TakenID] = 14308
+                        AND    A.[CategoryID] = 14108) AS E
+    WHERE  S.[Active] = 1
+    ORDER BY IIF(N.[Rooms] < N.[All], 0, 1), E.[Early] DESC, S.[ShareID];
+    SET @Picks = @@ROWCOUNT;
+
+    -- [RevisionID] kolonu burada paylaşımın numarasını tutar.
+    SELECT @Batch = STRING_AGG(CONVERT(nvarchar(max), CONCAT(
+                        N'INSERT #Prints ([LineID], [Block], [Cells], [RowHeight]) ',
+                        N'EXECUTE [contract].[GetContractPrintsList] @User, ''EN'', ', S.[ContractID], N', 0, ',
+                        S.[OperatorID], N'; UPDATE #Prints SET [RevisionID] = ', S.[ShareID],
+                        N' WHERE [RevisionID] = 0;')), N' ')
+    FROM   #Shares AS S;
+    EXECUTE sys.sp_executesql @Batch, N'@User int', @User = @User;
+
+    SELECT @Actual = COUNT(*)
+    FROM   #Shares AS S
+           INNER JOIN [common].[Operators] AS O
+                   ON O.[OperatorID] = S.[OperatorID]
+           CROSS APPLY (SELECT ISNULL(SUM(IIF(P.[Block] = 'RoomsRow', 1, 0)), 0) AS [Rooms],
+                               ISNULL(SUM(IIF(P.[Block] = 'EarlyRow', 1, 0)), 0) AS [Early],
+                               MAX(IIF(P.[Block] = 'Header', JSON_VALUE(P.[Cells], '$.OperatorCode'), NULL)) AS [Code]
+                        FROM   #Prints AS P
+                        WHERE  P.[RevisionID] = S.[ShareID]) AS A
+    WHERE  A.[Rooms] <> S.[Rooms]
+    OR     A.[Early] <> S.[Early]
+    OR     ISNULL(A.[Code], N'') <> O.[OperatorCode];
+    INSERT @Results VALUES (N'Operator based: its name, open rooms and EB actions', CONCAT(@Picks, N' shares, 0 wrong'),
+                            CONCAT(@Picks, N' shares, ', @Actual, N' wrong'),
+                            IIF(@Actual = 0 AND @Picks > 0, 1, 0));
 END TRY
 BEGIN CATCH
     SET @Message = CONCAT(ERROR_NUMBER(), N': ', ERROR_MESSAGE());
 END CATCH
+
+SET @Error = 0;
+BEGIN TRY
+    EXECUTE [contract].[GetContractPrintsList] @UserId = @User, @ContractID = @Contract, @OperatorID = 2147483647;
+END TRY
+BEGIN CATCH
+    SET @Error = ERROR_NUMBER();
+END CATCH
+INSERT @Results VALUES (N'An operator without a share is refused', N'50404', @Error, IIF(@Error = 50404, 1, 0));
 
 INSERT @Results VALUES (N'The printout runs without an error', N'', ISNULL(@Message, N''),
                         IIF(@Message IS NULL, 1, 0));

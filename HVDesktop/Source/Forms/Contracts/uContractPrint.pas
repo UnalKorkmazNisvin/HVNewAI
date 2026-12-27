@@ -23,9 +23,10 @@ type
   public
     /// Sunucunun liste yanıtından satırları okur.
     class function ReadLines(const AJson: string): TArray<TContractPrintLine>; static;
-    /// Kaydet penceresini açar: PDF ya da Excel. Önerilen ad eski çıktınınkidir ("Otel W26-27 ATK"). Kullanıcı
-    /// vazgeçerse '' döner.
-    class function AskFileName(const ALines: TArray<TContractPrintLine>): string; static;
+    /// Kaydet penceresini açar. Önerilen ad eski çıktınınkidir ("Otel W26-27 ATK"). Kullanıcı vazgeçerse '' döner.
+    class function AskFileName(const ALines: TArray<TContractPrintLine>; AExcel: Boolean): string; static;
+    /// Yazıcıya gidecek PDF'in geçici klasördeki adı. Her çağrıda başkadır: önceki belge hâlâ açık olabilir.
+    class function TempFileName(const ALines: TArray<TContractPrintLine>): string; static;
     /// Belgeyi yazar; türünü dosyanın uzantısı belirler. Arka plan thread'inden çağrılabilir.
     class procedure SaveToFile(const ALines: TArray<TContractPrintLine>; const AFileName: string); static;
   end;
@@ -37,7 +38,7 @@ uses
   System.Classes,
   System.DateUtils,
   System.Generics.Collections,
-  System.StrUtils,
+  System.IOUtils,
   System.SysUtils,
   Vcl.Dialogs,
   VCL.FlexCel.Core,
@@ -62,8 +63,10 @@ const
   C_ROW_HEIGHT_UNIT   = 20;      // FlexCel satır yüksekliği: puntonun 1/20'si
   C_EXTENSION_PDF     = 'pdf';
   C_EXTENSION_EXCEL   = 'xlsx';
-  C_FILTER            = 'PDF document (*.pdf)|*.pdf|Excel workbook (*.xlsx)|*.xlsx';
-  C_FILTER_EXCEL      = 2;
+  C_FILTER_PDF        = 'PDF document (*.pdf)|*.pdf';
+  C_FILTER_EXCEL      = 'Excel workbook (*.xlsx)|*.xlsx';
+  C_TEMP_FOLDER       = 'HappyVerse';
+  C_TEMP_STAMP        = 'yyyymmdd-hhnnsszzz';
   C_DATE_LENGTH       = 10;      // yyyy-mm-dd
   C_INVALID_CHARS     = '\/:*?"<>|';
   // Altbilgi: solda operatörün, sağda otelin imza yetkilisi ve adı; sağ altta sayfa numarası
@@ -322,42 +325,60 @@ begin
   end;
 end;
 
-class function TContractPrint.AskFileName(const ALines: TArray<TContractPrintLine>): string;
+// Belgenin adı (uzantısız); revizyonda " R2" eklenir.
+function DocumentName(const ALines: TArray<TContractPrintLine>): string;
 var
   LChar: Char;
-  LDialog: TSaveDialog;
-  LExtension: string;
-  LName: string;
   LRevision: string;
 begin
-  Result    := '';
-  LName     := Format('%s %s %s', [HeaderValue(ALines, 'HotelName'), HeaderValue(ALines, 'SeasonCode'),
+  Result    := Format('%s %s %s', [HeaderValue(ALines, 'HotelName'), HeaderValue(ALines, 'SeasonCode'),
     HeaderValue(ALines, 'OperatorCode')]);
   LRevision := HeaderValue(ALines, 'RevisionNo');
   if StrToIntDef(LRevision, 0) > 0 then
-    LName := LName + ' R' + LRevision;
+    Result := Result + ' R' + LRevision;
   for LChar in C_INVALID_CHARS do
-    LName := LName.Replace(LChar, '_');
+    Result := Result.Replace(LChar, '_');
+  Result := Trim(Result);
+end;
+
+class function TContractPrint.AskFileName(const ALines: TArray<TContractPrintLine>; AExcel: Boolean): string;
+var
+  LDialog: TSaveDialog;
+begin
+  Result  := '';
   LDialog := TSaveDialog.Create(nil);
   try
-    LDialog.DefaultExt := C_EXTENSION_PDF;
-    LDialog.Filter     := C_FILTER;
-    LDialog.FileName   := Trim(LName);
-    LDialog.Options    := LDialog.Options + [ofOverwritePrompt, ofPathMustExist];
+    if AExcel then
+    begin
+      LDialog.DefaultExt := C_EXTENSION_EXCEL;
+      LDialog.Filter     := C_FILTER_EXCEL;
+    end
+    else
+    begin
+      LDialog.DefaultExt := C_EXTENSION_PDF;
+      LDialog.Filter     := C_FILTER_PDF;
+    end;
+    LDialog.FileName := DocumentName(ALines) + '.' + LDialog.DefaultExt;
+    LDialog.Options  := LDialog.Options + [ofOverwritePrompt, ofPathMustExist];
     if LDialog.Execute then
     begin
-      // Belgenin türü seçilen süzgeçtir; dosya adı onun uzantısıyla biter.
-      LExtension := '.' + C_EXTENSION_PDF;
-      if LDialog.FilterIndex = C_FILTER_EXCEL then
-        LExtension := '.' + C_EXTENSION_EXCEL;
       Result := LDialog.FileName;
-      if MatchText(ExtractFileExt(Result), ['.' + C_EXTENSION_PDF, '.' + C_EXTENSION_EXCEL]) then
-        Result := ChangeFileExt(Result, '');
-      Result := Result + LExtension;
+      if not SameText(ExtractFileExt(Result), '.' + LDialog.DefaultExt) then
+        Result := Result + '.' + LDialog.DefaultExt;
     end;
   finally
     LDialog.Free;
   end;
+end;
+
+class function TContractPrint.TempFileName(const ALines: TArray<TContractPrintLine>): string;
+var
+  LFolder: string;
+begin
+  LFolder := TPath.Combine(TPath.GetTempPath, C_TEMP_FOLDER);
+  TDirectory.CreateDirectory(LFolder);
+  Result  := TPath.Combine(LFolder, Format('%s %s.%s', [DocumentName(ALines),
+    FormatDateTime(C_TEMP_STAMP, Now), C_EXTENSION_PDF]));
 end;
 
 class procedure TContractPrint.SaveToFile(const ALines: TArray<TContractPrintLine>; const AFileName: string);

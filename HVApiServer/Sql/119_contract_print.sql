@@ -9,20 +9,34 @@
      [RowHeight] : bloğun ilk satırının yüksekliği (punto); 0 ise şablondaki
    Çıktı karşı tarafa verilen belgedir: metinleri kullanıcının dilinden bağımsız İngilizcedir, @Language okunmaz.
 
+   Seçenekler eski sistemin "Contract Print Options" penceresindekilerdir. @OperatorID dolu ise (Tour Operator Based)
+   belge paylaşılan operatör için hazırlanır: taraf ve not onundur, odalar onun kodu ve kontenjanıyla yazılır, ona
+   kapalı oda çıkmaz, yalnızca onun alışında geçerli aksiyonlar onun tarih, tutar ve ödemesiyle basılır.
+
    Eskisinden bilerek farklı: sayfaya sığmayan oda atlanmaz, sonraki sayfaya geçer; fiyatların sonundaki boş sayfa
-   çıkmaz; bütün bölümler basılır (eski seçenek penceresi yok).
+   çıkmaz; operatörün oda kodları yalnızca fiyatlarda değil bütün bölümlerdedir.
    ============================================================================ */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
-/* @RevisionID 0 ise kontratın kendisi (RevisionNo 0). Kontrat ya da revizyon yoksa 404. */
+/* @RevisionID 0 ise kontratın kendisi (RevisionNo 0), @OperatorID 0 ise kontratın operatörü. Kontrat ya da revizyon
+   yoksa, kontrat operatörle paylaşılmamışsa 404. Diğer seçenekler: 1 basılır, 0 basılmaz. */
 CREATE OR ALTER PROCEDURE [contract].[GetContractPrintsList]
 (
-    @UserId     int,
-    @Language   varchar(3) = 'EN',
-    @ContractID int        = 0,
-    @RevisionID int        = 0
+    @UserId        int,
+    @Language      varchar(3) = 'EN',
+    @ContractID    int        = 0,
+    @RevisionID    int        = 0,
+    @OperatorID    int        = 0,
+    @Combinations  tinyint    = 1,   -- odaların kişi kombinasyonları
+    @Rooms         tinyint    = 1,
+    @Periods       tinyint    = 1,
+    @ChildPolicies tinyint    = 1,
+    @OtherTerms    tinyint    = 1,
+    @RoomFeatures  tinyint    = 1,
+    @Averages      tinyint    = 1,   -- ADR sütunu
+    @HotelChain    tinyint    = 1
 )
 AS
 BEGIN
@@ -40,7 +54,8 @@ BEGIN
     DECLARE @Columns     int           = 12;    -- bir sayfadaki dönem sütunu
     DECLARE @FreeSale    int           = 99;
 
-    DECLARE @OperatorID int, @BoardCode nvarchar(10), @BoardName nvarchar(200), @CurrencyID int, @Sign nvarchar(5),
+    DECLARE @PartyID int, @ContractOperatorID int;
+    DECLARE @BoardCode nvarchar(10), @BoardName nvarchar(200), @CurrencyID int, @Sign nvarchar(5),
             @InvoiceMonth varchar(10), @SalesFrom date, @RevisionNo int, @Remarks nvarchar(3200),
             @Header nvarchar(max);
 
@@ -48,8 +63,12 @@ BEGIN
         SET @RevisionID = (SELECT R.[RevisionID] FROM [contract].[ContractRevisions] AS R
                            WHERE R.[ContractID] = @ContractID AND R.[RevisionNo] = 0 AND R.[Active] = 1);
 
-    SELECT @OperatorID = C.[OperatorID], @CurrencyID = C.[CurrencyID], @SalesFrom = R.[SalesFrom],
-           @RevisionNo = R.[RevisionNo], @Remarks = R.[Remarks], @BoardCode = B.[CommonCode], @BoardName = N.TextEN,
+    SET @OperatorID = ISNULL(@OperatorID, 0);
+
+    SELECT @PartyID = IIF(@OperatorID > 0, @OperatorID, C.[OperatorID]), @ContractOperatorID = C.[OperatorID],
+           @CurrencyID = C.[CurrencyID], @SalesFrom = R.[SalesFrom],
+           @RevisionNo = R.[RevisionNo], @Remarks = IIF(H.[ShareID] IS NULL, R.[Remarks], H.[Remarks]),
+           @BoardCode = B.[CommonCode], @BoardName = N.TextEN,
            @InvoiceMonth = IIF(S.[CommonCode] LIKE N'W%', 'December', 'July'),
            @Sign = CASE C.[CurrencyID] WHEN 30042 THEN N'Fr' WHEN 30059 THEN N'€' WHEN 30062 THEN N'£'
                                        WHEN 30154 THEN N'₺' WHEN 30160 THEN N'$' ELSE F.[FinancialCode] END
@@ -64,11 +83,16 @@ BEGIN
                    ON S.[CommonID] = C.[SeasonID]
            INNER JOIN [system].[Financials] AS F
                    ON F.[FinancialID] = C.[CurrencyID]
+           LEFT JOIN [contract].[ContractShares] AS H
+                  ON  H.[ContractID] = C.[ContractID]
+                  AND H.[OperatorID] = @OperatorID
+                  AND H.[Active] = 1
            OUTER APPLY [system].[CaptionTexts](B.[CommonName], 'EN') AS N
     WHERE  C.[ContractID] = @ContractID
-    AND    C.[Active] = 1;
+    AND    C.[Active] = 1
+    AND    (@OperatorID IN (0, C.[OperatorID]) OR H.[ShareID] IS NOT NULL);
 
-    IF @OperatorID IS NULL
+    IF @PartyID IS NULL
         EXECUTE [system].[RaiseError] 404, 0, N'The contract was not found.';
 
     CREATE TABLE #Lines
@@ -102,7 +126,8 @@ BEGIN
                     ELSE S.[CommonCode] END AS [SeasonCode],
                O.[OperatorCode], K.[CommonCode] AS [HotelClass], H.[GiataCode],
                NULLIF(H.[TotalRooms], 0) AS [HotelUnits], NS.TextEN AS [SubRegion], NR.TextEN AS [Region],
-               COALESCE(NULLIF(NG.TextTR, N''), NG.TextEN) AS [HotelChain],
+               IIF(@HotelChain = 1, N'Hotel Chain', N'') AS [ChainTitle],
+               IIF(@HotelChain = 1, CONCAT(N': ', COALESCE(NULLIF(NG.TextTR, N''), NG.TextEN)), N'') AS [HotelChain],
                JH.[town] AS [HotelTown], JH.[address] AS [HotelAddress], JH.[city] AS [HotelCity],
                JH.[country] AS [HotelCountry], JH.[phone] AS [HotelPhone], JH.[email] AS [HotelMail],
                JH.[www] AS [HotelWeb], JH.[officialname] AS [HotelCompany], JH.[taxoffice] AS [HotelTaxOffice],
@@ -131,7 +156,7 @@ BEGIN
                INNER JOIN [common].[Hotels] AS H
                        ON H.[HotelID] = C.[HotelID]
                INNER JOIN [common].[Operators] AS O
-                       ON O.[OperatorID] = C.[OperatorID]
+                       ON O.[OperatorID] = @PartyID
                INNER JOIN [system].[Commons] AS S
                        ON S.[CommonID] = C.[SeasonID]
                INNER JOIN [system].[Financials] AS F
@@ -209,11 +234,12 @@ BEGIN
 
     /* ---------- Odalar ---------- */
     SELECT X.[ContractRoomID], ROW_NUMBER() OVER (ORDER BY X.[Order], X.[ContractRoomID]) AS [RoomNo],
-           X.[ContractCode], N.TextEN AS [RoomName],
+           COALESCE(NULLIF(H.[RoomCode], ''), X.[ContractCode]) AS [ContractCode], N.TextEN AS [RoomName],
            -- Baz oda, oda kartının operatör koduyla yazılır (DZ); bazı olmayan odada kendi kodudur.
            CASE WHEN BK.[RoomID] IS NULL THEN COALESCE(NULLIF(K.[AlterCode], ''), X.[ContractCode])
                 ELSE COALESCE(NULLIF(BK.[AlterCode], ''), BK.[RoomCode]) END AS [BaseCode],
-           X.[BaseFormula], X.[Allotment], X.[Guaranteed], X.[SingleUse], X.[StandardBeds], X.[AdultMin],
+           X.[BaseFormula], ISNULL(H.[Allotment], X.[Allotment]) AS [Allotment],
+           X.[Guaranteed], X.[SingleUse], X.[StandardBeds], X.[AdultMin],
            X.[AdultMax], X.[ChildMin], X.[ChildMax], X.[InfantMin], X.[InfantMax], X.[MaxPax], X.[BedRooms],
            X.[ExtraInfant], X.[Details], K.[Features],
            IIF(K.[ViewID] = 100602, N'', ISNULL(NV.TextEN, N'')) AS [ViewName], NA.TextEN AS [AllotmentName],
@@ -222,6 +248,11 @@ BEGIN
     FROM   [contract].[ContractRooms] AS X
            INNER JOIN [common].[Rooms] AS K
                    ON K.[RoomID] = X.[RoomID]
+           LEFT JOIN [contract].[ContractRoomShares] AS H
+                  ON  H.[ContractID] = @ContractID
+                  AND H.[RoomID] = X.[RoomID]
+                  AND H.[OperatorID] = @OperatorID
+                  AND H.[Active] = 1
            LEFT JOIN [common].[Rooms] AS BK
                   ON BK.[RoomID] = X.[BaseRoomID]
            LEFT JOIN [system].[Commons] AS V
@@ -232,14 +263,15 @@ BEGIN
            OUTER APPLY [system].[CaptionTexts](V.[CommonName], 'EN') AS NV
            OUTER APPLY [system].[CaptionTexts](A.[CaptionName], 'EN') AS NA
     WHERE  X.[RevisionID] = @RevisionID
-    AND    X.[Active] = 1;
+    AND    X.[Active] = 1
+    AND    ISNULL(H.[IsOpen], 1) = 1;
 
     /* Fiyatlar. Standart yatağı birden çok olan odada bir kişilik satır basılmaz. 10 numaralı satır odanın kendi
        fiyatıdır, 11 formül satırının çarpanını verir. */
     SELECT P.[ContractRoomID], P.[ContractPaxID], P.[PaxOrder], P.[PeriodID], P.[PricePeriodID], P.[UnitRate],
            P.[AdultMultiply] + P.[ChildMultiply] AS [Multiply], P.[TotalRate], T.[BaseFormula],
-           IIF(P.[PaxOrder] <> 10 AND P.[IsVisible] = 1 AND NOT (P.[Adult] = 1 AND R.[StandardBeds] > 1), 1, 0)
-               AS [IsPrinted]
+           IIF(@Combinations = 1 AND P.[PaxOrder] <> 10 AND P.[IsVisible] = 1
+               AND NOT (P.[Adult] = 1 AND R.[StandardBeds] > 1), 1, 0) AS [IsPrinted]
     INTO   #Prices
     FROM   [contract].[RoomPrices](@RevisionID) AS P
            INNER JOIN #Rooms AS R
@@ -323,7 +355,8 @@ BEGIN
     /* ---------- Fiyat sayfaları: önce oda sayfası, içinde 12'şer dönem ---------- */
     INSERT INTO #Lines ([Part], [Key1], [Key2], [Block], [Cells])
     SELECT 2, G.[PageNo], G.[GroupNo], IIF(G.[PageNo] = 1 AND G.[GroupNo] = 0, 'RatesFirst', 'RatesNext'),
-           CONCAT(N'{"Sign":"', STRING_ESCAPE(@Sign, 'json'), N'",', H.[Text], N'}')
+           CONCAT(N'{"AverageTitle":"', IIF(@Averages = 1, CONCAT(N'ADR(', STRING_ESCAPE(@Sign, 'json'), N')'), N''),
+                  N'",', H.[Text], N'}')
     FROM  (SELECT DISTINCT P.[PageNo], S.[GroupNo] FROM #Pages AS P CROSS JOIN #Slots AS S) AS G
            CROSS APPLY (SELECT STRING_AGG(CONVERT(nvarchar(max), CONCAT(
                                    N'"S', S.[ColumnNo], N'":"', S.[Code],
@@ -389,7 +422,8 @@ BEGIN
            CROSS APPLY (SELECT CASE
                                    WHEN C.[LineNo] = 0 THEN
                                        (SELECT R.[ContractCode] AS [Code], R.[RoomName] AS [Name],
-                                               CONVERT(int, ROUND(A.[UnitRate], 0)) AS [Average],
+                                               IIF(@Averages = 1, CONVERT(int, ROUND(A.[UnitRate], 0)), NULL)
+                                                   AS [Average],
                                                LOWER(R.[BaseCode] COLLATE Latin1_General_CI_AS) AS [BaseCode],
                                                IIF(R.[Allotment] = @FreeSale, 'FS', CONVERT(varchar(10), R.[Allotment]))
                                                    AS [Allotment]
@@ -405,7 +439,7 @@ BEGIN
                                                                      WHEN 8 THEN N'OCT'
                                                                      ELSE CONCAT(K.[Adult], N'A') END, H.[Text])
                                                    AS [Name],
-                                               IIF(K.[Adult] = 2 AND K.[Child] = 0,
+                                               IIF(@Averages = 1 AND K.[Adult] = 2 AND K.[Child] = 0,
                                                    CONVERT(int, ROUND(A.[TotalRate], 0)), NULL) AS [Average],
                                                M.[Text] AS [Multiply]
                                         FOR JSON PATH, WITHOUT_ARRAY_WRAPPER)
@@ -517,12 +551,29 @@ BEGIN
                 WHEN A.[CategoryID] IN (14109, 14110, 14111, 14112) THEN 11
                 WHEN A.[CategoryID] = 14117 AND A.[RelationID] = 14051 THEN 12
            END AS [Kind],
-           ROW_NUMBER() OVER (ORDER BY A.[SalesFrom], A.[Order], A.[ActionID]) AS [RowNo], A.[DateFrom], A.[DateTo],
-           A.[SalesFrom], A.[SalesTo], A.[PaymentDate], A.[CategoryID], A.[AmountTypeID], A.[ApplicationID],
-           A.[Amount], A.[ChildAmount], A.[ChildAgeFrom], A.[ChildAgeTo], A.[DayAgeMax], A.[PaymentRate], A.[Notes],
+           ROW_NUMBER() OVER (ORDER BY V.[SalesFrom], A.[Order], A.[ActionID]) AS [RowNo], V.[DateFrom], V.[DateTo],
+           V.[SalesFrom], V.[SalesTo], V.[PaymentDate], A.[CategoryID], A.[AmountTypeID], A.[ApplicationID],
+           V.[Amount], A.[ChildAmount], A.[ChildAgeFrom], A.[ChildAgeTo], A.[DayAgeMax], V.[PaymentRate], A.[Notes],
            A.[IsObligatory], NN.TextEN AS [Detail], NP.TextEN AS [Place], NB.TextEN AS [Board], NC.TextEN AS [Category]
     INTO   #Actions
     FROM   [contract].[ContractActions] AS A
+           LEFT JOIN [contract].[ContractActionOperators] AS O
+                  ON  O.[ActionID] = A.[ActionID]
+                  AND O.[OperatorID] = @OperatorID
+                  AND O.[IsBuying] = 1
+                  AND O.[Active] = 1
+           LEFT JOIN [contract].[ContractActionPayments] AS Y
+                  ON  Y.[ActionID] = A.[ActionID]
+                  AND Y.[OperatorID] = @OperatorID
+                  AND Y.[IsBuying] = 1
+                  AND Y.[Active] = 1
+           CROSS APPLY (SELECT ISNULL(O.[DateFrom], A.[DateFrom]) AS [DateFrom],
+                               ISNULL(O.[DateTo], A.[DateTo]) AS [DateTo],
+                               ISNULL(O.[SalesFrom], A.[SalesFrom]) AS [SalesFrom],
+                               ISNULL(O.[SalesTo], A.[SalesTo]) AS [SalesTo],
+                               ISNULL(O.[Amount], A.[Amount]) AS [Amount],
+                               ISNULL(Y.[PaymentDate], A.[PaymentDate]) AS [PaymentDate],
+                               ISNULL(Y.[PaymentRate], A.[PaymentRate]) AS [PaymentRate]) AS V
            LEFT JOIN [system].[Captions] AS CN
                   ON CN.[CaptionID] = A.[NoteID]
            LEFT JOIN [system].[Captions] AS CP
@@ -538,7 +589,8 @@ BEGIN
     WHERE  A.[ContractID] = @ContractID
     AND    A.[Active] = 1
     AND    A.[TakenID] = 14308
-    AND    (@RevisionNo = 0 OR A.[SalesFrom] >= @SalesFrom);
+    AND    (@OperatorID = 0 OR O.[ActionID] IS NOT NULL)
+    AND    (@RevisionNo = 0 OR V.[SalesFrom] >= @SalesFrom);
 
     INSERT INTO #Lines ([Part], [Key1], [Key2], [Block], [Cells], [RowHeight])
     SELECT 6, A.[Kind], 1000 + A.[RowNo],
@@ -651,7 +703,8 @@ BEGIN
         AND    S.[IsOpen] = 1
         AND    S.[Allotment] > 0
         AND    (P.[IsMain] = 1 OR P.[IsOwn] = 1)
-        AND    (S.[OperatorID] = @OperatorID
+        AND    S.[OperatorID] <> @OperatorID    -- belge kendisine hazırlanan operatörün kontenjanı fiyatlardadır
+        AND    (S.[OperatorID] = @ContractOperatorID
                 OR EXISTS (SELECT 1 FROM [contract].[ContractShares] AS X
                            WHERE X.[ContractID] = @ContractID AND X.[OperatorID] = S.[OperatorID] AND X.[Active] = 1))
     ),
@@ -670,7 +723,7 @@ BEGIN
                FROM   Shares AS S) AS G
                CROSS APPLY (SELECT STRING_AGG(CONVERT(nvarchar(max), CONCAT(N'+', Q.[Allotment], N' ', Q.[Code])), N' ')
                                        WITHIN GROUP (ORDER BY Q.[RoomNo]) AS [Text]
-                            FROM   (SELECT X.[ContractCode] AS [Code], T.[RoomNo], MAX(S.[Allotment]) AS [Allotment]
+                            FROM   (SELECT T.[ContractCode] AS [Code], T.[RoomNo], MAX(S.[Allotment]) AS [Allotment]
                                     FROM   Shares AS S
                                            INNER JOIN [contract].[ContractRooms] AS X
                                                    ON  X.[RevisionID] = @RevisionID
@@ -680,7 +733,7 @@ BEGIN
                                                    ON T.[ContractRoomID] = X.[ContractRoomID]
                                     WHERE  S.[GroupID] = G.[GroupID]
                                     AND    S.[IsMain] = G.[IsMain]
-                                    GROUP BY X.[ContractCode], T.[RoomNo]) AS Q) AS R
+                                    GROUP BY T.[ContractCode], T.[RoomNo]) AS Q) AS R
         WHERE  G.[No] = 1
         AND    R.[Text] IS NOT NULL
     )
@@ -738,6 +791,14 @@ BEGIN
                         FROM   (SELECT E.[Item], IIF(E.[Sts] = 1, N'P', N'') AS [Mark],
                                        CONVERT(nvarchar(10), NULLIF(E.[Sts], 0)) AS [Number]
                                 FROM   OPENJSON(J.[Json], N'$.features') WITH ([Item] int, [Sts] int) AS E) AS X) AS F;
+
+    -- Seçilmeyen bölümler sayfa sonlarıyla birlikte çıkar.
+    DELETE L
+    FROM   #Lines AS L
+           INNER JOIN (VALUES (3, @Rooms), (4, @Periods), (5, @ChildPolicies), (8, @OtherTerms), (9, @RoomFeatures))
+                      AS V ([Part], [IsPrinted])
+                   ON V.[Part] = L.[Part]
+    WHERE  V.[IsPrinted] = 0;
 
     SELECT ROW_NUMBER() OVER (ORDER BY L.[Part], L.[Key1], L.[Key2], L.[Key3], L.[Key4]) AS [LineID], L.[Block],
            L.[Cells], L.[RowHeight]

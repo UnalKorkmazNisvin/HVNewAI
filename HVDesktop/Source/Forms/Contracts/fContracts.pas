@@ -17,6 +17,7 @@ uses
   uRecordGrid,
   uStatePanel,
   uViewState,
+  fContractPrint,
   fContractYield;
 
 type
@@ -43,7 +44,8 @@ type
   /// Copy Contract seçili kontrattan yeni taslak (fContractCopy; Sql\115), New Revision ona yeni bir fiyat revizyonu
   /// açar (fContractRevision; Sql\093); Deleted Contracts silineni geri alır (fDeletedContracts; Sql\116); Reports
   /// kontrat raporlarını, Price Query fiyat sorgusunu açar (fContractReports, Sql\117; fContractPriceQuery, Sql\118).
-  /// Print, seçili revizyonun kontrat belgesini PDF ya da Excel olarak yazar (uContractPrint, Sql\119).
+  /// Print, seçili revizyonun kontrat belgesini fContractPrint'te seçilen bölümlerle yazar: Excel, PDF ya da yazıcı
+  /// (uContractPrint, Sql\119).
   /// Bunların dışında ekran görüntüler: kontrat girişi
   /// geçişe kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi, bu işler dahil,
   /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
@@ -181,6 +183,8 @@ type
     FActionOperatorGrid: TRecordGrid;
     FActionComboGrid: TRecordGrid;
     FShareGrid: TRecordGrid;
+    /// Yazdırma penceresinin operatörleri: Shares tablosunun satırları, numaraları OperatorID
+    FPrintShares: TArray<TRecordRow>;
     FCancellationGrid: TRecordGrid;
     FListState: TStatePanel;
     /// Yield sekmesi: günlük kontenjan, geçmişi ve kontenjan işlemleri.
@@ -214,7 +218,7 @@ type
     procedure LoadRates;
     procedure LoadRecord(AID: Integer);
     procedure LoadRoom;
-    procedure PrintContract(const AJson: string);
+    procedure PrintContract(const AJson: string; ATarget: TContractPrintTarget);
     function ReadItems(ARoot: TJSONValue; const AName: string): TContractItems;
     procedure RateSelected(Sender: TObject);
     procedure RetryList(Sender: TObject);
@@ -1301,12 +1305,13 @@ procedure TfrmContracts.btnPrintClick(Sender: TObject);
 var
   LClient: THVApiClient;
   LFilter: string;
+  LOptions: TContractPrintOptions;
   LSelf: TfrmContracts;
 begin
-  if Busy or (FRecord = nil) then
+  if Busy or (FRecord = nil) or not TfrmContractPrint.Execute(FPrintShares, LOptions) then
     Exit;
-  LFilter := Format('{"Language":"%s","ContractID":%d,"RevisionID":%d}', [TLocalizer.Language, FRecordID,
-    FRevisionGrid.CurrentID]);
+  LFilter := Format('{"Language":"%s","ContractID":%d,"RevisionID":%d,%s}', [TLocalizer.Language, FRecordID,
+    FRevisionGrid.CurrentID, LOptions.FilterPairs]);
   LClient := TAppContext.Client;
   LSelf   := Self;
   ShowInfo(TLocalizer.Caption(C_CAP_LOADING, 'Loading...'));
@@ -1319,19 +1324,23 @@ begin
     begin
       LSelf.ShowInfo(AError);
       if AError = '' then
-        LSelf.PrintContract(AJson);
+        LSelf.PrintContract(AJson, LOptions.Target);
     end);
 end;
 
-// Belgeyi seçilen dosyaya yazar ve bilgisayardaki programıyla açar; yazıcıya oradan gönderilir.
-procedure TfrmContracts.PrintContract(const AJson: string);
+// Belgeyi yazar ve bilgisayardaki programıyla açar. Yazıcıya giden belge geçici bir PDF'tir: açılan pencere
+// ön izlemedir, yazıcı orada seçilir.
+procedure TfrmContracts.PrintContract(const AJson: string; ATarget: TContractPrintTarget);
 var
   LFileName: string;
   LLines: TArray<TContractPrintLine>;
   LSelf: TfrmContracts;
 begin
-  LLines    := TContractPrint.ReadLines(AJson);
-  LFileName := TContractPrint.AskFileName(LLines);
+  LLines := TContractPrint.ReadLines(AJson);
+  if ATarget = cptPrinter then
+    LFileName := TContractPrint.TempFileName(LLines)
+  else
+    LFileName := TContractPrint.AskFileName(LLines, ATarget = cptExcel);
   if LFileName = '' then
     Exit;
   LSelf := Self;
@@ -2250,18 +2259,24 @@ procedure TfrmContracts.ShowShares(ARoot: TJSONValue);
 var
   LItem: TJSONObject;
   LItems: TContractItems;
+  LRow: TRecordRow;
   LRows: TArray<TRecordRow>;
 begin
-  LRows  := nil;
-  LItems := ReadItems(ARoot, C_PART_SHARES);
+  LRows        := nil;
+  FPrintShares := nil;
+  LItems       := ReadItems(ARoot, C_PART_SHARES);
   try
     for LItem in LItems do
-      LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'ShareID'),
+    begin
+      LRow  := TRecordRow.Create(TJsonHelper.Int(LItem, 'ShareID'),
         [TJsonHelper.Str(LItem, C_FIELD_OPERATOR_NAME),
         ChoiceName(C_KIND_SHARING, TJsonHelper.Int(LItem, 'SharingID')), FlagText(LItem, 'IsExporting'),
         TJsonHelper.Str(LItem, C_FIELD_DATE_FROM), TJsonHelper.Str(LItem, C_FIELD_DATE_TO),
         TJsonHelper.Str(LItem, C_FIELD_SALES_FROM), TJsonHelper.Str(LItem, C_FIELD_SALES_TO),
-        TJsonHelper.Str(LItem, C_FIELD_REMARKS)])];
+        TJsonHelper.Str(LItem, C_FIELD_REMARKS)]);
+      LRows := LRows + [LRow];
+      FPrintShares := FPrintShares + [TRecordRow.Create(TJsonHelper.Int(LItem, 'OperatorID'), LRow.Cells)];
+    end;
   finally
     LItems.Free;
   end;
