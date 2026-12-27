@@ -28,7 +28,7 @@ type
   /// Alanlar altı eş kolonludur: genişlikler C_UNIT_1 ve katlarıdır, her satır altı birimdir.
   /// Kontrat girişi eski sistemdeyken ('ContractEntryOpen' = 0) pencere açılır, kayıt kapalıdır.
   TfrmContractEdit = class(TForm)
-    pnlBody: TPanel;
+    sbxBody: TScrollBox;
     pnlMarket: TPanel;
     lblHotel: TLabel;
     lblHotelInfo: TLabel;
@@ -61,6 +61,7 @@ type
     procedure clbCountriesClickCheck(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure grdCancellationsSetEditText(Sender: TObject; ACol, ARow: LongInt; const Value: string);
+    procedure sbxBodyResize(Sender: TObject);
   strict private
     FBusy: Boolean;
     FCancellationsDirty: Boolean;
@@ -211,6 +212,8 @@ const
   C_CANCELLATION_ROWS    = 5;       // eski ekrandaki satır sayısı
   C_MAX_SIGNER           = 80;
   C_LINE_HEIGHT          = 2;
+  C_BASE_PPI             = 96;
+  C_SHARES_HEIGHT        = 230;     // operatör tablosunun dört satırı ve altındaki alanlar
   // Altı kolonun genişlikleri (96 DPI); alanların arası 8'dir (uFieldPanel).
   C_UNIT_1               = 196;
   C_UNIT_2               = 400;
@@ -273,7 +276,8 @@ begin
   TAppTheme.ApplyTo(Self);
   TLocalizer.Apply(Self);
   Color := C_NAV_COLOR_CONTENT;
-  TNavPane.ColorPanel(pnlBody, C_NAV_COLOR_CONTENT);
+  sbxBody.StyleElements := sbxBody.StyleElements - [seClient];
+  sbxBody.Color         := C_NAV_COLOR_CONTENT;
   TNavPane.ColorPanel(pnlTerms, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlCancellations, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlMarket, C_NAV_COLOR_CONTENT);
@@ -294,7 +298,7 @@ begin
     Caption := Caption + TLocalizer.Caption(C_CAP_NEW, 'New')
   else
     Caption := Caption + IntToStr(FContractID);
-  // Küçük ekranda pencere görünür alana sığar: operatör tablosu kısalır.
+  // Küçük ekranda pencere görünür alana sığar: önce operatör tablosu kısalır, sonra içerik kaydırılır.
   Width  := Min(Width, Screen.WorkAreaWidth);
   Height := Min(Height, Screen.WorkAreaHeight);
   BuildPanels;
@@ -357,7 +361,7 @@ var
     LLine        := TBevel.Create(Self);
     LLine.Shape  := bsTopLine;
     LLine.Height := C_LINE_HEIGHT;
-    LLine.Parent := pnlBody;
+    LLine.Parent := sbxBody;
     LLine.Top    := C_LAST_TOP + LOrder;
     LLine.Align  := alTop;
   end;
@@ -365,7 +369,7 @@ var
   // Pencere büyütülünce satırlar altı birimde kalır, kolonlar bozulmaz.
   function NewFields(AOnChange: TNotifyEvent): TFieldPanel;
   begin
-    Result := TFieldPanel.CreateIn(Self, pnlBody, alTop, AOnChange);
+    Result := TFieldPanel.CreateIn(Self, sbxBody, alTop, AOnChange);
     Result.Constraints.MaxWidth := ClientWidth;
   end;
 
@@ -373,7 +377,7 @@ begin
   LOrder := 0;
   // Alanların dizilişi pencerenin genişliğine bağlıdır.
   HandleNeeded;
-  pnlBody.HandleNeeded;
+  sbxBody.HandleNeeded;
   FMain := NewFields(MainChanged);
   AddChoice(FMain, 'Operator', C_CAP_OPERATOR, 'Tour Operator', C_UNIT_2);
   AddChoice(FMain, 'Season', C_CAP_SEASON, 'Season', C_UNIT_1);
@@ -428,8 +432,27 @@ begin
   Place(pnlFlags);
   PlaceLine;
   Place(pnlTerms);
-  FShares := TContractSharePanel.CreateIn(Self, pnlBody, SharesChanged);
+  FShares := TContractSharePanel.CreateIn(Self, sbxBody, SharesChanged);
+  FShares.Align := alTop;
   Place(FShares);
+  sbxBodyResize(nil);
+end;
+
+// Paylaşan operatörler kalan yeri doldurur; en küçük boyunun altına inmez, o zaman içerik kaydırılır.
+procedure TfrmContractEdit.sbxBodyResize(Sender: TObject);
+var
+  LIndex: Integer;
+  LUsed: Integer;
+begin
+  if FShares = nil then
+    Exit;
+  LUsed := 0;
+  for LIndex := 0 to sbxBody.ControlCount - 1 do
+  begin
+    if (sbxBody.Controls[LIndex] <> FShares) and sbxBody.Controls[LIndex].Visible then
+      Inc(LUsed, sbxBody.Controls[LIndex].Height);
+  end;
+  FShares.Height := Max(sbxBody.ClientHeight - LUsed, MulDiv(C_SHARES_HEIGHT, CurrentPPI, C_BASE_PPI));
 end;
 
 procedure TfrmContractEdit.LoadRecord(ASource: TJSONObject);

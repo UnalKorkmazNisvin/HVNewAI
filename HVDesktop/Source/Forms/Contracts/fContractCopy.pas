@@ -108,6 +108,7 @@ uses
   uAppContext,
   uAppTheme,
   uContractMarkets,
+  uContractTexts,
   uJsonHelper,
   uLocalizer,
   uNavPane,

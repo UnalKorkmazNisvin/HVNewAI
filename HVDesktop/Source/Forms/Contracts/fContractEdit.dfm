@@ -4,7 +4,7 @@ object frmContractEdit: TfrmContractEdit
   BorderIcons = [biSystemMenu, biMaximize]
   Caption = 'Contract Entry'
   ClientHeight = 970
-  ClientWidth = 1248
+  ClientWidth = 1268
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -14,18 +14,20 @@ object frmContractEdit: TfrmContractEdit
   Position = poMainFormCenter
   OnCloseQuery = FormCloseQuery
   TextHeight = 17
-  object pnlBody: TPanel
+  object sbxBody: TScrollBox
     Left = 0
     Top = 0
-    Width = 1248
+    Width = 1268
     Height = 916
+    HorzScrollBar.Visible = False
     Align = alClient
-    BevelOuter = bvNone
+    BorderStyle = bsNone
     TabOrder = 0
+    OnResize = sbxBodyResize
     object pnlMarket: TPanel
       Left = 0
       Top = 0
-      Width = 1248
+      Width = 1268
       Height = 122
       Align = alTop
       BevelOuter = bvNone
@@ -63,7 +65,7 @@ object frmContractEdit: TfrmContractEdit
         Tag = 20518
         Left = 420
         Top = 8
-        Width = 808
+        Width = 828
         Height = 17
         Anchors = [akLeft, akTop, akRight]
         AutoSize = False
@@ -109,7 +111,7 @@ object frmContractEdit: TfrmContractEdit
       object clbCountries: TCheckListBox
         Left = 420
         Top = 27
-        Width = 808
+        Width = 828
         Height = 88
         Anchors = [akLeft, akTop, akRight]
         Columns = 4
@@ -121,7 +123,7 @@ object frmContractEdit: TfrmContractEdit
     object pnlFlags: TPanel
       Left = 0
       Top = 400
-      Width = 1248
+      Width = 1268
       Height = 34
       Align = alTop
       BevelOuter = bvNone
@@ -170,7 +172,7 @@ object frmContractEdit: TfrmContractEdit
     object pnlTerms: TPanel
       Left = 0
       Top = 440
-      Width = 1248
+      Width = 1268
       Height = 190
       Align = alTop
       BevelOuter = bvNone
@@ -178,7 +180,7 @@ object frmContractEdit: TfrmContractEdit
       object pnlRemarks: TPanel
         Left = 0
         Top = 0
-        Width = 820
+        Width = 840
         Height = 190
         Align = alClient
         BevelOuter = bvNone
@@ -196,7 +198,7 @@ object frmContractEdit: TfrmContractEdit
         object mmoRemarks: TMemo
           Left = 12
           Top = 26
-          Width = 808
+          Width = 828
           Height = 158
           Anchors = [akLeft, akTop, akRight, akBottom]
           MaxLength = 3200
@@ -206,7 +208,7 @@ object frmContractEdit: TfrmContractEdit
         end
       end
       object pnlCancellations: TPanel
-        Left = 820
+        Left = 840
         Top = 0
         Width = 428
         Height = 190
@@ -243,7 +245,7 @@ object frmContractEdit: TfrmContractEdit
   object pnlFooter: TPanel
     Left = 0
     Top = 0
-    Width = 1248
+    Width = 1268
     Height = 54
     Align = alBottom
     BevelOuter = bvNone
@@ -251,7 +253,7 @@ object frmContractEdit: TfrmContractEdit
     object lblInfo: TLabel
       Left = 12
       Top = 10
-      Width = 988
+      Width = 1008
       Height = 36
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
@@ -260,7 +262,7 @@ object frmContractEdit: TfrmContractEdit
     end
     object btnSave: TButton
       Tag = 10177
-      Left = 1012
+      Left = 1032
       Top = 12
       Width = 108
       Height = 30
@@ -272,7 +274,7 @@ object frmContractEdit: TfrmContractEdit
     end
     object btnCancel: TButton
       Tag = 10236
-      Left = 1128
+      Left = 1148
       Top = 12
       Width = 108
       Height = 30
