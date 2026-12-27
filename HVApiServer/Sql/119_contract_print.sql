@@ -36,7 +36,8 @@ CREATE OR ALTER PROCEDURE [contract].[GetContractPrintsList]
     @OtherTerms    tinyint    = 1,
     @RoomFeatures  tinyint    = 1,
     @Averages      tinyint    = 1,   -- ADR sütunu
-    @HotelChain    tinyint    = 1
+    @HotelChain    tinyint    = 1,
+    @PriceEffect   numeric(5, 2) = 0    -- fiyatların yüzde etkisi (Prices sekmesi); kayıt değişmez
 )
 AS
 BEGIN
@@ -63,7 +64,11 @@ BEGIN
         SET @RevisionID = (SELECT R.[RevisionID] FROM [contract].[ContractRevisions] AS R
                            WHERE R.[ContractID] = @ContractID AND R.[RevisionNo] = 0 AND R.[Active] = 1);
 
-    SET @OperatorID = ISNULL(@OperatorID, 0);
+    SET @OperatorID  = ISNULL(@OperatorID, 0);
+    SET @PriceEffect = ISNULL(@PriceEffect, 0);
+
+    IF @PriceEffect <= -100
+        EXECUTE [system].[RaiseError] 400, 0, N'The price effect must be between -99.99 and 999.99.';
 
     SELECT @PartyID = IIF(@OperatorID > 0, @OperatorID, C.[OperatorID]), @ContractOperatorID = C.[OperatorID],
            @CurrencyID = C.[CurrencyID], @SalesFrom = R.[SalesFrom],
@@ -280,6 +285,12 @@ BEGIN
                   ON  T.[ContractRoomID] = P.[ContractRoomID]
                   AND T.[PeriodID] = P.[PricePeriodID]
                   AND T.[Active] = 1;
+
+    -- Etki her fiyata ayrı ayrı uygulanır ve kuruşa yuvarlanır; ortalamalar bu fiyatlardan hesaplanır.
+    IF @PriceEffect <> 0
+        UPDATE #Prices
+        SET    [UnitRate]  = FLOOR([UnitRate] * (100 + @PriceEffect) + 0.5) / 100,
+               [TotalRate] = FLOOR([TotalRate] * (100 + @PriceEffect) + 0.5) / 100;
 
     CREATE UNIQUE CLUSTERED INDEX [IX_Prices] ON #Prices ([ContractRoomID], [PaxOrder], [PeriodID]);
 

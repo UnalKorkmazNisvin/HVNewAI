@@ -569,6 +569,16 @@ BEGIN
 END
 GO
 
+/* Eski ekranların birlikte işaretlenen operatörleri (ContractUtils.pas PWGroupOperators): VTO, DERG, DERA ve DERS.
+   Birinde açılan paylaşım, export ve aksiyon tarafı diğerlerinde de açılır; kapatmak tek operatör içindir. */
+CREATE OR ALTER FUNCTION [contract].[JointOperators] ()
+RETURNS TABLE
+AS
+RETURN
+    SELECT V.[OperatorID]
+    FROM  (VALUES (1127), (1076), (1160), (1159)) AS V ([OperatorID]);
+GO
+
 /* Kontratlar: otel adı, sonra en yeni dönem başta. Tarihler ve durumlar ilk fiyatındır (RevisionNo 0); RevisionCount
    sonraki revizyonların, ShareCount paylaşımdaki operatörlerin sayısıdır. Süzgeçler: <= 0 ise tümü.
      @OperatorID : kontratın operatörü; paylaşımla kullanan operatörler de bulunur.
@@ -580,7 +590,8 @@ GO
      [contract].[ContractOptions] türleri), ID, Code, Name, DateFrom / DateTo (sezonun dönemi). Market ve Country
      satırlarında ayrıca IconID, IsOperational (operasyonel ülke: Geographics.IsSpecial; pazar grubunda 1) ve pazar
      grubunun CountryIDs'i (virgülle).
-     Currency satırında IsOperational: operasyonel döviz (Financials.IsSpecial).
+     Currency satırında IsOperational: operasyonel döviz (Financials.IsSpecial). Operator satırında GroupCode: ortak
+    işaretlenen operatörlerde ([contract].[JointOperators]) '#JOINT', diğerlerinde ana kod (AlterCode ya da kendi kodu).
      Pazar grupları ülkelerden önce gelir. */
 CREATE OR ALTER PROCEDURE [contract].[GetContractsList]
 (
@@ -595,6 +606,7 @@ CREATE OR ALTER PROCEDURE [contract].[GetContractsList]
     @Status      smallint      = 0,
     @HotelStatus smallint      = 0,
     @StayOn      date          = NULL,
+    @Exported    tinyint       = 0,   -- 1: export edilenler; @OperatorID doluysa onun paylaşımında da export açık
     @View        tinyint       = 0,
     @Search      nvarchar(100) = NULL,
     @SortBy      varchar(20)   = NULL,
@@ -611,7 +623,9 @@ BEGIN
     BEGIN
         SELECT L.[Kind], L.[ID], L.[Code], L.[Name], L.[DateFrom], L.[DateTo], ISNULL(M.[IconID], 0) AS [IconID],
                COALESCE(M.[IsOperational], IIF(X.[IsSpecial] = 1, 1, 0)) AS [IsOperational],
-               ISNULL(M.[CountryIDs], '') AS [CountryIDs]
+               ISNULL(M.[CountryIDs], '') AS [CountryIDs],
+               IIF(J.[OperatorID] IS NULL, ISNULL(NULLIF(A.[AlterCode], N''), ISNULL(A.[OperatorCode], N'')),
+                   N'#JOINT') AS [GroupCode]
         FROM  (SELECT IIF(C.[CommonType] = 1197, 'Season', 'Board') AS [Kind], C.[CommonID] AS [ID],
                       ISNULL(C.[CommonCode], N'') AS [Code],
                       COALESCE(NULLIF(N.TextUser, N''), NULLIF(N.TextEN, N''), C.[CommonCode], N'') AS [Name],
@@ -682,6 +696,11 @@ BEGIN
                LEFT JOIN [system].[Financials] AS X
                       ON X.[FinancialID] = L.[ID]
                      AND L.[Kind] = 'Currency'
+               LEFT JOIN [common].[Operators] AS A
+                      ON A.[OperatorID] = L.[ID]
+                     AND L.[Kind] = 'Operator'
+               LEFT JOIN [contract].[JointOperators]() AS J
+                      ON J.[OperatorID] = A.[OperatorID]
         ORDER BY L.[Kind], L.[Order], L.[Name], L.[ID];
 
         RETURN;
@@ -741,6 +760,12 @@ BEGIN
     AND    (ISNULL(@OperatorID, 0) <= 0 OR C.[OperatorID] = @OperatorID
             OR EXISTS (SELECT 1 FROM [contract].[ContractShares] AS X
                        WHERE X.[ContractID] = C.[ContractID] AND X.[OperatorID] = @OperatorID AND X.[Active] = 1))
+    AND    (ISNULL(@Exported, 0) = 0
+            OR (C.[IsExporting] = 1
+                AND (ISNULL(@OperatorID, 0) <= 0 OR C.[OperatorID] = @OperatorID
+                     OR EXISTS (SELECT 1 FROM [contract].[ContractShares] AS X
+                                WHERE X.[ContractID] = C.[ContractID] AND X.[OperatorID] = @OperatorID
+                                AND   X.[IsExporting] = 1 AND X.[Active] = 1))))
     AND    (@Like IS NULL OR HN.TextEN LIKE @Like ESCAPE N'\' OR HN.TextUser LIKE @Like ESCAPE N'\'
             OR H.[HotelCode] LIKE @Like ESCAPE N'\' OR O.[OperatorCode] LIKE @Like ESCAPE N'\'
             OR C.[ContractID] = TRY_CONVERT(int, @Search))

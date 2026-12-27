@@ -232,8 +232,9 @@ begin
 
   FOperators := TContractTickPanel.CreateIn(Self, pnlOperators, [TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator')],
     [0], [LTick], [], '', nil);
+  FOperators.ClearsGroup := True;
   for LChoice in FStart.Operators do
-    FOperators.AddRow(LChoice.ID, [LChoice.Name], [HasID(LOperatorIDs, LChoice.ID)]);
+    FOperators.AddRow(LChoice.ID, [LChoice.Name], [HasID(LOperatorIDs, LChoice.ID)]).GroupCode := LChoice.GroupCode;
   FOperators.ShowRows;
   FRooms.FitForm(Self);
 end;

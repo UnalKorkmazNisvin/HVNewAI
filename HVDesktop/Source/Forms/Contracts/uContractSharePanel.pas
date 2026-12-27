@@ -21,6 +21,8 @@ type
   public
     OperatorID: Integer;
     OperatorName: string;
+    /// C_JOINT_GROUP operatörlerinden biri.
+    IsJoint: Boolean;
     IsShared: Boolean;
     IsExporting: Boolean;
     SharingID: Integer;
@@ -39,6 +41,8 @@ type
   /// Kontratı paylaşan operatörler (fContractEdit): eski kontrat girişindeki gibi bütün operatörler listededir,
   /// paylaşılanlar işaretlidir. Status ve Export kutuları tıklanarak (Status ayrıca boşluk tuşuyla) değişir; seçili
   /// operatörün paylaşım şekli, tarihleri ve notu alttaki alanlardadır. Kontratın kendi operatörü listede yoktur.
+  /// Ortak operatörlerden (C_JOINT_GROUP) birinde işaretlenen kutu diğerlerinde de işaretlenir; kaldırmak tek
+  /// operatör içindir.
   TContractSharePanel = class(TPanel)
   strict private
     FFields: TFieldPanel;
@@ -53,6 +57,7 @@ type
     procedure FieldChanged(Sender: TObject);
     procedure GridKeyPress(Sender: TObject; var Key: Char);
     procedure GridMouseUp(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; AX, AY: Integer);
+    procedure JoinShares(ARow: TContractShareRow; AExport: Boolean);
     procedure MarkChanged(ARow: TContractShareRow);
     function RowOf(AOperatorID: Integer): TContractShareRow;
     procedure RowSelected(Sender: TObject);
@@ -264,6 +269,8 @@ begin
       LRow.OperatorName := LChoice.Name;
     end;
   end;
+  for LRow in FRows do
+    LRow.IsJoint := OperatorGroup(AChoices, LRow.OperatorID) = C_JOINT_GROUP;
   FFields.SetChoices(C_FIELD_SHARING, FSharings);
   ShowRows;
   ShowFields;
@@ -395,6 +402,25 @@ begin
   end;
 end;
 
+// Eski ekranın ortak işaretlemesi: açılan paylaşım ya da export diğer ortak operatörlerde de açılır.
+procedure TContractSharePanel.JoinShares(ARow: TContractShareRow; AExport: Boolean);
+var
+  LRow: TContractShareRow;
+begin
+  if not ARow.IsJoint or not ARow.IsShared or (AExport and not ARow.IsExporting) then
+    Exit;
+  for LRow in FRows do
+  begin
+    if LRow.IsJoint and (LRow.OperatorID <> FOperatorID) then
+    begin
+      if not AExport and not LRow.IsShared then
+        ToggleShare(LRow);
+      if AExport and not LRow.IsExporting then
+        ToggleExport(LRow);
+    end;
+  end;
+end;
+
 procedure TContractSharePanel.GridMouseUp(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; AX,
   AY: Integer);
 var
@@ -412,6 +438,7 @@ begin
     ToggleShare(LRow)
   else
     ToggleExport(LRow);
+  JoinShares(LRow, LCol = C_COL_EXPORT);
   ShowRows;
   ShowFields;
 end;
@@ -425,6 +452,7 @@ begin
     Exit;
   Key := #0;
   ToggleShare(LRow);
+  JoinShares(LRow, False);
   ShowRows;
   ShowFields;
 end;

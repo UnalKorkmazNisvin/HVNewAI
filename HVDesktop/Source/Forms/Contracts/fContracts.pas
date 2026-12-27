@@ -39,8 +39,9 @@ type
   /// Otel kontratları (form 10239 Contract Monitor, 10240 Contract Entry, 10242 Contract Periods, 10241 Contract Rooms,
   /// 10243 Contract Rates, 10244 Actions, 10245 Special Offers ve 10247 Yield; Sql\093, 096, 099, 102, 107). Üstte
   /// kontrat listesi:
-  /// arama, sezon, operatör, kullanım ve durum süzgeçleri, sunucuda sayfalama. Altta seçili kontratın bilgileri:
-  /// General, Revisions, Periods, Rooms, Prices, Actions, Yield Management (fContractYield), Contract Sharing ve
+  /// arama, sezon, operatör, kullanım, durum ve export süzgeçleri, sunucuda sayfalama. Altta seçili kontratın
+  /// bilgileri: General, Revisions, Periods, Rooms, Prices, Actions, Yield Management (fContractYield), Contract
+  /// Sharing ve
   /// Cancellation Terms sekmeleri; Periods, Rooms, Rates, Actions ve Yield formları ekranı kendi sekmesiyle açar.
   /// Special Offers da Actions sekmesidir, yalnızca SPO'ları listeler. Dönemler, odalar ve fiyatlar seçili
   /// revizyonun; kişi kombinasyonları ve operatör payları seçili odanındır.
@@ -54,7 +55,8 @@ type
   /// ve iptal koşulu (fContractRow, uContractRows; Sql\093, 096), oda (fContractRoom; Sql\096, 121). Kişi kombinasyonu
   /// ve operatör payı kendi tablolarının üstündeki düğmelerle değişir. Fiyat, tablonun hücresine yazılır
   /// (uContractPrices; Sql\099); Price History hücrenin geçmişini (fContractRateHistory), Average Rates revizyonun
-  /// ortalamalarını (fContractAverageRates) gösterir (Sql\122). Aksiyonlar yalnızca görüntülenir.
+  /// ortalamalarını (fContractAverageRates) gösterir (Sql\122). Price Effect (%) fiyatları kaydetmeden, yalnızca
+  /// ekranda ve "geçersiz" damgalı çıktıda değiştirir. Aksiyonlar yalnızca görüntülenir.
   /// Kontrat girişi geçişe kadar eski sistemdedir (karar 25.12.2026): sunucu girişi, bu işler dahil,
   /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
   TfrmContracts = class(TForm)
@@ -73,6 +75,7 @@ type
     cmbOperator: TComboBox;
     cmbUsage: TComboBox;
     cmbStatus: TComboBox;
+    chkExported: TCheckBox;
     lblCount: TLabel;
     btnPrevious: TButton;
     btnNext: TButton;
@@ -125,6 +128,9 @@ type
     lblPaxView: TLabel;
     cmbPaxView: TComboBox;
     chkAllPeriods: TCheckBox;
+    lblPriceEffect: TLabel;
+    edtPriceEffect: TEdit;
+    lblEffectNote: TLabel;
     grdRatePaxes: TDrawGrid;
     tabActions: TTabSheet;
     grdActions: TDrawGrid;
@@ -164,6 +170,7 @@ type
     procedure btnRevisionClick(Sender: TObject);
     procedure btnRoomShareClick(Sender: TObject);
     procedure cmbRevisionChange(Sender: TObject);
+    procedure edtPriceEffectChange(Sender: TObject);
     procedure edtSearchChange(Sender: TObject);
     procedure FormResize(Sender: TObject);
     procedure pgcDetailsChange(Sender: TObject);
@@ -271,7 +278,7 @@ type
     procedure LoadRecord(AID: Integer);
     procedure LoadRoom;
     procedure LoadRoomCards;
-    procedure PrintContract(const AJson: string; ATarget: TContractPrintTarget);
+    procedure PrintContract(const AJson: string; ATarget: TContractPrintTarget; AIsInvalid: Boolean);
     function ReadItems(ARoot: TJSONValue; const AName: string): TContractItems;
     procedure RateSelected(Sender: TObject);
     procedure RetryList(Sender: TObject);
@@ -354,6 +361,9 @@ uses
 
 const
   C_ENTITY_CONTRACTS     = 'contracts';
+  C_FORMAT_EFFECT        = '0.##';
+  C_MIN_EFFECT           = -99.99;
+  C_MAX_EFFECT           = 999;
   C_ENTITY_REVISIONS     = 'contractrevisions';
   C_ENTITY_SHARES        = 'contractshares';
   C_ENTITY_CANCELLATIONS = 'contractcancellations';
@@ -691,6 +701,8 @@ begin
   btnRateHistory.Caption    := TLocalizer.Text('Contracts.PriceHistory', 'Price History');
   btnPaxHistory.Caption     := btnRateHistory.Caption;
   btnAverageRates.Caption   := TLocalizer.Caption(C_CAP_AVERAGE_RATES, 'Average Rates');
+  lblPriceEffect.Caption    := TLocalizer.Text('Contracts.PriceEffect', 'Price Effect (%)');
+  lblEffectNote.Font.Color  := C_NAV_COLOR_SUBTLE;
   lblRateLegend.Font.Color  := C_NAV_COLOR_SUBTLE;
   lblRateLegend.Caption     := TLocalizer.Text('Contracts.PriceLegend',
     '* multiplier of the period, ! price typed by hand');
@@ -1074,6 +1086,7 @@ begin
         FChoices[LIndex].CountryIDs    := TJsonHelper.Str(LItems[LIndex], 'CountryIDs');
         FChoices[LIndex].DateFrom      := TJsonHelper.Str(LItems[LIndex], C_FIELD_DATE_FROM);
         FChoices[LIndex].DateTo        := TJsonHelper.Str(LItems[LIndex], C_FIELD_DATE_TO);
+        FChoices[LIndex].GroupCode     := TJsonHelper.Str(LItems[LIndex], 'GroupCode');
       end;
     finally
       LItems.Free;
@@ -1167,7 +1180,7 @@ end;
 function TfrmContracts.HasFilter: Boolean;
 begin
   Result := (Trim(edtSearch.Text) <> '') or (cmbSeason.ItemIndex > 0) or (cmbOperator.ItemIndex > 0) or
-    (cmbUsage.ItemIndex > 0) or (cmbStatus.ItemIndex > 0);
+    (cmbUsage.ItemIndex > 0) or (cmbStatus.ItemIndex > 0) or chkExported.Checked;
 end;
 
 function TfrmContracts.FilterJson: string;
@@ -1181,6 +1194,8 @@ begin
     LFilter.AddPair('OperatorID', TJSONNumber.Create(SelectedID(cmbOperator, FOperatorIDs)));
     LFilter.AddPair('UsageID', TJSONNumber.Create(SelectedID(cmbUsage, FUsageIDs)));
     LFilter.AddPair('Status', TJSONNumber.Create(SelectedID(cmbStatus, FStatusIDs)));
+    if chkExported.Checked then
+      LFilter.AddPair('Exported', TJSONNumber.Create(C_FLAG_ON));
     LFilter.AddPair('Search', Trim(edtSearch.Text));
     LFilter.AddPair('Page', TJSONNumber.Create(FPage));
     LFilter.AddPair('PageSize', TJSONNumber.Create(C_PAGE_SIZE));
@@ -1284,6 +1299,39 @@ begin
     LoadChoices
   else
     LoadList;
+end;
+
+// Geçersiz ya da sınır dışındaki değer etkisizdir; altındaki not nedenini söyler.
+procedure TfrmContracts.edtPriceEffectChange(Sender: TObject);
+var
+  LEffect: Double;
+  LNote: string;
+  LText: string;
+begin
+  LEffect := 0;
+  LNote   := '';
+  LText   := StringReplace(Trim(edtPriceEffect.Text), ',', '.', []);
+  if LText <> '' then
+  begin
+    if not TryStrToFloat(LText, LEffect, TFormatSettings.Invariant) or (LEffect < C_MIN_EFFECT) or
+      (LEffect > C_MAX_EFFECT) then
+    begin
+      LEffect := 0;
+      LNote   := TLocalizer.Text('Contracts.PriceEffectInvalid', 'Enter a number between -99.99 and 999.');
+    end
+    else
+    begin
+      LEffect := RoundTo(LEffect, -2);
+      if not IsZero(LEffect) then
+        LNote := Format(TLocalizer.Text('Contracts.PriceEffectNote', 'Prices are shown with an effect of %s%%. ' +
+          'They are calculated on this screen only and are not saved to the contract.'),
+          [FormatFloat('+0.##;-0.##', LEffect)]);
+    end;
+  end;
+  if FPrices <> nil then
+    FPrices.PriceEffect := LEffect;
+  lblEffectNote.Caption := LNote;
+  lblEffectNote.Hint    := LNote;
 end;
 
 procedure TfrmContracts.edtSearchChange(Sender: TObject);
@@ -1868,14 +1916,18 @@ end;
 procedure TfrmContracts.btnPrintClick(Sender: TObject);
 var
   LClient: THVApiClient;
+  LEffect: string;
   LFilter: string;
   LOptions: TContractPrintOptions;
   LSelf: TfrmContracts;
 begin
   if Busy or (FRecord = nil) or not TfrmContractPrint.Execute(FPrintShares, LOptions) then
     Exit;
-  LFilter := Format('{"Language":"%s","ContractID":%d,"RevisionID":%d,%s}', [TLocalizer.Language, FRecordID,
-    FRevisionGrid.CurrentID, LOptions.FilterPairs]);
+  LEffect := '';
+  if not IsZero(FPrices.PriceEffect) then
+    LEffect := ',"PriceEffect":' + FormatFloat(C_FORMAT_EFFECT, FPrices.PriceEffect, TFormatSettings.Invariant);
+  LFilter := Format('{"Language":"%s","ContractID":%d,"RevisionID":%d,%s%s}', [TLocalizer.Language, FRecordID,
+    FRevisionGrid.CurrentID, LOptions.FilterPairs, LEffect]);
   LClient := TAppContext.Client;
   LSelf   := Self;
   ShowInfo(TLocalizer.Caption(C_CAP_LOADING, 'Loading...'));
@@ -1888,16 +1940,17 @@ begin
     begin
       LSelf.ShowInfo(AError);
       if AError = '' then
-        LSelf.PrintContract(AJson, LOptions.Target);
+        LSelf.PrintContract(AJson, LOptions.Target, LEffect <> '');
     end);
 end;
 
 // Belgeyi yazar ve bilgisayardaki programıyla açar. Yazıcıya giden belge geçici bir PDF'tir: açılan pencere
-// ön izlemedir, yazıcı orada seçilir.
-procedure TfrmContracts.PrintContract(const AJson: string; ATarget: TContractPrintTarget);
+// ön izlemedir, yazıcı orada seçilir. Fiyat etkisiyle hazırlanan belge kontrat değildir: her sayfası damgalanır.
+procedure TfrmContracts.PrintContract(const AJson: string; ATarget: TContractPrintTarget; AIsInvalid: Boolean);
 var
   LFileName: string;
   LLines: TArray<TContractPrintLine>;
+  LMark: string;
   LSelf: TfrmContracts;
 begin
   LLines := TContractPrint.ReadLines(AJson);
@@ -1907,12 +1960,15 @@ begin
     LFileName := TContractPrint.AskFileName(LLines, ATarget = cptExcel);
   if LFileName = '' then
     Exit;
+  LMark := '';
+  if AIsInvalid then
+    LMark := TLocalizer.Text('Contracts.InvalidMark', 'INVALID');
   LSelf := Self;
   ShowInfo(TLocalizer.Caption(C_CAP_LOADING, 'Loading...'));
   RunRequest(
     function: string
     begin
-      TContractPrint.SaveToFile(LLines, LFileName);
+      TContractPrint.SaveToFile(LLines, LFileName, LMark);
       Result := LFileName;
     end,
     procedure(APath: string; AError: string)
@@ -1932,6 +1988,7 @@ begin
   cmbOperator.ItemIndex := 0;
   cmbUsage.ItemIndex    := 0;
   cmbStatus.ItemIndex   := 0;
+  chkExported.Checked   := False;
   edtSearch.Text        := IntToStr(AID);
   tmrSearch.Enabled     := False;
   FPage     := C_FIRST_PAGE;
@@ -1979,6 +2036,8 @@ begin
   FRoomShareGrid.SetRows(nil, C_NO_ID);
   if FPrices <> nil then
     FPrices.Clear;
+  // Etki yalnızca bakılan kontrat içindir.
+  edtPriceEffect.Text := '';
   FActionGrid.SetRows(nil, C_NO_ID);
   FActionRoomGrid.SetRows(nil, C_NO_ID);
   FActionOperatorGrid.SetRows(nil, C_NO_ID);
@@ -2062,7 +2121,7 @@ begin
       ShowShares(LRoot);
       ShowCancellations(LRoot);
       LoadActions;
-      FYield.SetContract(TJSONObject(LItem), FRevisions, FShares, FRooms);
+      FYield.SetContract(TJSONObject(LItem), FRevisions, FShares, FRooms, FChoices);
       FYield.Load(pgcDetails.ActivePage = tabYield);
       if FSelectGrid <> nil then
         FSelectGrid.SelectID(FSelectRowID);

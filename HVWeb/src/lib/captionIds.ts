@@ -165,6 +165,7 @@ export const C_CAPTION_IDS: Readonly<Record<string, number>> = {
   "event type": 23698,
   "exit": 10195,
   "exportable": 12714,
+  "exported only": 23409,
   "external": 12500,
   "extra infant": 22420,
   "factsheet": 23910,

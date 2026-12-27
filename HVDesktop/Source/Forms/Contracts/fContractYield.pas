@@ -14,6 +14,7 @@ uses
   Vcl.ExtCtrls,
   Vcl.ComCtrls,
   Vcl.Grids,
+  uContractTexts,
   uRecordGrid,
   uUserGrants,
   fContractAllotment;
@@ -158,7 +159,9 @@ type
     /// Gösterilecek kontrat (GetContractsItem kaydı); AShares kontratı kullanan operatörler (contractshares), ARooms
     /// bütün revizyonlarının odalarıdır (contractrooms). Kontratın tarihleri kayıtta yoktur, ARevisions'tan
     /// (contractrevisions) gelir. Load çağrılınca okunur.
-    procedure SetContract(ARecord: TJSONObject; ARevisions: TYieldItems; AShares: TYieldItems; ARooms: TYieldItems);
+    /// AChoices kontrat ekranının seçim listeleridir: operatörlerin grubu oradan okunur.
+    procedure SetContract(ARecord: TJSONObject; ARevisions: TYieldItems; AShares: TYieldItems; ARooms: TYieldItems;
+      const AChoices: TArray<TContractChoice>);
     /// Sekme açıksa (AIsVisible) ve kontrat henüz okunmadıysa okur.
     procedure Load(AIsVisible: Boolean);
     function Busy: Boolean;
@@ -607,7 +610,7 @@ begin
 end;
 
 procedure TfrmContractYield.SetContract(ARecord: TJSONObject; ARevisions: TYieldItems; AShares: TYieldItems;
-  ARooms: TYieldItems);
+  ARooms: TYieldItems; const AChoices: TArray<TContractChoice>);
 var
   LContractID: Integer;
   LDateFrom: TDate;
@@ -670,7 +673,7 @@ begin
       FOperatorIDs := FOperatorIDs + [TJsonHelper.Int(LItem, C_FIELD_OPERATOR_ID)];
       cmbOperator.Items.Add(TJsonHelper.Str(LItem, 'OperatorName'));
       FStart.Operators := FStart.Operators + [TAllotmentChoice.Create(FOperatorIDs[High(FOperatorIDs)], '',
-        TJsonHelper.Str(LItem, 'OperatorName'))];
+        TJsonHelper.Str(LItem, 'OperatorName'), OperatorGroup(AChoices, FOperatorIDs[High(FOperatorIDs)]))];
       if (LOperatorID <> C_NO_ID) and (FOperatorIDs[High(FOperatorIDs)] = LOperatorID) then
         cmbOperator.ItemIndex := High(FOperatorIDs);
     end;

@@ -33,6 +33,10 @@ type
     Texts: TArray<string>;
     Ticks: TArray<Boolean>;
     Values: TArray<string>;
+    /// Alanların açılıştaki değerleri; paneli kullanan tutar.
+    LoadedValues: TArray<string>;
+    /// Birlikte işaretlenen satırların ortak kodu; boş satır tek başınadır.
+    GroupCode: string;
     IsChanged: Boolean;
     IsHidden: Boolean;
     function HasTick: Boolean;
@@ -40,11 +44,14 @@ type
 
   /// Aksiyon penceresinin parçaları (fContractAction): kutuları tıklanarak işaretlenen liste ve altında seçili satırın
   /// alanları. Kutunun başlığına tıklamak görünen bütün satırları işaretler, hepsi işaretliyse kaldırır; boşluk tuşu
-  /// ilk kutuyu değiştirir. Kutusu olan listede hiçbir kutusu işaretli olmayan satırın alanları kapalıdır.
+  /// ilk kutuyu değiştirir. Aynı GroupCode'lu satırların kutusu birlikte işaretlenir; işaret kaldırmak, ClearsGroup
+  /// açık değilse yalnızca o satır içindir. Kutusu olan listede hiçbir kutusu işaretli olmayan satırın
+  /// alanları kapalıdır.
   ///   FRooms := TContractTickPanel.CreateIn(Self, tabRooms, ['Room'], [0], ['Status'], [], '', RoomsChanged);
   ///   FRooms.AddRow(1041, ['DBL'], [True]);  FRooms.ShowRows;
   TContractTickPanel = class(TPanel)
   strict private
+    FClearsGroup: Boolean;
     FDefs: TArray<TTickField>;
     FFields: TFieldPanel;
     FGrid: TDrawGrid;
@@ -85,6 +92,7 @@ type
     /// genişletir ve ana pencerenin ortasına koyar. Pencere ekranın çalışma alanından taşmaz; panel genişliğini
     /// pencereyle birlikte değiştirmelidir.
     procedure FitForm(AForm: TForm);
+    property ClearsGroup: Boolean read FClearsGroup write FClearsGroup;
     property Fields: TArray<TTickField> read FDefs;
     property Rows: TObjectList<TTickRow> read FRows;
   end;
@@ -336,9 +344,22 @@ end;
 
 // İşareti kaldırılan satırın değerleri durur: yeniden işaretlenirse geri gelir.
 procedure TContractTickPanel.Toggle(ARow: TTickRow; ATick: Integer);
+var
+  LInGroup: Boolean;
+  LRow: TTickRow;
+  LTicked: Boolean;
 begin
-  ARow.Ticks[ATick] := not ARow.Ticks[ATick];
-  ARow.IsChanged    := True;
+  LTicked := not ARow.Ticks[ATick];
+  for LRow in FRows do
+  begin
+    LInGroup := (ARow.GroupCode <> '') and (LRow.GroupCode = ARow.GroupCode) and not LRow.IsHidden and
+      (LTicked or FClearsGroup);
+    if ((LRow = ARow) or LInGroup) and (LRow.Ticks[ATick] <> LTicked) then
+    begin
+      LRow.Ticks[ATick] := LTicked;
+      LRow.IsChanged    := True;
+    end;
+  end;
   TicksChanged;
 end;
 

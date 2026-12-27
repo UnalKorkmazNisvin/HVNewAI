@@ -145,7 +145,8 @@ SELECT @Countries = NULLIF(LEFT(D.[CountryIDs], 4000), '') FROM @Defaults AS D;
 
 -- Pazar listesi: operasyonel ülkeler ve pazar grupları; grubun ülkeleri önerilenlerle aynıdır.
 DECLARE @Choices TABLE ([Kind] varchar(30), [ID] int, [Code] nvarchar(50), [Name] nvarchar(max), [DateFrom] varchar(10),
-                        [DateTo] varchar(10), [IconID] int, [IsOperational] int, [CountryIDs] varchar(max));
+                        [DateTo] varchar(10), [IconID] int, [IsOperational] int, [CountryIDs] varchar(max),
+                        [GroupCode] nvarchar(50));
 INSERT @Choices
 EXECUTE [contract].[GetContractsList] @UserId = @User, @View = 1;
 

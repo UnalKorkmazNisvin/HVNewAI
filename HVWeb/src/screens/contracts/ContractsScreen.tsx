@@ -238,6 +238,10 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
           {filterSelect('Tour Operator', 'Operator', filter.operatorId, (V) => changeFilter({ operatorId: V }))}
           {filterSelect('Usage', 'Usage', filter.usageId, (V) => changeFilter({ usageId: V }))}
           {filterSelect('Status', 'Status', filter.status, (V) => changeFilter({ status: V }))}
+          <label className="check">
+            <input type="checkbox" checked={filter.exported} onChange={(E) => changeFilter({ exported: E.target.checked })} />
+            Exported Only
+          </label>
           <span className="spacer" />
           <span className="muted small nowrap" role="status">{loading ? 'Loading…' : rangeText(page, rows.length, total)}</span>
           <button type="button" className="btn" onClick={() => setPage((P) => P - 1)} disabled={loading || page <= 1}>Previous</button>

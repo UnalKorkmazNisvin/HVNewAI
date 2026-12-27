@@ -19,6 +19,8 @@ type
   /// Kontrat aksiyonunun kayıt penceresi (form 10244, Special Offer için 10245; Sql\102 CrudContractActions). Üstte
   /// aksiyonun kartı, altta geçerli olduğu odalar, operatörler, EB ödemeleri ve birlikte kullanılamayan aksiyonlar;
   /// hepsi tek kayıtta yazılır. Kartın alanları türe göredir; tür yeni aksiyonda önce seçilir, sonradan değişmez.
+  /// Bir tarafın ilk ödeme satırında oran ya da ödeme tarihi değiştiyse kayıtta diğer operatörlere de uygulanması
+  /// sorulur. Ortak operatörler (C_JOINT_GROUP) birlikte işaretlenir.
   /// Değişmeyen alan ve parça gönderilmez. Varsayılanlar ve kurallar eski aksiyon penceresininkilerdir.
   TfrmContractAction = class(TForm)
     pgcParts: TPageControl;
@@ -72,6 +74,7 @@ type
     function NewAction: TJSONObject;
     function NumberOf(const AName: string): Double;
     procedure OperatorsChanged(Sender: TObject);
+    procedure OfferPayments;
     function OperatorsJson: string;
     function PaymentsJson: string;
     procedure RelationChanged;
@@ -88,6 +91,7 @@ type
     function TryStayPay(out AJson: string): Boolean;
     procedure UpdateFields;
     procedure UpdateState;
+    function SpreadPayments(AApply: Boolean): Boolean;
     class procedure AddOwnValues(AItem: TJSONObject; const AFields: TArray<TTickField>; ARow: TTickRow); static;
     class function CategoryOrder(ACategoryID: Integer): Integer; static;
     class function IsEarlyBooking(ACategoryID: Integer): Boolean; static;
@@ -112,6 +116,7 @@ uses
   System.SysUtils,
   System.Threading,
   fEntityPicker,
+  fMessage,
   uApiClient,
   uAppContext,
   uAppTheme,
@@ -179,6 +184,8 @@ const
   C_MSG_CALCULATION    = 23073;
   C_MSG_EXPORT_ORDER   = 23074;
   C_MSG_CHILD_PLACE    = 23269;
+  C_MSG_ALL_OPERATORS  = 22479;
+  C_MSG_PAYMENT_DATE   = 23432;
   // Aksiyonun türü (Commons)
   C_DURATION           = 14106;
   C_EB_TURBO           = 14107;
@@ -283,6 +290,8 @@ const
   C_SEPARATOR          = ' | ';
   C_COL_SELLING        = 1;              // operatör listesinin kutuları: Buying, Selling, Export
   C_COL_EXPORT         = 2;
+  C_CONFIRM_FOCUS_NO   = 2;
+  C_PAYMENT_SHARED     = 1;              // ödeme satırının diğer operatörlere uygulanan alanları: oran (0) ve tarih (1)
   C_MAX_NOTES          = 400;
   C_MAX_STAY_PAY       = 60;
   C_WIDTH_DATE         = 110;
@@ -888,6 +897,8 @@ begin
       LRow := FOperators.AddRow(TJsonHelper.Int(LItem, C_FIELD_OPERATOR), [TJsonHelper.Str(LItem, 'OperatorName')],
         [Flag(C_FIELD_BUYING), Flag(C_FIELD_SELLING), Flag(C_FIELD_EXPORTING)]);
       LRow.OwnerID := LRow.ID;
+      if OperatorGroup(FChoices, LRow.ID) = C_JOINT_GROUP then
+        LRow.GroupCode := C_JOINT_GROUP;
       LRow.Values  := [Own(C_FIELD_AMOUNT), Own(C_FIELD_FROM), Own(C_FIELD_TO), Own(C_FIELD_SALES_FROM),
         Own(C_FIELD_SALES_TO), Own(C_FIELD_CALCULATION), Own(C_FIELD_CALC_EXPORT)];
       AddPayment(True, C_CAP_BUYING, 'Buying');
@@ -931,6 +942,8 @@ begin
   finally
     LRoot.Free;
   end;
+  for LRow in FPayments.Rows do
+    LRow.LoadedValues := Copy(LRow.Values);
   FRooms.ShowRows;
   FOperators.ShowRows;
   FCombos.ShowRows;
@@ -1175,6 +1188,9 @@ begin
     Exit;
   if HasField(C_FIELD_RELATION) and (LRelationID = C_NO_ID) then
     Result := TLocalizer.Text('Contracts.ActionRelation', 'Choose the sub category of the action.')
+  else if (FCategoryID = C_EB_NORMAL) and (FCard.Value(C_FIELD_PAY_DATE) <> '') and
+    (FCard.Value(C_FIELD_PAY_DATE) < FCard.Value(C_FIELD_SALES_TO)) then
+    Result := TLocalizer.Message(C_MSG_PAYMENT_DATE, 'The payment date cannot be before the sales end date!')
   else if (LRelationID = C_STAY_PAY) and (not TryStayPay(LStayPay) or (LStayPay = '')) then
     Result := TLocalizer.Text('Contracts.StayPayInvalid', 'Enter the stay and pay days like this: 7/6, 14/12')
   else if FCard.ChoiceID(C_FIELD_AFFECTING) = C_NO_ID then
@@ -1285,6 +1301,58 @@ begin
   end;
 end;
 
+// Tarafın ilk satırında değişen oranı ve ödeme tarihini aynı taraftaki diğer satırlara yazar. AApply False ise yazmaz,
+// yalnızca değişecek satır olup olmadığını söyler.
+function TfrmContractAction.SpreadPayments(AApply: Boolean): Boolean;
+var
+  LField: Integer;
+  LFirst: TTickRow;
+  LIsBuying: Boolean;
+  LRow: TTickRow;
+begin
+  Result := False;
+  for LIsBuying := False to True do
+  begin
+    LFirst := nil;
+    for LRow in FPayments.Rows do
+    begin
+      if not LRow.IsHidden and (LRow.IsBuying = LIsBuying) then
+      begin
+        if LFirst = nil then
+          LFirst := LRow;
+        for LField := 0 to C_PAYMENT_SHARED do
+        begin
+          if (LFirst.Values[LField] <> LFirst.LoadedValues[LField]) and
+            (LRow.Values[LField] <> LFirst.Values[LField]) then
+          begin
+            Result := True;
+            if AApply then
+            begin
+              LRow.Values[LField] := LFirst.Values[LField];
+              LRow.IsChanged      := True;
+            end;
+          end;
+        end;
+      end;
+    end;
+  end;
+end;
+
+// Kayıt hata verirse sonraki denemede yeniden sorulmaz.
+procedure TfrmContractAction.OfferPayments;
+var
+  LRow: TTickRow;
+begin
+  if SpreadPayments(False) and TfrmMessage.Confirm(C_MSG_ALL_OPERATORS, C_CONFIRM_FOCUS_NO,
+    TLocalizer.Message(C_MSG_ALL_OPERATORS, 'Should the changes apply to all operators?')) then
+  begin
+    SpreadPayments(True);
+    FPayments.ShowRows;
+  end;
+  for LRow in FPayments.Rows do
+    LRow.LoadedValues := Copy(LRow.Values);
+end;
+
 // Değişen bir şey yoksa ADataJson boş döner.
 function TfrmContractAction.TryBuildData(out ADataJson: string; out AMessage: string): Boolean;
 var
@@ -1316,6 +1384,7 @@ begin
   Result := AMessage = '';
   if not Result then
     Exit;
+  OfferPayments;
   LIsNew := FActionID = C_NO_ID;
   LCard  := CardJson;
   try

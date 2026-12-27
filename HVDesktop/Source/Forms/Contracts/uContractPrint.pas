@@ -27,18 +27,24 @@ type
     class function AskFileName(const ALines: TArray<TContractPrintLine>; AExcel: Boolean): string; static;
     /// Yazıcıya gidecek PDF'in geçici klasördeki adı. Her çağrıda başkadır: önceki belge hâlâ açık olabilir.
     class function TempFileName(const ALines: TArray<TContractPrintLine>): string; static;
-    /// Belgeyi yazar; türünü dosyanın uzantısı belirler. Arka plan thread'inden çağrılabilir.
-    class procedure SaveToFile(const ALines: TArray<TContractPrintLine>; const AFileName: string); static;
+    /// Belgeyi yazar; türünü dosyanın uzantısı belirler. AMark boş değilse her sayfanın köşegenine filigran olarak
+    /// yazılır. Arka plan thread'inden çağrılabilir.
+    class procedure SaveToFile(const ALines: TArray<TContractPrintLine>; const AFileName: string;
+      const AMark: string = ''); static;
   end;
 
 implementation
 
 uses
+  Winapi.GDIPAPI,
+  Winapi.GDIPOBJ,
+  Winapi.GDIPUTIL,
   Winapi.Windows,
   System.Classes,
   System.DateUtils,
   System.Generics.Collections,
   System.IOUtils,
+  System.Math,
   System.SysUtils,
   Vcl.Dialogs,
   VCL.FlexCel.Core,
@@ -58,6 +64,14 @@ const
   C_TAG_START         = '<#';
   C_TAG_END           = '>';
   C_TAG_KIND          = ':';
+  // "Geçersiz" damgası: resmin boyutu (piksel), yazının köşegene oranı ve rengi
+  C_MARK_WIDTH        = 1600;
+  C_MARK_HEIGHT       = 1000;
+  C_MARK_FONT         = 'Arial';
+  C_MARK_TRIAL        = 100;
+  C_MARK_SHARE        = 0.75;
+  C_MARK_ALPHA        = 105;
+  C_MARK_GRAY         = 80;
   C_KIND_NUMBER       = 'n';
   C_KIND_DATE         = 'd';
   C_ROW_HEIGHT_UNIT   = 20;      // FlexCel satır yüksekliği: puntonun 1/20'si
@@ -381,7 +395,133 @@ begin
     FormatDateTime(C_TEMP_STAMP, Now), C_EXTENSION_PDF]));
 end;
 
-class procedure TContractPrint.SaveToFile(const ALines: TArray<TContractPrintLine>; const AFileName: string);
+// Saydam zeminli PNG; yazı resmin köşegeni boyunca, sol alttan sağ üste, yarı saydam gridir.
+function DrawMark(const AText: string; AStream: TStream): Boolean;
+var
+  LBitmap: TGPBitmap;
+  LBounds: TGPRectF;
+  LBrush: TGPSolidBrush;
+  LEncoder: TGUID;
+  LFont: TGPFont;
+  LFormat: TGPStringFormat;
+  LGraphics: TGPGraphics;
+  LOrigin: TGPPointF;
+  LSize: Single;
+begin
+  Result    := False;
+  LOrigin.X := 0;
+  LOrigin.Y := 0;
+  LBitmap   := TGPBitmap.Create(C_MARK_WIDTH, C_MARK_HEIGHT, PixelFormat32bppARGB);
+  try
+    LGraphics := TGPGraphics.Create(LBitmap);
+    try
+      LFormat := TGPStringFormat.Create;
+      try
+        LGraphics.Clear(MakeColor(0, 0, 0, 0));
+        LGraphics.SetTextRenderingHint(TextRenderingHintAntiAlias);
+        LFormat.SetAlignment(StringAlignmentCenter);
+        LFormat.SetLineAlignment(StringAlignmentCenter);
+        // Yazı köşegenin dörtte üçü kadardır: önce deneme boyuyla ölçülür.
+        LSize := C_MARK_TRIAL;
+        LFont := TGPFont.Create(C_MARK_FONT, C_MARK_TRIAL, FontStyleBold, UnitPixel);
+        try
+          if (LGraphics.MeasureString(AText, -1, LFont, LOrigin, LFormat, LBounds) = Ok) and (LBounds.Width > 0) then
+            LSize := C_MARK_TRIAL * C_MARK_SHARE * Hypot(C_MARK_WIDTH, C_MARK_HEIGHT) / LBounds.Width;
+        finally
+          LFont.Free;
+        end;
+        LFont := TGPFont.Create(C_MARK_FONT, LSize, FontStyleBold, UnitPixel);
+        try
+          LBrush := TGPSolidBrush.Create(MakeColor(C_MARK_ALPHA, C_MARK_GRAY, C_MARK_GRAY, C_MARK_GRAY));
+          try
+            LGraphics.TranslateTransform(C_MARK_WIDTH / 2, C_MARK_HEIGHT / 2);
+            LGraphics.RotateTransform(-RadToDeg(ArcTan2(C_MARK_HEIGHT, C_MARK_WIDTH)));
+            Result := LGraphics.DrawString(AText, -1, LFont, LOrigin, LFormat, LBrush) = Ok;
+          finally
+            LBrush.Free;
+          end;
+        finally
+          LFont.Free;
+        end;
+      finally
+        LFormat.Free;
+      end;
+    finally
+      LGraphics.Free;
+    end;
+    Result := Result and (GetEncoderClsid('image/png', LEncoder) >= 0) and
+      (LBitmap.Save(TStreamAdapter.Create(AStream), LEncoder) = Ok);
+  finally
+    LBitmap.Free;
+  end;
+end;
+
+// Basılacak sayfaların hücre aralıkları. ExportNext sayfayı işleyince aralığın başını sonraki sayfaya taşır: baş
+// çağrıdan önce, son çağrıdan sonra okunur.
+function PageRanges(AXls: TXlsFile): TArray<TXlsCellRange>;
+var
+  LExport: TFlexCelImgExport;
+  LInfo: IImgExportInfo;
+  LRange: TXlsCellRange;
+  LStart: TXlsCellRange;
+begin
+  Result  := nil;
+  LExport := TFlexCelImgExport.Create(AXls, False);
+  try
+    LInfo  := LExport.GetFirstPageExportInfo;
+    LStart := LInfo.ActiveSheet.PagePrintRange;
+    while LExport.ExportNext(nil, LInfo) do
+    begin
+      LRange      := LInfo.ActiveSheet.PagePrintRange;
+      LRange.Top  := LStart.Top;
+      LRange.Left := LStart.Left;
+      if (LRange.Top >= 1) and (LRange.Left >= 1) and (LRange.Bottom >= LRange.Top) and
+        (LRange.Right >= LRange.Left) then
+        Result := Result + [LRange];
+      LStart := LInfo.ActiveSheet.PagePrintRange;
+    end;
+    LInfo := nil;
+  finally
+    LExport.Free;
+  end;
+end;
+
+// Damga hücrelerin üstünde bir resimdir, dolgulu fiyat tablosunda da görünür. Damgalanamayan belge yazılmaz.
+procedure ApplyMark(AXls: TXlsFile; const AText: string);
+var
+  LImage: TUIImage;
+  LIndex: Integer;
+  LRange: TXlsCellRange;
+  LRanges: TArray<TXlsCellRange>;
+  LStream: TMemoryStream;
+begin
+  LRanges := PageRanges(AXls);
+  LStream := TMemoryStream.Create;
+  try
+    if (LRanges = nil) or not DrawMark(AText, LStream) then
+      raise Exception.Create('The document could not be marked as invalid.');
+    LStream.Position := 0;
+    LImage := TUIImage.FromStream(LStream);
+    try
+      for LIndex := 0 to High(LRanges) do
+      begin
+        LRange           := LRanges[LIndex];
+        LStream.Position := 0;
+        AXls.AddImage(LStream, TXlsImgType.Png, TImageProperties_Create(
+          TClientAnchor.CreateKeepingAspectRatio(LImage, TFlxAnchorType.DontMoveAndDontResize, LRange.Top, 0,
+          LRange.Left, 0, LRange.Bottom + 1, 0, LRange.Right + 1, 0, TFlexCelImageVertAlign.Center,
+          TFlexCelImageHorizAlign.Center, AXls), '', 'Mark' + IntToStr(LIndex + 1)));
+      end;
+    finally
+      LImage.Free;
+    end;
+  finally
+    LStream.Free;
+  end;
+end;
+
+class procedure TContractPrint.SaveToFile(const ALines: TArray<TContractPrintLine>; const AFileName: string;
+  const AMark: string);
 var
   LBlock: TPrintBlock;
   LBlocks: TPrintBlocks;
@@ -418,6 +558,8 @@ begin
     end;
     LXls.PageFooter := Format(C_FOOTER, [FooterValue(ALines, 'OperatorSigner'), FooterValue(ALines, 'OperatorName'),
       FooterValue(ALines, 'HotelFooter'), FooterValue(ALines, 'HotelName')]);
+    if AMark <> '' then
+      ApplyMark(LXls, AMark);
     if SameText(ExtractFileExt(AFileName), '.' + C_EXTENSION_EXCEL) then
       LXls.Save(AFileName)
     else

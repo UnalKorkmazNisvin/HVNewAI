@@ -19,7 +19,9 @@ type
     ID: Integer;
     Code: string;
     Name: string;
-    constructor Create(AID: Integer; const ACode: string; const AName: string);
+    /// Operatörde birlikte işaretlenenlerin ortak kodu (uContractTexts OperatorGroup), odada boş.
+    GroupCode: string;
+    constructor Create(AID: Integer; const ACode: string; const AName: string; const AGroupCode: string = '');
   end;
 
   /// İşlemin girileceği kontrat ve pencerenin açılış değerleri.
@@ -41,8 +43,9 @@ type
 
   /// Yeni kontenjan işlemi (Sql\107 CrudAllotmentActions; form 10247): kontenjan, stop / open / free sale, release ve
   /// minimum konaklama. İşlem işaretli her oda ile işaretli her operatöre yazılır. Eski ekranlardaki gibi kontratın
-  /// bütünü (operatör 0) de işaretli gelir; stop sale yalnızca operatörlere girilir ve otelin onayını bekler. "Add on
-  /// Sales" işleminden sonra bu günlerde stop sale varsa satışın da açılması sorulur. Kontrat girişi eski sistemdeyken
+  /// bütünü (operatör 0) de işaretli gelir, aynı gruptaki operatörler birlikte işaretlenir;
+  /// stop sale yalnızca operatörlere girilir ve otelin onayını bekler. "Add on Sales" işleminden sonra bu günlerde
+  /// stop sale varsa satışın da açılması sorulur. Kontrat girişi eski sistemdeyken
   /// ('ContractEntryOpen' = 0) pencere açılır, kayıt kapalıdır.
   TfrmContractAllotment = class(TForm)
     lblContract: TLabel;
@@ -168,11 +171,13 @@ end;
 
 { TAllotmentChoice }
 
-constructor TAllotmentChoice.Create(AID: Integer; const ACode: string; const AName: string);
+constructor TAllotmentChoice.Create(AID: Integer; const ACode: string; const AName: string;
+  const AGroupCode: string);
 begin
-  ID   := AID;
-  Code := ACode;
-  Name := AName;
+  ID        := AID;
+  Code      := ACode;
+  Name      := AName;
+  GroupCode := AGroupCode;
 end;
 
 { TfrmContractAllotment }
@@ -221,6 +226,7 @@ end;
 procedure TfrmContractAllotment.FillPanels;
 var
   LChoice: TAllotmentChoice;
+  LGroupCode: string;
   LTick: string;
 begin
   LTick  := TLocalizer.Text('Contracts.Include', 'Include');
@@ -235,8 +241,16 @@ begin
   FOperators := TContractTickPanel.CreateIn(Self, pnlOperators, [TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator')],
     [0], [LTick], [], '', nil);
   FOperators.AddRow(C_WHOLE_ROW, [TLocalizer.Text('Contracts.WholeContract', 'Whole Contract')], [True]);
+  FOperators.ClearsGroup := True;
+  LGroupCode := '';
   for LChoice in FStart.Operators do
-    FOperators.AddRow(LChoice.ID, [LChoice.Name], [LChoice.ID = FStart.OperatorID]);
+  begin
+    if LChoice.ID = FStart.OperatorID then
+      LGroupCode := LChoice.GroupCode;
+  end;
+  for LChoice in FStart.Operators do
+    FOperators.AddRow(LChoice.ID, [LChoice.Name], [(LChoice.ID = FStart.OperatorID) or ((LGroupCode <> '') and
+      (LChoice.GroupCode = LGroupCode))]).GroupCode := LChoice.GroupCode;
   FOperators.ShowRows;
   FRooms.FitForm(Self);
 end;

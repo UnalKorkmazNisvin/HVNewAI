@@ -22,7 +22,13 @@ type
     /// Season satırlarında sezonun dönemi (yyyy-mm-dd), diğerlerinde boş.
     DateFrom: string;
     DateTo: string;
+    /// Operator satırlarında birlikte işaretlenen operatörlerin ortak kodu: C_JOINT_GROUP ya da ana kod.
+    GroupCode: string;
   end;
+
+const
+  /// Eski sistemde birlikte işaretlenen operatörler (Sql\093 JointOperators).
+  C_JOINT_GROUP = '#JOINT';
 
 // Kontrat ekranı ve raporlarının ortak hücre metinleri.
 
@@ -33,6 +39,8 @@ function ActionAmountText(ARow: TJSONObject; const APrefix: string = ''): string
 function ActionRuleText(ARow: TJSONObject; const AChoices: TArray<TContractChoice>): string;
 /// Seçim listesinde olmayan (ör. pasif) kayıt numarasıyla gösterilir; 0 boş metindir.
 function ChoiceText(const AChoices: TArray<TContractChoice>; const AKind: string; AID: Integer): string;
+/// Operatörün grubu (TContractChoice.GroupCode); listede olmayan (ör. pasif) operatörde boş.
+function OperatorGroup(const AChoices: TArray<TContractChoice>; AOperatorID: Integer): string;
 /// Kayıtta seçtirilecek satır mı: dövizlerden operasyonel olanlar, sezonlardan bitmemiş olanlar (süren ve gelecek).
 /// Kaydın kendi değeri (ASelectedID) her zaman listededir.
 function IsEntryChoice(const AChoice: TContractChoice; ASelectedID: Integer): Boolean;
@@ -64,6 +72,7 @@ uses
 
 const
   C_KIND_CURRENCY        = 'Currency';
+  C_KIND_OPERATOR        = 'Operator';
   C_KIND_SEASON          = 'Season';
   // Commons numaraları (Sql\102, 104)
   C_AMOUNT_PERCENT       = 14041;
@@ -98,6 +107,18 @@ begin
     end;
   finally
     LRoot.Free;
+  end;
+end;
+
+function OperatorGroup(const AChoices: TArray<TContractChoice>; AOperatorID: Integer): string;
+var
+  LChoice: TContractChoice;
+begin
+  Result := '';
+  for LChoice in AChoices do
+  begin
+    if (LChoice.ID = AOperatorID) and (LChoice.Kind = C_KIND_OPERATOR) then
+      Result := LChoice.GroupCode;
   end;
 end;
 

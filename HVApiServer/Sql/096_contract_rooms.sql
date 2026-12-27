@@ -1560,7 +1560,9 @@ END
 GO
 
 /* Yalnızca UPDATE: satırlar kontratın odaları ve paylaşımlarıyla birlikte açılır ve kapanır (422). NULL gelen alan
-   değişmez; @RoomCode boş ise odanın kontrat koduna, @PoolOperatorID 0 ise operatörün kendi kontenjanına döner. */
+   değişmez; @RoomCode boş ise odanın kontrat koduna, @PoolOperatorID 0 ise operatörün kendi kontenjanına döner.
+   Birlikte işaretlenen operatörlerden ([contract].[JointOperators], Sql\093) birinin odası satışa ya da export'a
+   açılınca diğerlerinin aynı odası da açılır; kapatmak yalnızca o operatör içindir. */
 CREATE OR ALTER PROCEDURE [contract].[CrudContractRoomShares]
 (
     @RoomShareID    int,
@@ -1581,7 +1583,8 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    DECLARE @OperatorID int = NULL;
+    DECLARE @OperatorID int = NULL, @ContractID int, @RoomID int;
+    DECLARE @Opened TABLE ([IsOpen] bit NOT NULL, [IsExporting] bit NOT NULL);
 
     IF ISNULL(@Request, '') <> 'UPDATE'
         EXECUTE [system].[RaiseError] 422, 0, N'Room sharing rows follow the rooms and the operators of the contract.';
@@ -1592,7 +1595,7 @@ BEGIN
     IF @IsOpen > 1 OR @IsExporting > 1 OR @Allotment < 0 OR @Guaranteed < 0 OR @SingleUse < 0
         EXECUTE [system].[RaiseError] 400, 0, N'One of the sharing values is not valid.';
 
-    SELECT @OperatorID = X.[OperatorID]
+    SELECT @OperatorID = X.[OperatorID], @ContractID = X.[ContractID], @RoomID = X.[RoomID]
     FROM   [contract].[ContractRoomShares] AS X
     WHERE  X.[RoomShareID] = @RoomShareID
     AND    X.[Active] = 1;
@@ -1608,6 +1611,8 @@ BEGIN
                        WHERE O.[OperatorID] = @PoolOperatorID AND O.[Active] = 1)
         EXECUTE [system].[RaiseError] 400, 0, N'The operator is not valid.';
 
+    BEGIN TRANSACTION;
+
     UPDATE [contract].[ContractRoomShares]
     SET    [RoomCode]        = IIF(@RoomCode IS NULL, [RoomCode], NULLIF(LTRIM(RTRIM(@RoomCode)), '')),
            [IsOpen]          = ISNULL(@IsOpen, [IsOpen]),
@@ -1619,12 +1624,34 @@ BEGIN
            [UpdatedBy]       = @UserId,
            [UpdatedTerminal] = @UserTerminal,
            [UpdatedAt]       = SYSUTCDATETIME()
+    OUTPUT IIF(inserted.[IsOpen] = 1 AND deleted.[IsOpen] = 0, 1, 0),
+           IIF(inserted.[IsExporting] = 1 AND deleted.[IsExporting] = 0, 1, 0)
+    INTO   @Opened ([IsOpen], [IsExporting])
     WHERE  [RoomShareID] = @RoomShareID
     AND    [Active] = 1
     AND    (@RowVersion IS NULL OR CONVERT(bigint, [Version]) = @RowVersion);
 
     IF @@ROWCOUNT = 0
         EXECUTE [system].[RaiseError] 409, 0, N'The record was changed by another user. Reload it.';
+
+    UPDATE X
+    SET    [IsOpen]          = IIF(P.[IsOpen] = 1, 1, X.[IsOpen]),
+           [IsExporting]     = IIF(P.[IsExporting] = 1, 1, X.[IsExporting]),
+           [UpdatedBy]       = @UserId,
+           [UpdatedTerminal] = @UserTerminal,
+           [UpdatedAt]       = SYSUTCDATETIME()
+    FROM   [contract].[ContractRoomShares] AS X
+           INNER JOIN [contract].[JointOperators]() AS J
+                   ON J.[OperatorID] = X.[OperatorID]
+           CROSS JOIN @Opened AS P
+    WHERE  X.[ContractID] = @ContractID
+    AND    X.[RoomID] = @RoomID
+    AND    X.[RoomShareID] <> @RoomShareID
+    AND    X.[Active] = 1
+    AND    ((P.[IsOpen] = 1 AND X.[IsOpen] = 0) OR (P.[IsExporting] = 1 AND X.[IsExporting] = 0))
+    AND    EXISTS (SELECT 1 FROM [contract].[JointOperators]() AS O WHERE O.[OperatorID] = @OperatorID);
+
+    COMMIT TRANSACTION;
 
     SELECT @RoomShareID AS ItemID, 1 AS RequestResult;
 END

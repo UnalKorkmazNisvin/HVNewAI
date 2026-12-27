@@ -72,6 +72,8 @@ type
   /// formülleri, altta seçili odanın kombinasyon fiyatları ya da çarpanları. Hücre yazılınca hemen kaydedilir ve
   /// bağlı fiyatlar sunucuda yeniden hesaplanıp okunur (eski ContractRates ekranı gibi). Odanın hücresine yazılan sayı
   /// baz fiyattır; odanın ya da dönemin formülü varsa hücrede formülün sonucu görünür.
+  /// Fiyat etkisi (PriceEffect, eski "Hesaplama Araçları") fiyatları yalnızca ekranda değiştirir; etki varken giriş
+  /// kapalıdır.
   /// İstekler sırayla gider: kayıt sürerken yazılan hücreler bekler, her kayıttan sonra satır sürümleri yenilenir.
   TContractPrices = class(TComponent)
   strict private
@@ -91,6 +93,7 @@ type
     FPaxGrid: TRecordGrid;
     FPaxTable: TPriceTable;
     FPaxView: TComboBox;
+    FPriceEffect: Double;
     FRateEdit: TGridCellEdit;
     FRateGrid: TRecordGrid;
     FRateDraw: TDrawGrid;
@@ -105,6 +108,7 @@ type
     procedure AddChange(AItem: TJSONObject; AIsPax: Boolean; const AField: string; const AValue: string);
     procedure CellMoved(Sender: TObject);
     function ChangeJson(const AChange: TPriceChange; AItem: TJSONObject; out AID: Integer): string;
+    function EntryOpen: Boolean;
     procedure LoadPaxes;
     procedure LoadRates;
     procedure NextStep;
@@ -120,6 +124,7 @@ type
     procedure RateViewChange(Sender: TObject);
     procedure SendChange;
     procedure SetCanEdit(AValue: Boolean);
+    procedure SetPriceEffect(AValue: Double);
     procedure SetPeriodDates(const AValue: TFunc<Integer, string>);
     procedure ShowError(const AText: string);
     procedure ShowPaxes;
@@ -142,6 +147,8 @@ type
     /// Seçili oda (ContractRoomID).
     function CurrentRoomID: Integer;
     property CanEdit: Boolean read FCanEdit write SetCanEdit;
+    /// Gösterilen fiyatların yüzde etkisi (ör. -7.5); 0 ise fiyatlar kayıttaki gibidir.
+    property PriceEffect: Double read FPriceEffect write SetPriceEffect;
     property OnInfo: TContractPriceInfo read FOnInfo write FOnInfo;
     /// Dönemin ve fiyatını ondan alan dönemlerin tarihleri (PeriodID ile).
     property PeriodDates: TFunc<Integer, string> write SetPeriodDates;
@@ -152,6 +159,7 @@ type
 implementation
 
 uses
+  System.Math,
   uApiClient,
   uAppContext,
   uContractTexts,
@@ -197,14 +205,29 @@ const
   C_MARK_MULTIPLY       = '*';
   C_MARK_MANUAL         = '!';
   C_JOIN                = #9;
+  C_PERCENT             = 100;
+  C_ROUND_HALF          = 0.5 + 1E-6;   // ikilik kesirde yarımın altında kalan sayı sunucudaki gibi yukarı yuvarlanır
   C_SEPARATOR           = ' | ';
   C_FLAG_ON             = 1;
   C_NO_ID               = 0;
 
-// Birim fiyat; dönemin kendi formülü varsa yanında gösterilir: "125.00 (*1.25)".
-function RateText(ARow: TJSONObject): string;
+// Fiyat, yüzde etkisiyle ve kuruşa yuvarlanmış olarak (Sql\119 ile aynı kural); etkisizse ya da 0 ise olduğu gibi.
+function EffectText(ARow: TJSONObject; const AField: string; AEffect: Double): string;
+var
+  LPrice: Double;
 begin
-  Result := PriceText(ARow, C_FIELD_UNIT_RATE);
+  LPrice := StrToFloatDef(TJsonHelper.Str(ARow, AField), 0, TFormatSettings.Invariant);
+  if IsZero(AEffect) or IsZero(LPrice) then
+    Result := PriceText(ARow, AField)
+  else
+    Result := FormatFloat('0.00', Int(LPrice * (C_PERCENT + AEffect) + C_ROUND_HALF) / C_PERCENT,
+      TFormatSettings.Invariant);
+end;
+
+// Birim fiyat; dönemin kendi formülü varsa yanında gösterilir: "125.00 (*1.25)".
+function RateText(ARow: TJSONObject; AEffect: Double): string;
+begin
+  Result := EffectText(ARow, C_FIELD_UNIT_RATE, AEffect);
   if TJsonHelper.Int(ARow, 'IsOwnFormula') = C_FLAG_ON then
     Result := Result + ' (' + TJsonHelper.Str(ARow, C_FIELD_FORMULA) + ')';
 end;
@@ -228,11 +251,12 @@ begin
 end;
 
 // Kombinasyonun fiyatı; çocuk fiyatı varsa "225.00 (150.00 + 75.00)".
-function TotalText(ARow: TJSONObject): string;
+function TotalText(ARow: TJSONObject; AEffect: Double): string;
 begin
-  Result := PriceText(ARow, 'TotalRate');
+  Result := EffectText(ARow, 'TotalRate', AEffect);
   if StrToFloatDef(TJsonHelper.Str(ARow, C_FIELD_CHILD_RATE), 0, TFormatSettings.Invariant) <> 0 then
-    Result := Result + ' (' + PriceText(ARow, C_FIELD_ADULT_RATE) + ' + ' + PriceText(ARow, C_FIELD_CHILD_RATE) + ')';
+    Result := Result + ' (' + EffectText(ARow, C_FIELD_ADULT_RATE, AEffect) + ' + ' +
+      EffectText(ARow, C_FIELD_CHILD_RATE, AEffect) + ')';
   Result := Result + MarkText(ARow);
 end;
 
@@ -513,7 +537,27 @@ begin
     FRateEdit.Cancel;
     FPaxEdit.Cancel;
   end;
-  FAllPeriods.Visible := FCanEdit and (FPaxView.ItemIndex >= C_VIEW_ADULT_MULTI);
+  FAllPeriods.Visible := EntryOpen and (FPaxView.ItemIndex >= C_VIEW_ADULT_MULTI);
+end;
+
+function TContractPrices.EntryOpen: Boolean;
+begin
+  Result := FCanEdit and IsZero(FPriceEffect);
+end;
+
+procedure TContractPrices.SetPriceEffect(AValue: Double);
+begin
+  if SameValue(AValue, FPriceEffect) then
+    Exit;
+  FRateEdit.Cancel;
+  FPaxEdit.Cancel;
+  FPriceEffect := AValue;
+  FAllPeriods.Visible := EntryOpen and (FPaxView.ItemIndex >= C_VIEW_ADULT_MULTI);
+  if FLoadedRevisionID <> C_NO_ID then
+  begin
+    ShowRates;
+    ShowPaxes;
+  end;
 end;
 
 procedure TContractPrices.SetPeriodDates(const AValue: TFunc<Integer, string>);
@@ -685,7 +729,7 @@ begin
     FRateTable.Show(
       function(ARow: TJSONObject): string
       begin
-        Result := RateText(ARow);
+        Result := RateText(ARow, FPriceEffect);
       end, LSelectID);
 end;
 
@@ -698,7 +742,9 @@ begin
     function(ARow: TJSONObject): string
     begin
       if LField = '' then
-        Result := TotalText(ARow)
+        Result := TotalText(ARow, FPriceEffect)
+      else if (LField = C_FIELD_ADULT_RATE) or (LField = C_FIELD_CHILD_RATE) then
+        Result := EffectText(ARow, LField, FPriceEffect) + MarkText(ARow)
       else
         Result := PriceText(ARow, LField) + MarkText(ARow);
     end, FPaxGrid.CurrentID);
@@ -714,7 +760,7 @@ procedure TContractPrices.PaxViewChange(Sender: TObject);
 begin
   FPaxEdit.Cancel;
   FAllPeriods.Checked := False;
-  FAllPeriods.Visible := FCanEdit and (FPaxView.ItemIndex >= C_VIEW_ADULT_MULTI);
+  FAllPeriods.Visible := EntryOpen and (FPaxView.ItemIndex >= C_VIEW_ADULT_MULTI);
   ShowPaxes;
 end;
 
@@ -734,13 +780,13 @@ end;
 // Yazılacak hücre seçili satırdan ayrılır.
 procedure TContractPrices.RateColor(AID: Integer; ACol: Integer; var ABack: TColor; var AText: TColor);
 begin
-  if FCanEdit and (AID = FRateGrid.CurrentID) and (ACol = FRateDraw.Col) and (ACol >= C_INFO_COLUMNS) then
+  if EntryOpen and (AID = FRateGrid.CurrentID) and (ACol = FRateDraw.Col) and (ACol >= C_INFO_COLUMNS) then
     ABack := C_TOKEN_COLOR_ACCENT_SUBTLE;
 end;
 
 procedure TContractPrices.PaxColor(AID: Integer; ACol: Integer; var ABack: TColor; var AText: TColor);
 begin
-  if FCanEdit and (PaxField <> '') and (AID = FPaxGrid.CurrentID) and (ACol = FPaxDraw.Col) and
+  if EntryOpen and (PaxField <> '') and (AID = FPaxGrid.CurrentID) and (ACol = FPaxDraw.Col) and
     (ACol >= C_INFO_COLUMNS) then
     ABack := C_TOKEN_COLOR_ACCENT_SUBTLE;
 end;
@@ -781,7 +827,7 @@ var
 begin
   AText  := '';
   LItem  := FRateTable.ItemAt(ACol, ARow);
-  Result := FCanEdit and (LItem <> nil);
+  Result := EntryOpen and (LItem <> nil);
   if not Result then
     Exit;
   if FRateView.ItemIndex = C_VIEW_FORMULA then
@@ -820,13 +866,13 @@ begin
   AText  := '';
   LField := PaxField;
   LItem  := FPaxTable.ItemAt(ACol, ARow);
-  Result := FCanEdit and (LItem <> nil) and (LField <> '');
+  Result := EntryOpen and (LItem <> nil) and (LField <> '');
   // Çocuksuz kombinasyonun çocuk fiyatı yoktur.
   if Result and ((LField = C_FIELD_CHILD_RATE) or (LField = C_FIELD_CHILD_MULTI)) then
     Result := TJsonHelper.Int(LItem, 'Child') > 0;
   if Result then
     AText := PriceText(LItem, LField)
-  else if FCanEdit and (LItem <> nil) and (LField = '') and Assigned(FOnInfo) then
+  else if EntryOpen and (LItem <> nil) and (LField = '') and Assigned(FOnInfo) then
     FOnInfo(TLocalizer.Text('Contracts.ChoosePriceView',
       'Choose Adult Price, Child Price or a multiplier above the table to type into it.'));
 end;

@@ -50,9 +50,11 @@ export interface ContractFilter {
   operatorId: number;
   usageId: number;
   status: number;
+  /** Yalnızca export edilenler; operatör seçiliyse onun paylaşımında da export açık olanlar. */
+  exported: boolean;
 }
 
-export const C_NO_FILTER: ContractFilter = { search: '', seasonId: 0, operatorId: 0, usageId: 0, status: 0 };
+export const C_NO_FILTER: ContractFilter = { search: '', seasonId: 0, operatorId: 0, usageId: 0, status: 0, exported: false };
 
 /** Kartta gösterilen alan; value kullanıcı verisidir, yalnızca başlık (ve flag değeri) çevrilir. */
 export interface ContractField {
@@ -105,6 +107,7 @@ export function contractsRequest(ALanguage: string, AFilter: ContractFilter, APa
     OperatorID: AFilter.operatorId,
     UsageID: AFilter.usageId,
     Status: AFilter.status,
+    ...(AFilter.exported ? { Exported: 1 } : {}),
     Search: AFilter.search.trim(),
     Page: APage,
     PageSize: C_PAGE_SIZE,

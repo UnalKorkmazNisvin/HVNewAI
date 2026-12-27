@@ -115,9 +115,9 @@ object frmContracts: TfrmContracts
     BevelOuter = bvNone
     TabOrder = 1
     object lblCount: TLabel
-      Left = 762
+      Left = 962
       Top = 13
-      Width = 338
+      Width = 138
       Height = 17
       Alignment = taRightJustify
       Anchors = [akTop, akRight]
@@ -172,6 +172,16 @@ object frmContracts: TfrmContracts
       TabOrder = 4
       OnChange = edtSearchChange
     end
+    object chkExported: TCheckBox
+      Tag = 23409
+      Left = 762
+      Top = 10
+      Width = 192
+      Height = 21
+      Caption = 'Exported Only'
+      TabOrder = 5
+      OnClick = edtSearchChange
+    end
     object btnPrevious: TButton
       Left = 1108
       Top = 7
@@ -181,7 +191,7 @@ object frmContracts: TfrmContracts
       Caption = '<'
       ParentShowHint = False
       ShowHint = True
-      TabOrder = 5
+      TabOrder = 6
       OnClick = btnPreviousClick
     end
     object btnNext: TButton
@@ -193,7 +203,7 @@ object frmContracts: TfrmContracts
       Caption = '>'
       ParentShowHint = False
       ShowHint = True
-      TabOrder = 6
+      TabOrder = 7
       OnClick = btnNextClick
     end
   end
@@ -681,6 +691,37 @@ object frmContracts: TfrmContracts
               AutoSize = False
               Caption = 'View'
               EllipsisPosition = epEndEllipsis
+            end
+            object lblPriceEffect: TLabel
+              Left = 756
+              Top = 9
+              Width = 120
+              Height = 17
+              AutoSize = False
+              Caption = 'Price Effect (%)'
+              EllipsisPosition = epEndEllipsis
+              FocusControl = edtPriceEffect
+            end
+            object lblEffectNote: TLabel
+              Left = 968
+              Top = 9
+              Width = 212
+              Height = 17
+              Anchors = [akLeft, akTop, akRight]
+              AutoSize = False
+              EllipsisPosition = epEndEllipsis
+              ParentShowHint = False
+              ShowHint = True
+            end
+            object edtPriceEffect: TEdit
+              Left = 884
+              Top = 6
+              Width = 72
+              Height = 25
+              Alignment = taRightJustify
+              MaxLength = 7
+              TabOrder = 3
+              OnChange = edtPriceEffectChange
             end
             object cmbPaxView: TComboBox
               Left = 104
