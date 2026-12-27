@@ -25,7 +25,7 @@ DECLARE @Results TABLE
 DECLARE @FirstNewID  int  = 2000000001;
 DECLARE @ExtraOffset int  = 1000000000;
 DECLARE @PasTransfer int  = 100546;    -- ServiceID: eskinin OperatorID'sinde transfer firması durur
-DECLARE @FirstDate   date = '20260101';
+DECLARE @FirstDate   date = '20250101';
 DECLARE @RatesTo     date = [system].[ExchangeRatesReadyTo]();
 DECLARE @Message     nvarchar(4000);
 
@@ -118,21 +118,27 @@ AND    NOT EXISTS (SELECT R.[BookingID], R.[HotelID], ISNULL(R.[RoomID], 0), R.[
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT CONCAT(N'Total of type ', X.[TypeID], N' in ', F.[FinancialCode]), CONVERT(nvarchar(40), SUM(X.[Old])),
        CONVERT(nvarchar(40), SUM(X.[New])), IIF(SUM(X.[Old]) = SUM(X.[New]), 1, 0)
-FROM  (SELECT K.[Type] AS [TypeID], K.[CurrencyID],
+FROM  (SELECT K.[Type] AS [TypeID], ISNULL(A.[CurrencyID], K.[CurrencyID]) AS [CurrencyID],
               CONVERT(decimal(19, 4), ISNULL(K.[AmountTotal], 0)) AS [Old], CONVERT(decimal(19, 4), 0) AS [New]
        FROM   [booking].[BookingRooms] AS R
               INNER JOIN [HAPPYBOOKS].[books].[Keeps] AS K
                       ON  K.[HotelsID] = R.[BookingRoomID]
                       AND K.[BookingID] = R.[BookingID]
                       AND K.[IsActive] = 1
+              LEFT JOIN [booking].[BookingAmounts] AS A
+                     ON  A.[BookingAmountID] = K.[KeepsID]
+                     AND A.[Active] = 1
        WHERE  R.[Active] = 1
        AND    R.[BookingRoomID] < @FirstNewID
        UNION ALL
-       SELECT K.[Type], K.[CurrencyID], CONVERT(decimal(19, 4), ISNULL(K.[AmountTotal], 0)), 0
+       SELECT K.[Type], ISNULL(A.[CurrencyID], K.[CurrencyID]), CONVERT(decimal(19, 4), ISNULL(K.[AmountTotal], 0)), 0
        FROM   [booking].[Bookings] AS T
               INNER JOIN [HAPPYBOOKS].[books].[KeepsExtra] AS K
                       ON  K.[BookingID] = T.[BookingID]
                       AND K.[IsActive] = 1
+              LEFT JOIN [booking].[BookingAmounts] AS A
+                     ON  A.[BookingAmountID] = @ExtraOffset + K.[KeepsExtraID]
+                     AND A.[Active] = 1
        WHERE  T.[Active] = 1
        AND    T.[BookingID] < @FirstNewID
        UNION ALL
@@ -157,7 +163,11 @@ FROM   [booking].[BookingAmounts] AS A
               AND E.[IsActive] = 1
 WHERE  A.[Active] = 1
 AND    A.[BookingAmountID] < @FirstNewID
-AND    ISNULL(IIF(A.[BookingAmountID] > @ExtraOffset, E.[AmountTotal], K.[AmountTotal]), 0) <> A.[Amount];
+AND   (ISNULL(IIF(A.[BookingAmountID] > @ExtraOffset, E.[AmountTotal], K.[AmountTotal]), 0) <> A.[Amount]
+       -- Döviz yalnızca eskinin numarası bu sistemde yoksa farklı olabilir (128, Döviz).
+       OR EXISTS (SELECT 1 FROM [system].[Financials] AS F
+                  WHERE  F.[FinancialID] = IIF(A.[BookingAmountID] > @ExtraOffset, E.[CurrencyID], K.[CurrencyID])
+                  AND    F.[FinancialID] <> A.[CurrencyID]));
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Every amount with a final rate has its euro value', N'0 without',

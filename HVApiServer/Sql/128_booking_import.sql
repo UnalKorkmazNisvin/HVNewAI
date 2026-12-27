@@ -12,7 +12,7 @@
               3. sonuçta fark gösterebilir; aktarım yinelenince kaybolur.
    Yön      : tek yön, istendiği kadar yinelenir; yalnızca değişen satır yazılır. Eski sisteme hiçbir şey yazılmaz.
               Aktarımdan sonraki deneme 0 fark gösterir (o arada eskide değişenler dışında).
-   Kapsam   : girişi @FirstDate'te ya da sonra olan etkin rezervasyonlar (varsayılan 01.01.2026) ve daha önce
+   Kapsam   : girişi @FirstDate'te ya da sonra olan etkin rezervasyonlar (varsayılan 01.01.2025) ve daha önce
               aktarılmış olanlar.
    Müşteri  : eski Pas Transfer ekranı transfer firmasının CompanyID'sini OperatorID ve AgentID'ye yazar. ServiceID
               100546 olan kayıtta bu numara CompanyID'ye alınır, OperatorID NULL, AgentID 0 olur.
@@ -23,6 +23,10 @@
               çevrilir. 1900 öncesi ve gelecekteki doğum tarihi boş bırakılır.
    Geceler  : her konaklama gecesi yazılır; eskide fiyatı olmayan gecenin tutarı NULL'dır. Otele ödemeli (Direct
               Payment) odada gecelerin fiyatı durur, tutarı 0'dır: eski sistem yalnızca toplamı sıfırlar.
+   Kontrat  : 2026 yazından eski kontratlar bu sisteme aktarılmadı (094). O odalarda RevisionID NULL'dır; eski numara
+              odada OldRevisionID'de, gecede OldBuyingRevisionID ve OldSellingRevisionID'de durur.
+   Döviz    : eskide 2025 kayıtlarının bir kısmı EUR'yu 1 ya da 1132000160 numarasıyla tutar, 30059'a çevrilir.
+              Dövizi 0 olan tutar aynı odanın öteki tutarlarının dövizini alır; o da yoksa atlanır (CurrencyMissing).
    Kur      : odanın (transferde rezervasyonun) satış tarihinde geçerli bülten (126). Satış tarihinden önceki bütün iş
               günleri okunmadan kur yazılmaz.
    Koruma   : 'BookingEntryOpen' = 1 ise çalışmaz (422); kapsamda hiç rezervasyon yoksa durur.
@@ -36,7 +40,7 @@ GO
 CREATE OR ALTER PROCEDURE [booking].[ImportOldBookings]
 (
     @Apply     bit  = 0,
-    @FirstDate date = '20260101'
+    @FirstDate date = '20250101'
 )
 AS
 BEGIN
@@ -67,6 +71,12 @@ BEGIN
                                         @LockOwner = 'Session', @LockTimeout = 0;
     IF @Result < 0
         EXECUTE [system].[RaiseError] 409, 0, N'The import is already running.';
+
+    -- Eskinin [system].[Financials]'ta olmayan döviz numaraları. Aynı odaların öteki tutarları 30059'dur (EUR).
+    CREATE TABLE #OldCurrencies ([OldID] int NOT NULL PRIMARY KEY, [CurrencyID] int NOT NULL);
+    INSERT INTO #OldCurrencies ([OldID], [CurrencyID])
+    VALUES (1, 30059),
+           (1132000160, 30059);
 
     BEGIN TRY
         /* ==================== Kaynak ==================== */
@@ -186,7 +196,7 @@ BEGIN
                MAX(IIF(X.[Type] = 201, X.[CurrencyID], NULL)) AS [SellingCurrencyID],
                MAX(IIF(X.[Type] = 201, X.[TotalRate], NULL)) AS [SellingAmount]
         INTO   #Prices
-        FROM  (SELECT D.[HotelsID], D.[Date], D.[Type], D.[ContractID], D.[CurrencyID], D.[TotalRate],
+        FROM  (SELECT D.[HotelsID], D.[Date], D.[Type], D.[ContractID], F.[FinancialID] AS [CurrencyID], D.[TotalRate],
                       ROW_NUMBER() OVER (PARTITION BY D.[HotelsID], D.[Date], D.[Type]
                                          ORDER BY D.[DatesID] DESC) AS [RowNo]
                FROM   #Rooms AS R
@@ -194,8 +204,11 @@ BEGIN
                               ON  D.[HotelsID] = R.[BookingRoomID]
                               AND D.[BookingID] = R.[BookingID]
                               AND D.[IsActive] = 1
-               WHERE  D.[Type] IN (101, 201)
-               AND    EXISTS (SELECT 1 FROM [system].[Financials] AS F WHERE F.[FinancialID] = D.[CurrencyID])) AS X
+                      LEFT JOIN #OldCurrencies AS M
+                             ON M.[OldID] = D.[CurrencyID]
+                      INNER JOIN [system].[Financials] AS F
+                              ON F.[FinancialID] = ISNULL(M.[CurrencyID], D.[CurrencyID])
+               WHERE  D.[Type] IN (101, 201)) AS X
         WHERE  X.[RowNo] = 1
         GROUP BY X.[HotelsID], X.[Date];
         CREATE UNIQUE CLUSTERED INDEX [IX_Prices] ON #Prices ([BookingRoomID], [StayDate]);
@@ -212,7 +225,9 @@ BEGIN
                    CROSS JOIN [Digits] AS C
         )
         SELECT R.[BookingRoomID], D.[StayDate], VB.[RevisionID] AS [BuyingRevisionID], P.[BuyingCurrencyID],
-               P.[BuyingAmount], VS.[RevisionID] AS [SellingRevisionID], P.[SellingCurrencyID], P.[SellingAmount]
+               P.[BuyingAmount], VS.[RevisionID] AS [SellingRevisionID], P.[SellingCurrencyID], P.[SellingAmount],
+               NULLIF(P.[BuyingRevisionID], 0) AS [OldBuyingRevisionID],
+               NULLIF(P.[SellingRevisionID], 0) AS [OldSellingRevisionID]
         INTO   #Nights
         FROM   #Rooms AS R
                INNER JOIN [Numbers] AS N
@@ -231,6 +246,7 @@ BEGIN
         /* ---------- Tutarlar: odanınkiler Keeps, rezervasyonunkiler (transfer, handling) KeepsExtra ---------- */
         SELECT K.[KeepsID] AS [BookingAmountID], K.[BookingID], R.[BookingRoomID], K.[Type] AS [TypeID],
                K.[Order] AS [LineNo], 0 AS [ReferenceID], ISNULL(K.[CurrencyID], 0) AS [CurrencyID],
+               ISNULL(K.[CurrencyID], 0) AS [OldCurrencyID],
                CONVERT(decimal(17, 4), ISNULL(K.[NetTotal], 0)) AS [NetAmount], ISNULL(K.[VATRate], 0) AS [VATRate],
                CONVERT(decimal(17, 4), ISNULL(K.[VATTotal], 0)) AS [VATAmount],
                ISNULL(K.[ACTRate], 0) AS [StayTaxRate],
@@ -250,7 +266,8 @@ BEGIN
                        AND K.[IsActive] = 1
         UNION ALL
         SELECT @ExtraOffset + K.[KeepsExtraID], K.[BookingID], NULL, K.[Type], K.[Order], K.[ServiceID],
-               ISNULL(K.[CurrencyID], 0), CONVERT(decimal(17, 4), ISNULL(K.[NetTotal], 0)), ISNULL(K.[VATRate], 0),
+               ISNULL(K.[CurrencyID], 0), ISNULL(K.[CurrencyID], 0),
+               CONVERT(decimal(17, 4), ISNULL(K.[NetTotal], 0)), ISNULL(K.[VATRate], 0),
                CONVERT(decimal(17, 4), ISNULL(K.[VATTotal], 0)), CONVERT(decimal(5, 2), ISNULL(K.[ACTRate], 0)),
                CONVERT(decimal(17, 4), ISNULL(K.[ACTTotal], 0)), CONVERT(decimal(17, 4), ISNULL(K.[AmountTotal], 0)),
                CONVERT(decimal(17, 4), IIF(K.[AccountingID] > 0, K.[KeepsTotal], NULL)),
@@ -262,6 +279,29 @@ BEGIN
                INNER JOIN [HAPPYBOOKS].[books].[KeepsExtra] AS K
                        ON  K.[BookingID] = B.[BookingID]
                        AND K.[IsActive] = 1;
+        CREATE UNIQUE CLUSTERED INDEX [IX_AmountSource] ON #AmountSource ([BookingAmountID]);
+
+        UPDATE A
+        SET    [CurrencyID] = M.[CurrencyID]
+        FROM   #AmountSource AS A
+               INNER JOIN #OldCurrencies AS M
+                       ON M.[OldID] = A.[CurrencyID];
+
+        -- Dövizi yazılmamış tutar: odanın öteki tutarları tek dövizdeyse o döviz.
+        UPDATE A
+        SET    [CurrencyID] = X.[CurrencyID]
+        FROM   #AmountSource AS A
+               INNER JOIN (SELECT Q.[BookingRoomID], MIN(Q.[CurrencyID]) AS [CurrencyID]
+                           FROM   #AmountSource AS Q
+                                  INNER JOIN [system].[Financials] AS F
+                                          ON F.[FinancialID] = Q.[CurrencyID]
+                           WHERE  Q.[BookingRoomID] IS NOT NULL
+                           AND    Q.[Amount] <> 0
+                           GROUP BY Q.[BookingRoomID]
+                           HAVING MIN(Q.[CurrencyID]) = MAX(Q.[CurrencyID])) AS X
+                       ON X.[BookingRoomID] = A.[BookingRoomID]
+        WHERE  A.[CurrencyID] = 0
+        AND    A.[Amount] <> 0;
 
         -- Kur, satış tarihinden önceki bütün iş günlerine bakıldıysa kesindir.
         -- Alım kapalıysa eldeki son bülten sınırdır.
@@ -418,6 +458,15 @@ BEGIN
         AND    NOT EXISTS (SELECT 1 FROM [system].[Financials] AS F WHERE F.[FinancialID] = A.[CurrencyID])
         HAVING COUNT(*) > 0
         UNION ALL
+        SELECT 'CurrencyAssumed', COUNT(*),
+               CONCAT(N'The old currency number ', A.[OldCurrencyID], N' was imported as ', F.[FinancialCode],
+                      N', e.g. booking ', MAX(A.[BookingID]), N'.')
+        FROM   #AmountSource AS A
+               INNER JOIN [system].[Financials] AS F
+                       ON F.[FinancialID] = A.[CurrencyID]
+        WHERE  A.[CurrencyID] <> A.[OldCurrencyID]
+        GROUP BY A.[OldCurrencyID], F.[FinancialCode]
+        UNION ALL
         SELECT 'RateMissing', COUNT(*),
                CONCAT(N'No central bank rate yet for the sold date, e.g. ', CONVERT(char(10), MIN(S.[SoldDate]), 104),
                       N'. Import again when the rates are complete.')
@@ -538,23 +587,28 @@ BEGIN
         UPDATE T
         SET    [BuyingRevisionID] = S.[BuyingRevisionID], [BuyingCurrencyID] = S.[BuyingCurrencyID],
                [BuyingAmount] = S.[BuyingAmount], [SellingRevisionID] = S.[SellingRevisionID],
-               [SellingCurrencyID] = S.[SellingCurrencyID], [SellingAmount] = S.[SellingAmount]
+               [SellingCurrencyID] = S.[SellingCurrencyID], [SellingAmount] = S.[SellingAmount],
+               [OldBuyingRevisionID] = S.[OldBuyingRevisionID], [OldSellingRevisionID] = S.[OldSellingRevisionID]
         FROM   [booking].[BookingRoomNights] AS T
                INNER JOIN #Nights AS S
                        ON  S.[BookingRoomID] = T.[BookingRoomID]
                        AND S.[StayDate] = T.[StayDate]
         WHERE  NOT EXISTS (SELECT T.[BuyingRevisionID], T.[BuyingCurrencyID], T.[BuyingAmount], T.[SellingRevisionID],
-                                  T.[SellingCurrencyID], T.[SellingAmount]
+                                  T.[SellingCurrencyID], T.[SellingAmount], T.[OldBuyingRevisionID],
+                                  T.[OldSellingRevisionID]
                            INTERSECT
                            SELECT S.[BuyingRevisionID], S.[BuyingCurrencyID], S.[BuyingAmount], S.[SellingRevisionID],
-                                  S.[SellingCurrencyID], S.[SellingAmount]);
+                                  S.[SellingCurrencyID], S.[SellingAmount], S.[OldBuyingRevisionID],
+                                  S.[OldSellingRevisionID]);
         INSERT INTO @Counts VALUES ('BookingRoomNights', 'Updated', @@ROWCOUNT);
 
         INSERT INTO [booking].[BookingRoomNights]
                ([BookingRoomID], [StayDate], [BuyingRevisionID], [BuyingCurrencyID], [BuyingAmount],
-                [SellingRevisionID], [SellingCurrencyID], [SellingAmount])
+                [SellingRevisionID], [SellingCurrencyID], [SellingAmount], [OldBuyingRevisionID],
+                [OldSellingRevisionID])
         SELECT S.[BookingRoomID], S.[StayDate], S.[BuyingRevisionID], S.[BuyingCurrencyID], S.[BuyingAmount],
-               S.[SellingRevisionID], S.[SellingCurrencyID], S.[SellingAmount]
+               S.[SellingRevisionID], S.[SellingCurrencyID], S.[SellingAmount], S.[OldBuyingRevisionID],
+               S.[OldSellingRevisionID]
         FROM   #Nights AS S
         WHERE  NOT EXISTS (SELECT 1 FROM [booking].[BookingRoomNights] AS T
                            WHERE S.[BookingRoomID] = T.[BookingRoomID] AND S.[StayDate] = T.[StayDate]);
@@ -783,20 +837,25 @@ BEGIN
                       CONCAT(CASE O.[Type] WHEN 101 THEN 'Buying' WHEN 201 THEN 'Selling'
                                            ELSE CONCAT('Type ', O.[Type]) END, ' ', ISNULL(F.[FinancialCode], N'?')),
                       O.[Amount], IIF(O.[Skip] IS NULL AND F.[FinancialID] IS NOT NULL, 0, O.[Amount]), 0
-               FROM  (SELECT S.[ArrivalDate], S.[Skip], K.[Type], K.[CurrencyID],
+               FROM  (SELECT S.[ArrivalDate], S.[Skip], K.[Type],
+                             ISNULL(A.[CurrencyID], K.[CurrencyID]) AS [CurrencyID],
                              CONVERT(decimal(17, 4), ISNULL(K.[AmountTotal], 0)) AS [Amount]
                       FROM   #RoomScope AS S
                              INNER JOIN [HAPPYBOOKS].[books].[Keeps] AS K
                                      ON  K.[HotelsID] = S.[BookingRoomID]
                                      AND K.[BookingID] = S.[BookingID]
                                      AND K.[IsActive] = 1
+                             LEFT JOIN #AmountSource AS A
+                                    ON A.[BookingAmountID] = K.[KeepsID]
                       UNION ALL
-                      SELECT S.[ArrivalDate], S.[Skip], K.[Type], K.[CurrencyID],
+                      SELECT S.[ArrivalDate], S.[Skip], K.[Type], ISNULL(A.[CurrencyID], K.[CurrencyID]),
                              CONVERT(decimal(17, 4), ISNULL(K.[AmountTotal], 0))
                       FROM   #Scope AS S
                              INNER JOIN [HAPPYBOOKS].[books].[KeepsExtra] AS K
                                      ON  K.[BookingID] = S.[BookingID]
-                                     AND K.[IsActive] = 1) AS O
+                                     AND K.[IsActive] = 1
+                             LEFT JOIN #AmountSource AS A
+                                    ON A.[BookingAmountID] = @ExtraOffset + K.[KeepsExtraID]) AS O
                       LEFT JOIN [system].[Financials] AS F
                              ON F.[FinancialID] = O.[CurrencyID]
                UNION ALL

@@ -17,7 +17,7 @@
    Status  : 1 kesin, 2 istek, 3 iptal, 4 test, 5 opsiyon (OptionUntil zorunlu)
    Channel : ChannelID 10018 elle, 10019 dosya aktarımı, 10020 online, 23283 Labor, 23284 Truva
    TypeID  : tutarın türü, eski Keeps.Type: 101 alış, 201 satış, 999 operatörün gönderdiği satış, 530 transfer,
-             590 handling. 401, 531 ve 533 eskiden geldiği gibi durur (anlamları doğrulanmadı).
+             590 handling. 310, 320, 330, 340, 401, 531 ve 533 eskiden geldiği gibi durur (anlamları doğrulanmadı).
    Kur     : ExchangeRate tutarın dövizinin, EuroRate euronun satış gününde geçerli döviz alış kurudur (126). İkisi
              tutarla birlikte yazılır ve değişmez; AmountEUR bunlardan hesaplanır. Invoice* alanları faturanındır.
    Oda     : yalnızca transferli rezervasyonda otel satırı vardır ama oda, pansiyon ve gece yoktur (RoomID NULL).
@@ -177,6 +177,8 @@ IF OBJECT_ID(N'[booking].[BookingRoomNights]', N'U') IS NULL
         [SellingRevisionID] int            NULL,
         [SellingCurrencyID] int            NULL,
         [SellingAmount]     decimal(15, 2) NULL,
+        [OldBuyingRevisionID]  int         NULL,         -- eskinin kontratları; bu sistemde olmayabilir
+        [OldSellingRevisionID] int         NULL,
         [ValidFrom]         datetime2(7)   GENERATED ALWAYS AS ROW START NOT NULL,
         [ValidTo]           datetime2(7)   GENERATED ALWAYS AS ROW END   NOT NULL,
         CONSTRAINT [PK_booking_BookingRoomNights] PRIMARY KEY CLUSTERED ([BookingRoomID], [StayDate])
@@ -198,6 +200,11 @@ IF OBJECT_ID(N'[booking].[BookingRoomNights]', N'U') IS NULL
         PERIOD FOR SYSTEM_TIME ([ValidFrom], [ValidTo])
     )
     WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [booking].[BookingRoomNightsHistory]));
+GO
+
+-- Tablo bu script'in ilk hâliyle kurulduysa iki alan sonradan eklenir (geçmiş tablosuna da eklenir).
+IF COL_LENGTH(N'booking.BookingRoomNights', N'OldBuyingRevisionID') IS NULL
+    ALTER TABLE [booking].[BookingRoomNights] ADD [OldBuyingRevisionID] int NULL, [OldSellingRevisionID] int NULL;
 GO
 
 IF OBJECT_ID(N'[booking].[BookingAmounts]', N'U') IS NULL

@@ -50,10 +50,16 @@ IF OBJECT_ID(N'[system].[ExchangeRateDays]', N'U') IS NULL
     );
 GO
 
--- 2026 girişli en eski satış 13.11.2024 tarihlidir.
+-- Rezervasyon aktarımı girişi 2025 ve sonrası olanları kapsar (128); en eski satış 19.12.2023 tarihlidir.
 INSERT INTO [system].[SystemParameters] ([Code], [IntValue], [Notes])
-SELECT 'ExchangeRatesFrom', 20241101, N'First day of the central bank rates (yyyymmdd); 0: rates are not downloaded'
+SELECT 'ExchangeRatesFrom', 20231201, N'First day of the central bank rates (yyyymmdd); 0: rates are not downloaded'
 WHERE  NOT EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P WHERE P.[Code] = 'ExchangeRatesFrom');
+
+-- Script'in ilk hâli 01.11.2024'ten başlatıyordu; servis aradaki günleri bir sonraki turda okur.
+UPDATE [system].[SystemParameters]
+SET    [IntValue] = 20231201
+WHERE  [Code] = 'ExchangeRatesFrom'
+AND    [IntValue] = 20241101;
 GO
 
 /* Henüz bakılmamış iş günleri, bugün dahil (Türkiye saati). */
