@@ -3,6 +3,7 @@
 interface
 
 uses
+  System.SysUtils,
   System.Classes,
   System.Generics.Collections,
   System.SyncObjs;
@@ -56,7 +57,6 @@ type
 implementation
 
 uses
-  System.SysUtils,
   System.Net.HttpClient,
   System.Variants,
   FireDAC.Comp.Client,
