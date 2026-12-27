@@ -111,6 +111,8 @@ uses
   fContractRow in 'Source\Forms\Contracts\fContractRow.pas' {frmContractRow},
   fContractRoom in 'Source\Forms\Contracts\fContractRoom.pas' {frmContractRoom},
   uContractRows in 'Source\Forms\Contracts\uContractRows.pas',
+  fContractAverageRates in 'Source\Forms\Contracts\fContractAverageRates.pas' {frmContractAverageRates},
+  fContractRateHistory in 'Source\Forms\Contracts\fContractRateHistory.pas' {frmContractRateHistory},
   uContractPrices in 'Source\Forms\Contracts\uContractPrices.pas',
   uContractTickPanel in 'Source\Forms\Contracts\uContractTickPanel.pas',
   fContractAction in 'Source\Forms\Contracts\fContractAction.pas' {frmContractAction},

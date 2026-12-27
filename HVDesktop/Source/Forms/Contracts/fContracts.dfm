@@ -569,9 +569,9 @@ object frmContracts: TfrmContracts
             Caption = 'Revision'
           end
           object lblRateLegend: TLabel
-            Left = 680
+            Left = 968
             Top = 9
-            Width = 500
+            Width = 212
             Height = 17
             Anchors = [akLeft, akTop, akRight]
             AutoSize = False
@@ -603,6 +603,25 @@ object frmContracts: TfrmContracts
             Height = 25
             Style = csDropDownList
             TabOrder = 1
+          end
+          object btnRateHistory: TButton
+            Left = 680
+            Top = 5
+            Width = 136
+            Height = 27
+            Caption = 'Price History'
+            TabOrder = 2
+            OnClick = btnRateHistoryClick
+          end
+          object btnAverageRates: TButton
+            Tag = 22239
+            Left = 820
+            Top = 5
+            Width = 136
+            Height = 27
+            Caption = 'Average Rates'
+            TabOrder = 3
+            OnClick = btnAverageRatesClick
           end
         end
         object grdRates: TDrawGrid
@@ -662,13 +681,22 @@ object frmContracts: TfrmContracts
               TabOrder = 0
             end
             object chkAllPeriods: TCheckBox
-              Left = 300
+              Left = 444
               Top = 8
               Width = 300
               Height = 21
               Caption = 'Apply to All Periods'
-              TabOrder = 1
+              TabOrder = 2
               Visible = False
+            end
+            object btnPaxHistory: TButton
+              Left = 296
+              Top = 5
+              Width = 136
+              Height = 27
+              Caption = 'Price History'
+              TabOrder = 1
+              OnClick = btnRateHistoryClick
             end
           end
           object grdRatePaxes: TDrawGrid

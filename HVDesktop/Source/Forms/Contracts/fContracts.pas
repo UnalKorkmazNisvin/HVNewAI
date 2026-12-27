@@ -53,7 +53,8 @@ type
   /// Add, Update ve Delete açık sekmenin kaydınadır: kontrat (fContractEdit; Sql\093, 120), revizyon, dönem, paylaşım
   /// ve iptal koşulu (fContractRow, uContractRows; Sql\093, 096), oda (fContractRoom; Sql\096, 121). Kişi kombinasyonu
   /// ve operatör payı kendi tablolarının üstündeki düğmelerle değişir. Fiyat, tablonun hücresine yazılır
-  /// (uContractPrices; Sql\099). Aksiyonlar yalnızca görüntülenir.
+  /// (uContractPrices; Sql\099); Price History hücrenin geçmişini (fContractRateHistory), Average Rates revizyonun
+  /// ortalamalarını (fContractAverageRates) gösterir (Sql\122). Aksiyonlar yalnızca görüntülenir.
   /// Kontrat girişi geçişe kadar eski sistemdedir (karar 25.12.2026): sunucu girişi, bu işler dahil,
   /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
   TfrmContracts = class(TForm)
@@ -110,6 +111,9 @@ type
     pnlRateRevision: TPanel;
     lblRateRevision: TLabel;
     cmbRateRevision: TComboBox;
+    btnRateHistory: TButton;
+    btnAverageRates: TButton;
+    btnPaxHistory: TButton;
     lblRateLegend: TLabel;
     grdRates: TDrawGrid;
     splRates: TSplitter;
@@ -149,7 +153,9 @@ type
     procedure btnNextClick(Sender: TObject);
     procedure btnPaxFlagClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
+    procedure btnAverageRatesClick(Sender: TObject);
     procedure btnPriceQueryClick(Sender: TObject);
+    procedure btnRateHistoryClick(Sender: TObject);
     procedure btnPrintClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
     procedure btnReportsClick(Sender: TObject);
@@ -332,9 +338,11 @@ uses
   uShortcuts,
   uContractRows,
   fContractAction,
+  fContractAverageRates,
   fContractCopy,
   fContractEdit,
   fContractPriceQuery,
+  fContractRateHistory,
   fContractReports,
   fContractRevision,
   fContractRoom,
@@ -508,6 +516,7 @@ const
   C_CAP_PAYMENTS         = 14652;   // Payments (Ödemeler)
   C_CAP_REPORTS          = 10573;   // Reports (Raporlar)
   C_CAP_PRINT            = 10184;   // Print (Yazdır)
+  C_CAP_AVERAGE_RATES    = 22239;   // Average Rates (Ortalama Fiyatlar)
   C_CAP_PREVIOUS         = 10191;   // Previous (Önceki)
   C_CAP_NEXT             = 10189;   // Next (Sonraki)
   C_CAP_LOADING          = 23713;   // Loading... (035)
@@ -676,6 +685,9 @@ begin
   lblRateRevision.Caption   := lblPeriodRevision.Caption;
   lblRateView.Caption       := TLocalizer.Text('Contracts.View', 'View');
   lblPaxView.Caption        := lblRateView.Caption;
+  btnRateHistory.Caption    := TLocalizer.Text('Contracts.PriceHistory', 'Price History');
+  btnPaxHistory.Caption     := btnRateHistory.Caption;
+  btnAverageRates.Caption   := TLocalizer.Caption(C_CAP_AVERAGE_RATES, 'Average Rates');
   lblRateLegend.Font.Color  := C_NAV_COLOR_SUBTLE;
   lblRateLegend.Caption     := TLocalizer.Text('Contracts.PriceLegend',
     '* multiplier of the period, ! price typed by hand');
@@ -906,6 +918,9 @@ begin
   btnPaxOpen.Enabled    := LIdle and IsEntryOpen and (FPaxGrid.CurrentID <> C_NO_ID);
   btnPaxVisible.Enabled := btnPaxOpen.Enabled;
   btnRoomShare.Enabled  := LIdle and (FRecord <> nil) and (FRoomShareGrid.CurrentID <> C_NO_ID);
+  btnAverageRates.Enabled := LIdle and (FRecord <> nil) and (FRevisionGrid.CurrentID <> C_NO_ID);
+  btnRateHistory.Enabled  := btnAverageRates.Enabled;
+  btnPaxHistory.Enabled   := btnAverageRates.Enabled;
   btnReports.Enabled  := LIdle and (Length(FChoices) > 0);
   btnPriceQuery.Enabled := btnReports.Enabled;
   btnPrevious.Enabled := LIdle and (FPage > C_FIRST_PAGE);
@@ -1808,6 +1823,29 @@ begin
   LContractID := TfrmContractPriceQuery.Execute(FChoices, LStart);
   if LContractID <> C_NO_ID then
     FindContract(LContractID);
+end;
+
+// Seçili revizyonun dönem ve oda ortalamaları.
+procedure TfrmContracts.btnAverageRatesClick(Sender: TObject);
+begin
+  if Busy or (FRecord = nil) or (FRevisionGrid.CurrentID = C_NO_ID) then
+    Exit;
+  TfrmContractAverageRates.Execute(FRecordID, FRevisionGrid.CurrentID, Format('%d | %s | %s | %s', [FRecordID,
+    TJsonHelper.Str(FRecord, C_FIELD_HOTEL_NAME), TJsonHelper.Str(FRecord, C_FIELD_OPERATOR_NAME),
+    cmbRateRevision.Text]));
+end;
+
+// Düğme, üstünde durduğu tablonun etkin hücresinin geçmişini açar.
+procedure TfrmContracts.btnRateHistoryClick(Sender: TObject);
+var
+  LCell: TPriceCell;
+begin
+  if Busy then
+    Exit;
+  if FPrices.TryCell(Sender = btnPaxHistory, LCell) then
+    TfrmContractRateHistory.Execute(LCell)
+  else
+    ShowInfo(TLocalizer.Text('Contracts.SelectPriceCell', 'Select a price in the table first.'));
 end;
 
 // Seçili kontratın belgesi: Revisions sekmesinde seçili revizyon yazdırılır (0 kontratın kendisidir).

@@ -18,6 +18,14 @@ type
   TContractRequest = procedure(const AWork: TFunc<string>; const ADone: TProc<string, string>) of object;
   TContractPriceInfo = procedure(const AText: string) of object;
 
+  /// Fiyat geçmişi sorulan hücre. ContractPaxID 0 ise odanın birim fiyatıdır.
+  TPriceCell = record
+    ContractRoomID: Integer;
+    PeriodID: Integer;
+    ContractPaxID: Integer;
+    Title: string;
+  end;
+
   /// Fiyat tablosu: satırları kayıt (oda ya da kombinasyon), kolonları kendi fiyatı olan dönemler. İlk iki kolon
   /// bilgidir. Fiyatı ortak dönemler Periods sekmesinde aynı kodu taşır.
   TPriceTable = class
@@ -124,6 +132,8 @@ type
     procedure Load(AContractID: Integer; ARevisionID: Integer; ARoomID: Integer);
     procedure SelectRoom(ARoomID: Integer);
     procedure SizeColumns;
+    /// Tablonun etkin hücresi: AIsPax ise kombinasyonun, değilse odanın fiyatı. Hücre fiyat değilse False.
+    function TryCell(AIsPax: Boolean; out ACell: TPriceCell): Boolean;
     /// Seçili oda (ContractRoomID).
     function CurrentRoomID: Integer;
     property CanEdit: Boolean read FCanEdit write SetCanEdit;
@@ -180,6 +190,7 @@ const
   C_MARK_MULTIPLY       = '*';
   C_MARK_MANUAL         = '!';
   C_JOIN                = #9;
+  C_SEPARATOR           = ' | ';
   C_FLAG_ON             = 1;
   C_NO_ID               = 0;
 
@@ -446,6 +457,34 @@ end;
 function TContractPrices.CurrentRoomID: Integer;
 begin
   Result := FRateGrid.CurrentID;
+end;
+
+function TContractPrices.TryCell(AIsPax: Boolean; out ACell: TPriceCell): Boolean;
+var
+  LItem: TJSONObject;
+  LRoom: TJSONObject;
+begin
+  ACell := Default(TPriceCell);
+  if AIsPax then
+    LItem := FPaxTable.ItemAt(FPaxDraw.Col, FPaxDraw.Row)
+  else
+    LItem := FRateTable.ItemAt(FRateDraw.Col, FRateDraw.Row);
+  Result := LItem <> nil;
+  if not Result then
+    Exit;
+  ACell.ContractRoomID := TJsonHelper.Int(LItem, C_FIELD_CONTRACT_ROOM);
+  ACell.PeriodID       := TJsonHelper.Int(LItem, C_FIELD_PERIOD);
+  LRoom := FRateTable.Find(ACell.ContractRoomID, ACell.PeriodID);
+  if LRoom <> nil then
+    ACell.Title := JoinText(TJsonHelper.Str(LRoom, 'ContractCode'), C_SEPARATOR, TJsonHelper.Str(LRoom, 'RoomName'));
+  if AIsPax then
+  begin
+    ACell.ContractPaxID := TJsonHelper.Int(LItem, C_FIELD_CONTRACT_PAX);
+    ACell.Title := JoinText(ACell.Title, C_SEPARATOR, JoinText(JoinText(TJsonHelper.Str(LItem, 'Adult'), ' + ',
+      NumberText(LItem, 'Child')), C_SEPARATOR, TJsonHelper.Str(LItem, 'ChildText')));
+  end;
+  ACell.Title := JoinText(ACell.Title, C_SEPARATOR, TJsonHelper.Str(LItem, 'DateFrom') + ' - ' +
+    TJsonHelper.Str(LItem, 'DateTo'));
 end;
 
 procedure TContractPrices.SetCanEdit(AValue: Boolean);
