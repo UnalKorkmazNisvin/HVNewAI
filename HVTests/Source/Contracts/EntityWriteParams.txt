@@ -39,6 +39,7 @@ contractrooms=AdultMax,AdultMin,Allotment,BaseFormula,BaseRoomID,BedRooms,ChildM
 contractroomshares=Allotment,Guaranteed,IsExporting,IsOpen,PoolOperatorID,RoomCode,RowVersion,SingleUse
 contracts=ApplicationID,BoardID,BuyingContractID,Cancellations,ChildrenID,CompanyID,CountryIDs,CurrencyID,DateFrom,DateTo,DurationID,HotelID,HotelSignedBy,HotelSignedByEx,HotelStatus,InfantAge,IsDirectPayment,IsExporting,IsShareable,IsSharing,MarketID,MinRooms,MinStay,Notes,OperatorID,PaymentDay,PaymentDayID,PaymentID,PricingID,Remarks,RowVersion,SalesFrom,SalesTo,SeasonID,Shares,Signed,SignedBy,Status,UsageID
 contractshares=ContractID,DateFrom,DateTo,IsExporting,OperatorID,Remarks,RowVersion,SalesFrom,SalesTo,SharingID
+yieldnotes=ApplicationID,ContractID,DateFrom,DateTo,IsPriced,NoteDate,Notes,OperatorIDs,RoomIDs,RowVersion,SalesFrom,SalesTo,Status
 deletedcontracts=RevisionID
 excursiondetails=Category,Count,Days,Details,ExcursionID,Level,Order,ServiceID,Status,Time,Types
 pickuptimes=Category,Details,ExcursionID,HotelID,Level,Order,RegionID,SourceID,Status,SubRegionID,Time,Types

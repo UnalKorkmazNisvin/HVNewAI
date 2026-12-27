@@ -27,7 +27,7 @@ const
 
   // Otel kontratları (Sql\093_contract_contracts.sql; form 10240, okumada 10239 da yeter). Alt tablolar @ContractID
   // süzgeciyle okunur. Kontrat girişi eski sistemdeyken (SystemParameters 'ContractEntryOpen' = 0) kayıt 422 döner.
-  C_ENTITIES: array[0..27] of TEntityInfo = (
+  C_ENTITIES: array[0..28] of TEntityInfo = (
     // Liste @View 1 ile seçim listelerini verir; CREATE ilk fiyatı ve varsayılan paylaşımları da ekler.
     (Name: 'contracts'; Schema: C_SCHEMA; ListProc: 'GetContractsList';
      ItemProc: 'GetContractsItem'; CrudProc: 'CrudContracts'; KeyParam: 'ContractID'),
@@ -103,7 +103,11 @@ const
     (Name: 'contractratehistory'; Schema: C_SCHEMA; ListProc: 'GetContractRateHistoryList';
      ItemProc: ''; CrudProc: ''; KeyParam: 'ContractRoomID'),
     (Name: 'contractaveragerates'; Schema: C_SCHEMA; ListProc: 'GetContractAverageRatesList';
-     ItemProc: ''; CrudProc: ''; KeyParam: 'ContractRoomID'));
+     ItemProc: ''; CrudProc: ''; KeyParam: 'ContractRoomID'),
+    // Yield notları (form 10247; Sql\124_contract_yield_notes.sql). RoomIDs ve OperatorIDs @ContractID kontratının
+    // seçimidir; notun başka kontratlardaki satırlarına dokunulmaz.
+    (Name: 'yieldnotes'; Schema: C_SCHEMA; ListProc: 'GetYieldNotesList';
+     ItemProc: ''; CrudProc: 'CrudYieldNotes'; KeyParam: 'YieldNoteID'));
 
 class function TContractEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

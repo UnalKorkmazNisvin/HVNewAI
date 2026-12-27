@@ -200,7 +200,8 @@ BEGIN
                      ('UsersGrants', 0, 10475),
                      ('UsersGrants', 1021, 10474),
                      ('UsersGrants', 1031, 10476),
-                     ('Vehicles', 0, 11249)                 -- Vehicles (Sql\052; tek ekran)
+                     ('Vehicles', 0, 11249),                -- Vehicles (Sql\052; tek ekran)
+                     ('YieldNotes', 0, 10247)               -- Yield notları (Sql\124)
                          ) AS V ([Entity], [Type], [FormID])
                    WHERE  V.[Entity] = @Entity
                    AND    V.[Type] IN (ISNULL(@Type, 0), 0)

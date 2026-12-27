@@ -247,6 +247,82 @@ object frmContractYield: TfrmContractYield
         TabOrder = 1
       end
     end
+    object tabNotes: TTabSheet
+      Tag = 14480
+      Caption = 'Yield Notes'
+      object pnlNotes: TPanel
+        Left = 0
+        Top = 0
+        Width = 1184
+        Height = 35
+        Align = alTop
+        BevelOuter = bvNone
+        ShowCaption = False
+        TabOrder = 0
+        object btnNewNote: TButton
+          Left = 8
+          Top = 4
+          Width = 110
+          Height = 27
+          Caption = 'New'
+          TabOrder = 0
+          OnClick = btnNewNoteClick
+        end
+        object btnEditNote: TButton
+          Tag = 22584
+          Left = 126
+          Top = 4
+          Width = 110
+          Height = 27
+          Caption = 'Update'
+          TabOrder = 1
+          OnClick = btnEditNoteClick
+        end
+        object btnDeleteNote: TButton
+          Tag = 22585
+          Left = 244
+          Top = 4
+          Width = 110
+          Height = 27
+          Caption = 'Delete'
+          TabOrder = 2
+          OnClick = btnDeleteNoteClick
+        end
+      end
+      object grdNotes: TDrawGrid
+        Left = 0
+        Top = 35
+        Width = 839
+        Height = 163
+        Align = alClient
+        BorderStyle = bsNone
+        ColCount = 8
+        DefaultDrawing = False
+        DefaultRowHeight = 26
+        FixedCols = 0
+        Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+        TabOrder = 1
+        OnDblClick = btnEditNoteClick
+      end
+      object splNotes: TSplitter
+        Left = 839
+        Top = 35
+        Width = 5
+        Height = 163
+        Align = alRight
+        OnMoved = FormResize
+      end
+      object mmoNote: TMemo
+        Left = 844
+        Top = 35
+        Width = 340
+        Height = 163
+        Align = alRight
+        ReadOnly = True
+        ScrollBars = ssVertical
+        TabOrder = 2
+      end
+    end
     object tabHistory: TTabSheet
       Tag = 19073
       Caption = 'History'
