@@ -161,6 +161,17 @@ FROM  (SELECT (SELECT COUNT(*) FROM [system].[Geographics] AS G
                WHERE  C.[Kind] = 'Country' AND C.[IsOperational] <> G.[IsSpecial]) AS [Wrong]) AS V;
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'Currencies: only the operational ones are marked', V.[Expected], V.[Actual],
+       IIF(V.[Expected] = V.[Actual] AND V.[Actual] > 0 AND V.[Wrong] = 0, 1, 0)
+FROM  (SELECT (SELECT COUNT(*) FROM [system].[Financials] AS F
+               WHERE  F.[FinancialType] = 1132 AND F.[Active] = 1 AND F.[Status] = 1
+               AND    F.[IsSpecial] = 1) AS [Expected],
+              (SELECT COUNT(*) FROM @Choices AS C WHERE C.[Kind] = 'Currency' AND C.[IsOperational] = 1) AS [Actual],
+              (SELECT COUNT(*) FROM @Choices AS C
+                      INNER JOIN [system].[Financials] AS F ON F.[FinancialID] = C.[ID]
+               WHERE  C.[Kind] = 'Currency' AND C.[IsOperational] <> IIF(F.[IsSpecial] = 1, 1, 0)) AS [Wrong]) AS V;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Markets: the countries of the market are the proposed ones', LEFT(@Countries, 400), LEFT(V.[IDs], 400),
        IIF(V.[IDs] = @Countries, 1, 0)
 FROM  (SELECT MAX(IIF(C.[CountryIDs] = '', CONVERT(varchar(max), C.[ID]), C.[CountryIDs])) AS [IDs]

@@ -14,7 +14,7 @@ type
     Name: string;
     Code: string;
     IconID: Integer;
-    /// Market ve Country satırlarında: operasyonel ülke ya da pazar grubu.
+    /// Market, Country ve Currency satırlarında: operasyonel ülke ya da döviz; pazar grubunda True.
     IsOperational: Boolean;
     /// Pazar grubunun ülkeleri (virgüllü numaralar); ülke pazarında boş.
     CountryIDs: string;
@@ -29,6 +29,8 @@ function ActionAmountText(ARow: TJSONObject; const APrefix: string = ''): string
 function ActionRuleText(ARow: TJSONObject; const AChoices: TArray<TContractChoice>): string;
 /// Seçim listesinde olmayan (ör. pasif) kayıt numarasıyla gösterilir; 0 boş metindir.
 function ChoiceText(const AChoices: TArray<TContractChoice>; const AKind: string; AID: Integer): string;
+/// Kayıtta seçtirilecek satır mı: dövizlerden yalnızca operasyonel olanlar ve kayıtlı döviz (ASelectedID).
+function IsEntryChoice(const AChoice: TContractChoice; ASelectedID: Integer): Boolean;
 function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;
 /// yyyy-mm-dd bilgisayarın kısa biçimiyle; tarih değilse (ör. henüz yazılmakta) olduğu gibi döner.
 function LocalDateText(const AIsoDate: string): string;
@@ -46,6 +48,7 @@ uses
   uJsonHelper;
 
 const
+  C_KIND_CURRENCY        = 'Currency';
   // Commons numaraları (Sql\102, 104)
   C_AMOUNT_PERCENT       = 14041;
   C_RELATION_BETWEEN     = 13982;
@@ -78,6 +81,11 @@ begin
   finally
     LRoot.Free;
   end;
+end;
+
+function IsEntryChoice(const AChoice: TContractChoice; ASelectedID: Integer): Boolean;
+begin
+  Result := (AChoice.Kind <> C_KIND_CURRENCY) or AChoice.IsOperational or (AChoice.ID = ASelectedID);
 end;
 
 function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;

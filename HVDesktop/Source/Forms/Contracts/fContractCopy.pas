@@ -215,7 +215,7 @@ begin
     ABox.Items.Clear;
     for LChoice in AChoices do
     begin
-      if LChoice.Kind = AKind then
+      if (LChoice.Kind = AKind) and IsEntryChoice(LChoice, ASelectID) then
         ABox.Items.AddObject(LChoice.Name, TObject(NativeInt(LChoice.ID)));
     end;
   finally

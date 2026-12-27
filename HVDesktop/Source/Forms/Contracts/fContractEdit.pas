@@ -23,20 +23,17 @@ type
   /// Pazar aranabilir listeden seçilir; ülkeleri yanındadır (uContractMarkets).
   /// Kontratı paylaşan operatörler (uContractSharePanel) ve iptal kuralları da buradadır, kontratla tek işlemde
   /// kaydedilir (Sql\093 SetContractShares, SetContractCancellations).
-  /// Kayıtlı kontratın tarihleri, durumu ve notları revizyondadır, burada gösterilmez; oteli değişmez.
+  /// Kayıtlı kontratın tarihleri, durumu ve notları revizyondadır: tarihler burada gösterilmez, notlar yalnızca
+  /// okunur; oteli değişmez.
+  /// Alanlar altı eş kolonludur: genişlikler C_UNIT_1 ve katlarıdır, her satır altı birimdir.
   /// Kontrat girişi eski sistemdeyken ('ContractEntryOpen' = 0) pencere açılır, kayıt kapalıdır.
   TfrmContractEdit = class(TForm)
     pnlBody: TPanel;
-    pnlRight: TPanel;
-    pnlHotel: TPanel;
+    pnlMarket: TPanel;
     lblHotel: TLabel;
     lblHotelInfo: TLabel;
     edtHotel: TEdit;
     btnHotel: TButton;
-    pnlCancellations: TPanel;
-    lblCancellations: TLabel;
-    grdCancellations: TStringGrid;
-    pnlMarket: TPanel;
     lblMarket: TLabel;
     edtMarket: TEdit;
     btnMarket: TButton;
@@ -47,9 +44,13 @@ type
     chkDirectPayment: TCheckBox;
     chkShareable: TCheckBox;
     chkSharing: TCheckBox;
+    pnlTerms: TPanel;
     pnlRemarks: TPanel;
     lblRemarks: TLabel;
     mmoRemarks: TMemo;
+    pnlCancellations: TPanel;
+    lblCancellations: TLabel;
+    grdCancellations: TStringGrid;
     pnlFooter: TPanel;
     lblInfo: TLabel;
     btnSave: TButton;
@@ -64,6 +65,8 @@ type
     FBusy: Boolean;
     FCancellationsDirty: Boolean;
     FChoices: TArray<TContractChoice>;
+    /// Kayıtlı kontratın dövizi: operasyonel olmasa da listede kalır.
+    FCurrencyID: Integer;
     FContractID: Integer;
     /// Yeni kontratın tarihleri, durumu ve notu
     FDates: TFieldPanel;
@@ -72,7 +75,8 @@ type
     FHotelID: Integer;
     FMain: TFieldPanel;
     FMarketID: Integer;
-    FPayment: TFieldPanel;
+    /// Fiyatlandırma, konaklama koşulları ve imzalayanlar
+    FTermFields: TFieldPanel;
     FResultID: Integer;
     FRowVersion: string;
     FShares: TContractSharePanel;
@@ -89,10 +93,10 @@ type
     procedure DefaultsLoaded(const AJson: string; const AError: string; const ASource: string);
     procedure LoadRecord(ASource: TJSONObject);
     procedure MainChanged(Sender: TObject);
-    procedure PaymentChanged(Sender: TObject);
+    procedure TermsChanged(Sender: TObject);
     procedure SaveFinished(AID: Integer; const AError: string);
     procedure Setup(ASource: TJSONObject; const AChoices: TArray<TContractChoice>;
-      AShares: TObjectList<TJSONObject>; ACancellations: TObjectList<TJSONObject>);
+      AShares: TObjectList<TJSONObject>; ACancellations: TObjectList<TJSONObject>; const ARemarks: string);
     /// Pazarı ve ülke listesini gösterir; ACountryIDs (virgüllü numaralar) işaretli gelir.
     procedure ShowMarket(AMarketID: Integer; const ACountryIDs: string);
     procedure ShowState;
@@ -103,9 +107,11 @@ type
   public
     /// ASource: düzenlenen kontratın GetContractsItem kaydı; nil ise yeni kontrat. AChoices: kontrat ekranının seçim
     /// listeleri. AShares ve ACancellations: kontratın paylaşım ve iptal koşulu satırları, yeni kontratta nil.
+    /// ARemarks: seçili revizyonun kontrat notları.
     /// Kaydedilen kontratın numarasını döndürür; vazgeçilirse 0.
     class function Execute(ASource: TJSONObject; const AChoices: TArray<TContractChoice>;
-      AShares: TObjectList<TJSONObject>; ACancellations: TObjectList<TJSONObject>): Integer; static;
+      AShares: TObjectList<TJSONObject>; ACancellations: TObjectList<TJSONObject>;
+      const ARemarks: string): Integer; static;
   end;
 
 implementation
@@ -189,9 +195,9 @@ const
   C_COMPANY_SUNTALYA     = 1381;    // yeni kontratta önerilen şirket (karar 25.12.2026)
   C_KIND_COMPANY         = 'Company';
   // Yeni kontratın başlangıç değerleri: CrudContracts'ın varsayılanları (Sql\093). İki durum da Waiting'dir.
-  C_NEW_MAIN             = '{"UsageID":13806}';
+  C_NEW_MAIN             = '{"UsageID":13806,"PaymentID":13914,"PaymentDayID":13919,"PaymentDay":0}';
   C_NEW_DATES            = '{"Status":3,"HotelStatus":3}';
-  C_NEW_PAYMENT          = '{"PaymentID":13914,"PaymentDayID":13919,"PaymentDay":0,"PricingID":13950,' +
+  C_NEW_TERMS            = '{"PricingID":13950,' +
     '"ApplicationID":14129,"DurationID":14170,"ChildrenID":21922,"InfantAge":0,"MinRooms":0,"MinStay":0}';
   C_MESSAGE_DISCARD      = 21600;   // kaydetmeden çıkış
   C_CONFIRM_FOCUS_NO     = 2;
@@ -204,6 +210,11 @@ const
     'Status', 'HotelStatus');
   C_CANCELLATION_ROWS    = 5;       // eski ekrandaki satır sayısı
   C_MAX_SIGNER           = 80;
+  C_LINE_HEIGHT          = 2;
+  // Altı kolonun genişlikleri (96 DPI); alanların arası 8'dir (uFieldPanel).
+  C_UNIT_1               = 196;
+  C_UNIT_2               = 400;
+  C_UNIT_5               = 1012;
   C_MAX_NOTES            = 400;
 
 // Alanın değerini değiştirir ya da ekler. AValue'nun sahibi AJson olur.
@@ -233,13 +244,13 @@ end;
 { TfrmContractEdit }
 
 class function TfrmContractEdit.Execute(ASource: TJSONObject; const AChoices: TArray<TContractChoice>;
-  AShares: TObjectList<TJSONObject>; ACancellations: TObjectList<TJSONObject>): Integer;
+  AShares: TObjectList<TJSONObject>; ACancellations: TObjectList<TJSONObject>; const ARemarks: string): Integer;
 var
   LForm: TfrmContractEdit;
 begin
   LForm := TfrmContractEdit.Create(Application);
   try
-    LForm.Setup(ASource, AChoices, AShares, ACancellations);
+    LForm.Setup(ASource, AChoices, AShares, ACancellations, ARemarks);
     if LForm.ShowModal = mrOk then
       Result := LForm.FResultID
     else
@@ -250,21 +261,21 @@ begin
 end;
 
 procedure TfrmContractEdit.Setup(ASource: TJSONObject; const AChoices: TArray<TContractChoice>;
-  AShares: TObjectList<TJSONObject>; ACancellations: TObjectList<TJSONObject>);
+  AShares: TObjectList<TJSONObject>; ACancellations: TObjectList<TJSONObject>; const ARemarks: string);
 begin
   FChoices := AChoices;
   if ASource <> nil then
   begin
     FContractID := TJsonHelper.Int(ASource, C_FIELD_CONTRACT);
     FEntryOpen  := TJsonHelper.Int(ASource, C_FIELD_ENTRY_OPEN) = C_FLAG_ON;
+    FCurrencyID := TJsonHelper.Int(ASource, C_FIELD_CURRENCY);
   end;
   TAppTheme.ApplyTo(Self);
   TLocalizer.Apply(Self);
   Color := C_NAV_COLOR_CONTENT;
   TNavPane.ColorPanel(pnlBody, C_NAV_COLOR_CONTENT);
-  TNavPane.ColorPanel(pnlRight, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlTerms, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlCancellations, C_NAV_COLOR_CONTENT);
-  TNavPane.ColorPanel(pnlHotel, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlMarket, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlFlags, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRemarks, C_NAV_COLOR_CONTENT);
@@ -291,6 +302,12 @@ begin
   FShares.Load(FChoices, AShares);
   FShares.SetOperator(FMain.ChoiceID(C_FIELD_OPERATOR));
   FillCancellations(ACancellations);
+  if ASource <> nil then
+  begin
+    mmoRemarks.Text     := ARemarks;
+    mmoRemarks.ReadOnly := True;
+    mmoRemarks.Color    := C_NAV_COLOR_CONTENT;
+  end;
   FDirty := False;
   ShowState;
   // Yeni kontratta girişin açık olup olmadığı önerilerle birlikte okunur.
@@ -308,7 +325,7 @@ begin
   LChoices := nil;
   for LChoice in FChoices do
   begin
-    if LChoice.Kind = AKind then
+    if (LChoice.Kind = AKind) and IsEntryChoice(LChoice, FCurrencyID) then
       LChoices := LChoices + [TFieldChoice.Create(LChoice.ID, LChoice.Name)];
   end;
   // Durumların alanı türün adıyla aynıdır, diğerlerinin "ID" eki vardır.
@@ -331,60 +348,88 @@ var
     APanel.Top      := C_LAST_TOP + LOrder;
   end;
 
+  // Bölümler arasındaki ince çizgi
+  procedure PlaceLine;
+  var
+    LLine: TBevel;
+  begin
+    Inc(LOrder);
+    LLine        := TBevel.Create(Self);
+    LLine.Shape  := bsTopLine;
+    LLine.Height := C_LINE_HEIGHT;
+    LLine.Parent := pnlBody;
+    LLine.Top    := C_LAST_TOP + LOrder;
+    LLine.Align  := alTop;
+  end;
+
+  // Pencere büyütülünce satırlar altı birimde kalır, kolonlar bozulmaz.
+  function NewFields(AOnChange: TNotifyEvent): TFieldPanel;
+  begin
+    Result := TFieldPanel.CreateIn(Self, pnlBody, alTop, AOnChange);
+    Result.Constraints.MaxWidth := ClientWidth;
+  end;
+
 begin
   LOrder := 0;
   // Alanların dizilişi pencerenin genişliğine bağlıdır.
   HandleNeeded;
   pnlBody.HandleNeeded;
-  FMain := TFieldPanel.CreateIn(Self, pnlBody, alTop, MainChanged);
-  AddChoice(FMain, 'Season', C_CAP_SEASON, 'Season', 150);
-  AddChoice(FMain, 'Operator', C_CAP_OPERATOR, 'Tour Operator', 240);
-  AddChoice(FMain, 'Currency', C_CAP_CURRENCY, 'Currency', 130);
-  AddChoice(FMain, 'Board', C_CAP_BOARD, 'Board', 180);
-  AddChoice(FMain, 'Usage', C_CAP_USAGE, 'Usage', 130);
-  AddChoice(FMain, C_KIND_COMPANY, C_CAP_COMPANY, 'Company', 260);
-  FMain.Add('BuyingContractID', TLocalizer.Caption(C_CAP_BUYING_CONTRACT, 'Buying Contract'), fkInteger, 130);
+  FMain := NewFields(MainChanged);
+  AddChoice(FMain, 'Operator', C_CAP_OPERATOR, 'Tour Operator', C_UNIT_2);
+  AddChoice(FMain, 'Season', C_CAP_SEASON, 'Season', C_UNIT_1);
+  AddChoice(FMain, 'Board', C_CAP_BOARD, 'Board', C_UNIT_1);
+  AddChoice(FMain, 'Currency', C_CAP_CURRENCY, 'Currency', C_UNIT_1);
+  AddChoice(FMain, 'Usage', C_CAP_USAGE, 'Usage', C_UNIT_1);
+  AddChoice(FMain, C_KIND_COMPANY, C_CAP_COMPANY, 'Company', C_UNIT_2);
+  FMain.Add('BuyingContractID', TLocalizer.Caption(C_CAP_BUYING_CONTRACT, 'Buying Contract'), fkInteger, C_UNIT_1);
+  AddChoice(FMain, 'Payment', C_CAP_PAYMENT, 'Payment', C_UNIT_1);
+  AddChoice(FMain, 'PaymentDay', C_CAP_PAYMENT_DAY_TYPE, 'Payment Day Type', C_UNIT_1);
+  FMain.Add(C_FIELD_PAYMENT_DAY, TLocalizer.Caption(C_CAP_PAYMENT_DAY, 'Payment Day'), fkInteger, C_UNIT_1);
   FMain.Arrange;
   // Kayıtlı kontratta bu alanlar revizyondadır.
   if FContractID = C_NO_ID then
   begin
-    FDates := TFieldPanel.CreateIn(Self, pnlBody, alTop, DatesChanged);
-    FDates.Add(C_FIELD_DATE_FROM, TLocalizer.Caption(C_CAP_DATE_FROM, 'Date From'), fkDate, 110);
-    FDates.Add(C_FIELD_DATE_TO, TLocalizer.Caption(C_CAP_DATE_TO, 'Date To'), fkDate, 110);
-    FDates.Add(C_FIELD_SALES_FROM, TLocalizer.Caption(C_CAP_SALES_FROM, 'Sales Start Date'), fkDate, 110);
-    FDates.Add(C_FIELD_SALES_TO, TLocalizer.Caption(C_CAP_SALES_TO, 'Sales End Date'), fkDate, 110);
-    FDates.Add(C_FIELD_SIGNED, TLocalizer.Caption(C_CAP_SIGNED_DATE, 'Signed Date'), fkDate, 110);
-    AddChoice(FDates, 'Status', C_CAP_STATUS, 'Status', 130);
-    AddChoice(FDates, 'HotelStatus', C_CAP_HOTEL_STATUS, 'Contract Hotel Status', 180);
-    FDates.Add('Notes', TLocalizer.Caption(C_CAP_NOTES, 'Internal Notes'), fkText, 904, C_MAX_NOTES);
+    FDates := NewFields(DatesChanged);
+    FDates.Add(C_FIELD_DATE_FROM, TLocalizer.Caption(C_CAP_DATE_FROM, 'Date From'), fkDate, C_UNIT_1);
+    FDates.Add(C_FIELD_DATE_TO, TLocalizer.Caption(C_CAP_DATE_TO, 'Date To'), fkDate, C_UNIT_1);
+    FDates.Add(C_FIELD_SALES_FROM, TLocalizer.Caption(C_CAP_SALES_FROM, 'Sales Start Date'), fkDate, C_UNIT_1);
+    FDates.Add(C_FIELD_SALES_TO, TLocalizer.Caption(C_CAP_SALES_TO, 'Sales End Date'), fkDate, C_UNIT_1);
+    FDates.Add(C_FIELD_SIGNED, TLocalizer.Caption(C_CAP_SIGNED_DATE, 'Signed Date'), fkDate, C_UNIT_1);
+    AddChoice(FDates, 'Status', C_CAP_STATUS, 'Status', C_UNIT_1);
+    AddChoice(FDates, 'HotelStatus', C_CAP_HOTEL_STATUS, 'Contract Hotel Status', C_UNIT_1);
+    FDates.Add('Notes', TLocalizer.Caption(C_CAP_NOTES, 'Internal Notes'), fkText, C_UNIT_5, C_MAX_NOTES);
     FDates.Arrange;
   end;
-  FPayment := TFieldPanel.CreateIn(Self, pnlBody, alTop, PaymentChanged);
-  AddChoice(FPayment, 'Payment', C_CAP_PAYMENT, 'Payment', 180);
-  AddChoice(FPayment, 'PaymentDay', C_CAP_PAYMENT_DAY_TYPE, 'Payment Day Type', 180);
-  FPayment.Add(C_FIELD_PAYMENT_DAY, TLocalizer.Caption(C_CAP_PAYMENT_DAY, 'Payment Day'), fkInteger, 90);
-  AddChoice(FPayment, 'Pricing', C_CAP_PRICING, 'Pricing', 180);
-  AddChoice(FPayment, 'Application', C_CAP_APPLICATION, 'Application', 180);
-  AddChoice(FPayment, 'Duration', C_CAP_DURATION, 'Duration', 180);
-  AddChoice(FPayment, 'Children', C_CAP_CHILDREN, 'Children', 180);
-  FPayment.Add(C_FIELD_INFANT_AGE, TLocalizer.Caption(C_CAP_INFANT_AGE, 'Age of Infant'), fkDecimal, 90);
-  FPayment.Add('MinRooms', TLocalizer.Caption(C_CAP_MIN_ROOMS, 'Min Rooms'), fkInteger, 90);
-  FPayment.Add('MinStay', TLocalizer.Caption(C_CAP_MIN_STAY, 'Minimum Stay'), fkInteger, 135);
-  FPayment.Add(C_FIELD_SIGNED_BY, TLocalizer.Text('Contracts.SignedBy', 'Signed By'), fkText, 200, C_MAX_SIGNER);
-  FPayment.Add(C_FIELD_HOTEL_SIGNER, TLocalizer.Text('Contracts.HotelSignedBy', 'Signed for the Hotel By'), fkText,
-    300, C_MAX_SIGNER);
-  FPayment.Add(C_FIELD_HOTEL_SIGNER_2, TLocalizer.Text('Contracts.HotelSignedByEx', 'Second Signer or E-mail'),
-    fkText, 300, C_MAX_SIGNER);
-  FPayment.Arrange;
-  Place(FMain);
+  FTermFields := NewFields(TermsChanged);
+  AddChoice(FTermFields, 'Pricing', C_CAP_PRICING, 'Pricing', C_UNIT_1);
+  AddChoice(FTermFields, 'Application', C_CAP_APPLICATION, 'Application', C_UNIT_1);
+  AddChoice(FTermFields, 'Duration', C_CAP_DURATION, 'Duration', C_UNIT_1);
+  AddChoice(FTermFields, 'Children', C_CAP_CHILDREN, 'Children', C_UNIT_1);
+  FTermFields.Add(C_FIELD_INFANT_AGE, TLocalizer.Caption(C_CAP_INFANT_AGE, 'Age of Infant'), fkDecimal, C_UNIT_1);
+  FTermFields.Add('MinStay', TLocalizer.Caption(C_CAP_MIN_STAY, 'Minimum Stay'), fkInteger, C_UNIT_1);
+  FTermFields.Add('MinRooms', TLocalizer.Caption(C_CAP_MIN_ROOMS, 'Min Rooms'), fkInteger, C_UNIT_1);
+  FTermFields.Add(C_FIELD_SIGNED_BY, TLocalizer.Text('Contracts.SignedBy', 'Signed By'), fkText, C_UNIT_1,
+    C_MAX_SIGNER);
+  FTermFields.Add(C_FIELD_HOTEL_SIGNER, TLocalizer.Text('Contracts.HotelSignedBy', 'Signed for the Hotel By'),
+    fkText, C_UNIT_2, C_MAX_SIGNER);
+  FTermFields.Add(C_FIELD_HOTEL_SIGNER_2, TLocalizer.Text('Contracts.HotelSignedByEx', 'Second Signer or E-mail'),
+    fkText, C_UNIT_2, C_MAX_SIGNER);
+  FTermFields.Arrange;
   Place(pnlMarket);
+  PlaceLine;
+  Place(FMain);
+  PlaceLine;
   if FDates <> nil then
+  begin
     Place(FDates);
-  Place(FPayment);
+    PlaceLine;
+  end;
+  Place(FTermFields);
   Place(pnlFlags);
+  PlaceLine;
+  Place(pnlTerms);
   FShares := TContractSharePanel.CreateIn(Self, pnlBody, SharesChanged);
   Place(FShares);
-  pnlRemarks.Visible := FContractID = C_NO_ID;
 end;
 
 procedure TfrmContractEdit.LoadRecord(ASource: TJSONObject);
@@ -399,7 +444,7 @@ begin
     edtHotel.Text := TJsonHelper.Str(ASource, 'HotelName');
     ShowHotelInfo(ASource);
     FMain.LoadRow(ASource);
-    FPayment.LoadRow(ASource);
+    FTermFields.LoadRow(ASource);
     chkExporting.Checked     := TJsonHelper.Int(ASource, 'IsExporting') = C_FLAG_ON;
     chkDirectPayment.Checked := TJsonHelper.Int(ASource, 'IsDirectPayment') = C_FLAG_ON;
     chkShareable.Checked     := TJsonHelper.Int(ASource, 'IsShareable') = C_FLAG_ON;
@@ -410,7 +455,7 @@ begin
   begin
     LoadPanel(FMain, C_NEW_MAIN);
     LoadPanel(FDates, C_NEW_DATES);
-    LoadPanel(FPayment, C_NEW_PAYMENT);
+    LoadPanel(FTermFields, C_NEW_TERMS);
     for LChoice in FChoices do
     begin
       if (LChoice.Kind = C_KIND_COMPANY) and (LChoice.ID = C_COMPANY_SUNTALYA) then
@@ -558,7 +603,7 @@ begin
     FDates.SetDate(C_FIELD_SALES_TO, FDates.Value(C_FIELD_DATE_TO));
 end;
 
-procedure TfrmContractEdit.PaymentChanged(Sender: TObject);
+procedure TfrmContractEdit.TermsChanged(Sender: TObject);
 begin
   FDirty := True;
 end;
@@ -687,21 +732,34 @@ procedure TfrmContractEdit.ApplyDefaults(ARow: TJSONObject; const ASource: strin
       APanel.SetChoiceID(AField, LID);
   end;
 
+  // Pazarın dövizi operasyonel değilse önerilmez, kutudaki kalır.
+  procedure ApplyCurrency;
+  var
+    LChoice: TContractChoice;
+  begin
+    for LChoice in FChoices do
+    begin
+      if (LChoice.Kind = 'Currency') and (LChoice.ID = TJsonHelper.Int(ARow, C_FIELD_CURRENCY)) and
+        IsEntryChoice(LChoice, FCurrencyID) then
+        ApplyChoice(FMain, C_FIELD_CURRENCY);
+    end;
+  end;
+
   // Metin ve sayı kutuları panelin kendi kaydı üzerinden değişir.
-  procedure ApplyPayment(const AFields: TArray<string>);
+  procedure ApplyTexts(APanel: TFieldPanel; const AFields: TArray<string>);
   var
     LField: string;
     LJson: TJSONObject;
   begin
     LJson := TJSONObject.Create;
     try
-      FPayment.WriteTo(LJson);
+      APanel.WriteTo(LJson);
       for LField in AFields do
       begin
         if TJsonHelper.Str(ARow, LField) <> '' then
           SetPair(LJson, LField, TJSONString.Create(TJsonHelper.Str(ARow, LField)));
       end;
-      FPayment.LoadRow(LJson);
+      APanel.LoadRow(LJson);
     finally
       LJson.Free;
     end;
@@ -733,7 +791,7 @@ begin
     ApplySeason
   else if SameText(ASource, C_FIELD_HOTEL) then
   begin
-    ApplyPayment([C_FIELD_HOTEL_SIGNER, C_FIELD_HOTEL_SIGNER_2, C_FIELD_INFANT_AGE]);
+    ApplyTexts(FTermFields, [C_FIELD_HOTEL_SIGNER, C_FIELD_HOTEL_SIGNER_2, C_FIELD_INFANT_AGE]);
     ShowHotelInfo(ARow);
     if TJsonHelper.Int(ARow, 'RoomCount') = 0 then
       lblInfo.Caption := TLocalizer.Text('Contracts.HotelWithoutRooms',
@@ -743,17 +801,18 @@ begin
   begin
     if SameText(ASource, C_FIELD_OPERATOR) then
     begin
-      ApplyPayment([C_FIELD_SIGNED_BY, C_FIELD_PAYMENT_DAY]);
+      ApplyTexts(FTermFields, [C_FIELD_SIGNED_BY]);
+      ApplyTexts(FMain, [C_FIELD_PAYMENT_DAY]);
       FShares.CheckOperators(TJsonHelper.Str(ARow, 'ShareOperatorIDs'));
       LMarketID := TJsonHelper.Int(ARow, C_FIELD_MARKET);
       if LMarketID <> C_NO_ID then
         ShowMarket(LMarketID, TJsonHelper.Str(ARow, C_FIELD_COUNTRIES));
       ApplyChoice(FMain, 'UsageID');
-      ApplyChoice(FPayment, 'ApplicationID');
-      ApplyChoice(FPayment, 'PaymentID');
-      ApplyChoice(FPayment, 'PaymentDayID');
+      ApplyChoice(FTermFields, 'ApplicationID');
+      ApplyChoice(FMain, 'PaymentID');
+      ApplyChoice(FMain, 'PaymentDayID');
     end;
-    ApplyChoice(FMain, C_FIELD_CURRENCY);
+    ApplyCurrency;
   end;
 end;
 
@@ -800,7 +859,7 @@ begin
   else if TContractMarkets.CheckedIDs(clbCountries) = '' then
     AMessage := TLocalizer.Text('Contracts.CountryRequired', 'Select at least one country.');
   Result := (AMessage = '') and FMain.TryValidate(AMessage) and
-    ((FDates = nil) or FDates.TryValidate(AMessage)) and FPayment.TryValidate(AMessage) and
+    ((FDates = nil) or FDates.TryValidate(AMessage)) and FTermFields.TryValidate(AMessage) and
     FShares.TryValidate(AMessage) and TryReadCancellations(LJson, AMessage);
 end;
 
@@ -815,7 +874,7 @@ begin
   LJson := TJSONObject.Create;
   try
     FMain.WriteTo(LJson);
-    FPayment.WriteTo(LJson);
+    FTermFields.WriteTo(LJson);
     if FDates <> nil then
     begin
       FDates.WriteTo(LJson);

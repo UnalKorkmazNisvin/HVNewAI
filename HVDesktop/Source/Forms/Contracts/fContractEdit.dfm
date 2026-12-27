@@ -3,8 +3,8 @@ object frmContractEdit: TfrmContractEdit
   Top = 0
   BorderIcons = [biSystemMenu, biMaximize]
   Caption = 'Contract Entry'
-  ClientHeight = 900
-  ClientWidth = 1240
+  ClientHeight = 970
+  ClientWidth = 1248
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -14,145 +14,46 @@ object frmContractEdit: TfrmContractEdit
   Position = poMainFormCenter
   OnCloseQuery = FormCloseQuery
   TextHeight = 17
-  object pnlRight: TPanel
-    Left = 940
-    Top = 0
-    Width = 300
-    Height = 846
-    Align = alRight
-    BevelOuter = bvNone
-    TabOrder = 1
-    object pnlCancellations: TPanel
-      Left = 0
-      Top = 0
-      Width = 300
-      Height = 204
-      Align = alTop
-      BevelOuter = bvNone
-      TabOrder = 0
-      object lblCancellations: TLabel
-        Tag = 22976
-        Left = 8
-        Top = 12
-        Width = 280
-        Height = 17
-        AutoSize = False
-        Caption = 'Cancel Rules'
-        EllipsisPosition = epEndEllipsis
-      end
-      object grdCancellations: TStringGrid
-        Left = 8
-        Top = 32
-        Width = 280
-        Height = 166
-        ColCount = 2
-        DefaultColWidth = 128
-        DefaultRowHeight = 26
-        FixedCols = 0
-        RowCount = 6
-        Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goEditing, goTabs, goThumbTracking]
-        TabOrder = 0
-        OnSetEditText = grdCancellationsSetEditText
-      end
-    end
-    object pnlRemarks: TPanel
-      Left = 0
-      Top = 204
-      Width = 300
-      Height = 642
-      Align = alClient
-      BevelOuter = bvNone
-      TabOrder = 1
-      object lblRemarks: TLabel
-        Tag = 22326
-        Left = 8
-        Top = 2
-        Width = 280
-        Height = 17
-        AutoSize = False
-        Caption = 'Contract Notes'
-        EllipsisPosition = epEndEllipsis
-      end
-      object mmoRemarks: TMemo
-        Left = 8
-        Top = 22
-        Width = 280
-        Height = 612
-        Anchors = [akLeft, akTop, akRight, akBottom]
-        MaxLength = 3200
-        ScrollBars = ssVertical
-        TabOrder = 0
-        OnChange = clbCountriesClickCheck
-      end
-    end
-  end
   object pnlBody: TPanel
     Left = 0
     Top = 0
-    Width = 940
-    Height = 846
+    Width = 1248
+    Height = 916
     Align = alClient
     BevelOuter = bvNone
     TabOrder = 0
-    object pnlHotel: TPanel
+    object pnlMarket: TPanel
       Left = 0
       Top = 0
-      Width = 940
-      Height = 62
+      Width = 1248
+      Height = 122
       Align = alTop
       BevelOuter = bvNone
       TabOrder = 0
       object lblHotel: TLabel
         Tag = 10740
         Left = 12
-        Top = 12
-        Width = 400
+        Top = 8
+        Width = 60
         Height = 17
         AutoSize = False
         Caption = 'Hotel'
         EllipsisPosition = epEndEllipsis
       end
       object lblHotelInfo: TLabel
-        Left = 552
-        Top = 36
-        Width = 376
+        Left = 76
+        Top = 8
+        Width = 336
         Height = 17
-        Anchors = [akLeft, akTop, akRight]
+        Alignment = taRightJustify
         AutoSize = False
         EllipsisPosition = epEndEllipsis
       end
-      object edtHotel: TEdit
-        Left = 12
-        Top = 32
-        Width = 484
-        Height = 25
-        ReadOnly = True
-        TabStop = False
-        TabOrder = 1
-      end
-      object btnHotel: TButton
-        Left = 502
-        Top = 31
-        Width = 32
-        Height = 27
-        Caption = '...'
-        TabOrder = 0
-        OnClick = btnHotelClick
-      end
-    end
-    object pnlMarket: TPanel
-      Left = 0
-      Top = 200
-      Width = 940
-      Height = 146
-      Align = alTop
-      BevelOuter = bvNone
-      TabOrder = 2
       object lblMarket: TLabel
         Tag = 10549
         Left = 12
-        Top = 8
-        Width = 240
+        Top = 62
+        Width = 396
         Height = 17
         AutoSize = False
         Caption = 'Market'
@@ -160,57 +61,75 @@ object frmContractEdit: TfrmContractEdit
       end
       object lblCountries: TLabel
         Tag = 20518
-        Left = 300
+        Left = 420
         Top = 8
-        Width = 628
+        Width = 808
         Height = 17
         Anchors = [akLeft, akTop, akRight]
         AutoSize = False
         Caption = 'Countries'
         EllipsisPosition = epEndEllipsis
       end
-      object edtMarket: TEdit
+      object edtHotel: TEdit
         Left = 12
-        Top = 26
-        Width = 236
+        Top = 27
+        Width = 364
         Height = 25
         ReadOnly = True
         TabStop = False
-        TabOrder = 2
+        TabOrder = 3
       end
-      object btnMarket: TButton
-        Left = 254
-        Top = 25
+      object btnHotel: TButton
+        Left = 380
+        Top = 26
         Width = 32
         Height = 27
         Caption = '...'
         TabOrder = 0
+        OnClick = btnHotelClick
+      end
+      object edtMarket: TEdit
+        Left = 12
+        Top = 81
+        Width = 364
+        Height = 25
+        ReadOnly = True
+        TabStop = False
+        TabOrder = 4
+      end
+      object btnMarket: TButton
+        Left = 380
+        Top = 80
+        Width = 32
+        Height = 27
+        Caption = '...'
+        TabOrder = 1
         OnClick = btnMarketClick
       end
       object clbCountries: TCheckListBox
-        Left = 300
-        Top = 26
-        Width = 628
-        Height = 112
+        Left = 420
+        Top = 27
+        Width = 808
+        Height = 88
         Anchors = [akLeft, akTop, akRight]
         Columns = 4
         ItemHeight = 21
-        TabOrder = 1
+        TabOrder = 2
         OnClickCheck = clbCountriesClickCheck
       end
     end
     object pnlFlags: TPanel
       Left = 0
       Top = 400
-      Width = 940
-      Height = 38
+      Width = 1248
+      Height = 34
       Align = alTop
       BevelOuter = bvNone
       TabOrder = 1
       object chkExporting: TCheckBox
         Tag = 12714
         Left = 12
-        Top = 8
+        Top = 5
         Width = 180
         Height = 21
         Caption = 'Exportable'
@@ -221,8 +140,8 @@ object frmContractEdit: TfrmContractEdit
       end
       object chkDirectPayment: TCheckBox
         Tag = 12713
-        Left = 204
-        Top = 8
+        Left = 216
+        Top = 5
         Width = 180
         Height = 21
         Caption = 'Direct Payment'
@@ -230,8 +149,8 @@ object frmContractEdit: TfrmContractEdit
         OnClick = clbCountriesClickCheck
       end
       object chkShareable: TCheckBox
-        Left = 396
-        Top = 8
+        Left = 420
+        Top = 5
         Width = 180
         Height = 21
         Caption = 'Shareable'
@@ -239,8 +158,8 @@ object frmContractEdit: TfrmContractEdit
         OnClick = clbCountriesClickCheck
       end
       object chkSharing: TCheckBox
-        Left = 588
-        Top = 8
+        Left = 624
+        Top = 5
         Width = 180
         Height = 21
         Caption = 'Shared Allotment'
@@ -248,19 +167,91 @@ object frmContractEdit: TfrmContractEdit
         OnClick = clbCountriesClickCheck
       end
     end
+    object pnlTerms: TPanel
+      Left = 0
+      Top = 440
+      Width = 1248
+      Height = 190
+      Align = alTop
+      BevelOuter = bvNone
+      TabOrder = 2
+      object pnlRemarks: TPanel
+        Left = 0
+        Top = 0
+        Width = 820
+        Height = 190
+        Align = alClient
+        BevelOuter = bvNone
+        TabOrder = 0
+        object lblRemarks: TLabel
+          Tag = 22326
+          Left = 12
+          Top = 6
+          Width = 600
+          Height = 17
+          AutoSize = False
+          Caption = 'Contract Notes'
+          EllipsisPosition = epEndEllipsis
+        end
+        object mmoRemarks: TMemo
+          Left = 12
+          Top = 26
+          Width = 808
+          Height = 158
+          Anchors = [akLeft, akTop, akRight, akBottom]
+          MaxLength = 3200
+          ScrollBars = ssVertical
+          TabOrder = 0
+          OnChange = clbCountriesClickCheck
+        end
+      end
+      object pnlCancellations: TPanel
+        Left = 820
+        Top = 0
+        Width = 428
+        Height = 190
+        Align = alRight
+        BevelOuter = bvNone
+        TabOrder = 1
+        object lblCancellations: TLabel
+          Tag = 22976
+          Left = 8
+          Top = 6
+          Width = 400
+          Height = 17
+          AutoSize = False
+          Caption = 'Cancel Rules'
+          EllipsisPosition = epEndEllipsis
+        end
+        object grdCancellations: TStringGrid
+          Left = 8
+          Top = 26
+          Width = 400
+          Height = 158
+          ColCount = 2
+          DefaultColWidth = 188
+          DefaultRowHeight = 24
+          FixedCols = 0
+          RowCount = 6
+          Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goEditing, goTabs, goThumbTracking]
+          TabOrder = 0
+          OnSetEditText = grdCancellationsSetEditText
+        end
+      end
+    end
   end
   object pnlFooter: TPanel
     Left = 0
     Top = 0
-    Width = 1240
+    Width = 1248
     Height = 54
     Align = alBottom
     BevelOuter = bvNone
-    TabOrder = 2
+    TabOrder = 1
     object lblInfo: TLabel
       Left = 12
       Top = 10
-      Width = 980
+      Width = 988
       Height = 36
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
@@ -269,7 +260,7 @@ object frmContractEdit: TfrmContractEdit
     end
     object btnSave: TButton
       Tag = 10177
-      Left = 1004
+      Left = 1012
       Top = 12
       Width = 108
       Height = 30
@@ -281,7 +272,7 @@ object frmContractEdit: TfrmContractEdit
     end
     object btnCancel: TButton
       Tag = 10236
-      Left = 1120
+      Left = 1128
       Top = 12
       Width = 108
       Height = 30

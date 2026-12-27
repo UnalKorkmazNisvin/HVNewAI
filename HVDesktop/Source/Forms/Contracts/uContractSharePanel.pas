@@ -200,12 +200,12 @@ begin
   FRowGrid.OnSelect := RowSelected;
 
   FFields := TFieldPanel.CreateIn(Self, Self, alBottom, FieldChanged);
-  FFields.Add(C_FIELD_SHARING, TLocalizer.Caption(C_CAP_USAGE, 'Usage'), fkChoice, 130);
+  FFields.Add(C_FIELD_SHARING, TLocalizer.Caption(C_CAP_USAGE, 'Usage'), fkChoice, 152);
   FFields.Add(C_FIELD_FROM, TLocalizer.Caption(C_CAP_DATE_FROM, 'Date From'), fkDate, 105);
   FFields.Add(C_FIELD_TO, TLocalizer.Caption(C_CAP_DATE_TO, 'Date To'), fkDate, 105);
   FFields.Add(C_FIELD_SALES, TLocalizer.Caption(C_CAP_SALES_FROM, 'Sales Start Date'), fkDate, 105);
   FFields.Add(C_FIELD_SALES_TO, TLocalizer.Caption(C_CAP_SALES_TO, 'Sales End Date'), fkDate, 105);
-  FFields.Add(C_FIELD_REMARKS, TLocalizer.Caption(C_CAP_NOTES, 'Notes'), fkText, 310, C_MAX_REMARKS);
+  FFields.Add(C_FIELD_REMARKS, TLocalizer.Caption(C_CAP_NOTES, 'Notes'), fkText, 604, C_MAX_REMARKS);
   FFields.Arrange;
   Resize;
 end;

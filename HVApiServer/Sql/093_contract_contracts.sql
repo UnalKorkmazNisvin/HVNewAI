@@ -579,7 +579,9 @@ GO
    @View = 1: ekranın seçim listeleri. Kolonlar: Kind (Season, Board, Currency, Market, Country, Operator, Company ve
      [contract].[ContractOptions] türleri), ID, Code, Name, DateFrom / DateTo (sezonun dönemi). Market ve Country
      satırlarında ayrıca IconID, IsOperational (operasyonel ülke: Geographics.IsSpecial; pazar grubunda 1) ve pazar
-     grubunun CountryIDs'i (virgülle). Pazar grupları ülkelerden önce gelir. */
+     grubunun CountryIDs'i (virgülle).
+     Currency satırında IsOperational: operasyonel döviz (Financials.IsSpecial).
+     Pazar grupları ülkelerden önce gelir. */
 CREATE OR ALTER PROCEDURE [contract].[GetContractsList]
 (
     @UserId      int,
@@ -608,7 +610,8 @@ BEGIN
     IF @View = 1
     BEGIN
         SELECT L.[Kind], L.[ID], L.[Code], L.[Name], L.[DateFrom], L.[DateTo], ISNULL(M.[IconID], 0) AS [IconID],
-               ISNULL(M.[IsOperational], 0) AS [IsOperational], ISNULL(M.[CountryIDs], '') AS [CountryIDs]
+               COALESCE(M.[IsOperational], IIF(X.[IsSpecial] = 1, 1, 0)) AS [IsOperational],
+               ISNULL(M.[CountryIDs], '') AS [CountryIDs]
         FROM  (SELECT IIF(C.[CommonType] = 1197, 'Season', 'Board') AS [Kind], C.[CommonID] AS [ID],
                       ISNULL(C.[CommonCode], N'') AS [Code],
                       COALESCE(NULLIF(N.TextUser, N''), NULLIF(N.TextEN, N''), C.[CommonCode], N'') AS [Name],
@@ -676,6 +679,9 @@ BEGIN
                             FROM   [system].[Geographics] AS G
                             WHERE  L.[Kind] IN ('Market', 'Country')
                             AND    G.[GeographicID] = L.[ID]) AS M
+               LEFT JOIN [system].[Financials] AS X
+                      ON X.[FinancialID] = L.[ID]
+                     AND L.[Kind] = 'Currency'
         ORDER BY L.[Kind], L.[Order], L.[Name], L.[ID];
 
         RETURN;

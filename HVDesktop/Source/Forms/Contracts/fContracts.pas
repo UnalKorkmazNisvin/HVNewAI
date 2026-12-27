@@ -1461,9 +1461,9 @@ begin
   if LGrid = nil then
   begin
     if AIsNew then
-      LSavedID := TfrmContractEdit.Execute(nil, FChoices, nil, nil)
+      LSavedID := TfrmContractEdit.Execute(nil, FChoices, nil, nil, '')
     else
-      LSavedID := TfrmContractEdit.Execute(FRecord, FChoices, FShares, FCancellations);
+      LSavedID := TfrmContractEdit.Execute(FRecord, FChoices, FShares, FCancellations, mmoRemarks.Text);
   end
   else
     LSavedID := TfrmContractRow.Execute(RowSetup(AIsNew));
