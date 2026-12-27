@@ -62,9 +62,10 @@ END;
 GO
 
 /* Kopyanın önerisi: seçilen sezonda (@SeasonID <= 0 ise kaynağın bir yıl sonraki sezonu) kontratın tarihleri. Tarihler
-   iki sezonun başlangıç yılları arasındaki fark kadar kayar; kayan tarihler o sezona hiç değmiyorsa sezonun
-   tarihleri gelir. Satış tarihleri konaklama tarihlerini aşmaz (093 RequireContractDates). ...Count: kopyalanacak
-   satırlar. EntryOpen 0 ise kontrat girişi eski sistemdedir. */
+   sonraki sezonda bir yıl, seçilen sezonda iki sezonun başlangıç yılları arasındaki fark kadar kayar; kayan tarihler o
+   sezona hiç değmiyorsa sezonun tarihleri gelir. Ucu açık sezon (S9999: 2021 - 2099) kendiliğinden önerilmez ve yılı
+   anlamlı değildir: seçilirse tarihler kaymaz. Satış tarihleri konaklama tarihlerini aşmaz (093
+   RequireContractDates). ...Count: kopyalanacak satırlar. EntryOpen 0 ise kontrat girişi eski sistemdedir. */
 CREATE OR ALTER PROCEDURE [contract].[GetContractCopiesList]
 (
     @UserId     int,
@@ -81,7 +82,8 @@ BEGIN
     WITH Source AS
     (
         SELECT C.[ContractID], R.[RevisionID], R.[DateFrom], R.[DateTo], R.[SalesFrom], R.[SalesTo], S.[CommonID],
-               ISNULL(S.[DateFrom], R.[DateFrom]) AS [SeasonFrom]
+               -- 400 günden uzun sezon ucu açıktır.
+               IIF(DATEDIFF(DAY, S.[DateFrom], S.[DateTo]) <= 400, S.[DateFrom], R.[DateFrom]) AS [SeasonFrom]
         FROM   [contract].[Contracts] AS C
                INNER JOIN [contract].[ContractRevisions] AS R
                        ON  R.[ContractID] = C.[ContractID]
@@ -115,11 +117,14 @@ BEGIN
                         AND    X.[Active] = 1
                         AND   ((@SeasonID > 0 AND X.[CommonID] = @SeasonID)
                                OR (ISNULL(@SeasonID, 0) <= 0 AND X.[Status] = 1
-                                   AND X.[DateFrom] <= Y.[DateTo] AND X.[DateTo] >= Y.[DateFrom]))
+                                   AND X.[DateFrom] <= Y.[DateTo] AND X.[DateTo] >= Y.[DateFrom]
+                                   AND DATEDIFF(DAY, X.[DateFrom], X.[DateTo]) <= 400))
                         ORDER BY DATEDIFF(DAY, IIF(X.[DateFrom] > Y.[DateFrom], X.[DateFrom], Y.[DateFrom]),
                                                IIF(X.[DateTo] < Y.[DateTo], X.[DateTo], Y.[DateTo])) DESC,
                                  DATEDIFF(DAY, X.[DateFrom], X.[DateTo]), X.[CommonID]) AS N
-           CROSS APPLY (SELECT ISNULL(DATEDIFF(YEAR, S.[SeasonFrom], N.[DateFrom]), 0) AS [Years]) AS Y
+           CROSS APPLY (SELECT CASE WHEN N.[CommonID] IS NULL OR DATEDIFF(DAY, N.[DateFrom], N.[DateTo]) > 400 THEN 0
+                                    WHEN ISNULL(@SeasonID, 0) <= 0 THEN 1
+                                    ELSE ISNULL(DATEDIFF(YEAR, S.[SeasonFrom], N.[DateFrom]), 0) END AS [Years]) AS Y
            CROSS APPLY (SELECT DATEADD(YEAR, Y.[Years], S.[DateFrom]) AS [DateFrom],
                                DATEADD(YEAR, Y.[Years], S.[DateTo]) AS [DateTo],
                                DATEADD(YEAR, Y.[Years], S.[SalesFrom]) AS [SalesFrom],

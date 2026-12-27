@@ -6,9 +6,10 @@
    Kapsam:
      - Metinler : ekranın metinleri label'larda (1003) İngilizce ve Türkçe olarak vardır
      - Yetki    : bilinmeyen kullanıcı 403, CREATE dışındaki istek 400 alır; giriş kapalıyken 422 döner
-     - Öneri    : her kullanımdan (alış, satış) en çok odalı üç kontratın sonraki sezon tarihleri tutarlıdır
-     - Kopya    : bu kontratların kopyasında dönem, oda, kombinasyon, fiyat ve aksiyonlar kaynağınkilerle aynıdır
-     - Fiyat    : %10 artışta elle yazılan fiyatlar %10 artar
+     - Öneri    : 300 kontratta sonraki sezonun tarihleri bir yıl sonradır ve sıralıdır
+     - Kopya    : her kullanımdan (alış, satış) en çok odalı üç kontratın kopyasında dönem, oda,
+                  kombinasyon, fiyat ve aksiyonlar kaynağınkilerle aynıdır
+     - Fiyat    : %10 artışta elle yazılan (baz odadan gelmeyen) fiyatlar %10 artar
    ============================================================================ */
 SET NOCOUNT ON;
 SET XACT_ABORT OFF;
@@ -97,6 +98,43 @@ DECLARE @From     date;
 DECLARE @To       date;
 DECLARE @SaleFrom date;
 DECLARE @SaleTo   date;
+
+-- Bir yıl sonrasına değen sezonu olan kontratlardan 300'ü (seçim her çalıştırmada aynıdır).
+DECLARE @Many TABLE ([No] int NOT NULL PRIMARY KEY, [ContractID] int NOT NULL, [DateFrom] date NOT NULL);
+
+INSERT @Many ([No], [ContractID], [DateFrom])
+SELECT TOP (300) ROW_NUMBER() OVER (ORDER BY CHECKSUM(C.[ContractID], 32), C.[ContractID]), C.[ContractID], R.[DateFrom]
+FROM   [contract].[Contracts] AS C
+       INNER JOIN [contract].[ContractRevisions] AS R
+               ON  R.[ContractID] = C.[ContractID]
+               AND R.[RevisionNo] = 0
+               AND R.[Active] = 1
+WHERE  C.[Active] = 1
+AND    EXISTS (SELECT 1 FROM [system].[Commons] AS Y
+               WHERE  Y.[CommonType] = 1197 AND Y.[Active] = 1 AND Y.[Status] = 1
+               AND    DATEDIFF(DAY, Y.[DateFrom], Y.[DateTo]) <= 400
+               AND    Y.[DateFrom] <= DATEADD(YEAR, 1, R.[DateTo]) AND Y.[DateTo] >= DATEADD(YEAR, 1, R.[DateFrom]))
+ORDER BY 1;
+
+WHILE @User IS NOT NULL AND @No <= (SELECT MAX(M.[No]) FROM @Many AS M)
+BEGIN
+    SELECT @SourceID = M.[ContractID] FROM @Many AS M WHERE M.[No] = @No;
+    INSERT @Offer EXECUTE [contract].[GetContractCopiesList] @UserId = @User, @ContractID = @SourceID;
+    SET @No += 1;
+END;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT CONCAT(N'Proposals one year later with ordered dates (', COUNT(*), N' contracts)'), N'0 wrong',
+       CONCAT(SUM(W.[IsWrong]), N' wrong, first ', MIN(IIF(W.[IsWrong] = 1, M.[ContractID], NULL))),
+       IIF(COUNT(*) > 0 AND SUM(W.[IsWrong]) = 0, 1, 0)
+FROM   @Many AS M
+       LEFT JOIN @Offer AS O
+              ON O.[ContractID] = M.[ContractID]
+       CROSS APPLY (SELECT IIF(O.[DateFrom] = DATEADD(YEAR, 1, M.[DateFrom]) AND O.[DateFrom] <= O.[DateTo]
+                               AND O.[SalesFrom] <= O.[SalesTo] AND O.[SalesFrom] <= O.[DateFrom]
+                               AND O.[SalesTo] <= O.[DateTo], 0, 1) AS [IsWrong]) AS W;
+DELETE FROM @Offer;
+SET @No = 1;
 
 -- Fiyatı ve kontratla alınan aksiyonu olan, tarihleri sezonuna ve dönemleri tarihlerine uyan kontratlar; üçüncüsü
 -- %10 artışla kopyalanır.
@@ -243,15 +281,26 @@ BEGIN TRY
                                       ON  NT.[ContractRoomID] = NM.[ContractRoomID]
                                       AND NT.[PeriodID] = NP.[PeriodID]
                                       AND NT.[Active] = 1
-                               CROSS APPLY (SELECT IIF(ISNULL(NT.[UnitRate], -1) = CONVERT(numeric(15, 2),
-                                                       T.[UnitRate] * (1 + S.[PriceRate] / 100)), 0, 1)
+                               CROSS APPLY (SELECT IIF((S.[PriceRate] = 0 AND NT.[UnitRate] = T.[UnitRate])
+                                                       OR (S.[PriceRate] <> 0
+                                                           AND NT.[BaseRate] = CONVERT(numeric(15, 2),
+                                                               T.[BaseRate] * (1 + S.[PriceRate] / 100))), 0, 1)
                                                        AS [IsWrong]) AS W
                         WHERE  M.[RevisionID] = S.[RevisionID]
                         AND    M.[Active] = 1
-                        -- Yüzdeli kopyada yalnızca bazı ve formülü olmayan odalar: eklemeli formül yüzdeyle değişmez.
+                        -- Yüzdeli kopyada yalnızca baz odanın fiyatından gelmeyen fiyatlar (115 ChangeRevisionPrices).
                         AND   (S.[PriceRate] = 0
-                               OR (ISNULL(NULLIF(M.[BaseRoomID], M.[RoomID]), 0) = 0
-                                   AND ISNULL(T.[BaseFormula], M.[BaseFormula]) = ''))) AS X;
+                               OR NOT EXISTS (SELECT 1
+                                              FROM   [contract].[ContractRooms] AS BM
+                                                     INNER JOIN [contract].[ContractRates] AS BT
+                                                             ON  BT.[ContractRoomID] = BM.[ContractRoomID]
+                                                             AND BT.[PeriodID] = T.[PeriodID]
+                                                             AND BT.[Active] = 1
+                                              WHERE  BM.[RevisionID] = M.[RevisionID]
+                                              AND    BM.[RoomID] = M.[BaseRoomID]
+                                              AND    BM.[RoomID] <> M.[RoomID]
+                                              AND    BM.[Active] = 1
+                                              AND    BT.[UnitRate] = T.[BaseRate]))) AS X;
 END TRY
 BEGIN CATCH
     SET @Message = CONCAT(ERROR_NUMBER(), N': ', ERROR_MESSAGE());
