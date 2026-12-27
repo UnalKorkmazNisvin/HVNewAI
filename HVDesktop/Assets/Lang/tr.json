@@ -107,6 +107,7 @@
   "Contracts.SellingRoom": "Satış Odası",
   "Contracts.Shareable": "Paylaşılabilir",
   "Contracts.SharedAllotment": "Ortak Kontenjan",
+  "Contracts.ShareDatesHint": "Boş bırakılan tarih kontratın tarihidir.",
   "Contracts.SignedBy": "İmzalayan",
   "Contracts.SignedSince": "İmza Tarihinden İtibaren",
   "Contracts.SortBy": "Sıralama",

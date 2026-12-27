@@ -307,7 +307,7 @@ begin
   else
   begin
     FEntryOpen       := TJsonHelper.Int(FItems[0], 'EntryOpen') = C_FLAG_ON;
-    lblCount.Caption := Format('%d / %d', [FItems.Count, TJsonHelper.Int(FItems[0], 'TotalCount')]);
+    lblCount.Caption := Format('%d / %d', [FItems.Count, TJsonHelper.Int(ARoot, 'total')]);
     if FEntryOpen then
       lblInfo.Caption := TLocalizer.Text('Contracts.RestoreInfo',
         'The contract comes back as it was before it was deleted. If it was published, it goes on sale again.')

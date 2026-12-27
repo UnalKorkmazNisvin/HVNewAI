@@ -109,6 +109,7 @@ uses
   fContractRow in 'Source\Forms\Contracts\fContractRow.pas' {frmContractRow},
   fContractRoom in 'Source\Forms\Contracts\fContractRoom.pas' {frmContractRoom},
   uContractRows in 'Source\Forms\Contracts\uContractRows.pas',
+  uContractSharePanel in 'Source\Forms\Contracts\uContractSharePanel.pas',
   fContractEdit in 'Source\Forms\Contracts\fContractEdit.pas' {frmContractEdit},
   fChannelEdit in 'Source\Forms\Workspace\fChannelEdit.pas' {frmChannelEdit},
   fChat in 'Source\Forms\Workspace\fChat.pas' {frmChat},

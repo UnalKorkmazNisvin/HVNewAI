@@ -395,7 +395,7 @@ const
   C_KIND_ACTION_STATUS      = 'ActionStatus';
   C_FIELD_ITEMS          = 'items';
   C_FIELD_ITEM           = 'item';
-  C_FIELD_TOTAL          = 'TotalCount';
+  C_FIELD_TOTAL          = 'total';   // yanıtın satır sayısı; TotalCount kolonu satırlara yazılmaz (sunucu)
   C_FIELD_DATE_FROM      = 'DateFrom';
   C_FIELD_DATE_TO        = 'DateTo';
   C_FIELD_SALES_FROM     = 'SalesFrom';
@@ -1187,12 +1187,13 @@ begin
   LRows := nil;
   LRoot := TJSONObject.ParseJSONValue(AJson);
   try
+    if LRoot is TJSONObject then
+      FTotal := TJsonHelper.Int(TJSONObject(LRoot), C_FIELD_TOTAL);
     LItems := ReadItems(LRoot, '');
     try
       for LItem in LItems do
       begin
-        FTotal := TJsonHelper.Int(LItem, C_FIELD_TOTAL);
-        LRows  := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, C_KEY_CONTRACT),
+        LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, C_KEY_CONTRACT),
           [TJsonHelper.Str(LItem, C_KEY_CONTRACT), TJsonHelper.Str(LItem, C_FIELD_HOTEL_NAME),
           TJsonHelper.Str(LItem, C_FIELD_OPERATOR_CODE), TJsonHelper.Str(LItem, 'SeasonCode'),
           TJsonHelper.Str(LItem, 'BoardCode'), TJsonHelper.Str(LItem, 'CurrencyCode'),
@@ -1460,16 +1461,15 @@ var
   LEntity: string;
   LGrid: TRecordGrid;
   LSavedID: Integer;
-  LSource: TJSONObject;
 begin
   if Busy or not (SelectedDetail(LEntity, LGrid) or AIsNew) or (LEntity = '') then
     Exit;
   if LGrid = nil then
   begin
-    LSource := FRecord;
     if AIsNew then
-      LSource := nil;
-    LSavedID := TfrmContractEdit.Execute(LSource, FChoices);
+      LSavedID := TfrmContractEdit.Execute(nil, FChoices, nil, nil)
+    else
+      LSavedID := TfrmContractEdit.Execute(FRecord, FChoices, FShares, FCancellations);
   end
   else
     LSavedID := TfrmContractRow.Execute(RowSetup(AIsNew));

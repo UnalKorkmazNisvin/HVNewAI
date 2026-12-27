@@ -757,6 +757,9 @@ BEGIN
            C.[ReferenceID], ISNULL(M.[CountryIDs], '') AS [CountryIDs], ISNULL(M.[Countries], N'') AS [Countries],
            (SELECT COUNT(*) FROM [common].[Rooms] AS X
             WHERE X.[HotelID] = C.[HotelID] AND X.[Active] = 1 AND X.[Status] = 1 AND X.[Order] <> 99) AS [RoomCount],
+           ISNULL(H.[TotalRooms], 0) AS [TotalRooms],
+           ISNULL((SELECT MAX(X.[ContractID]) FROM [contract].[Contracts] AS X
+                   WHERE X.[BuyingContractID] = C.[ContractID] AND X.[Active] = 1), 0) AS [SellingContractID],
            ISNULL((SELECT P.[IntValue] FROM [system].[SystemParameters] AS P
                    WHERE P.[Code] = 'ContractEntryOpen'), 0) AS [EntryOpen],
            CONVERT(bigint, C.[Version]) AS [RowVersion]
@@ -778,6 +781,204 @@ BEGIN
                         AND    X.[Active] = 1) AS M
     WHERE  C.[ContractID] = @ContractID
     AND    C.[Active] = 1;
+END
+GO
+
+/* Kontratla birlikte kaydedilen paylaşımlar (CrudContracts @Shares). Yalnızca değişen operatörler gelir:
+     [{"OperatorID":1,"IsShared":1,"SharingID":14319,"IsExporting":1,"DateFrom":"2027-04-01","DateTo":null,
+       "SalesFrom":null,"SalesTo":null,"Remarks":"","RowVersion":123}]
+   IsShared 0 paylaşımı kaldırır. Listede olmayan operatörün paylaşımına dokunulmaz; boş tarih kontratın tarihidir.
+   RowVersion verilmişse satır o günden beri değişmemiş olmalıdır. İç yordam: transaction'ı ve yetkiyi çağıran
+   yönetir. */
+CREATE OR ALTER PROCEDURE [contract].[SetContractShares]
+(
+    @ContractID   int,
+    @Shares       nvarchar(max),
+    @UserId       int,
+    @UserTerminal varchar(60)
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF ISJSON(@Shares) = 0
+        EXECUTE [system].[RaiseError] 400, 0, N'The operator list is not valid.';
+
+    CREATE TABLE #Shares
+    (
+        [OperatorID]  int           NULL,
+        [IsShared]    tinyint       NULL,
+        [SharingID]   int           NOT NULL,
+        [IsExporting] tinyint       NOT NULL,
+        [DateFrom]    date          NULL,
+        [DateTo]      date          NULL,
+        [SalesFrom]   date          NULL,
+        [SalesTo]     date          NULL,
+        [Remarks]     nvarchar(200) NOT NULL,
+        [RowVersion]  bigint        NULL,
+        [IsBadDate]   bit           NOT NULL
+    );
+
+    INSERT INTO #Shares
+    SELECT J.[OperatorID], ISNULL(J.[IsShared], 1), ISNULL(J.[SharingID], 14319), ISNULL(J.[IsExporting], 1),
+           D.[DateFrom], D.[DateTo], D.[SalesFrom], D.[SalesTo], ISNULL(J.[Remarks], N''), J.[RowVersion],
+           IIF((NULLIF(J.[DateFrom], '') IS NOT NULL AND D.[DateFrom] IS NULL)
+               OR (NULLIF(J.[DateTo], '') IS NOT NULL AND D.[DateTo] IS NULL)
+               OR (NULLIF(J.[SalesFrom], '') IS NOT NULL AND D.[SalesFrom] IS NULL)
+               OR (NULLIF(J.[SalesTo], '') IS NOT NULL AND D.[SalesTo] IS NULL), 1, 0)
+    FROM   OPENJSON(@Shares)
+           WITH ([OperatorID] int, [IsShared] tinyint, [SharingID] int, [IsExporting] tinyint, [DateFrom] varchar(10),
+                 [DateTo] varchar(10), [SalesFrom] varchar(10), [SalesTo] varchar(10), [Remarks] nvarchar(200),
+                 [RowVersion] bigint) AS J
+           CROSS APPLY (SELECT TRY_CONVERT(date, NULLIF(J.[DateFrom], ''), 23) AS [DateFrom],
+                               TRY_CONVERT(date, NULLIF(J.[DateTo], ''), 23) AS [DateTo],
+                               TRY_CONVERT(date, NULLIF(J.[SalesFrom], ''), 23) AS [SalesFrom],
+                               TRY_CONVERT(date, NULLIF(J.[SalesTo], ''), 23) AS [SalesTo]) AS D;
+
+    IF EXISTS (SELECT 1 FROM #Shares AS S
+               WHERE S.[IsShared] > 1 OR S.[IsExporting] > 1 OR S.[SharingID] NOT IN (14319, 14321)
+               OR    S.[IsBadDate] = 1)
+        EXECUTE [system].[RaiseError] 400, 0, N'One of the sharing values is not valid.';
+
+    IF EXISTS (SELECT 1 FROM #Shares AS S GROUP BY S.[OperatorID] HAVING COUNT(*) > 1)
+       OR EXISTS (SELECT 1 FROM #Shares AS S
+                  WHERE S.[IsShared] = 1
+                  AND   NOT EXISTS (SELECT 1 FROM [common].[Operators] AS O
+                                    WHERE O.[OperatorID] = S.[OperatorID] AND O.[Active] = 1))
+        EXECUTE [system].[RaiseError] 400, 0, N'The operator is not valid.';
+
+    IF EXISTS (SELECT 1
+               FROM   #Shares AS S
+                      INNER JOIN [contract].[Contracts] AS C
+                              ON  C.[ContractID] = @ContractID
+                              AND C.[OperatorID] = S.[OperatorID]
+               WHERE  S.[IsShared] = 1)
+        EXECUTE [system].[RaiseError] 409, 0, N'The operator already uses this contract.';
+
+    IF EXISTS (SELECT 1
+               FROM   #Shares AS S
+                      LEFT JOIN [contract].[ContractShares] AS X WITH (UPDLOCK, HOLDLOCK)
+                             ON  X.[ContractID] = @ContractID
+                             AND X.[OperatorID] = S.[OperatorID]
+                             AND X.[Active] = 1
+               WHERE  S.[RowVersion] IS NOT NULL
+               AND    (X.[ShareID] IS NULL OR CONVERT(bigint, X.[Version]) <> S.[RowVersion]))
+        EXECUTE [system].[RaiseError] 409, 0, N'The record was changed by another user. Reload it.';
+
+    -- Eski kural (CheckDates, tür 9): paylaşımın tarihleri kontratın tarihleri içinde kalır.
+    IF EXISTS (SELECT 1
+               FROM   #Shares AS S
+                      INNER JOIN [contract].[ContractRevisions] AS R
+                              ON  R.[ContractID] = @ContractID
+                              AND R.[RevisionNo] = 0
+                              AND R.[Active] = 1
+               WHERE  S.[IsShared] = 1
+               AND    (S.[DateFrom] > S.[DateTo]
+                       OR S.[SalesFrom] > S.[SalesTo]
+                       OR S.[DateFrom] NOT BETWEEN R.[DateFrom] AND R.[DateTo]
+                       OR S.[DateTo] NOT BETWEEN R.[DateFrom] AND R.[DateTo]
+                       OR S.[SalesFrom] NOT BETWEEN R.[SalesFrom] AND R.[SalesTo]
+                       OR S.[SalesTo] NOT BETWEEN R.[SalesFrom] AND R.[SalesTo]))
+        EXECUTE [system].[RaiseError] 400, 22421, N'The sharing dates must be within the contract dates.';
+
+    UPDATE X
+    SET    [Active]          = IIF(S.[IsShared] = 1, 1, 9),
+           [SharingID]       = IIF(S.[IsShared] = 1, S.[SharingID], X.[SharingID]),
+           [IsExporting]     = IIF(S.[IsShared] = 1, S.[IsExporting], X.[IsExporting]),
+           [DateFrom]        = IIF(S.[IsShared] = 1, S.[DateFrom], X.[DateFrom]),
+           [DateTo]          = IIF(S.[IsShared] = 1, S.[DateTo], X.[DateTo]),
+           [SalesFrom]       = IIF(S.[IsShared] = 1, S.[SalesFrom], X.[SalesFrom]),
+           [SalesTo]         = IIF(S.[IsShared] = 1, S.[SalesTo], X.[SalesTo]),
+           [Remarks]         = IIF(S.[IsShared] = 1, S.[Remarks], X.[Remarks]),
+           [UpdatedBy]       = @UserId,
+           [UpdatedTerminal] = @UserTerminal,
+           [UpdatedAt]       = SYSUTCDATETIME()
+    FROM   [contract].[ContractShares] AS X
+           INNER JOIN #Shares AS S
+                   ON S.[OperatorID] = X.[OperatorID]
+    WHERE  X.[ContractID] = @ContractID
+    AND    X.[Active] = 1;
+
+    INSERT INTO [contract].[ContractShares]
+           ([ContractID], [OperatorID], [SharingID], [IsExporting], [DateFrom], [DateTo], [SalesFrom], [SalesTo],
+            [Remarks], [CreatedBy], [CreatedTerminal])
+    SELECT @ContractID, S.[OperatorID], S.[SharingID], S.[IsExporting], S.[DateFrom], S.[DateTo], S.[SalesFrom],
+           S.[SalesTo], S.[Remarks], @UserId, @UserTerminal
+    FROM   #Shares AS S
+    WHERE  S.[IsShared] = 1
+    AND    NOT EXISTS (SELECT 1 FROM [contract].[ContractShares] AS X
+                       WHERE X.[ContractID] = @ContractID AND X.[OperatorID] = S.[OperatorID] AND X.[Active] = 1);
+END
+GO
+
+/* Kontratla birlikte kaydedilen iptal koşulları (CrudContracts @Cancellations): listenin tamamı, sırasıyla
+     [{"DaysBefore":0,"Nights":3},{"DaysBefore":3,"Nights":1}]
+   Aynı günün koşulu güncellenir, listede olmayan kaldırılır. İki değeri de 0 olan satır koşul değildir (eski ekranın
+   boş satırları). İç yordam: transaction'ı ve yetkiyi çağıran yönetir. */
+CREATE OR ALTER PROCEDURE [contract].[SetContractCancellations]
+(
+    @ContractID    int,
+    @Cancellations nvarchar(max),
+    @UserId        int,
+    @UserTerminal  varchar(60)
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF ISJSON(@Cancellations) = 0
+        EXECUTE [system].[RaiseError] 400, 0, N'The cancellation rules are not valid.';
+
+    CREATE TABLE #Rules
+    (
+        [LineNo]     tinyint  NOT NULL PRIMARY KEY,
+        [DaysBefore] smallint NOT NULL,
+        [Nights]     smallint NOT NULL
+    );
+
+    INSERT INTO #Rules
+    SELECT ROW_NUMBER() OVER (ORDER BY CONVERT(int, A.[key])), J.[DaysBefore], J.[Nights]
+    FROM   OPENJSON(@Cancellations) AS A
+           CROSS APPLY (SELECT ISNULL(CONVERT(smallint, JSON_VALUE(A.[value], '$.DaysBefore')), 0) AS [DaysBefore],
+                               ISNULL(CONVERT(smallint, JSON_VALUE(A.[value], '$.Nights')), 0) AS [Nights]) AS J
+    WHERE  A.[type] = 5
+    AND    (J.[DaysBefore] <> 0 OR J.[Nights] <> 0);
+
+    IF EXISTS (SELECT 1 FROM #Rules AS U WHERE U.[DaysBefore] < 0 OR U.[Nights] < 0)
+        EXECUTE [system].[RaiseError] 400, 0, N'The days before check-in and the nights must be zero or more.';
+
+    IF EXISTS (SELECT 1 FROM #Rules AS U GROUP BY U.[DaysBefore] HAVING COUNT(*) > 1)
+        EXECUTE [system].[RaiseError] 409, 0, N'There is already a cancellation rule for this day.';
+
+    UPDATE X
+    SET    [Active]          = 9,
+           [UpdatedBy]       = @UserId,
+           [UpdatedTerminal] = @UserTerminal,
+           [UpdatedAt]       = SYSUTCDATETIME()
+    FROM   [contract].[ContractCancellations] AS X
+    WHERE  X.[ContractID] = @ContractID
+    AND    X.[Active] = 1
+    AND    NOT EXISTS (SELECT 1 FROM #Rules AS U WHERE U.[DaysBefore] = X.[DaysBefore]);
+
+    UPDATE X
+    SET    [LineNo]          = U.[LineNo],
+           [Nights]          = U.[Nights],
+           [UpdatedBy]       = @UserId,
+           [UpdatedTerminal] = @UserTerminal,
+           [UpdatedAt]       = SYSUTCDATETIME()
+    FROM   [contract].[ContractCancellations] AS X
+           INNER JOIN #Rules AS U
+                   ON U.[DaysBefore] = X.[DaysBefore]
+    WHERE  X.[ContractID] = @ContractID
+    AND    X.[Active] = 1
+    AND    (X.[LineNo] <> U.[LineNo] OR X.[Nights] <> U.[Nights]);
+
+    INSERT INTO [contract].[ContractCancellations]
+           ([ContractID], [LineNo], [DaysBefore], [Nights], [CreatedBy], [CreatedTerminal])
+    SELECT @ContractID, U.[LineNo], U.[DaysBefore], U.[Nights], @UserId, @UserTerminal
+    FROM   #Rules AS U
+    WHERE  NOT EXISTS (SELECT 1 FROM [contract].[ContractCancellations] AS X
+                       WHERE X.[ContractID] = @ContractID AND X.[DaysBefore] = U.[DaysBefore] AND X.[Active] = 1);
 END
 GO
 
@@ -828,6 +1029,8 @@ CREATE OR ALTER PROCEDURE [contract].[CrudContracts]
     @HotelStatus      tinyint        = NULL,
     @Notes            nvarchar(400)  = NULL,
     @Remarks          nvarchar(3200) = NULL,
+    @Shares           nvarchar(max)  = NULL,   -- değişen paylaşımlar (SetContractShares)
+    @Cancellations    nvarchar(max)  = NULL,   -- iptal koşullarının tamamı (SetContractCancellations)
     @RowVersion       bigint         = NULL,
     @UserId           int,
     @UserTerminal     varchar(60),
@@ -976,7 +1179,11 @@ BEGIN
                            AND X.[Active] = 1
                            AND X.[Status] = 1
             WHERE  O.[OperatorID] = @OperatorID
-            AND    X.[OperatorID] <> @OperatorID;
+            AND    X.[OperatorID] <> @OperatorID
+            AND    @Shares IS NULL;   -- ekranda seçilmişse kartın listesi kullanılmaz
+
+            IF @Shares IS NOT NULL
+                EXECUTE [contract].[SetContractShares] @ContractID, @Shares, @UserId, @UserTerminal;
         END
         ELSE
         BEGIN
@@ -1076,6 +1283,9 @@ BEGIN
                        [UpdatedAt]       = SYSUTCDATETIME()
                 WHERE  [ContractID] = @ContractID;
 
+                IF @Shares IS NOT NULL
+                    EXECUTE [contract].[SetContractShares] @ContractID, @Shares, @UserId, @UserTerminal;
+
                 EXECUTE [contract].[FitContractRoomShares] @ContractID, @UserId, @UserTerminal;
             END;
         END;
@@ -1100,6 +1310,9 @@ BEGIN
                                    WHERE X.[ContractID] = @ContractID AND X.[CountryID] = S.[CountryID]
                                    AND   X.[Active] = 1);
             END;
+
+            IF @Cancellations IS NOT NULL
+                EXECUTE [contract].[SetContractCancellations] @ContractID, @Cancellations, @UserId, @UserTerminal;
 
             EXECUTE [contract].[RequireValidContract] @ContractID;
 

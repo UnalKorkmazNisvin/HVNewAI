@@ -7,6 +7,7 @@
      - Metinler : ekranın metinleri label'larda (1003) İngilizce ve Türkçe olarak vardır
      - Yetki    : bilinmeyen kullanıcı öneri okuyamaz (403); giriş kapalıyken kayıt 422 döner
      - Öneriler : sezonun tarihleri, pazarın dövizi, operatörün pazarı kartlarındakiyle aynıdır
+     - Pencere  : kontratla birlikte kaydedilen paylaşımlar ve iptal koşulları
      - Kayıt    : önerilerle açılan kontrat; güncelleme, revizyon, dönem, paylaşım, iptal koşulu ve silme
    ============================================================================ */
 SET NOCOUNT ON;
@@ -74,7 +75,8 @@ INSERT @Results VALUES (N'Saving is refused while the entry is closed', IIF(@Was
 DECLARE @Defaults TABLE ([DateFrom] date, [DateTo] date, [MarketID] int, [CurrencyID] int, [CountryIDs] varchar(max),
                          [ApplicationID] int, [PaymentID] int, [PaymentDayID] int, [PaymentDay] int, [UsageID] int,
                          [SignedBy] nvarchar(80), [HotelSignedBy] nvarchar(80), [HotelSignedByEx] nvarchar(80),
-                         [InfantAge] numeric(5, 2), [RoomCount] int, [EntryOpen] int);
+                         [InfantAge] numeric(5, 2), [RoomCount] int, [TotalRooms] int,
+                         [ShareOperatorIDs] varchar(max), [EntryOpen] int);
 DECLARE @SeasonID   int;
 DECLARE @OperatorID int;
 DECLARE @HotelID    int;
@@ -170,6 +172,8 @@ DECLARE @SecondID   int;
 DECLARE @ShareID    int;
 DECLARE @ShareWith  int;
 DECLARE @TermID     int;
+DECLARE @Kept       int;
+DECLARE @Json       nvarchar(max);
 DECLARE @SplitDate  date = DATEADD(DAY, DATEDIFF(DAY, @From, @To) / 2, @From);
 
 SET @Today = IIF(CONVERT(date, SYSUTCDATETIME()) < @From, CONVERT(date, SYSUTCDATETIME()), @From);
@@ -241,6 +245,55 @@ BEGIN TRY
            IIF(COUNT(*) = 1 AND MAX(P.[DateTo]) = @To, 1, 0)
     FROM   [contract].[ContractPeriods] AS P
     WHERE  P.[RevisionID] = @RevisionID AND P.[Active] = 1;
+
+    -- Kontrat penceresi: kontratla birlikte kaydedilen paylaşımlar ve iptal koşulları.
+    SELECT @ShareWith = MIN(O.[OperatorID])
+    FROM   [common].[Operators] AS O
+    WHERE  O.[Active] = 1
+    AND    NOT EXISTS (SELECT 1 FROM [contract].[ContractOperators]() AS X
+                       WHERE X.[ContractID] = @ContractID AND X.[OperatorID] = O.[OperatorID]);
+    SELECT @Kept = COUNT(*) FROM [contract].[ContractShares] AS X
+    WHERE  X.[ContractID] = @ContractID AND X.[Active] = 1;
+    SET @Json = CONCAT(N'[{"OperatorID":', @ShareWith, N',"IsShared":1,"SharingID":14321,"IsExporting":0,"DateFrom":"',
+                       CONVERT(varchar(10), @From, 23), N'","DateTo":null,"Remarks":"T037"}]');
+    EXECUTE [contract].[CrudContracts] @ContractID = @ContractID, @Shares = @Json,
+            @Cancellations = N'[{"DaysBefore":0,"Nights":3},{"DaysBefore":3,"Nights":1},{"DaysBefore":0,"Nights":0}]',
+            @UserId = @User, @UserTerminal = 'T037', @Request = 'UPDATE';
+    INSERT @Results ([Test], [Expected], [Actual], [Passed])
+    SELECT N'The contract window adds an operator and keeps the others', CONCAT(@Kept + 1, N' | 14321 | T037'),
+           CONCAT(COUNT(*), N' | ', MAX(IIF(X.[OperatorID] = @ShareWith, X.[SharingID], NULL)), N' | ',
+                  MAX(X.[Remarks])),
+           IIF(COUNT(*) = @Kept + 1 AND MAX(IIF(X.[OperatorID] = @ShareWith, X.[SharingID], NULL)) = 14321
+               AND MAX(IIF(X.[OperatorID] = @ShareWith, X.[DateFrom], NULL)) = @From
+               AND MAX(IIF(X.[OperatorID] = @ShareWith, X.[IsExporting], NULL)) = 0, 1, 0)
+    FROM   [contract].[ContractShares] AS X
+    WHERE  X.[ContractID] = @ContractID AND X.[Active] = 1;
+    INSERT @Results ([Test], [Expected], [Actual], [Passed])
+    SELECT N'It saves the cancellation rules, empty lines are left out', N'0:3, 3:1',
+           STRING_AGG(CONCAT(X.[DaysBefore], N':', X.[Nights]), N', ') WITHIN GROUP (ORDER BY X.[LineNo]),
+           IIF(STRING_AGG(CONCAT(X.[DaysBefore], N':', X.[Nights]), N', ') WITHIN GROUP (ORDER BY X.[LineNo])
+               = N'0:3, 3:1', 1, 0)
+    FROM   [contract].[ContractCancellations] AS X
+    WHERE  X.[ContractID] = @ContractID AND X.[Active] = 1;
+
+    SET @Json = CONCAT(N'[{"OperatorID":', @ShareWith, N',"IsShared":0,"RowVersion":',
+                       (SELECT CONVERT(bigint, X.[Version]) FROM [contract].[ContractShares] AS X
+                        WHERE X.[ContractID] = @ContractID AND X.[OperatorID] = @ShareWith AND X.[Active] = 1),
+                       N'}]');
+    EXECUTE [contract].[CrudContracts] @ContractID = @ContractID, @Shares = @Json,
+            @Cancellations = N'[{"DaysBefore":3,"Nights":2},{"DaysBefore":10,"Nights":1}]',
+            @UserId = @User, @UserTerminal = 'T037', @Request = 'UPDATE';
+    INSERT @Results ([Test], [Expected], [Actual], [Passed])
+    SELECT N'It removes the operator and rewrites the rules', CONCAT(@Kept, N' | 3:2, 10:1'),
+           CONCAT(V.[Shares], N' | ', V.[Rules]), IIF(V.[Shares] = @Kept AND V.[Rules] = N'3:2, 10:1', 1, 0)
+    FROM  (SELECT (SELECT COUNT(*) FROM [contract].[ContractShares] AS X
+                   WHERE X.[ContractID] = @ContractID AND X.[Active] = 1) AS [Shares],
+                  (SELECT STRING_AGG(CONCAT(X.[DaysBefore], N':', X.[Nights]), N', ')
+                              WITHIN GROUP (ORDER BY X.[LineNo])
+                   FROM   [contract].[ContractCancellations] AS X
+                   WHERE  X.[ContractID] = @ContractID AND X.[Active] = 1) AS [Rules]) AS V;
+    EXECUTE [contract].[CrudContracts] @ContractID = @ContractID, @Cancellations = N'[]',
+            @UserId = @User, @UserTerminal = 'T037', @Request = 'UPDATE';
 
     SELECT @ShareWith = MIN(O.[OperatorID])
     FROM   [common].[Operators] AS O

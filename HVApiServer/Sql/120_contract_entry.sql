@@ -53,8 +53,10 @@ GO
 /* Yeni kontratın alanları için tek satır öneri. Verilmeyen (0) kaydın alanları 0 ya da boş gelir; karttaki değer
    geçerli bir seçenek değilse de 0'dır, istemci kendi varsayılanını kullanır.
      @SeasonID   : DateFrom, DateTo (sezonun dönemi)
-     @OperatorID : MarketID, ApplicationID, PaymentID, PaymentDayID, PaymentDay, UsageID, SignedBy
-     @HotelID    : HotelSignedBy, HotelSignedByEx (yetkilinin e-postası), InfantAge, RoomCount (0: kontrat açılamaz)
+     @OperatorID : MarketID, ApplicationID, PaymentID, PaymentDayID, PaymentDay, UsageID, SignedBy,
+                   ShareOperatorIDs (kartındaki ortak operatörler, virgüllü)
+     @HotelID    : HotelSignedBy, HotelSignedByEx (yetkilinin e-postası), InfantAge, RoomCount (0: kontrat açılamaz),
+                   TotalRooms
      @MarketID   : CurrencyID, CountryIDs. 0 ise operatörün pazarı kullanılır.
    EntryOpen: kontrat girişi açık mı.
    İmzalayan, kartın 100006 ünvanlı yetkilisidir; yoksa altıncı yetkilisi (eski kural). */
@@ -81,7 +83,8 @@ BEGIN
            ISNULL(J.[PaymentDay], 0) AS [PaymentDay], ISNULL(P.[UsageID], 0) AS [UsageID],
            ISNULL(LEFT(OS.[Name], 80), N'') AS [SignedBy], ISNULL(LEFT(HS.[Name], 80), N'') AS [HotelSignedBy],
            ISNULL(LEFT(HS.[Email], 80), N'') AS [HotelSignedByEx], ISNULL(H.[InfantAge], 0) AS [InfantAge],
-           ISNULL(H.[RoomCount], 0) AS [RoomCount],
+           ISNULL(H.[RoomCount], 0) AS [RoomCount], ISNULL(H.[TotalRooms], 0) AS [TotalRooms],
+           ISNULL(W.[ShareOperatorIDs], '') AS [ShareOperatorIDs],
            ISNULL((SELECT X.[IntValue] FROM [system].[SystemParameters] AS X
                    WHERE X.[Code] = 'ContractEntryOpen'), 0) AS [EntryOpen]
     FROM  (VALUES (@SeasonID, @OperatorID, @HotelID)) AS V ([SeasonID], [OperatorID], [HotelID])
@@ -116,7 +119,18 @@ BEGIN
                         WHERE  C.[TitleID] = 100006
                         OR     C.[No] = N'5'
                         ORDER BY IIF(C.[TitleID] = 100006 AND C.[Name] <> N'', 0, 1), C.[No]) AS OS
-           OUTER APPLY (SELECT T.[Commons],
+           -- Kartında kontratı birlikte kullandığı operatörler.
+           OUTER APPLY (SELECT STRING_AGG(CONVERT(varchar(max), X.[OperatorID]), ',')
+                                   WITHIN GROUP (ORDER BY X.[OperatorCode]) AS [ShareOperatorIDs]
+                        FROM   [common].[Operators] AS X
+                        WHERE  X.[Active] = 1
+                        AND    X.[Status] = 1
+                        AND    X.[OperatorID] <> O.[OperatorID]
+                        AND    EXISTS (SELECT 1
+                                       FROM   OPENJSON(IIF(ISJSON(O.[Details]) = 1, O.[Details], NULL),
+                                                       N'$.operationals.operators') AS E
+                                       WHERE  E.[value] = X.[OperatorCode] COLLATE DATABASE_DEFAULT)) AS W
+           OUTER APPLY (SELECT T.[Commons], T.[TotalRooms],
                                IIF(ISNULL(D.[InfantAge], D.[InfantAgeOld]) BETWEEN 0 AND 18,
                                    ISNULL(D.[InfantAge], D.[InfantAgeOld]), 0) AS [InfantAge],
                                (SELECT COUNT(*) FROM [common].[Rooms] AS R

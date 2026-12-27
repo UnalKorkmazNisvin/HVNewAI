@@ -106,7 +106,7 @@ uses
 const
   C_ENTITY_REPORTS   = 'contractreports';
   C_FIELD_ITEMS      = 'items';
-  C_FIELD_TOTAL      = 'TotalCount';
+  C_FIELD_TOTAL      = 'total';     // yanıtın satır sayısı; TotalCount kolonu satırlara yazılmaz (sunucu)
   C_FLAG_ON          = 1;
   C_NO_ID            = 0;
   C_PAGE_SIZE        = 5000;    // sunucunun üst sınırı
@@ -733,14 +733,14 @@ begin
         try
           LItems := nil;
           if LRoot is TJSONObject then
+          begin
             LItems := TJsonHelper.Find(TJSONObject(LRoot), C_FIELD_ITEMS);
+            LTotal := Max(LTotal, TJsonHelper.Int(TJSONObject(LRoot), C_FIELD_TOTAL));
+          end;
           if LItems is TJSONArray then
           begin
             for LItem in TJSONArray(LItems) do
-            begin
-              LTotal := TJsonHelper.Int(TJSONObject(LItem), C_FIELD_TOTAL);
               LRows.Add(TRecordRow.Create(LRows.Count + 1, RowCells(TJSONObject(LItem))));
-            end;
           end;
         finally
           LRoot.Free;
