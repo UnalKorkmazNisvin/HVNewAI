@@ -43,13 +43,20 @@ AND    B.[Voucher] <> ''
 AND    B.[BookingID] IN (SELECT K.[BookingID] FROM [HAPPYBOOKS].[books].[Keeps] AS K
                          WHERE K.[IsActive] = 1 AND K.[Type] IN (101, 201))
 AND    B.[BookingID] NOT IN (SELECT H.[BookingID] FROM [HAPPYBOOKS].[books].[Hotels] AS H WHERE H.[IsActive] = 1)
-AND    B.[BookingID] NOT IN (SELECT F.[BookingID] FROM [HAPPYBOOKS].[books].[Flights] AS F WHERE F.[IsActive] = 1)
 AND    B.[BookingID] NOT IN (SELECT K.[BookingID] FROM [HAPPYBOOKS].[books].[KeepsExtra] AS K WHERE K.[IsActive] = 1)
 AND    EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Bookings] AS T
                WHERE  T.[OperatorID] = B.[OperatorID] AND T.[Voucher] = B.[Voucher] AND T.[IsActive] = 1
                AND    T.[BookingID] <> B.[BookingID]
                AND    T.[BookingID] IN (SELECT H.[BookingID] FROM [HAPPYBOOKS].[books].[Hotels] AS H
-                                        WHERE H.[IsActive] = 1));
+                                        WHERE H.[IsActive] = 1)
+               -- Kapağın uçuşlarından ikizde olmayan kalmamalı, yoksa kapak da gelmelidir.
+               AND    NOT EXISTS (SELECT F.[Direction], F.[Date], REPLACE(ISNULL(F.[FlightCode], ''), ' ', '')
+                                  FROM   [HAPPYBOOKS].[books].[Flights] AS F
+                                  WHERE  F.[BookingID] = B.[BookingID] AND F.[IsActive] = 1
+                                  EXCEPT
+                                  SELECT G.[Direction], G.[Date], REPLACE(ISNULL(G.[FlightCode], ''), ' ', '')
+                                  FROM   [HAPPYBOOKS].[books].[Flights] AS G
+                                  WHERE  G.[BookingID] = T.[BookingID] AND G.[IsActive] = 1));
 
 /* ---------- Adet ---------- */
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
@@ -312,6 +319,36 @@ FROM   #All AS L
               ON F.[FinancialID] = L.[CurrencyID]
 WHERE  L.[Reason] IS NOT NULL
 GROUP BY L.[TypeID], L.[Reason], F.[FinancialCode];
+
+-- Eskide düzeltilmesi gereken kesin rezervasyonlar: 128'in RoomPriceMissing ve RoomMissing uyarıları.
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'Room without a price, the old room had one', @Info, CONCAT(N'booking ', R.[BookingID]), 1
+FROM   [booking].[BookingRooms] AS R
+WHERE  R.[Active] = 1
+AND    R.[BookingID] < @FirstNewID
+AND    R.[Status] <> 3
+AND    R.[IsDirectPayment] = 0
+AND    NOT EXISTS (SELECT 1 FROM [booking].[BookingAmounts] AS A
+                   WHERE  A.[BookingRoomID] = R.[BookingRoomID]
+                   AND    A.[Active] = 1
+                   AND    A.[TypeID] IN (101, 201)
+                   AND    A.[Amount] <> 0)
+AND    EXISTS (SELECT 1 FROM #All AS L
+               WHERE  L.[BookingID] = R.[BookingID]
+               AND    L.[TypeID] IN (101, 201)
+               AND    L.[Reason] = N'room replaced by another one');
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'Bookings without a room, the old room had a price', @Info,
+       CONCAT(COUNT(DISTINCT B.[BookingID]), N' bookings, selling ', SUM(IIF(L.[TypeID] = 201, L.[Amount], 0))), 1
+FROM   [booking].[Bookings] AS B
+       INNER JOIN #All AS L
+               ON  L.[BookingID] = B.[BookingID]
+               AND L.[TypeID] IN (101, 201)
+               AND L.[Reason] = N'room deleted, no other room'
+WHERE  B.[Active] = 1
+AND    B.[Status] <> 3
+HAVING COUNT(*) > 0;
 
 -- Gecenin fiyatı: eskinin dövizi belli son satırı. Odanın tarihleri dışındaki günler gelmez.
 WITH [OldNights] AS

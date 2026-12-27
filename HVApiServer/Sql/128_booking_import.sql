@@ -21,9 +21,10 @@
               Firmanın kartı yoksa AgentID'deki firma alınır (Truva'dan gelen 2025 başı 43 kayıt, hepsi 1142).
    Alınmayan: - operatörü, firması ya da oteli bu sistemde olmayan kayıt (2. sonuçta listelenir)
               - değişiklikten kalan iptal kopyası: aynı rezervasyonun etkin bir satırını gösteren iptal oda satırı
-              - Truva'ya geçişten (25.03.2025) önce bu sisteme de yazılmış kopya kapak: odası ve uçuşu yok, tutarı
-                silinmiş odaya bağlı, aynı operatörün aynı voucher'ında odası olan etkin rezervasyon var
-                (BookingReplaced)
+              - Truva'ya geçişten (25.03.2025) önce bu sisteme de yazılmış kopya kapak: odası yok, tutarı silinmiş
+                odaya bağlı, aynı operatörün aynı voucher'ında odası olan etkin rezervasyon var ve kapağın bütün
+                uçuşları onda da duruyor (BookingReplaced). Uçuşu yalnızca kapakta ise kapak da alınır; odasız
+                gelen kesin rezervasyonlar tek tek listelenir (RoomMissing)
               - oda satırı artık olmayan tutar: rezervasyonun etkin odası varsa eski oda satırının tutarıdır
                 (RoomReplaced), yoksa RoomDeleted; tür 310 - 340 tur satışlarıdır, tur modülünde durur (Excursion)
               - notlar, transfer planı, mail ve teyit durumu, kilitler (sonraki aşamalar)
@@ -141,8 +142,28 @@ BEGIN
         CREATE UNIQUE CLUSTERED INDEX [IX_Scope] ON #Scope ([BookingID]);
 
         /* Kopya kapak: aynı rezervasyon Truva'dan kendi odası ve tutarlarıyla gelmiştir. */
-        UPDATE S
-        SET    [Skip] = 'BookingReplaced'
+        SELECT S.[BookingID],
+               CONVERT(tinyint, IIF(EXISTS (SELECT 1
+                       FROM   [HAPPYBOOKS].[books].[Bookings] AS T
+                       WHERE  T.[OperatorID] = B.[OperatorID]
+                       AND    T.[Voucher] = B.[Voucher]
+                       AND    T.[BookingID] <> B.[BookingID]
+                       AND    T.[IsActive] = 1
+                       AND    EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Hotels] AS H
+                                      WHERE H.[BookingID] = T.[BookingID] AND H.[IsActive] = 1)
+                       AND    NOT EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Flights] AS F
+                                          WHERE  F.[BookingID] = S.[BookingID]
+                                          AND    F.[IsActive] = 1
+                                          AND    NOT EXISTS
+                                                (SELECT 1 FROM [HAPPYBOOKS].[books].[Flights] AS G
+                                                 WHERE  G.[BookingID] = T.[BookingID]
+                                                 AND    G.[IsActive] = 1
+                                                 AND    G.[Direction] = F.[Direction]
+                                                 AND    G.[Date] = F.[Date]
+                                                 AND    REPLACE(ISNULL(G.[FlightCode], ''), ' ', '')
+                                                        = REPLACE(ISNULL(F.[FlightCode], ''), ' ', '')))),
+                       0, 1)) AS [HasOwnFlight]
+        INTO   #Copies
         FROM   #Scope AS S
                INNER JOIN [HAPPYBOOKS].[books].[Bookings] AS B
                        ON B.[BookingID] = S.[BookingID]
@@ -152,8 +173,6 @@ BEGIN
                        WHERE K.[BookingID] = S.[BookingID] AND K.[IsActive] = 1 AND K.[Type] IN (101, 201))
         AND    NOT EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Hotels] AS H
                            WHERE H.[BookingID] = S.[BookingID] AND H.[IsActive] = 1)
-        AND    NOT EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Flights] AS F
-                           WHERE F.[BookingID] = S.[BookingID] AND F.[IsActive] = 1)
         AND    NOT EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[KeepsExtra] AS K
                            WHERE K.[BookingID] = S.[BookingID] AND K.[IsActive] = 1)
         AND    EXISTS (SELECT 1
@@ -165,6 +184,14 @@ BEGIN
                        AND    T.[Voucher] = B.[Voucher]
                        AND    T.[BookingID] <> B.[BookingID]
                        AND    T.[IsActive] = 1);
+        CREATE UNIQUE CLUSTERED INDEX [IX_Copies] ON #Copies ([BookingID]);
+
+        UPDATE S
+        SET    [Skip] = 'BookingReplaced'
+        FROM   #Scope AS S
+               INNER JOIN #Copies AS C
+                       ON C.[BookingID] = S.[BookingID]
+        WHERE  C.[HasOwnFlight] = 0;
 
         IF NOT EXISTS (SELECT 1 FROM #Scope AS S WHERE S.[Skip] IS NULL)
             EXECUTE [system].[RaiseError] 422, 0, N'The old system has no booking in scope. Nothing was imported.';
@@ -703,15 +730,52 @@ BEGIN
         AND    A.[Amount] <> 0
         GROUP BY A.[TypeID]
         UNION ALL
-        -- Rezervasyon numarasıyla: bu odaların fiyatı eskide elle girilmelidir.
+        -- Rezervasyon numarasıyla: bu odaların fiyatı eskide elle girilmelidir. Otele ödemelide 0 doğrudur.
         SELECT 'RoomPriceMissing', 1,
-               CONCAT(N'Booking ', R.[BookingID], N' has a room without any amount; an amount of a deleted room row ',
-                      N'was not imported.')
+               CONCAT(N'Booking ', R.[BookingID], N' has a room without a buying or selling amount; the amount of a ',
+                      N'deleted room row was not imported.')
         FROM   #Rooms AS R
         WHERE  R.[Status] <> 3
-        AND    NOT EXISTS (SELECT 1 FROM #AmountSource AS A WHERE A.[BookingRoomID] = R.[BookingRoomID])
+        AND    R.[IsDirectPayment] = 0
+        AND    NOT EXISTS (SELECT 1 FROM #AmountSource AS A
+                           WHERE  A.[BookingRoomID] = R.[BookingRoomID]
+                           AND    A.[TypeID] IN (101, 201)
+                           AND    A.[Amount] <> 0)
         AND    EXISTS (SELECT 1 FROM #OldAmounts AS O
-                       WHERE O.[BookingID] = R.[BookingID] AND O.[Skip] = 'RoomReplaced' AND O.[Amount] <> 0);
+                       WHERE  O.[BookingID] = R.[BookingID]
+                       AND    O.[Skip] = 'RoomReplaced'
+                       AND    O.[TypeID] IN (101, 201)
+                       AND    O.[Amount] <> 0)
+        UNION ALL
+        SELECT 'RoomMissing', 1,
+               CONCAT(N'Booking ', B.[BookingID], N' came without a room and amounts; its deleted room had selling ',
+                      O.[Selling], N'.',
+                      CASE WHEN C.[BookingID] IS NOT NULL
+                                THEN N' It is a copy, the booking with the room does not have its flights.'
+                           WHEN X.[BookingID] IS NOT NULL
+                                THEN CONCAT(N' Booking ', X.[BookingID], N' of operator ', X.[OperatorID],
+                                            N' has the same voucher.') END)
+        FROM   #Bookings AS B
+               INNER JOIN (SELECT A.[BookingID], SUM(IIF(A.[TypeID] = 201, A.[Amount], 0)) AS [Selling]
+                           FROM   #OldAmounts AS A
+                           WHERE  A.[Skip] = 'RoomDeleted'
+                           AND    A.[TypeID] IN (101, 201)
+                           GROUP BY A.[BookingID]) AS O
+                       ON O.[BookingID] = B.[BookingID]
+               INNER JOIN [HAPPYBOOKS].[books].[Bookings] AS K
+                       ON K.[BookingID] = B.[BookingID]
+               LEFT JOIN #Copies AS C
+                      ON C.[BookingID] = B.[BookingID]
+               OUTER APPLY (SELECT TOP (1) T.[BookingID], T.[OperatorID]
+                            FROM   [HAPPYBOOKS].[books].[Bookings] AS T
+                            WHERE  T.[Voucher] = K.[Voucher]
+                            AND    K.[Voucher] <> ''
+                            AND    T.[OperatorID] <> K.[OperatorID]
+                            AND    T.[IsActive] = 1
+                            AND    EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Hotels] AS H
+                                           WHERE H.[BookingID] = T.[BookingID] AND H.[IsActive] = 1)
+                            ORDER BY T.[BookingID]) AS X
+        WHERE  B.[Status] <> 3;
 
         /* ==================== Yazma: denemede de yapılır, sonunda geri alınır ==================== */
         BEGIN TRANSACTION;
