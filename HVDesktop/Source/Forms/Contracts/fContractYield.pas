@@ -133,8 +133,9 @@ type
     destructor Destroy; override;
     procedure Clear;
     /// Gösterilecek kontrat (GetContractsItem kaydı); AShares kontratı kullanan operatörler (contractshares), ARooms
-    /// bütün revizyonlarının odalarıdır (contractrooms). Load çağrılınca okunur.
-    procedure SetContract(ARecord: TJSONObject; AShares: TYieldItems; ARooms: TYieldItems);
+    /// bütün revizyonlarının odalarıdır (contractrooms). Kontratın tarihleri kayıtta yoktur, ARevisions'tan
+    /// (contractrevisions) gelir. Load çağrılınca okunur.
+    procedure SetContract(ARecord: TJSONObject; ARevisions: TYieldItems; AShares: TYieldItems; ARooms: TYieldItems);
     /// Sekme açıksa (AIsVisible) ve kontrat henüz okunmadıysa okur.
     procedure Load(AIsVisible: Boolean);
     function Busy: Boolean;
@@ -171,6 +172,7 @@ const
   // Kontenjan işlemlerinin en yenileri; sunucunun sayfa sınırı.
   C_ACTION_ROWS         = 500;
   C_CELL_FACTOR         = 100;
+  C_STATUS_PUBLISHED    = 1;       // revizyonun durumu: yayında
   C_DATE_LENGTH         = 10;
   C_TIME_LENGTH         = 16;
   C_WIDTH_ROOM          = 220;
@@ -236,13 +238,31 @@ begin
 end;
 
 // "2026-07-15" biçimindeki tarihin ayının ilk günü; okunamazsa ADefault.
-function MonthOf(const AText: string; ADefault: TDateTime): TDateTime;
+// Kontratın dönemi: satıştaki revizyonların, satışta revizyon yoksa hepsinin ilk ve son günü. Tarih yoksa 0.
+procedure ReadStayDates(ARevisions: TYieldItems; out AFrom: TDate; out ATo: TDate);
 var
-  LDate: TDateTime;
+  LFrom: TDateTime;
+  LHasPublished: Boolean;
+  LItem: TJSONObject;
+  LTo: TDateTime;
 begin
-  Result := ADefault;
-  if TryISO8601ToDate(Copy(AText, 1, C_DATE_LENGTH), LDate) then
-    Result := StartOfTheMonth(LDate);
+  AFrom         := 0;
+  ATo           := 0;
+  LHasPublished := False;
+  for LItem in ARevisions do
+    LHasPublished := LHasPublished or (TJsonHelper.Int(LItem, 'Status') = C_STATUS_PUBLISHED);
+  for LItem in ARevisions do
+  begin
+    if (not LHasPublished or (TJsonHelper.Int(LItem, 'Status') = C_STATUS_PUBLISHED)) and
+      TryISO8601ToDate(Copy(TJsonHelper.Str(LItem, 'DateFrom'), 1, C_DATE_LENGTH), LFrom) and
+      TryISO8601ToDate(Copy(TJsonHelper.Str(LItem, 'DateTo'), 1, C_DATE_LENGTH), LTo) then
+    begin
+      if (AFrom = 0) or (DateOf(LFrom) < AFrom) then
+        AFrom := DateOf(LFrom);
+      if DateOf(LTo) > ATo then
+        ATo := DateOf(LTo);
+    end;
+  end;
 end;
 
 function DateText(AValue: TDateTime): string;
@@ -528,24 +548,21 @@ begin
   UpdateButtons;
 end;
 
-procedure TfrmContractYield.SetContract(ARecord: TJSONObject; AShares: TYieldItems; ARooms: TYieldItems);
+procedure TfrmContractYield.SetContract(ARecord: TJSONObject; ARevisions: TYieldItems; AShares: TYieldItems;
+  ARooms: TYieldItems);
 var
   LContractID: Integer;
-  LDateFrom: string;
-  LDateTo: string;
-  LDay: TDateTime;
-  LFirst: TDateTime;
+  LDateFrom: TDate;
+  LDateTo: TDate;
   LItem: TJSONObject;
-  LLast: TDateTime;
   LMonth: TDateTime;
   LOperatorID: Integer;
   LRoomID: Integer;
   LRoomIDs: TList<Integer>;
 begin
   LContractID := TJsonHelper.Int(ARecord, 'ContractID');
-  LDateFrom   := TJsonHelper.Str(ARecord, 'DateFrom');
-  LDateTo     := TJsonHelper.Str(ARecord, 'DateTo');
   LOperatorID := C_NO_ID;
+  ReadStayDates(ARevisions, LDateFrom, LDateTo);
   // Yenilemede (aynı kontrat) seçilen ay ve operatör kalır.
   LMonth := FMonth;
   if LContractID = FContractID then
@@ -553,12 +570,10 @@ begin
   else
   begin
     LMonth := StartOfTheMonth(Date);
-    LFirst := MonthOf(LDateFrom, LMonth);
-    LLast  := MonthOf(LDateTo, LMonth);
-    if LMonth < LFirst then
-      LMonth := LFirst
-    else if LMonth > LLast then
-      LMonth := LLast;
+    if (LDateFrom <> 0) and (LMonth < StartOfTheMonth(LDateFrom)) then
+      LMonth := StartOfTheMonth(LDateFrom)
+    else if (LDateTo <> 0) and (LMonth > LDateTo) then
+      LMonth := StartOfTheMonth(LDateTo);
   end;
   Clear;
   FContractID  := LContractID;
@@ -568,10 +583,8 @@ begin
   FStart.Title       := Format('%d | %s | %s', [LContractID, TJsonHelper.Str(ARecord, 'HotelName'),
     TJsonHelper.Str(ARecord, 'OperatorName')]);
   FStart.IsEntryOpen := TJsonHelper.Int(ARecord, 'EntryOpen') = C_FLAG_ON;
-  if TryISO8601ToDate(Copy(LDateFrom, 1, C_DATE_LENGTH), LDay) then
-    FStart.DateFrom := DateOf(LDay);
-  if TryISO8601ToDate(Copy(LDateTo, 1, C_DATE_LENGTH), LDay) then
-    FStart.DateTo := DateOf(LDay);
+  FStart.DateFrom    := LDateFrom;
+  FStart.DateTo      := LDateTo;
   // Aynı oda her revizyonda bir satırdır; kontenjan revizyona bağlı değildir.
   LRoomIDs := TList<Integer>.Create;
   try
@@ -1014,7 +1027,7 @@ begin
   if FHistoryGrid = nil then
     Exit;
   LAction := ActionOf(FActions, C_FIELD_ACTION_ID, FActionGrid.CurrentID);
-  btnNewAction.Enabled    := (FContractID <> C_NO_ID) and not Busy and TUserGrants.Can(C_FORM_YIELD, gaCreate);
+  btnNewAction.Enabled    := (FStart.DateFrom <> 0) and not Busy and TUserGrants.Can(C_FORM_YIELD, gaCreate);
   btnDeleteAction.Enabled := CanChange(gaDelete) and (LAction <> nil) and
     (TJsonHelper.Int(LAction, 'CanDelete') = C_FLAG_ON);
   btnConfirm.Enabled      := CanChange(gaUpdate) and (WaitingItemID <> C_NO_ID);
@@ -1062,7 +1075,7 @@ var
   LNotice: string;
   LStart: TAllotmentStart;
 begin
-  if (FContractID = C_NO_ID) or Busy then
+  if (FStart.DateFrom = 0) or Busy then
     Exit;
   LStart := FStart;
   LStart.OperatorID := SelectedOperatorID;

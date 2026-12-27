@@ -2062,7 +2062,7 @@ begin
       ShowShares(LRoot);
       ShowCancellations(LRoot);
       LoadActions;
-      FYield.SetContract(TJSONObject(LItem), FShares, FRooms);
+      FYield.SetContract(TJSONObject(LItem), FRevisions, FShares, FRooms);
       FYield.Load(pgcDetails.ActivePage = tabYield);
       if FSelectGrid <> nil then
         FSelectGrid.SelectID(FSelectRowID);
