@@ -213,6 +213,7 @@
         <DCCReference Include="Source\Operation\uOperationEntities.pas"/>
         <DCCReference Include="Source\Excursion\uExcursionEntities.pas"/>
         <DCCReference Include="Source\Contract\uContractEntities.pas"/>
+        <DCCReference Include="Source\Booking\uBookingEntities.pas"/>
         <DCCReference Include="Source\Server\EntityService.pas"/>
         <DCCReference Include="Source\Server\EntityServiceImp.pas"/>
         <DCCReference Include="Source\Server\EntityV1Service.pas"/>
@@ -240,6 +241,12 @@
         <DCCReference Include="Source\Sale\uSaleMemory.pas"/>
         <DCCReference Include="Source\Server\SaleService.pas"/>
         <DCCReference Include="Source\Server\SaleServiceImp.pas"/>
+        <DCCReference Include="Source\Booking\uBookingJson.pas"/>
+        <DCCReference Include="Source\Booking\uBookingSchedule.pas"/>
+        <DCCReference Include="Source\Booking\uBookingRepository.pas"/>
+        <DCCReference Include="Source\Booking\uBookingJobs.pas"/>
+        <DCCReference Include="Source\Server\BookingService.pas"/>
+        <DCCReference Include="Source\Server\BookingServiceImp.pas"/>
         <DCCReference Include="Source\Server\AiService.pas"/>
         <DCCReference Include="Source\Server\AiServiceImp.pas"/>
         <DCCReference Include="Source\Server\uApiErrorMapper.pas"/>

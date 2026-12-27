@@ -43,6 +43,7 @@ uses
   uApiRuntime,
   uApiSettings,
   uAiAssistant,
+  uBookingJobs,
   uExchangeRateLoader,
   uNotificationDispatcher,
   uSaleMemory,
@@ -193,6 +194,9 @@ begin
   // Merkez Bankası kurları: eksik günler arka planda alınır (kapatmak için sistem parametresi ExchangeRatesFrom = 0).
   TExchangeRateLoader.Launch;
   TApiLog.Info('Exchange rate loader started');
+  // Süresi dolan opsiyonlar, sonradan gelen kurlar ve gece kontenjan denetimi (giriş kapalıyken boş döner).
+  TBookingJobs.Launch;
+  TApiLog.Info('Booking jobs started');
   if LSettings.SaleMemoryEnabled then
   begin
     TSaleMemory.Launch;
@@ -209,6 +213,7 @@ begin
   // Önce bildirim döngüsü, sonra soketler kapatılır: REST istekleri biterken artık olay gönderilmez.
   TNotificationDispatcher.Shutdown;
   TExchangeRateLoader.Shutdown;
+  TBookingJobs.Shutdown;
   TRealtimeHub.Stop;
   try
     FServer.Stop;

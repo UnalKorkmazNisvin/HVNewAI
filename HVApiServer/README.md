@@ -66,8 +66,20 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 | `GET hotelfiles/{FileID}/content` | Token | Dosyanın kendisi; `Content-Disposition` dosya adı, `X-HV-Sha256` SHA-256 özeti (hex) |
 | `POST sales/search` | Token | İç kullanım satış sorgusu (alış fiyatı da döner; Contracts okuma yetkisi). `GET sales/status`: bellek durumu |
 | `POST integration/search` | API anahtarı | Entegratör satış sorgusu: `X-Api-Key` başlığı ve `{"HotelIDs":[30961],"ArrivalDate":"2027-06-19","Nights":7,"Adult":2,"ChildAges":[7]}` → `{"items":[...],"total":n}`. Operatör anahtarınkidir, satış günü bugündür; alış bilgisi dönmez. Konaklama iki kontrata yayılıyorsa teklifte `NextContractID`, `NextRevisionID`, `NextDate`, `NextBoardID`, `NextPaxID` de vardır: o geceden sonrası ikinci kontratındır, pansiyonu farklı olabilir. 401 anahtar geçersiz, 429 dakikalık sınır aşıldı |
+| `POST bookings`, `PUT bookings/{Id}` | Token | Rezervasyon kaydı; gövde `Sql\130`'daki `SaveBooking` belgesidir, güncellemede `rowVersion` zorunludur → `{"bookingID":n,"status":1,"rowVersion":n,"isExisting":false,"rooms":[...]}`. Yetki form 10294 |
+| `GET bookings/{Id}`, `GET bookings/{Id}/guests` | Token | Kart (doğum tarihi, pasaport, telefon, mail yok) ve misafirlerin bütün bilgileri. İkincisi Update yetkisi ister; okuyan `[booking].[BookingGuestReads]`'e yazılır |
+| `GET bookings/{Id}/cancel-preview`, `POST bookings/{Id}/cancel`, `/reopen`, `/no-show`, `/lock`, `/unlock` | Token | Ceza önizlemesi, iptal, geri açma, no-show, elle kilit. Gövdede tanınmayan alan 400'dür. Liste ve geçmiş: `v1/entities/bookings/list`, `v1/entities/bookingchanges/list` |
+| `POST integration/bookings`, `GET` / `PUT integration/bookings/{Id}`, `GET .../cancel-preview`, `POST .../cancel` | API anahtarı | Entegratörün rezervasyonu; yalnızca anahtarın operatörünün kayıtları (başkasınınki 404). Aynı voucher yinelenirse ilk kaydın sonucu döner (`isExisting`). Yer yoksa istek (status 2) yazılır. Fiyat verilemez, alış bilgisi dönmez |
 
 `ClientType`: 1 masaüstü, 2 web, 3 mobil. Access token `Authorization: Bearer <token>` başlığıyla gönderilir.
+
+## Rezervasyon görevleri
+
+Servis açıkken arka planda çalışır (`uBookingJobs`); ayar gerekmez. Rezervasyon girişi kapalıyken (`BookingEntryOpen` = 0) opsiyon ve denetim görevleri bir şey yapmaz.
+
+- **Opsiyon:** 2 dakikada bir süresi dolan opsiyonları bırakır (`ExpireOptions`).
+- **Kur:** 30 dakikada bir, bülteni sonradan gelen tutarların EUR karşılığını yazar (`FillBookingRates`).
+- **Gece denetimi:** 03:00–06:00 arasında, gecede bir, kontenjanın `Sold` sayısını rezervasyonlarla karşılaştırır (`CompareAllotments`). Farkları log dosyasına yazar (`Allotment check`), düzeltmez.
 
 ## Güvenlik tasarımı
 

@@ -79,6 +79,7 @@ const
   C_HTTP_OK           = 200;
   C_HTTP_TOO_MANY     = 429;
   C_SUMMARY_MS        = 60000;
+  C_INTEGRATION_PATH  = '/integration/';
   C_SEARCH_SUFFIXES: array [0 .. 1] of string = ('/sales/search', '/integration/search');
 
 { TApiSearchSummary }
@@ -230,7 +231,7 @@ begin
       LStatus := Context.Response.StatusCode;
     LPath := Context.Request.Uri.Path;
     LCaller := 'user=' + RequestUser(Context);
-    if TApiSearchSummary.IsSearchPath(LPath)
+    if (TApiSearchSummary.IsSearchPath(LPath) or LPath.ToLower.Contains(C_INTEGRATION_PATH))
       and TApiKeys.Find(Context.Request.Headers.Get(C_HEADER_API_KEY), LInfo) then
       LCaller := 'key=' + LInfo.ApiKeyID.ToString;
     LLine := Format('Request %s %s %d %d ms %s ip=%s',

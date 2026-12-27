@@ -11,6 +11,7 @@ const
   C_SETTINGS_FILE        = 'settings.json';
   C_LOG_FOLDER           = 'Logs';
   C_CONNECTION_DEF       = 'HV-API-CORES';
+  C_CONNECTION_DEF_JOBS  = 'HV-API-CORES-JOBS';   // havuzsuz; zamanlanmış görevler
   C_APPLICATION_NAME     = 'HappyVerse API Server';
   C_JWT_ISSUER           = 'hv-api';
   // HVApiService.exe /debug çalışırken açık tutulan mutex; yönetim uygulaması bununla debug

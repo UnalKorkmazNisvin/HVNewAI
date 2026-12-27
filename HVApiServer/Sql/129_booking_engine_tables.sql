@@ -5,6 +5,8 @@
    Yeni tablolar: [booking].[BookingRoomActions]  odanın fiyatına uygulanan aksiyonlar (alış ve satış ayrı)
                   [booking].[BookingPenalties]    iptal cezası ve no-show; tutarlar tablosuna (BookingAmounts) girmez
                   [booking].[BookingChanges]      ne değişti, nedeni, kim, ne zaman. Misafir bilgisi YAZILMAZ
+   Elle kilit   : BookingRooms.LockedBy, LockedAt, LockNotes (eski books.Locks, tür 101); oda başınadır. Kilitli oda
+                  değiştirilemez, iptal edilemez, geri açılamaz, no-show yapılamaz (130). Kilidi 131 koyar ve kaldırır.
    Yeni alanlar : BookingRooms.AdultAges, ChildAges   fiyatın hesaplandığı yaşlar, giriş günündeki; NULL: eskiden gelen
                   BookingRooms.IsHoneymoon, IsCompanyCard, IsExpedient   fiyatı etkileyen seçimler
                   BookingRoomNights.AllotmentContractID   gecenin kontenjanını düştüğü kontrat; NULL: kontenjan düşmedi
@@ -21,6 +23,13 @@ IF COL_LENGTH(N'booking.BookingRooms', N'AdultAges') IS NULL
             [IsHoneymoon]   tinyint      NOT NULL CONSTRAINT [DF_booking_BookingRooms_IsHoneymoon] DEFAULT ((0)),
             [IsCompanyCard] tinyint      NOT NULL CONSTRAINT [DF_booking_BookingRooms_IsCompanyCard] DEFAULT ((0)),
             [IsExpedient]   tinyint      NOT NULL CONSTRAINT [DF_booking_BookingRooms_IsExpedient] DEFAULT ((0));
+GO
+
+IF COL_LENGTH(N'booking.BookingRooms', N'LockedBy') IS NULL
+    ALTER TABLE [booking].[BookingRooms]
+        ADD [LockedBy]  int           NULL,                  -- NULL: kilitli değil
+            [LockedAt]  datetime2(0)  NULL,                  -- UTC
+            [LockNotes] nvarchar(400) NOT NULL CONSTRAINT [DF_booking_BookingRooms_LockNotes] DEFAULT (N'');
 GO
 
 IF COL_LENGTH(N'booking.BookingRoomNights', N'AllotmentContractID') IS NULL
@@ -119,8 +128,23 @@ IF OBJECT_ID(N'[booking].[BookingChanges]', N'U') IS NULL
         CONSTRAINT [CK_booking_BookingChanges_Type]
             CHECK ([ChangeType] IN ('Created', 'BookingChanged', 'RoomAdded', 'RoomChanged', 'GuestsChanged',
                                     'FlightsChanged', 'StatusChanged', 'Overbooked', 'Cancelled', 'Reopened',
-                                    'OptionExpired', 'NoShow'))
+                                    'OptionExpired', 'NoShow', 'Locked', 'Unlocked'))
     );
+GO
+
+-- Tablo bu script'in ilk hâliyle kurulduysa listeye kilit türleri eklenir.
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints AS K
+               WHERE  K.[object_id] = OBJECT_ID(N'[booking].[CK_booking_BookingChanges_Type]')
+               AND    K.[definition] LIKE N'%Unlocked%')
+BEGIN
+    BEGIN TRANSACTION;
+    ALTER TABLE [booking].[BookingChanges] DROP CONSTRAINT IF EXISTS [CK_booking_BookingChanges_Type];
+    ALTER TABLE [booking].[BookingChanges] WITH CHECK ADD CONSTRAINT [CK_booking_BookingChanges_Type]
+        CHECK ([ChangeType] IN ('Created', 'BookingChanged', 'RoomAdded', 'RoomChanged', 'GuestsChanged',
+                                'FlightsChanged', 'StatusChanged', 'Overbooked', 'Cancelled', 'Reopened',
+                                'OptionExpired', 'NoShow', 'Locked', 'Unlocked'));
+    COMMIT TRANSACTION;
+END;
 GO
 
 -- Kuru boş kalan tutarlar: [FillBookingRates] (130) bütün tabloyu okumasın.

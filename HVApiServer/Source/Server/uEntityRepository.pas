@@ -110,6 +110,7 @@ uses
   uOperationEntities,
   uExcursionEntities,
   uContractEntities,
+  uBookingEntities,
   uWorkspaceEntities;
 
 const
@@ -185,8 +186,9 @@ const
   C_UTC_SUFFIX       = 'Z';
   // UTC tutulan kayıt anı kolonları (Sql\076'daki listeyle aynı).
   // ChangedAt: kayıt geçmişindeki sürümün başladığı an (temporal ValidFrom, Sql\078).
-  C_UTC_FIELDS: array[0..9] of string = ('CreatedAt', 'UpdatedAt', 'DeletedAt', 'ReadAt', 'DispatchedAt',
-    'LastMessageAt', 'EditedAt', 'CompletedAt', 'GeneratedAt', 'ChangedAt');
+  // OptionUntil, LockedAt: opsiyonun bitişi ve elle kilidin anı ([booking], Sql\129).
+  C_UTC_FIELDS: array[0..11] of string = ('CreatedAt', 'UpdatedAt', 'DeletedAt', 'ReadAt', 'DispatchedAt',
+    'LastMessageAt', 'EditedAt', 'CompletedAt', 'GeneratedAt', 'ChangedAt', 'OptionUntil', 'LockedAt');
   C_ISO_DATE_LENGTH  = 10;
 
   C_FIELD_ITEM_ID = 'ItemID';
@@ -238,8 +240,8 @@ begin
       Result := True;
     end;
   end;
-  // [system] listesinde yoksa sırasıyla [common], [workspace], [operation], [excursion] ve [contract] şemalarının
-  // listesine bakılır.
+  // [system] listesinde yoksa sırasıyla [common], [workspace], [operation], [excursion], [contract] ve [booking]
+  // şemalarının listesine bakılır.
   if not Result then
     Result := TCommonEntities.TryFind(AName, AInfo);
   if not Result then
@@ -250,6 +252,8 @@ begin
     Result := TExcursionEntities.TryFind(AName, AInfo);
   if not Result then
     Result := TContractEntities.TryFind(AName, AInfo);
+  if not Result then
+    Result := TBookingEntities.TryFind(AName, AInfo);
 end;
 
 class function TEntityRepository.AllEntities: TArray<TEntityInfo>;
@@ -260,7 +264,7 @@ begin
   for LIndex := Low(C_ENTITIES) to High(C_ENTITIES) do
     Result[LIndex - Low(C_ENTITIES)] := C_ENTITIES[LIndex];
   Result := Result + TCommonEntities.All + TWorkspaceEntities.All + TOperationEntities.All +
-    TExcursionEntities.All + TContractEntities.All;
+    TExcursionEntities.All + TContractEntities.All + TBookingEntities.All;
 end;
 
 constructor TEntityRepository.Create(AConnection: TFDConnection);

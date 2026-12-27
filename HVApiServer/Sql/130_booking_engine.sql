@@ -34,6 +34,9 @@
    Tekrar   : aynı operatörün aynı voucher'ı ikinci kez gelirse kayıt açılmaz, ilk kaydın sonucu döner (IsExisting = 1).
               İptal edilmiş kaydın voucher'ı yeniden kullanılabilir.
    Muhasebe : AccountingID > 0 olan tutarın odası değiştirilemez, iptal edilemez.
+   Elle kilit: LockedBy dolu oda değiştirilemez, iptal edilemez, geri açılamaz, no-show yapılamaz; kilidi koyan dahil
+              herkes önce kaldırmalıdır (131). Misafir adı, uçuş ve not değişebilir. Süresi dolan opsiyon kilitli
+              olsa da bırakılır.
    ============================================================================ */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -1166,6 +1169,16 @@ BEGIN
                 EXECUTE [system].[RaiseError] 422, 0,
                     N'The room has been transferred to accounting and cannot be changed.';
 
+            IF EXISTS (SELECT 1
+                       FROM   #SaveRooms AS R
+                              INNER JOIN [booking].[BookingRooms] AS E
+                                      ON E.[BookingRoomID] = R.[BookingRoomID]
+                       WHERE  E.[LockedBy] IS NOT NULL
+                       AND   (R.[NeedsPrice] = 1 OR R.[Status] <> R.[OldStatus] OR R.[OperatorPrice] IS NOT NULL
+                              OR R.[SpecialID] <> E.[SpecialID]
+                              OR ISNULL(R.[InvoicingID], 0) <> ISNULL(E.[InvoicingID], 0)))
+                EXECUTE [system].[RaiseError] 422, 0, N'The room is locked. Unlock it first.';
+
             /* ---------- Kontenjan: oteller kilitlenir, eski geceler bırakılır, fiyat hesaplanır, yeniler düşer --- */
             INSERT INTO #LockHotels ([HotelID])
             SELECT R.[HotelID]
@@ -1286,9 +1299,11 @@ BEGIN
                 INSERT INTO #SaveFlights ([RowNo], [BookingFlightID], [IsNew], [Direction], [FlightDate], [FlightCode],
                                           [PortFrom], [PortTo], [TakeOff], [Landing], [IsNextDay], [GuestNos])
                 SELECT J.[key] + 1, F.[BookingFlightID], IIF(F.[BookingFlightID] IS NULL, 1, 0), F.[Direction],
-                       F.[FlightDate], ISNULL(UPPER(TRIM(F.[FlightCode])), ''), ISNULL(UPPER(TRIM(F.[PortFrom])), ''),
-                       ISNULL(UPPER(TRIM(F.[PortTo])), ''), F.[TakeOff], F.[Landing], ISNULL(F.[IsNextDay], 0),
-                       F.[GuestNos]
+                       -- COLLATE: Türkçe sıralamada UPPER('ist') = 'İST' olurdu.
+                       F.[FlightDate], ISNULL(UPPER(TRIM(F.[FlightCode] COLLATE Latin1_General_100_CI_AS)), ''),
+                       ISNULL(UPPER(TRIM(F.[PortFrom] COLLATE Latin1_General_100_CI_AS)), ''),
+                       ISNULL(UPPER(TRIM(F.[PortTo] COLLATE Latin1_General_100_CI_AS)), ''),
+                       F.[TakeOff], F.[Landing], ISNULL(F.[IsNextDay], 0), F.[GuestNos]
                 FROM   OPENJSON(@Document, '$.flights') AS J
                        CROSS APPLY OPENJSON(J.[value])
                                    WITH ([BookingFlightID] int '$.bookingFlightID', [Direction] tinyint '$.direction',
@@ -1862,6 +1877,13 @@ BEGIN
             EXECUTE [system].[RaiseError] 422, 0,
                 N'The room has been transferred to accounting and cannot be cancelled.';
 
+        IF EXISTS (SELECT 1
+                   FROM   #CancelRooms AS C
+                          INNER JOIN [booking].[BookingRooms] AS R
+                                  ON R.[BookingRoomID] = C.[BookingRoomID]
+                   WHERE  R.[LockedBy] IS NOT NULL)
+            EXECUTE [system].[RaiseError] 422, 0, N'The room is locked. Unlock it first.';
+
         SET @IsAll = IIF(EXISTS (SELECT 1 FROM [booking].[BookingRooms] AS R
                                  WHERE  R.[BookingID] = @BookingID AND R.[Active] = 1 AND R.[Status] <> 3
                                  AND    NOT EXISTS (SELECT 1 FROM #CancelRooms AS C
@@ -2069,6 +2091,13 @@ BEGIN
            OR @Status <> 3 AND NOT EXISTS (SELECT 1 FROM #OpenRooms)
             EXECUTE [system].[RaiseError] 422, 0, N'The room is not in this booking or it is not cancelled.';
 
+        IF EXISTS (SELECT 1
+                   FROM   #OpenRooms AS O
+                          INNER JOIN [booking].[BookingRooms] AS R
+                                  ON R.[BookingRoomID] = O.[BookingRoomID]
+                   WHERE  R.[LockedBy] IS NOT NULL)
+            EXECUTE [system].[RaiseError] 422, 0, N'The room is locked. Unlock it first.';
+
         IF @NewStatus IN (1, 5)
         BEGIN
             INSERT INTO #LockHotels ([HotelID])
@@ -2245,12 +2274,13 @@ BEGIN
 
     DECLARE @Today date = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time');
     DECLARE @Now datetime2(0) = SYSUTCDATETIME();
-    DECLARE @Version bigint, @ArrivalDate date, @DepartureDate date;
+    DECLARE @Version bigint, @ArrivalDate date, @DepartureDate date, @LockedBy int;
 
     BEGIN TRY
         EXECUTE [booking].[RequireBookingAccess] @UserId, NULL, 10442, @BookingID;
 
         SELECT @BuyingNights = ISNULL(@BuyingNights, 0), @SellingNights = ISNULL(@SellingNights, 0),
+               @IsOneWayTransfer = ISNULL(@IsOneWayTransfer, 0),
                @Notes = ISNULL(TRIM(@Notes), N'');
 
         BEGIN TRANSACTION;
@@ -2262,7 +2292,7 @@ BEGIN
         IF ISNULL(@RowVersion, 0) <> @Version
             EXECUTE [system].[RaiseError] 409, 0, N'The booking was changed by another user. Please refresh it.';
 
-        SELECT @ArrivalDate = R.[ArrivalDate], @DepartureDate = R.[DepartureDate]
+        SELECT @ArrivalDate = R.[ArrivalDate], @DepartureDate = R.[DepartureDate], @LockedBy = R.[LockedBy]
         FROM   [booking].[BookingRooms] AS R
         WHERE  R.[BookingRoomID] = @BookingRoomID
         AND    R.[BookingID] = @BookingID
@@ -2271,6 +2301,8 @@ BEGIN
 
         IF @ArrivalDate IS NULL
             EXECUTE [system].[RaiseError] 422, 0, N'No-show can be set only for a confirmed room of the booking.';
+        IF @LockedBy IS NOT NULL
+            EXECUTE [system].[RaiseError] 422, 0, N'The room is locked. Unlock it first.';
         IF @ArrivalDate > @Today
             EXECUTE [system].[RaiseError] 422, 0, N'No-show cannot be set before the arrival date.';
 

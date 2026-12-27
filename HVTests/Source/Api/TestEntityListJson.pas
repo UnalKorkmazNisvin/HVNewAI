@@ -161,6 +161,7 @@ begin
   end;
   Assert.IsTrue(TEntityRepository.IsUtcField('updatedat'));
   Assert.IsTrue(TEntityRepository.IsUtcField('ChangedAt'));
+  Assert.IsTrue(TEntityRepository.IsUtcField('OptionUntil'));
   Assert.IsFalse(TEntityRepository.IsUtcField('DueAt'));
 end;
 
