@@ -1,0 +1,409 @@
+﻿unit uContractPrint;
+
+interface
+
+uses
+  System.JSON;
+
+type
+  /// Kontrat çıktısı (eski sistemin "Hotel Contract" belgesi): PDF ya da Excel. Satırları sunucu sırasıyla verir
+  /// (Sql\119 GetContractPrintsList); yerleşim şablondadır (Assets\Reports\ContractPrint.xlsx, RCDATA
+  /// HV_CONTRACT_PRINT; değişirse Assets\HVReports.rc yeniden derlenir). Şablonun "Blocks" sayfasında her satır
+  /// türünün Block_... adlı bloğu, "Contract" sayfasında kâğıt ayarları vardır.
+  /// Etiketler: <#Ad> metin, <#Ad:n> sayı (sayı değilse metin), <#Ad:d> tarih.
+  TContractPrintLine = record
+    Block: string;
+    /// Bloktaki etiketlerin değerleri (JSON nesnesi)
+    Cells: string;
+    /// Bloğun ilk satırının yüksekliği (punto); 0 ise şablondaki
+    RowHeight: Double;
+  end;
+
+  TContractPrint = class
+  public
+    /// Sunucunun liste yanıtından satırları okur.
+    class function ReadLines(const AJson: string): TArray<TContractPrintLine>; static;
+    /// Kaydet penceresini açar: PDF ya da Excel. Önerilen ad eski çıktınınkidir ("Otel W26-27 ATK"). Kullanıcı
+    /// vazgeçerse '' döner.
+    class function AskFileName(const ALines: TArray<TContractPrintLine>): string; static;
+    /// Belgeyi yazar; türünü dosyanın uzantısı belirler. Arka plan thread'inden çağrılabilir.
+    class procedure SaveToFile(const ALines: TArray<TContractPrintLine>; const AFileName: string); static;
+  end;
+
+implementation
+
+uses
+  Winapi.Windows,
+  System.Classes,
+  System.DateUtils,
+  System.Generics.Collections,
+  System.StrUtils,
+  System.SysUtils,
+  Vcl.Dialogs,
+  VCL.FlexCel.Core,
+  FlexCel.XlsAdapter,
+  FlexCel.Render,
+  FlexCel.Pdf,
+  uJsonHelper;
+
+const
+  C_RESOURCE_TEMPLATE = 'HV_CONTRACT_PRINT';
+  C_SHEET_CONTRACT    = 'Contract';
+  C_SHEET_BLOCKS      = 'Blocks';
+  C_BLOCK_PREFIX      = 'Block_';
+  C_BLOCK_HEADER      = 'Header';
+  C_BLOCK_PAGE_BREAK  = 'PageBreak';
+  C_ANY_SHEET         = -1;
+  C_TAG_START         = '<#';
+  C_TAG_END           = '>';
+  C_TAG_KIND          = ':';
+  C_KIND_NUMBER       = 'n';
+  C_KIND_DATE         = 'd';
+  C_ROW_HEIGHT_UNIT   = 20;      // FlexCel satır yüksekliği: puntonun 1/20'si
+  C_EXTENSION_PDF     = 'pdf';
+  C_EXTENSION_EXCEL   = 'xlsx';
+  C_FILTER            = 'PDF document (*.pdf)|*.pdf|Excel workbook (*.xlsx)|*.xlsx';
+  C_FILTER_EXCEL      = 2;
+  C_DATE_LENGTH       = 10;      // yyyy-mm-dd
+  C_INVALID_CHARS     = '\/:*?"<>|';
+  // Altbilgi: solda operatörün, sağda otelin imza yetkilisi ve adı; sağ altta sayfa numarası
+  C_FOOTER            = '&L%s'#10'%s&R%s'#10'%s'#10'&P/&N';
+
+type
+  TPrintCell = record
+    Row: Integer;
+    Col: Integer;
+    XF: Integer;
+    Value: TCellValue;
+    /// Etiketli hücrenin metni; etiketi yoksa boştur
+    Tag: string;
+  end;
+
+  TPrintMerge = record
+    Top: Integer;
+    Left: Integer;
+    Bottom: Integer;
+    Right: Integer;
+  end;
+
+  /// Şablon bloğu; satırlar bloğun başından sayılır (ilk satır 0).
+  TPrintBlock = record
+    Heights: TArray<Integer>;
+    Cells: TArray<TPrintCell>;
+    Merges: TArray<TPrintMerge>;
+  end;
+
+  TPrintBlocks = TDictionary<string, TPrintBlock>;
+
+// Etkin sayfadaki (Blocks) bloğu okur.
+function ReadBlock(AXls: TXlsFile; const ARange: TXlsNamedRange): TPrintBlock;
+var
+  LBounds: TXlsCellRange;
+  LCell: TPrintCell;
+  LCol: Integer;
+  LMerge: TPrintMerge;
+  LRow: Integer;
+begin
+  Result := Default(TPrintBlock);
+  SetLength(Result.Heights, ARange.Bottom - ARange.Top + 1);
+  for LRow := ARange.Top to ARange.Bottom do
+  begin
+    Result.Heights[LRow - ARange.Top] := AXls.GetRowHeight(LRow);
+    for LCol := ARange.Left to ARange.Right do
+    begin
+      LCell       := Default(TPrintCell);
+      LCell.Row   := LRow - ARange.Top;
+      LCell.Col   := LCol;
+      LCell.Value := AXls.GetCellValue(LRow, LCol);
+      LCell.XF    := AXls.GetCellVisibleFormat(LRow, LCol);
+      if LCell.Value.IsString and string(LCell.Value.ToString).Contains(C_TAG_START) then
+        LCell.Tag := LCell.Value.ToString;
+      Result.Cells := Result.Cells + [LCell];
+
+      LBounds := AXls.CellMergedBounds(LRow, LCol);
+      if (LBounds.Top = LRow) and (LBounds.Left = LCol) and not LBounds.IsOneCell then
+      begin
+        LMerge.Top    := LCell.Row;
+        LMerge.Left   := LCol;
+        LMerge.Bottom := LBounds.Bottom - ARange.Top;
+        LMerge.Right  := LBounds.Right;
+        Result.Merges := Result.Merges + [LMerge];
+      end;
+    end;
+  end;
+end;
+
+// Çıktıda kullanılan blokları okur, sonra adlarını ve sayfalarını çalışma kitabından kaldırır. Hücre biçimleri kitapta
+// kalır. Etkin sayfa Contract olur.
+procedure TakeBlocks(AXls: TXlsFile; const ALines: TArray<TContractPrintLine>; ABlocks: TPrintBlocks);
+var
+  LIndex: Integer;
+  LLine: TContractPrintLine;
+begin
+  AXls.ActiveSheetByName := C_SHEET_BLOCKS;
+  for LLine in ALines do
+  begin
+    if (LLine.Block <> C_BLOCK_PAGE_BREAK) and not ABlocks.ContainsKey(LLine.Block) then
+      ABlocks.Add(LLine.Block, ReadBlock(AXls, AXls.GetNamedRange(C_BLOCK_PREFIX + LLine.Block, C_ANY_SHEET)));
+  end;
+  for LIndex := AXls.NamedRangeCount downto 1 do
+  begin
+    if AXls.GetNamedRange(LIndex).Name.StartsWith(C_BLOCK_PREFIX) then
+      AXls.DeleteNamedRange(LIndex);
+  end;
+  AXls.DeleteSheet(C_SHEET_BLOCKS);
+  AXls.ActiveSheetByName := C_SHEET_CONTRACT;
+end;
+
+// "<#Ad:n>" içinden adı ve türü ayırır; AStart etiketin metindeki yeridir. Etiket yoksa False.
+function FindTag(const AText: string; out AStart: Integer; out ALength: Integer; out AName: string;
+  out AKind: string): Boolean;
+var
+  LEnd: Integer;
+  LParts: TArray<string>;
+begin
+  AStart  := AText.IndexOf(C_TAG_START);
+  ALength := 0;
+  AName   := '';
+  AKind   := '';
+  Result  := False;
+  if AStart < 0 then
+    Exit;
+  LEnd := AText.IndexOf(C_TAG_END, AStart);
+  if LEnd > AStart then
+  begin
+    ALength := LEnd - AStart + 1;
+    LParts  := AText.Substring(AStart + Length(C_TAG_START), ALength - Length(C_TAG_START) - Length(C_TAG_END))
+      .Split([C_TAG_KIND]);
+    AName  := LParts[0];
+    if Length(LParts) > 1 then
+      AKind := LParts[1];
+    Result := True;
+  end;
+end;
+
+// Etiketli hücreyi yazar. Hücre tek etiketse değer kendi türüyle (sayı, tarih), değilse metnin içine yazılır.
+procedure WriteTag(AXls: TXlsFile; ARow: Integer; const ACell: TPrintCell; AValues: TJSONObject);
+var
+  LDate: TDateTime;
+  LKind: string;
+  LLength: Integer;
+  LName: string;
+  LNumber: Double;
+  LStart: Integer;
+  LText: string;
+  LValue: string;
+begin
+  LText := ACell.Tag;
+  LKind := '';
+  if FindTag(LText, LStart, LLength, LName, LKind) and (LLength = LText.Length) then
+    LText := TJsonHelper.Str(AValues, LName)
+  else
+  begin
+    LKind := '';
+    while FindTag(LText, LStart, LLength, LName, LValue) do
+      LText := LText.Remove(LStart, LLength).Insert(LStart, TJsonHelper.Str(AValues, LName));
+  end;
+
+  if LText = '' then
+    AXls.SetCellFormat(ARow, ACell.Col, ACell.XF)
+  else if (LKind = C_KIND_NUMBER) and TryStrToFloat(LText, LNumber, TFormatSettings.Invariant) then
+    AXls.SetCellValue(ARow, ACell.Col, LNumber, ACell.XF)
+  else if (LKind = C_KIND_DATE) and TryISO8601ToDate(Copy(LText, 1, C_DATE_LENGTH), LDate) then
+    AXls.SetCellValue(ARow, ACell.Col, LDate, ACell.XF)
+  else
+    AXls.SetCellValue(ARow, ACell.Col, LText, ACell.XF);
+end;
+
+procedure WriteBlock(AXls: TXlsFile; ATop: Integer; const ABlock: TPrintBlock; const ALine: TContractPrintLine);
+var
+  LCell: TPrintCell;
+  LMerge: TPrintMerge;
+  LRow: Integer;
+  LValues: TJSONValue;
+begin
+  LValues := TJSONObject.ParseJSONValue(ALine.Cells);
+  try
+    if not (LValues is TJSONObject) then
+      raise EArgumentException.CreateFmt('The print line "%s" has no valid cells.', [ALine.Block]);
+    for LRow := 0 to High(ABlock.Heights) do
+      AXls.SetRowHeight(ATop + LRow, ABlock.Heights[LRow]);
+    if ALine.RowHeight > 0 then
+      AXls.SetRowHeight(ATop, Round(ALine.RowHeight * C_ROW_HEIGHT_UNIT));
+    for LCell in ABlock.Cells do
+    begin
+      if LCell.Tag <> '' then
+        WriteTag(AXls, ATop + LCell.Row, LCell, TJSONObject(LValues))
+      else if LCell.Value.IsEmpty then
+        AXls.SetCellFormat(ATop + LCell.Row, LCell.Col, LCell.XF)
+      else
+        AXls.SetCellValue(ATop + LCell.Row, LCell.Col, LCell.Value, LCell.XF);
+    end;
+    for LMerge in ABlock.Merges do
+      AXls.MergeCells(ATop + LMerge.Top, LMerge.Left, ATop + LMerge.Bottom, LMerge.Right);
+  finally
+    LValues.Free;
+  end;
+end;
+
+// Başlık satırının değeri; altbilgi ve dosya adı oradan gelir.
+function HeaderValue(const ALines: TArray<TContractPrintLine>; const AName: string): string;
+var
+  LLine: TContractPrintLine;
+  LValues: TJSONValue;
+begin
+  Result := '';
+  for LLine in ALines do
+  begin
+    if LLine.Block = C_BLOCK_HEADER then
+    begin
+      LValues := TJSONObject.ParseJSONValue(LLine.Cells);
+      try
+        if LValues is TJSONObject then
+          Result := TJsonHelper.Str(TJSONObject(LValues), AName);
+      finally
+        LValues.Free;
+      end;
+    end;
+  end;
+end;
+
+// Altbilgide "&" biçim işaretidir; metindeki "&&" yazılır (Resort & Spa).
+function FooterValue(const ALines: TArray<TContractPrintLine>; const AName: string): string;
+begin
+  Result := HeaderValue(ALines, AName).Replace('&', '&&');
+end;
+
+procedure SavePdf(AXls: TXlsFile; const AFileName: string);
+var
+  LPdf: TFlexCelPdfExport;
+begin
+  LPdf := TFlexCelPdfExport.Create(AXls, True);
+  try
+    // Karşı tarafın bilgisayarında yazı tipi olmayabilir; onay işareti Wingdings 2'dir.
+    LPdf.FontEmbed := TFontEmbed.Embed;
+    LPdf.Export(AFileName);
+  finally
+    LPdf.Free;
+  end;
+end;
+
+class function TContractPrint.ReadLines(const AJson: string): TArray<TContractPrintLine>;
+var
+  LIndex: Integer;
+  LItem: TJSONValue;
+  LItems: TJSONValue;
+  LLine: TContractPrintLine;
+  LRoot: TJSONValue;
+begin
+  Result := nil;
+  LRoot  := TJSONObject.ParseJSONValue(AJson);
+  try
+    LItems := nil;
+    if LRoot is TJSONObject then
+      LItems := TJsonHelper.Find(TJSONObject(LRoot), 'items');
+    if LItems is TJSONArray then
+    begin
+      for LIndex := 0 to TJSONArray(LItems).Count - 1 do
+      begin
+        LItem := TJSONArray(LItems).Items[LIndex];
+        if LItem is TJSONObject then
+        begin
+          LLine.Block     := TJsonHelper.Str(TJSONObject(LItem), 'Block');
+          LLine.Cells     := TJsonHelper.Str(TJSONObject(LItem), 'Cells');
+          LLine.RowHeight := StrToFloatDef(TJsonHelper.Str(TJSONObject(LItem), 'RowHeight'), 0,
+            TFormatSettings.Invariant);
+          Result := Result + [LLine];
+        end;
+      end;
+    end;
+  finally
+    LRoot.Free;
+  end;
+end;
+
+class function TContractPrint.AskFileName(const ALines: TArray<TContractPrintLine>): string;
+var
+  LChar: Char;
+  LDialog: TSaveDialog;
+  LExtension: string;
+  LName: string;
+  LRevision: string;
+begin
+  Result    := '';
+  LName     := Format('%s %s %s', [HeaderValue(ALines, 'HotelName'), HeaderValue(ALines, 'SeasonCode'),
+    HeaderValue(ALines, 'OperatorCode')]);
+  LRevision := HeaderValue(ALines, 'RevisionNo');
+  if StrToIntDef(LRevision, 0) > 0 then
+    LName := LName + ' R' + LRevision;
+  for LChar in C_INVALID_CHARS do
+    LName := LName.Replace(LChar, '_');
+  LDialog := TSaveDialog.Create(nil);
+  try
+    LDialog.DefaultExt := C_EXTENSION_PDF;
+    LDialog.Filter     := C_FILTER;
+    LDialog.FileName   := Trim(LName);
+    LDialog.Options    := LDialog.Options + [ofOverwritePrompt, ofPathMustExist];
+    if LDialog.Execute then
+    begin
+      // Belgenin türü seçilen süzgeçtir; dosya adı onun uzantısıyla biter.
+      LExtension := '.' + C_EXTENSION_PDF;
+      if LDialog.FilterIndex = C_FILTER_EXCEL then
+        LExtension := '.' + C_EXTENSION_EXCEL;
+      Result := LDialog.FileName;
+      if MatchText(ExtractFileExt(Result), ['.' + C_EXTENSION_PDF, '.' + C_EXTENSION_EXCEL]) then
+        Result := ChangeFileExt(Result, '');
+      Result := Result + LExtension;
+    end;
+  finally
+    LDialog.Free;
+  end;
+end;
+
+class procedure TContractPrint.SaveToFile(const ALines: TArray<TContractPrintLine>; const AFileName: string);
+var
+  LBlock: TPrintBlock;
+  LBlocks: TPrintBlocks;
+  LLine: TContractPrintLine;
+  LRow: Integer;
+  LTemplate: TResourceStream;
+  LXls: TXlsFile;
+begin
+  LXls := TXlsFile.Create(True);
+  try
+    LTemplate := TResourceStream.Create(HInstance, C_RESOURCE_TEMPLATE, RT_RCDATA);
+    try
+      LXls.Open(LTemplate);
+    finally
+      LTemplate.Free;
+    end;
+    LBlocks := TPrintBlocks.Create;
+    try
+      TakeBlocks(LXls, ALines, LBlocks);
+      LRow := 1;
+      for LLine in ALines do
+      begin
+        if LLine.Block = C_BLOCK_PAGE_BREAK then
+          LXls.InsertHPageBreak(LRow - 1, True)
+        else
+        begin
+          LBlock := LBlocks[LLine.Block];
+          WriteBlock(LXls, LRow, LBlock, LLine);
+          Inc(LRow, Length(LBlock.Heights));
+        end;
+      end;
+    finally
+      LBlocks.Free;
+    end;
+    LXls.PageFooter := Format(C_FOOTER, [FooterValue(ALines, 'OperatorSigner'), FooterValue(ALines, 'OperatorName'),
+      FooterValue(ALines, 'HotelFooter'), FooterValue(ALines, 'HotelName')]);
+    if SameText(ExtractFileExt(AFileName), '.' + C_EXTENSION_EXCEL) then
+      LXls.Save(AFileName)
+    else
+      SavePdf(LXls, AFileName);
+  finally
+    LXls.Free;
+  end;
+end;
+
+end.

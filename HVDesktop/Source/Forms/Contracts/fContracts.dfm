@@ -235,13 +235,24 @@ object frmContracts: TfrmContracts
     object lblViewOnly: TLabel
       Left = 600
       Top = 9
-      Width = 580
+      Width = 470
       Height = 17
       Alignment = taRightJustify
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
       Visible = False
+    end
+    object btnPrint: TButton
+      Tag = 10184
+      Left = 1080
+      Top = 4
+      Width = 100
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Print'
+      TabOrder = 1
+      OnClick = btnPrintClick
     end
     object pgcDetails: TPageControl
       Left = 0

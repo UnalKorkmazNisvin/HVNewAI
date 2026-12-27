@@ -61,6 +61,7 @@ uses
   uEntityLookups in '..\HVDesktop\Source\Core\uEntityLookups.pas',
   uListFilters in '..\HVDesktop\Source\Core\uListFilters.pas',
   uScreenDefs in '..\HVDesktop\Source\Core\uScreenDefs.pas',
+  uContractPrint in '..\HVDesktop\Source\Forms\Contracts\uContractPrint.pas',
   uScreenDefsRepository in '..\HVApiServer\Source\Server\uScreenDefsRepository.pas',
   uMobileApiJson in '..\HVMobile\Source\Core\uMobileApiJson.pas',
   uMobileCatalog in '..\HVMobile\Source\Core\uMobileCatalog.pas',
@@ -92,6 +93,7 @@ uses
   TestLabelSets in 'Source\Desktop\TestLabelSets.pas',
   TestJsonHelper in 'Source\Desktop\TestJsonHelper.pas',
   TestDesignTokens in 'Source\Desktop\TestDesignTokens.pas',
+  TestContractPrint in 'Source\Desktop\TestContractPrint.pas',
   TestListLayouts in 'Source\Desktop\TestListLayouts.pas',
   TestShortcuts in 'Source\Desktop\TestShortcuts.pas',
   TestViewState in 'Source\Desktop\TestViewState.pas',
@@ -105,6 +107,9 @@ uses
   TestMobileApiJson in 'Source\Mobile\TestMobileApiJson.pas',
   TestMobileCatalog in 'Source\Mobile\TestMobileCatalog.pas',
   TestMobileIcons in 'Source\Mobile\TestMobileIcons.pas';
+
+// Kontrat çıktısının şablonu (uContractPrint)
+{$R '..\HVDesktop\Assets\HVReports.res'}
 
 const
   C_EXIT_ERRORS = 1;

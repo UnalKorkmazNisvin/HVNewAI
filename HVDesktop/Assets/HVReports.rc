@@ -1,0 +1,2 @@
+// Belge sablonlari (Excel). Sablon degisirse: brcc32 HVReports.rc
+HV_CONTRACT_PRINT RCDATA "Reports\\ContractPrint.xlsx"

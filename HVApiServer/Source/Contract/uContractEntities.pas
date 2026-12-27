@@ -27,7 +27,7 @@ const
 
   // Otel kontratları (Sql\093_contract_contracts.sql; form 10240, okumada 10239 da yeter). Alt tablolar @ContractID
   // süzgeciyle okunur. Kontrat girişi eski sistemdeyken (SystemParameters 'ContractEntryOpen' = 0) kayıt 422 döner.
-  C_ENTITIES: array[0..22] of TEntityInfo = (
+  C_ENTITIES: array[0..23] of TEntityInfo = (
     // Liste @View 1 ile seçim listelerini verir; CREATE ilk fiyatı ve varsayılan paylaşımları da ekler.
     (Name: 'contracts'; Schema: C_SCHEMA; ListProc: 'GetContractsList';
      ItemProc: 'GetContractsItem'; CrudProc: 'CrudContracts'; KeyParam: 'ContractID'),
@@ -89,6 +89,9 @@ const
      ItemProc: ''; CrudProc: ''; KeyParam: 'ContractID'),
     // Fiyat sorgusu (Sql\118_contract_price_query.sql). @View: seçim listeleri, teklifler, geceler, aksiyonlar.
     (Name: 'pricequeries'; Schema: C_SCHEMA; ListProc: 'GetPriceQueriesList';
+     ItemProc: ''; CrudProc: ''; KeyParam: 'ContractID'),
+    // Kontrat belgesinin satırları (Sql\119_contract_print.sql); belgeyi masaüstü yazar (uContractPrint).
+    (Name: 'contractprints'; Schema: C_SCHEMA; ListProc: 'GetContractPrintsList';
      ItemProc: ''; CrudProc: ''; KeyParam: 'ContractID'));
 
 class function TContractEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;

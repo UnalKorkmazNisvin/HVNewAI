@@ -43,6 +43,7 @@ type
   /// Copy Contract seçili kontrattan yeni taslak (fContractCopy; Sql\115), New Revision ona yeni bir fiyat revizyonu
   /// açar (fContractRevision; Sql\093); Deleted Contracts silineni geri alır (fDeletedContracts; Sql\116); Reports
   /// kontrat raporlarını, Price Query fiyat sorgusunu açar (fContractReports, Sql\117; fContractPriceQuery, Sql\118).
+  /// Print, seçili revizyonun kontrat belgesini PDF ya da Excel olarak yazar (uContractPrint, Sql\119).
   /// Bunların dışında ekran görüntüler: kontrat girişi
   /// geçişe kadar eski sistemdedir (karar 25.12.2026); sunucu da girişi, bu işler dahil,
   /// 'ContractEntryOpen' ile kapalı tutar. Web karşılığı: HVWeb\src\screens\contracts. Tag = FormID.
@@ -115,12 +116,14 @@ type
     tabCancellations: TTabSheet;
     grdCancellations: TDrawGrid;
     lblViewOnly: TLabel;
+    btnPrint: TButton;
     tmrSearch: TTimer;
     procedure btnCopyClick(Sender: TObject);
     procedure btnDeletedClick(Sender: TObject);
     procedure btnNextClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
     procedure btnPriceQueryClick(Sender: TObject);
+    procedure btnPrintClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
     procedure btnReportsClick(Sender: TObject);
     procedure btnRevisionClick(Sender: TObject);
@@ -211,6 +214,7 @@ type
     procedure LoadRates;
     procedure LoadRecord(AID: Integer);
     procedure LoadRoom;
+    procedure PrintContract(const AJson: string);
     function ReadItems(ARoot: TJSONValue; const AName: string): TContractItems;
     procedure RateSelected(Sender: TObject);
     procedure RetryList(Sender: TObject);
@@ -265,11 +269,13 @@ implementation
 
 uses
   Winapi.Windows,
+  Winapi.ShellAPI,
   System.Math,
   System.Threading,
   uApiClient,
   uAppContext,
   uAppTheme,
+  uContractPrint,
   uJsonHelper,
   uLocalizer,
   uNavPane,
@@ -286,6 +292,7 @@ const
   C_ENTITY_REVISIONS     = 'contractrevisions';
   C_ENTITY_SHARES        = 'contractshares';
   C_ENTITY_CANCELLATIONS = 'contractcancellations';
+  C_ENTITY_PRINTS        = 'contractprints';
   C_ENTITY_PERIODS       = 'contractperiods';
   C_ENTITY_ROOMS         = 'contractrooms';
   C_ENTITY_ROOM_PAXES    = 'contractroompaxes';
@@ -444,6 +451,7 @@ const
   C_CAP_SELLING          = 12387;   // Selling (Satış)
   C_CAP_PAYMENTS         = 14652;   // Payments (Ödemeler)
   C_CAP_REPORTS          = 10573;   // Reports (Raporlar)
+  C_CAP_PRINT            = 10184;   // Print (Yazdır)
   C_CAP_PREVIOUS         = 10191;   // Previous (Önceki)
   C_CAP_NEXT             = 10189;   // Next (Sonraki)
   C_CAP_LOADING          = 23713;   // Loading... (035)
@@ -633,6 +641,7 @@ begin
   btnDeleted.Caption       := TLocalizer.Text('Contracts.Deleted', 'Deleted Contracts');
   btnDeleted.Visible       := TUserGrants.Can(C_FORM_CONTRACT_ENTRY, gaDelete);
   btnReports.Caption       := TLocalizer.Caption(C_CAP_REPORTS, 'Reports');
+  btnPrint.Caption         := TLocalizer.Caption(C_CAP_PRINT, 'Print');
   btnPriceQuery.Caption    := TLocalizer.Text('Contracts.PriceQuery', 'Price Query');
   btnPrevious.Hint         := TLocalizer.Caption(C_CAP_PREVIOUS, 'Previous');
   btnNext.Hint             := TLocalizer.Caption(C_CAP_NEXT, 'Next');
@@ -826,6 +835,7 @@ begin
   btnRefresh.Enabled  := LIdle;
   btnCopy.Enabled     := LIdle and (FRecord <> nil);
   btnRevision.Enabled := btnCopy.Enabled;
+  btnPrint.Enabled    := btnCopy.Enabled;
   btnDeleted.Enabled  := LIdle;
   btnReports.Enabled  := LIdle and (Length(FChoices) > 0);
   btnPriceQuery.Enabled := btnReports.Enabled;
@@ -1284,6 +1294,60 @@ begin
   LContractID := TfrmContractPriceQuery.Execute(FChoices, LStart);
   if LContractID <> C_NO_ID then
     FindContract(LContractID);
+end;
+
+// Seçili kontratın belgesi: Revisions sekmesinde seçili revizyon yazdırılır (0 kontratın kendisidir).
+procedure TfrmContracts.btnPrintClick(Sender: TObject);
+var
+  LClient: THVApiClient;
+  LFilter: string;
+  LSelf: TfrmContracts;
+begin
+  if Busy or (FRecord = nil) then
+    Exit;
+  LFilter := Format('{"Language":"%s","ContractID":%d,"RevisionID":%d}', [TLocalizer.Language, FRecordID,
+    FRevisionGrid.CurrentID]);
+  LClient := TAppContext.Client;
+  LSelf   := Self;
+  ShowInfo(TLocalizer.Caption(C_CAP_LOADING, 'Loading...'));
+  RunRequest(
+    function: string
+    begin
+      Result := LClient.EntityList(C_ENTITY_PRINTS, LFilter);
+    end,
+    procedure(AJson: string; AError: string)
+    begin
+      LSelf.ShowInfo(AError);
+      if AError = '' then
+        LSelf.PrintContract(AJson);
+    end);
+end;
+
+// Belgeyi seçilen dosyaya yazar ve bilgisayardaki programıyla açar; yazıcıya oradan gönderilir.
+procedure TfrmContracts.PrintContract(const AJson: string);
+var
+  LFileName: string;
+  LLines: TArray<TContractPrintLine>;
+  LSelf: TfrmContracts;
+begin
+  LLines    := TContractPrint.ReadLines(AJson);
+  LFileName := TContractPrint.AskFileName(LLines);
+  if LFileName = '' then
+    Exit;
+  LSelf := Self;
+  ShowInfo(TLocalizer.Caption(C_CAP_LOADING, 'Loading...'));
+  RunRequest(
+    function: string
+    begin
+      TContractPrint.SaveToFile(LLines, LFileName);
+      Result := LFileName;
+    end,
+    procedure(APath: string; AError: string)
+    begin
+      LSelf.ShowInfo(AError);
+      if AError = '' then
+        ShellExecute(LSelf.Handle, 'open', PChar(APath), nil, nil, SW_SHOWNORMAL);
+    end);
 end;
 
 // Kontratı süzgeçlere takılmadan gösterir: liste onun numarasıyla aranır, okununca seçilir (ListLoaded).

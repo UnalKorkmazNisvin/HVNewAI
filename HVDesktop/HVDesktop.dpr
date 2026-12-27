@@ -102,6 +102,7 @@ uses
   fContractRevision in 'Source\Forms\Contracts\fContractRevision.pas' {frmContractRevision},
   fDeletedContracts in 'Source\Forms\Contracts\fDeletedContracts.pas' {frmDeletedContracts},
   uContractTexts in 'Source\Forms\Contracts\uContractTexts.pas',
+  uContractPrint in 'Source\Forms\Contracts\uContractPrint.pas',
   fContractReports in 'Source\Forms\Contracts\fContractReports.pas' {frmContractReports},
   fContractPriceQuery in 'Source\Forms\Contracts\fContractPriceQuery.pas' {frmContractPriceQuery},
   fChannelEdit in 'Source\Forms\Workspace\fChannelEdit.pas' {frmChannelEdit},
@@ -128,6 +129,8 @@ uses
 {$R 'Assets\HVImages.res'}
 // Arayüz sözlükleri (RCDATA HV_I18N_<DİL>); bkz. uLocalizer.pas
 {$R 'Assets\HVLang.res'}
+// Belge şablonları (RCDATA HV_CONTRACT_PRINT); bkz. uContractPrint.pas
+{$R 'Assets\HVReports.res'}
 
 begin
   Application.Initialize;
