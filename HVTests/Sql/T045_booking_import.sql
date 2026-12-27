@@ -8,6 +8,7 @@
      - Adet     : eskinin kapsamdaki her kaydı ya gelmiştir ya da gelmeme nedeni bellidir
      - Tutar    : gelen odaların tutarları tür ve dövize göre eskiyle kuruşuna aynıdır; dövizi belli olmayan tutarın
                  varsayılan dövizi kontratınkiyle aynıdır; gecelerin fiyatı ve dövizi tutar
+                 eskinin etkin her Keeps ve KeepsExtra satırı ya gelmiştir ya da gelmeme nedeni bellidir
      - Bilgi    : varsayılan dövizler, atlanan tutarlar, gelmeyen rezervasyonlar, kartı olmayan otel ve odalar
      - Ayrıntı  : gece, misafir ve uçuş sayıları tutar; satış tarihi kesinleşmiş her tutarın kuru vardır
      - Koruma   : yeni sistemde rezervasyon girişi açıkken aktarım çalışmaz
@@ -32,6 +33,24 @@ DECLARE @RatesTo     date = [system].[ExchangeRatesReadyTo]();
 DECLARE @Info        nvarchar(20) = N'information';
 DECLARE @Message     nvarchar(4000);
 
+/* ---------- Kopya kapaklar (128, BookingReplaced) burada bağımsız bulunur ---------- */
+SELECT B.[BookingID]
+INTO   #Replaced
+FROM   [HAPPYBOOKS].[books].[Bookings] AS B
+WHERE  B.[IsActive] = 1
+AND    B.[ArrivalDate] >= @FirstDate
+AND    B.[Voucher] <> ''
+AND    B.[BookingID] IN (SELECT K.[BookingID] FROM [HAPPYBOOKS].[books].[Keeps] AS K
+                         WHERE K.[IsActive] = 1 AND K.[Type] IN (101, 201))
+AND    B.[BookingID] NOT IN (SELECT H.[BookingID] FROM [HAPPYBOOKS].[books].[Hotels] AS H WHERE H.[IsActive] = 1)
+AND    B.[BookingID] NOT IN (SELECT F.[BookingID] FROM [HAPPYBOOKS].[books].[Flights] AS F WHERE F.[IsActive] = 1)
+AND    B.[BookingID] NOT IN (SELECT K.[BookingID] FROM [HAPPYBOOKS].[books].[KeepsExtra] AS K WHERE K.[IsActive] = 1)
+AND    EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Bookings] AS T
+               WHERE  T.[OperatorID] = B.[OperatorID] AND T.[Voucher] = B.[Voucher] AND T.[IsActive] = 1
+               AND    T.[BookingID] <> B.[BookingID]
+               AND    T.[BookingID] IN (SELECT H.[BookingID] FROM [HAPPYBOOKS].[books].[Hotels] AS H
+                                        WHERE H.[IsActive] = 1));
+
 /* ---------- Adet ---------- */
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Bookings were imported', N'> 0', CONVERT(nvarchar(20), COUNT(*)), IIF(COUNT(*) > 0, 1, 0)
@@ -55,6 +74,7 @@ AND    EXISTS (SELECT 1 FROM [system].[Commons] AS C WHERE C.[CommonID] = B.[Ser
 AND    B.[SoldDate] IS NOT NULL
 AND    B.[ArrivalDate] <= B.[DepartureDate]
 AND    B.[Status] BETWEEN 1 AND 4
+AND    NOT EXISTS (SELECT 1 FROM #Replaced AS X WHERE X.[BookingID] = B.[BookingID])
 AND    NOT EXISTS (SELECT 1 FROM [booking].[Bookings] AS T WHERE T.[BookingID] = B.[BookingID] AND T.[Active] = 1);
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
@@ -159,7 +179,22 @@ FROM  (SELECT K.[KeepsID] AS [AmountID], K.[Type] AS [TypeID], ISNULL(K.[Currenc
                       ON  K.[BookingID] = T.[BookingID]
                       AND K.[IsActive] = 1
        WHERE  T.[Active] = 1
-       AND    T.[BookingID] < @FirstNewID) AS X
+       AND    T.[BookingID] < @FirstNewID
+       UNION ALL
+       -- Truva'nın transfer ve handling tutarı; yalnızca KeepsExtra'da o tür yoksa gelir.
+       SELECT K.[KeepsID], K.[Type], ISNULL(K.[CurrencyID], 0),
+              CONVERT(decimal(19, 4), ISNULL(K.[AmountTotal], 0)), 0
+       FROM   [booking].[Bookings] AS T
+              INNER JOIN [HAPPYBOOKS].[books].[Keeps] AS K
+                      ON  K.[BookingID] = T.[BookingID]
+                      AND K.[IsActive] = 1
+                      AND K.[Type] IN (530, 590)
+       WHERE  T.[Active] = 1
+       AND    T.[BookingID] < @FirstNewID
+       AND    NOT EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[Hotels] AS H
+                          WHERE H.[HotelsID] = K.[HotelsID] AND H.[BookingID] = K.[BookingID] AND H.[IsActive] = 1)
+       AND    NOT EXISTS (SELECT 1 FROM [HAPPYBOOKS].[books].[KeepsExtra] AS E
+                          WHERE E.[BookingID] = K.[BookingID] AND E.[Type] = K.[Type] AND E.[IsActive] = 1)) AS X
        LEFT JOIN #Cards AS C
               ON C.[OldID] = X.[OldCurrencyID]
        LEFT JOIN [HAPPYCONTRACTS].[tscontract].[Contracts] AS N
@@ -202,6 +237,81 @@ FROM   [booking].[BookingAmounts] AS A
 WHERE  A.[Active] = 1
 AND    O.[CardID] IS NULL
 AND    O.[ContractCurrencyID] <> A.[CurrencyID];
+
+-- Eskinin kapsamdaki bütün etkin tutarları: gelmeyen her tutarın nedeni eski kayıtlardan bulunur.
+SELECT X.[BookingID], X.[TypeID], X.[Amount], C.[CurrencyID], IIF(A.[BookingAmountID] IS NULL, 0, 1) AS [IsHere],
+       CASE WHEN A.[BookingAmountID] IS NOT NULL THEN NULL
+            WHEN P.[BookingID] IS NOT NULL THEN N'copy of a booking of Truva'
+            WHEN T.[BookingID] IS NULL THEN N'booking not imported'
+            WHEN R.[BookingRoomID] IS NULL AND H.[HotelsID] IS NOT NULL THEN N'room not imported'
+            WHEN X.[TypeID] BETWEEN 310 AND 340 THEN N'excursion'
+            WHEN X.[TypeID] IN (530, 590) AND X.[IsExtra] = 0 AND E.[BookingID] IS NOT NULL
+                 THEN N'calculated again in this system'
+            WHEN X.[IsExtra] = 0 AND X.[TypeID] NOT IN (530, 590) AND H.[HotelsID] IS NULL
+                 THEN IIF(Q.[BookingID] IS NULL, N'room deleted, no other room', N'room replaced by another one')
+            WHEN C.[CurrencyID] IS NULL THEN N'no currency' END AS [Reason]
+INTO   #All
+FROM  (SELECT K.[KeepsID] AS [AmountID], 0 AS [IsExtra], K.[BookingID], K.[HotelsID], K.[Type] AS [TypeID],
+              K.[CurrencyID], CONVERT(decimal(19, 4), K.[AmountTotal]) AS [Amount]
+       FROM   [HAPPYBOOKS].[books].[Keeps] AS K
+       WHERE  K.[IsActive] = 1 AND K.[AmountTotal] <> 0
+       UNION ALL
+       SELECT @ExtraOffset + K.[KeepsExtraID], 1, K.[BookingID], 0, K.[Type], K.[CurrencyID],
+              CONVERT(decimal(19, 4), K.[AmountTotal])
+       FROM   [HAPPYBOOKS].[books].[KeepsExtra] AS K
+       WHERE  K.[IsActive] = 1 AND K.[AmountTotal] <> 0) AS X
+       INNER JOIN [HAPPYBOOKS].[books].[Bookings] AS B
+               ON  B.[BookingID] = X.[BookingID]
+               AND B.[IsActive] = 1
+               AND B.[ArrivalDate] >= @FirstDate
+       LEFT JOIN [booking].[Bookings] AS T
+              ON  T.[BookingID] = X.[BookingID]
+              AND T.[Active] = 1
+       LEFT JOIN #Replaced AS P
+              ON P.[BookingID] = X.[BookingID]
+       LEFT JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+              ON  H.[HotelsID] = X.[HotelsID]
+              AND H.[BookingID] = X.[BookingID]
+              AND H.[IsActive] = 1
+       LEFT JOIN [booking].[BookingRooms] AS R
+              ON  R.[BookingRoomID] = H.[HotelsID]
+              AND R.[Active] = 1
+       LEFT JOIN (SELECT DISTINCT Y.[BookingID] FROM [HAPPYBOOKS].[books].[Hotels] AS Y WHERE Y.[IsActive] = 1) AS Q
+              ON Q.[BookingID] = X.[BookingID]
+       LEFT JOIN (SELECT DISTINCT Y.[BookingID], Y.[Type] FROM [HAPPYBOOKS].[books].[KeepsExtra] AS Y
+                  WHERE Y.[IsActive] = 1) AS E
+              ON  E.[BookingID] = X.[BookingID]
+              AND E.[Type] = X.[TypeID]
+       LEFT JOIN #Cards AS C
+              ON C.[OldID] = X.[CurrencyID]
+       LEFT JOIN [booking].[BookingAmounts] AS A
+              ON  A.[BookingAmountID] = X.[AmountID]
+              AND A.[Active] = 1;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'A copy of a booking of Truva is not here', N'0', CONVERT(nvarchar(20), COUNT(*)), IIF(COUNT(*) = 0, 1, 0)
+FROM   #Replaced AS X
+       INNER JOIN [booking].[Bookings] AS T
+               ON  T.[BookingID] = X.[BookingID]
+               AND T.[Active] = 1;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'Every amount of the old system is here or has a reason', N'0 without a reason',
+       CONCAT(ISNULL(SUM(IIF(L.[IsHere] = 0 AND L.[Reason] IS NULL, 1, 0)), 0), N' without a reason',
+              N', e.g. booking ' + CONVERT(nvarchar(20), MAX(IIF(L.[IsHere] = 0 AND L.[Reason] IS NULL,
+                                                                L.[BookingID], NULL)))),
+       IIF(ISNULL(SUM(IIF(L.[IsHere] = 0 AND L.[Reason] IS NULL, 1, 0)), 0) = 0, 1, 0)
+FROM   #All AS L;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT CONCAT(N'Type ', L.[TypeID], N' not imported: ', L.[Reason]), @Info,
+       CONCAT(COUNT(*), N' amounts of ', COUNT(DISTINCT L.[BookingID]), N' bookings, total ', SUM(L.[Amount]), N' ',
+              ISNULL(F.[FinancialCode], N'?')), 1
+FROM   #All AS L
+       LEFT JOIN [system].[Financials] AS F
+              ON F.[FinancialID] = L.[CurrencyID]
+WHERE  L.[Reason] IS NOT NULL
+GROUP BY L.[TypeID], L.[Reason], F.[FinancialCode];
 
 -- Gecenin fiyatı: eskinin dövizi belli son satırı. Odanın tarihleri dışındaki günler gelmez.
 WITH [OldNights] AS
@@ -324,6 +434,7 @@ FROM  (SELECT CASE WHEN B.[ServiceID] = @PasTransfer AND P.[CompanyID] IS NULL
                    WHEN B.[ServiceID] <> @PasTransfer AND O.[OperatorID] IS NULL
                         THEN CONCAT(N'operator ', B.[OperatorID], N' has no card')
                    WHEN C.[CommonID] IS NULL THEN CONCAT(N'service ', B.[ServiceID], N' is not defined')
+                   WHEN X.[BookingID] IS NOT NULL THEN N'copy of a booking of Truva'
                    ELSE N'dates or status are not valid' END AS [Reason]
        FROM   [HAPPYBOOKS].[books].[Bookings] AS B
               LEFT JOIN [common].[Operators] AS O
@@ -332,6 +443,8 @@ FROM  (SELECT CASE WHEN B.[ServiceID] = @PasTransfer AND P.[CompanyID] IS NULL
                      ON P.[CompanyID] = B.[OperatorID]
               LEFT JOIN [system].[Commons] AS C
                      ON C.[CommonID] = B.[ServiceID]
+              LEFT JOIN #Replaced AS X
+                     ON X.[BookingID] = B.[BookingID]
        WHERE  B.[IsActive] = 1
        AND    B.[ArrivalDate] >= @FirstDate
        AND    NOT EXISTS (SELECT 1 FROM [booking].[Bookings] AS T
