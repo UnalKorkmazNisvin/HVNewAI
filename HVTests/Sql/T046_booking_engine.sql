@@ -19,7 +19,7 @@ SET LOCK_TIMEOUT 10000;
 GO
 
 DROP TABLE IF EXISTS #Ctx, #Diffs;
-DROP PROCEDURE IF EXISTS #Setup, #Save, #Check, #Sold, #Shift;
+DROP PROCEDURE IF EXISTS #Setup, #Save, #Check, #Sold, #Shift, #Near;
 GO
 EXECUTE sys.sp_set_session_context N'T046', 0;
 CREATE TABLE #Ctx ([HotelID] int, [RoomA] int, [RoomB] int, [OperatorID] int, [OtherID] int, [PoolID] int,
@@ -193,6 +193,22 @@ BEGIN
                AND R.[BookingID] = @BookingID;
     UPDATE [booking].[BookingRooms] SET [ArrivalDate] = DATEADD(DAY, @Move, [ArrivalDate]),
            [DepartureDate] = DATEADD(DAY, @Move, [DepartureDate]) WHERE [BookingID] = @BookingID;
+END
+GO
+
+/* İsteği bugünden 5 gün sonraya alır ve o günlere release'i 10 gün olan kontenjan açar: release bugüne göre bakılır. */
+CREATE PROCEDURE #Near (@BookingID int)
+AS
+BEGIN
+    EXECUTE #Shift @BookingID, 5;
+    INSERT INTO [contract].[Allotments] ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Allotment],
+                                         [ReleaseDays])
+    SELECT R.[HotelID], O.[ID], N.[StayDate], C.[SellID], R.[RoomID], 5, IIF(O.[ID] = 0, 10, 0)
+    FROM   [booking].[BookingRooms] AS R
+           INNER JOIN [booking].[BookingRoomNights] AS N ON N.[BookingRoomID] = R.[BookingRoomID]
+           CROSS JOIN #Ctx AS C
+           CROSS APPLY (VALUES (0), (C.[OperatorID])) AS O ([ID])
+    WHERE  R.[BookingID] = @BookingID;
 END
 GO
 
@@ -409,6 +425,53 @@ SELECT @A = CONCAT(@E, [Status]) FROM [booking].[Bookings] WHERE [BookingID] = @
 EXECUTE #Check N'The request is confirmed when there is a room', N'1', @A;
 EXECUTE #Sold N'The confirmed request takes the room', 'B', '20350510', N'1/1/1';
 
+-- Kesine dönen istekte ve geri açılan odada release / minimum konaklama; gerekçeyle aşılır
+DECLARE @Limit int;
+EXECUTE #Save N'{{head},"voucher":"T046-L","status":2,
+    "rooms":[{{A},"arrivalDate":"2035-07-20","departureDate":"2035-07-22","adult":2}]}',
+        @Limit OUTPUT, @Error = @E OUTPUT;
+EXECUTE #Near @Limit;
+SELECT @V = CONVERT(bigint, [Version]) FROM [booking].[Bookings] WHERE [BookingID] = @Limit;
+EXECUTE #Save N'{"status":1,"overrideReason":"late"}', @Limit, @V, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@E, B.[Status], N' ', C.[Notes], N' ', JSON_VALUE(C.[Details], '$.state'))
+FROM   [booking].[Bookings] AS B
+       INNER JOIN [booking].[BookingChanges] AS C ON C.[BookingID] = B.[BookingID] AND C.[ChangeType] = 'Overbooked'
+WHERE  B.[BookingID] = @Limit;
+EXECUTE #Check N'A request inside the release days is confirmed only with a reason', N'1 late 7', @A;
+DECLARE @Near date = (SELECT MIN([ArrivalDate]) FROM [booking].[BookingRooms] WHERE [BookingID] = @Limit);
+EXECUTE #Sold N'It takes the room', 'A', @Near, N'1/1/0';
+UPDATE A SET [ReleaseDays] = 0, [MinStay] = IIF(A.[OperatorID] = 0, 0, 3) FROM [contract].[Allotments] AS A
+       INNER JOIN #Ctx AS C ON C.[HotelID] = A.[HotelID] AND C.[SellID] = A.[ContractID] AND C.[RoomA] = A.[RoomID]
+WHERE  A.[StayDate] = @Near;
+SELECT @V = CONVERT(bigint, [Version]) FROM [booking].[Bookings] WHERE [BookingID] = @Limit;
+EXECUTE [booking].[CancelBooking] @BookingID = @Limit, @RowVersion = @V, @ReasonID = 14954, @UserId = @U,
+        @UserTerminal = 'T046', @IsQuiet = 1;
+SELECT @V = CONVERT(bigint, [Version]) FROM [booking].[Bookings] WHERE [BookingID] = @Limit;
+EXECUTE [booking].[ReopenBooking] @BookingID = @Limit, @RowVersion = @V, @ReasonID = 14954, @OverrideReason = N'short',
+        @UserId = @U, @UserTerminal = 'T046', @IsQuiet = 1;
+SELECT @A = COUNT(*) FROM [booking].[BookingChanges] WHERE [BookingID] = @Limit AND [ChangeType] = 'Overbooked'
+        AND [Notes] = N'short';
+EXECUTE #Check N'A room below the minimum stay is reopened only with a reason', N'1', @A;
+
+-- Kuru alınmayan döviz: satış durmaz, tutarın kuru boş kalır ve sayılır
+UPDATE [system].[SystemParameters]   -- yarından başlayınca eksik bülten yoktur
+SET [IntValue] = CONVERT(int, CONVERT(char(8), DATEADD(DAY, 1, SYSDATETIME()), 112)) WHERE [Code] = 'ExchangeRatesFrom';
+DECLARE @NoRate int, @Currency int = (SELECT MIN(F.[FinancialID]) FROM [system].[Financials] AS F
+        WHERE F.[FinancialType] = 1132 AND F.[FinancialID] NOT IN (30154, 30059));
+DELETE FROM [system].[ExchangeRates] WHERE [CurrencyID] = @Currency;
+SET @Doc = CONCAT(N'{{head},"rooms":[{{A},"arrivalDate":"2035-07-25","departureDate":"2035-07-26","adult":2,
+    "sellingAmount":10,"sellingCurrencyID":', @Currency, N'}]}');
+EXECUTE #Save @Doc, @NoRate OUTPUT, @Error = @E OUTPUT;
+DECLARE @Rates TABLE ([Filled] int, [Missing] int);
+INSERT INTO @Rates EXECUTE [booking].[FillBookingRates];
+SELECT @A = CONCAT(@E, COUNT(*), N'/', COUNT(A.[ExchangeRate]), N' ', (SELECT IIF([Missing] >= 1, N'yes', N'no')
+        FROM @Rates))
+FROM   [booking].[BookingAmounts] AS A WHERE A.[BookingID] = @NoRate AND A.[TypeID] = 201;
+EXECUTE #Check N'A currency without rates does not stop the sale and is reported', N'1/0 yes', @A;
+
+SET @A = IIF(OBJECT_DEFINITION(OBJECT_ID(N'[contract].[ImportOldAllotments]')) LIKE N'%BookingEntryOpen%', N'1', N'0');
+EXECUTE #Check N'The allotment import (108) is closed while bookings are entered here', N'1', @A;
+
 -- İki oda isteyen API kaydı: ilkine yer var, ikincisine yok; hiçbiri düşmez
 EXECUTE #Save N'{{head},"voucher":"T046-2R",
     "rooms":[{{A},"arrivalDate":"2035-05-10","departureDate":"2035-05-12","adult":2},
@@ -457,7 +520,7 @@ EXECUTE #Check N'A full night is refused by the update itself', N'0', @A;
 CREATE TABLE #Diffs ([HotelID] int, [OperatorID] int, [StayDate] date, [ContractID] int, [RoomID] int,
         [Allotment] smallint,
                      [Sold] smallint, [Booked] smallint, [IsFixed] bit);
-DECLARE @Hotel int = (SELECT [HotelID] FROM #Ctx);
+DECLARE @Hotel int = ISNULL((SELECT [HotelID] FROM #Ctx), -1);   -- NULL bütün otelleri denetlerdi
 INSERT INTO #Diffs EXECUTE [booking].[CompareAllotments] @HotelID = @Hotel, @From = '20350101';
 SELECT @A = COUNT(*) FROM #Diffs;
 EXECUTE #Check N'After all of these the allotments equal the bookings', N'0', @A;
@@ -478,7 +541,7 @@ DECLARE @Refused TABLE ([No] int IDENTITY(1, 1) PRIMARY KEY, [Test] nvarchar(200
 DECLARE @R nvarchar(200) = N'"rooms":[{{B},"arrivalDate":"2035-05-10","departureDate":"2035-05-12","adult":2';
 INSERT INTO @Refused ([Test], [Document], [Kind], [Expected])
 -- [Kind]: 0 yeni, 1 değişiklik, 2 API, 3 giriş kapalı, 4 yetkisiz, 5 ikinci kayıt, 6 başka anahtar, 7 eski sürüm,
--- 8 muhasebeleşmiş
+-- 8 muhasebeleşmiş, 9 release içinde kalan isteği kesinleştirme, 10 kısa konaklamayı geri açma
 VALUES (N'Entry is closed', N'{{head},' + @R + N'}]}', 3, N'50422'),
        (N'A user without a grant', N'{{head},' + @R + N'}]}', 4, N'50403'),
        (N'The last room is sold twice by hand', N'{{head},' + @R + N'}]}', 5, N'50422'),
@@ -489,6 +552,8 @@ VALUES (N'Entry is closed', N'{{head},' + @R + N'}]}', 3, N'50422'),
            N'50403'),
        (N'An API key cannot open the booking of another operator', N'{"agentID":1}', 6, N'50404'),
        (N'An old version is refused', N'{"agentID":1}', 7, N'50409'),
+       (N'A request inside the release days cannot be confirmed', N'{"status":1}', 9, N'50422'),
+       (N'A room below the minimum stay cannot be reopened', N'', 10, N'50422'),
        (N'New dates need a reason', N'{"rooms":[{"bookingRoomID":{room},"departureDate":"2035-05-13"}]}', 1, N'50400'),
        (N'A room in accounting cannot change',
            N'{"reasonID":14954,"rooms":[{"bookingRoomID":{room},"departureDate":"2035-05-13"}]}',
@@ -515,7 +580,7 @@ BEGIN
     FROM   @Refused WHERE [No] = @No;
     BEGIN TRANSACTION;
     EXECUTE #Setup;
-    IF @Kind IN (1, 5, 6, 7, 8)
+    IF @Kind IN (1, 5, 6, 7, 8, 9, 10)
     BEGIN
         EXECUTE #Save N'{{head},"voucher":"T046-X",
     "rooms":[{{B},"arrivalDate":"2035-05-10","departureDate":"2035-05-12","adult":2}]}',
@@ -529,9 +594,34 @@ BEGIN
     IF @Kind = 6 UPDATE #Ctx SET [ApiKeyID] = [OtherKeyID];
     IF @Kind = 7 SET @V = @V - 1;
     IF @Kind = 8 UPDATE [booking].[BookingAmounts] SET [AccountingID] = 1 WHERE [BookingID] = @B;
+    IF @Kind = 9
+    BEGIN
+        EXECUTE #Save N'{"status":2}', @B, @V, @Error = @E OUTPUT;
+        EXECUTE #Near @B;
+    END;
+    IF @Kind = 10
+    BEGIN
+        SET @User = (SELECT [UserId] FROM #Ctx);
+        EXECUTE [booking].[CancelBooking] @BookingID = @B, @RowVersion = @V, @ReasonID = 14954, @UserId = @User,
+                @UserTerminal = 'T046', @IsQuiet = 1;
+        UPDATE A SET [MinStay] = 3 FROM [contract].[Allotments] AS A
+               INNER JOIN #Ctx AS C ON C.[HotelID] = A.[HotelID] AND C.[SellID] = A.[ContractID];
+    END;
+    IF @Kind IN (9, 10) SELECT @V = CONVERT(bigint, [Version]) FROM [booking].[Bookings] WHERE [BookingID] = @B;
     SET @N = IIF(@Kind = 5, NULL, @B);
     SET @IsApi = IIF(@Kind IN (2, 6), 1, 0);
-    EXECUTE #Save @Doc, @N, @V, @IsApi, @E OUTPUT, @User;
+    IF @Kind = 10
+    BEGIN
+        BEGIN TRY
+            EXECUTE [booking].[ReopenBooking] @BookingID = @B, @RowVersion = @V, @ReasonID = 14954, @UserId = @User,
+                    @UserTerminal = 'T046', @IsQuiet = 1;
+        END TRY
+        BEGIN CATCH
+            SET @E = CONCAT(ERROR_NUMBER(), N'');
+        END CATCH;
+    END
+    ELSE
+        EXECUTE #Save @Doc, @N, @V, @IsApi, @E OUTPUT, @User;
     SET @E = LEFT(@E, 5);
     EXECUTE #Check @Test, @Expected, @E;
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
@@ -554,7 +644,7 @@ FROM   @Results
 ORDER BY [TestNo];
 
 SET @Failed = (SELECT COUNT(*) FROM @Results WHERE [Expected] <> [Actual]);
-IF @Failed > 0 OR @Count <> 65
+IF @Failed > 0 OR @Count <> 72
     RAISERROR(N'T046: %d of %d tests failed.', 16, 1, @Failed, @Count);
 ELSE
     PRINT CONCAT(N'T046: all ', @Count, N' tests passed.');

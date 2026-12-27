@@ -123,7 +123,16 @@ IF OBJECT_ID(N'[booking].[BookingChanges]', N'U') IS NULL
     );
 GO
 
--- Oda satışının vergileri (%). VARSAYIM: eski sistemde 06.2026'dan beri yazılan satırların %99'undan fazlası böyledir.
+-- Kuru boş kalan tutarlar: [FillBookingRates] (130) bütün tabloyu okumasın.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes AS I
+               WHERE  I.[object_id] = OBJECT_ID(N'[booking].[BookingAmounts]')
+               AND    I.[name] = N'IX_booking_BookingAmounts_NoRate')
+    CREATE INDEX [IX_booking_BookingAmounts_NoRate] ON [booking].[BookingAmounts] ([BookingID], [BookingRoomID])
+        INCLUDE ([CurrencyID], [ExchangeRate], [Active])
+        WHERE [ExchangeRate] IS NULL AND [Active] = 1;
+GO
+
+-- Oda satışının vergileri (%): eski sistemde 2026 satışlarının en az %99,79'u böyledir.
 INSERT INTO [system].[SystemParameters] ([Code], [IntValue], [Notes])
 SELECT V.[Code], V.[IntValue], V.[Notes]
 FROM  (VALUES ('BookingVATRate', 10, N'VAT % of the room prices of bookings'),

@@ -11,7 +11,8 @@
    [booking].[ExpireOptions]      süresi dolan opsiyonları bırakır (servis görevi; birkaç dakikada bir)
    [booking].[FillBookingRates]   kuru boş kalmış tutarları doldurur (servis görevi; bültenler okunduktan sonra)
    [booking].[CompareAllotments]  Sold ile rezervasyonları karşılaştırır (gece denetimi); @Apply = 1 düzeltir
-   İç yordam ve fonksiyonlar: RequireBookingAccess, MoveAllotments, PriceBookingRooms, RoomPenalties, StayAge
+   İç yordam ve fonksiyonlar: RequireBookingAccess, LockBookingHotels, MoveAllotments, PriceBookingRooms, ArrivalLimits,
+                             RoomPenalties, StayAge
 
    Yetki    : @UserId ile 10294 formunda Create / Update; kontenjan aşımı Supervisor ister. @ApiKeyID doluysa (operatör
               anahtarı, 114) form yetkisi aranmaz; anahtar yalnızca kendi operatörünün kaydına erişir.
@@ -22,9 +23,14 @@
               kontratın genel satırı ile operatörün satırı ikisi de izin vermelidir. Aynı havuzdaki operatörlerin
               satırları da artar (107), denetimleri aranmaz. Yalnızca konaklanan geceler sayılır.
               Yetmezse: başka kanaldan gelen yeni kayıt İstek olur; elle kayıt ve her değişiklik 422 ile reddedilir.
-              Elle kayıtta overrideReason yazan yetkili aşabilir (BookingChanges: Overbooked).
+              Elle kayıtta overrideReason yazan yetkili aşabilir (BookingChanges: Overbooked). İstekten kesine dönen ve
+              geri açılan odada giriş gününün release ve minimum konaklama kuralı da aranır.
+   Kilit    : rezervasyon satırı, sonra otel ([LockBookingHotels]), en son kontenjan satırları.
    Kur      : satış gününün kuru, o güne kadarki bültenlerin hepsi okunmuşsa yazılır (ExchangeRatesReadyTo); yoksa boş
-              kalır ve [FillBookingRates] doldurur.
+              kalır ve [FillBookingRates] doldurur. Bültenler tamken de boş kalabilir: tutarın dövizi kur listesinde
+              değilse (126 RateCurrencies: etkin ve operasyonel dövizler) ya da son 15 günde bülteni yoksa. Satış
+              durdurulmaz; odada NoExchangeRate uyarısı döner, tutar EUR toplamına girmez, [FillBookingRates] onu
+              Missing olarak sayar. Döviz etkinleştirilince eski bültenler okunur ve kur kendiliğinden dolar.
    Tekrar   : aynı operatörün aynı voucher'ı ikinci kez gelirse kayıt açılmaz, ilk kaydın sonucu döner (IsExisting = 1).
               İptal edilmiş kaydın voucher'ı yeniden kullanılabilir.
    Muhasebe : AccountingID > 0 olan tutarın odası değiştirilemez, iptal edilemez.
@@ -225,6 +231,8 @@ GO
 
 /* Gece denetimi ve geçişteki kontenjan sayımı. @From'dan (boşsa bugün) sonraki günlerde satırların Sold'u ile kesin ve
    opsiyon odaların sayısını karşılaştırır; farklı satırlar döner. Odanın kontratı gecede yazılı kontrattır.
+   Oteli tek tek, satış kilidini alarak denetler; giriş açıkken de çalıştırılabilir. 15 saniye kilitlenemeyen otel
+   atlanır ve sonda 409 döner; diğerleri işlenmiştir.
    @Apply 1: Sold'u rezervasyonlara eşitler ve gecelere düştükleri kontratı yazar. Geçişte son aktarımdan sonra, giriş
    açılmadan ÖNCE bir kez çalıştırılmalıdır; çalıştırılmazsa eskiden gelen odanın iptali kontenjanı bırakmaz. */
 CREATE OR ALTER PROCEDURE [booking].[CompareAllotments]
@@ -238,117 +246,238 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+    DECLARE @LastHotelID int = 0, @Resource nvarchar(255), @Result int, @No int, @LastNo int, @Rows int;
+    DECLARE @Owner varchar(32) = IIF(@@TRANCOUNT = 0, 'Session', 'Transaction');
+    DECLARE @IsLocked bit = 0, @Busy int = 0, @Message nvarchar(400);
+
     SET @From = ISNULL(@From, CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC'
                                              AT TIME ZONE 'Turkey Standard Time'));
 
     CREATE TABLE #AllotmentDiffs
     (
+        [No] int IDENTITY(1, 1) NOT NULL PRIMARY KEY CLUSTERED,
         [HotelID] int NOT NULL, [OperatorID] int NOT NULL, [StayDate] date NOT NULL, [ContractID] int NOT NULL,
-        [RoomID] int NOT NULL, [Allotment] smallint NULL, [Sold] smallint NULL, [Booked] smallint NOT NULL,
-        PRIMARY KEY CLUSTERED ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID])
+        [RoomID] int NOT NULL, [Allotment] smallint NULL, [Sold] smallint NULL, [Booked] smallint NOT NULL
+    );
+    CREATE TABLE #BookedNights
+    (
+        [BookingRoomID] int NOT NULL, [StayDate] date NOT NULL, [OperatorID] int NOT NULL, [RoomID] int NOT NULL,
+        [ContractID] int NOT NULL, [IsKnown] bit NOT NULL, PRIMARY KEY CLUSTERED ([BookingRoomID], [StayDate])
+    );
+    CREATE TABLE #BookedPools
+    (
+        [ContractID] int NOT NULL, [RoomID] int NOT NULL, [OperatorID] int NOT NULL, [PoolMemberID] int NOT NULL,
+        PRIMARY KEY CLUSTERED ([ContractID], [RoomID], [OperatorID], [PoolMemberID])
+    );
+    CREATE TABLE #Booked
+    (
+        [OperatorID] int NOT NULL, [StayDate] date NOT NULL, [ContractID] int NOT NULL, [RoomID] int NOT NULL,
+        [Booked] int NOT NULL, PRIMARY KEY CLUSTERED ([OperatorID], [StayDate], [ContractID], [RoomID])
     );
 
+    SELECT H.[HotelID]
+    INTO   #Hotels
+    FROM  (SELECT C.[HotelID] FROM [contract].[Contracts] AS C
+           UNION
+           SELECT R.[HotelID] FROM [booking].[BookingRooms] AS R WHERE R.[DepartureDate] > @From) AS H
+    WHERE  H.[HotelID] = ISNULL(@HotelID, H.[HotelID]);
+    CREATE UNIQUE CLUSTERED INDEX [IX_Hotels] ON #Hotels ([HotelID]);
+
     BEGIN TRY
-        BEGIN TRANSACTION;
+        SET @LastHotelID = (SELECT MIN(H.[HotelID]) FROM #Hotels AS H);
 
-        SELECT N.[BookingRoomID], N.[StayDate], R.[HotelID], B.[OperatorID], R.[RoomID],
-               ISNULL(N.[AllotmentContractID], V.[ContractID]) AS [ContractID]
-        INTO   #BookedNights
-        FROM   [booking].[BookingRoomNights] AS N
-               INNER JOIN [booking].[BookingRooms] AS R
-                       ON  R.[BookingRoomID] = N.[BookingRoomID]
-                       AND R.[Active] = 1
-                       AND R.[Status] IN (1, 5)
-               INNER JOIN [booking].[Bookings] AS B
-                       ON  B.[BookingID] = R.[BookingID]
-                       AND B.[Active] = 1
-                       AND B.[OperatorID] IS NOT NULL
-               LEFT JOIN [contract].[ContractRevisions] AS V
-                      ON V.[RevisionID] = N.[SellingRevisionID]
-        WHERE  N.[StayDate] >= @From
-        AND    (@HotelID IS NULL OR R.[HotelID] = @HotelID)
-        AND    ISNULL(N.[AllotmentContractID], V.[ContractID]) IS NOT NULL;
-
-        SELECT S.[ContractID], S.[RoomID], S.[OperatorID], P.[OperatorID] AS [PoolMemberID]
-        INTO   #BookedPools
-        FROM  (SELECT DISTINCT X.[ContractID] FROM #BookedNights AS X) AS C
-               CROSS APPLY [contract].[AllotmentOperators](C.[ContractID]) AS O
-               CROSS APPLY (SELECT C.[ContractID], O.[RoomID], O.[OperatorID], O.[PoolOperatorID]) AS S
-               INNER JOIN [contract].[ContractRoomShares] AS P
-                       ON  P.[ContractID] = S.[ContractID]
-                       AND P.[RoomID] = S.[RoomID]
-                       AND ISNULL(P.[PoolOperatorID], P.[OperatorID]) = S.[PoolOperatorID]
-                       AND P.[OperatorID] <> S.[OperatorID]
-                       AND P.[Active] = 1;
-
-        SELECT N.[HotelID], O.[OperatorID], N.[StayDate], N.[ContractID], N.[RoomID], COUNT(*) AS [Booked]
-        INTO   #Booked
-        FROM   #BookedNights AS N
-               CROSS APPLY (SELECT 0 AS [OperatorID]
-                            UNION ALL
-                            SELECT N.[OperatorID]
-                            UNION ALL
-                            SELECT P.[PoolMemberID]
-                            FROM   #BookedPools AS P
-                            WHERE  P.[ContractID] = N.[ContractID]
-                            AND    P.[RoomID] = N.[RoomID]
-                            AND    P.[OperatorID] = N.[OperatorID]) AS O
-        GROUP BY N.[HotelID], O.[OperatorID], N.[StayDate], N.[ContractID], N.[RoomID];
-        CREATE UNIQUE CLUSTERED INDEX [IX_Booked]
-            ON #Booked ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID]);
-
-        INSERT INTO #AllotmentDiffs ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Allotment], [Sold],
-                                     [Booked])
-        SELECT ISNULL(A.[HotelID], B.[HotelID]), ISNULL(A.[OperatorID], B.[OperatorID]),
-               ISNULL(A.[StayDate], B.[StayDate]), ISNULL(A.[ContractID], B.[ContractID]),
-               ISNULL(A.[RoomID], B.[RoomID]), A.[Allotment], A.[Sold], ISNULL(B.[Booked], 0)
-        FROM  (SELECT X.[HotelID], X.[OperatorID], X.[StayDate], X.[ContractID], X.[RoomID], X.[Allotment], X.[Sold]
-               FROM   [contract].[Allotments] AS X
-               WHERE  X.[StayDate] >= @From
-               AND    (@HotelID IS NULL OR X.[HotelID] = @HotelID)) AS A
-               FULL JOIN #Booked AS B
-                       ON  B.[HotelID] = A.[HotelID]
-                       AND B.[OperatorID] = A.[OperatorID]
-                       AND B.[StayDate] = A.[StayDate]
-                       AND B.[ContractID] = A.[ContractID]
-                       AND B.[RoomID] = A.[RoomID]
-        WHERE  ISNULL(A.[Sold], -1) <> ISNULL(B.[Booked], 0);
-
-        IF @Apply = 1
+        -- Otel sayısı kadar: her otel kendi kısa transaction'ında, satışları kısa süre durdurularak denetlenir.
+        WHILE @LastHotelID IS NOT NULL
         BEGIN
-            UPDATE A
-            SET    [Sold] = D.[Booked]
-            FROM   #AllotmentDiffs AS D
-                   INNER JOIN [contract].[Allotments] AS A
-                           ON  A.[HotelID] = D.[HotelID]
-                           AND A.[OperatorID] = D.[OperatorID]
-                           AND A.[StayDate] = D.[StayDate]
-                           AND A.[ContractID] = D.[ContractID]
-                           AND A.[RoomID] = D.[RoomID];
+            -- Kilit transaction'dan önce alınır: beklerken değişen kayıt, transaction'dan yeni sayılmasın (13535).
+            SET @Resource = CONCAT(N'contract.hotel.', @LastHotelID);
+            EXECUTE @Result = sys.sp_getapplock @Resource = @Resource, @LockMode = 'Exclusive', @LockOwner = @Owner,
+                                                @LockTimeout = 15000;
+            IF @Result < 0
+                SET @Busy += 1;
+            ELSE
+            BEGIN
+                SET @IsLocked = 1;
+                SET @LastNo = ISNULL((SELECT MAX(D.[No]) FROM #AllotmentDiffs AS D), 0);
+                TRUNCATE TABLE #BookedNights;
+                TRUNCATE TABLE #BookedPools;
+                TRUNCATE TABLE #Booked;
 
-            UPDATE N
-            SET    [AllotmentContractID] = S.[ContractID]
-            FROM   #BookedNights AS S
-                   INNER JOIN [booking].[BookingRoomNights] AS N
-                           ON  N.[BookingRoomID] = S.[BookingRoomID]
-                           AND N.[StayDate] = S.[StayDate]
-            WHERE  N.[AllotmentContractID] IS NULL;
+                BEGIN TRANSACTION;
+
+                INSERT INTO #BookedNights ([BookingRoomID], [StayDate], [OperatorID], [RoomID], [ContractID],
+                                           [IsKnown])
+                SELECT N.[BookingRoomID], N.[StayDate], B.[OperatorID], R.[RoomID],
+                       ISNULL(N.[AllotmentContractID], V.[ContractID]), IIF(N.[AllotmentContractID] IS NULL, 0, 1)
+                FROM   [booking].[BookingRooms] AS R
+                       INNER JOIN [booking].[Bookings] AS B
+                               ON  B.[BookingID] = R.[BookingID]
+                               AND B.[Active] = 1
+                               AND B.[OperatorID] IS NOT NULL
+                       INNER JOIN [booking].[BookingRoomNights] AS N
+                               ON  N.[BookingRoomID] = R.[BookingRoomID]
+                               AND N.[StayDate] >= @From
+                       LEFT JOIN [contract].[ContractRevisions] AS V
+                              ON V.[RevisionID] = N.[SellingRevisionID]
+                WHERE  R.[HotelID] = @LastHotelID
+                AND    R.[DepartureDate] > @From
+                AND    R.[Active] = 1
+                AND    R.[Status] IN (1, 5)
+                AND    R.[RoomID] IS NOT NULL
+                AND    ISNULL(N.[AllotmentContractID], V.[ContractID]) IS NOT NULL;
+
+                INSERT INTO #BookedPools ([ContractID], [RoomID], [OperatorID], [PoolMemberID])
+                SELECT DISTINCT C.[ContractID], S.[RoomID], S.[OperatorID], P.[OperatorID]
+                FROM  (SELECT DISTINCT X.[ContractID] FROM #BookedNights AS X) AS C
+                       CROSS APPLY [contract].[AllotmentOperators](C.[ContractID]) AS S
+                       INNER JOIN [contract].[ContractRoomShares] AS P
+                               ON  P.[ContractID] = C.[ContractID]
+                               AND P.[RoomID] = S.[RoomID]
+                               AND ISNULL(P.[PoolOperatorID], P.[OperatorID]) = S.[PoolOperatorID]
+                               AND P.[OperatorID] <> S.[OperatorID]
+                               AND P.[Active] = 1;
+
+                INSERT INTO #Booked ([OperatorID], [StayDate], [ContractID], [RoomID], [Booked])
+                SELECT O.[OperatorID], N.[StayDate], N.[ContractID], N.[RoomID], COUNT(*)
+                FROM   #BookedNights AS N
+                       CROSS APPLY (SELECT 0 AS [OperatorID]
+                                    UNION ALL
+                                    SELECT N.[OperatorID]
+                                    UNION ALL
+                                    SELECT P.[PoolMemberID]
+                                    FROM   #BookedPools AS P
+                                    WHERE  P.[ContractID] = N.[ContractID]
+                                    AND    P.[RoomID] = N.[RoomID]
+                                    AND    P.[OperatorID] = N.[OperatorID]) AS O
+                GROUP BY O.[OperatorID], N.[StayDate], N.[ContractID], N.[RoomID];
+
+                INSERT INTO #AllotmentDiffs ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID],
+                                             [Allotment], [Sold], [Booked])
+                SELECT @LastHotelID, ISNULL(A.[OperatorID], B.[OperatorID]), ISNULL(A.[StayDate], B.[StayDate]),
+                       ISNULL(A.[ContractID], B.[ContractID]), ISNULL(A.[RoomID], B.[RoomID]), A.[Allotment],
+                       A.[Sold], ISNULL(B.[Booked], 0)
+                FROM  (SELECT X.[OperatorID], X.[StayDate], X.[ContractID], X.[RoomID], X.[Allotment], X.[Sold]
+                       FROM   [contract].[Allotments] AS X
+                       WHERE  X.[HotelID] = @LastHotelID
+                       AND    X.[StayDate] >= @From) AS A
+                       FULL JOIN #Booked AS B
+                               ON  B.[OperatorID] = A.[OperatorID]
+                               AND B.[StayDate] = A.[StayDate]
+                               AND B.[ContractID] = A.[ContractID]
+                               AND B.[RoomID] = A.[RoomID]
+                WHERE  ISNULL(A.[Sold], -1) <> ISNULL(B.[Booked], 0);
+                SET @No = ISNULL((SELECT MAX(D.[No]) FROM #AllotmentDiffs AS D), 0);
+
+                -- 2.000 satırda bir: tek UPDATE'te 5.000 kilit tablo kilidine yükselir.
+                WHILE @Apply = 1 AND @LastNo < @No
+                BEGIN
+                    UPDATE A
+                    SET    [Sold] = D.[Booked]
+                    FROM   #AllotmentDiffs AS D
+                           INNER LOOP JOIN [contract].[Allotments] AS A
+                                   ON  A.[HotelID] = D.[HotelID]
+                                   AND A.[OperatorID] = D.[OperatorID]
+                                   AND A.[StayDate] = D.[StayDate]
+                                   AND A.[ContractID] = D.[ContractID]
+                                   AND A.[RoomID] = D.[RoomID]
+                    WHERE  D.[No] > @LastNo
+                    AND    D.[No] <= @LastNo + 2000
+                    OPTION (FORCE ORDER, MAXDOP 1);
+                    SET @LastNo += 2000;
+                END;
+
+                -- Eskiden gelen gecelerin kontratı yazılır; yine 2.000 satırda bir.
+                SET @Rows = IIF(@Apply = 1, 2000, 0);
+                WHILE @Rows = 2000
+                BEGIN
+                    UPDATE TOP (2000) N
+                    SET    [AllotmentContractID] = S.[ContractID]
+                    FROM   #BookedNights AS S
+                           INNER LOOP JOIN [booking].[BookingRoomNights] AS N
+                                   ON  N.[BookingRoomID] = S.[BookingRoomID]
+                                   AND N.[StayDate] = S.[StayDate]
+                    WHERE  S.[IsKnown] = 0
+                    AND    N.[AllotmentContractID] IS NULL
+                    OPTION (FORCE ORDER, MAXDOP 1);
+                    SET @Rows = @@ROWCOUNT;
+                END;
+
+                COMMIT TRANSACTION;
+
+                IF @Owner = 'Session'
+                    EXECUTE sys.sp_releaseapplock @Resource = @Resource, @LockOwner = 'Session';
+                SET @IsLocked = 0;
+            END;
+
+            SET @LastHotelID = (SELECT MIN(H.[HotelID]) FROM #Hotels AS H WHERE H.[HotelID] > @LastHotelID);
         END;
-
-        COMMIT TRANSACTION;
 
         -- Allotment NULL: rezervasyon var, kontenjan satırı yok.
         SELECT D.[HotelID], D.[OperatorID], D.[StayDate], D.[ContractID], D.[RoomID], D.[Allotment], D.[Sold],
                D.[Booked], CONVERT(bit, @Apply) AS [IsFixed]
         FROM   #AllotmentDiffs AS D
         ORDER BY D.[HotelID], D.[StayDate], D.[ContractID], D.[RoomID], D.[OperatorID];
+
+        IF @Busy > 0
+        BEGIN
+            SET @Message = CONCAT(@Busy, N' hotels were busy and could not be checked. Please run it again.');
+            EXECUTE [system].[RaiseError] 409, 0, @Message;
+        END;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-        EXECUTE [system].[ErrorLoger];
+        IF @IsLocked = 1 AND @Owner = 'Session'
+            EXECUTE sys.sp_releaseapplock @Resource = @Resource, @LockOwner = 'Session';
+        IF ERROR_NUMBER() NOT BETWEEN 50400 AND 50499
+            EXECUTE [system].[ErrorLoger];
         THROW;
     END CATCH
 END
+GO
+
+/* Otellerin satış kilidi: #LockHotels ([HotelID] int) içindeki oteller, numara sırasıyla. Satışlar birbirini beklemez
+   (Shared); aynı otelin kontratını kaydeden (093 LockContractHotel) ve [CompareAllotments] tek başına çalışır.
+   Kontenjana dokunan her yordam bunu gecelerini okumadan ÖNCE çağırır: önce rezervasyon satırı, sonra otel kilidi, en
+   son kontenjan satırları. İç yordam. */
+CREATE OR ALTER PROCEDURE [booking].[LockBookingHotels]
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @HotelID int = (SELECT MIN(H.[HotelID]) FROM #LockHotels AS H), @Resource nvarchar(255), @Result int;
+
+    WHILE @HotelID IS NOT NULL   -- kayıttaki otel sayısı kadar (çoğunlukla 1)
+    BEGIN
+        SET @Resource = CONCAT(N'contract.hotel.', @HotelID);
+        EXECUTE @Result = sys.sp_getapplock @Resource = @Resource, @LockMode = 'Shared', @LockOwner = 'Transaction',
+                                            @LockTimeout = 15000;
+        IF @Result < 0
+            EXECUTE [system].[RaiseError] 409, 0, N'A contract of the hotel is being saved. Please try again.';
+        SET @HotelID = (SELECT MIN(H.[HotelID]) FROM #LockHotels AS H WHERE H.[HotelID] > @HotelID);
+    END;
+END
+GO
+
+/* Giriş gününün kuralları: kontratın genel satırı ile operatörün satırından büyük olanı (112 ile aynı). Kesine dönen ve
+   geri açılan odada kullanılır; release bugüne göre bakılır, çünkü oda otelden bugün istenir. İç fonksiyon. */
+CREATE OR ALTER FUNCTION [booking].[ArrivalLimits]
+(
+    @HotelID     int,
+    @OperatorID  int,
+    @ContractID  int,
+    @RoomID      int,
+    @ArrivalDate date
+)
+RETURNS TABLE
+AS
+RETURN
+    SELECT ISNULL(MAX(A.[MinStay]), 0) AS [MinStay], ISNULL(MAX(A.[ReleaseDays]), 0) AS [ReleaseDays]
+    FROM   [contract].[Allotments] AS A
+    WHERE  A.[HotelID] = @HotelID
+    AND    A.[OperatorID] IN (0, @OperatorID)
+    AND    A.[StayDate] = @ArrivalDate
+    AND    A.[ContractID] = @ContractID
+    AND    A.[RoomID] = @RoomID;
 GO
 
 /* #SaveRooms'un [NeedsPrice] = 1 satırlarını fiyatlar. İç yordam; [SaveBooking] transaction içinde çağırır.
@@ -608,6 +737,7 @@ BEGIN
         [HotelID] int NOT NULL, [OperatorID] int NOT NULL, [StayDate] date NOT NULL, [ContractID] int NOT NULL,
         [RoomID] int NOT NULL, [Rooms] int NOT NULL
     );
+    CREATE TABLE #LockHotels ([HotelID] int NOT NULL PRIMARY KEY);
 
     BEGIN TRY
         EXECUTE [booking].[RequireBookingAccess] @UserId, @ApiKeyID, @Level, @BookingID, @ApiOperatorID OUTPUT;
@@ -1030,7 +1160,22 @@ BEGIN
                 EXECUTE [system].[RaiseError] 422, 0,
                     N'The room has been transferred to accounting and cannot be changed.';
 
-            /* ---------- Kontenjan: eski geceler bırakılır, fiyat hesaplanır, yeni geceler düşer ---------- */
+            /* ---------- Kontenjan: oteller kilitlenir, eski geceler bırakılır, fiyat hesaplanır, yeniler düşer --- */
+            INSERT INTO #LockHotels ([HotelID])
+            SELECT R.[HotelID]
+            FROM   #SaveRooms AS R
+            WHERE (R.[NeedsPrice] = 1 OR R.[Status] <> R.[OldStatus])
+            AND    R.[HotelID] IS NOT NULL
+            UNION
+            SELECT E.[HotelID]
+            FROM   #SaveRooms AS R
+                   INNER JOIN [booking].[BookingRooms] AS E
+                           ON E.[BookingRoomID] = R.[BookingRoomID]
+            WHERE  R.[NeedsPrice] = 1
+            OR     R.[Status] <> R.[OldStatus];
+
+            EXECUTE [booking].[LockBookingHotels];
+
             INSERT INTO #AllotmentNights ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Rooms])
             SELECT E.[HotelID], @OldOperatorID, N.[StayDate], N.[AllotmentContractID], E.[RoomID], COUNT(*)
             FROM   #SaveRooms AS R
@@ -1047,21 +1192,6 @@ BEGIN
 
             IF EXISTS (SELECT 1 FROM #SaveRooms AS R WHERE R.[NeedsPrice] = 1)
             BEGIN
-                -- Otelin kontratı kaydedilirken fiyat hesaplanmaz; satışlar birbirini beklemez (Shared).
-                SET @HotelID = (SELECT MIN(R.[HotelID]) FROM #SaveRooms AS R WHERE R.[NeedsPrice] = 1);
-
-                WHILE @HotelID IS NOT NULL   -- kayıttaki otel sayısı kadar (çoğunlukla 1)
-                BEGIN
-                    SET @Resource = CONCAT(N'contract.hotel.', @HotelID);
-                    EXECUTE @Result = sys.sp_getapplock @Resource = @Resource, @LockMode = 'Shared',
-                                                        @LockOwner = 'Transaction', @LockTimeout = 15000;
-                    IF @Result < 0
-                        EXECUTE [system].[RaiseError] 409, 0,
-                            N'A contract of the hotel is being saved. Please try again.';
-                    SET @HotelID = (SELECT MIN(R.[HotelID]) FROM #SaveRooms AS R
-                                    WHERE R.[NeedsPrice] = 1 AND R.[HotelID] > @HotelID);
-                END;
-
                 EXECUTE [booking].[PriceBookingRooms] @OperatorID, @CountryID;
 
                 IF @IsStrict = 1 AND EXISTS (SELECT 1 FROM #SaveRooms AS R
@@ -1081,6 +1211,22 @@ BEGIN
             WHERE  R.[NeedsPrice] = 0
             AND    R.[Status] IN (1, 5)
             AND    R.[OldStatus] NOT IN (1, 5);
+
+            -- Kayıtlı oda kesine dönerken giriş gününün kuralları bugüne göre de aranır.
+            UPDATE R
+            SET    [State] = IIF(L.[MinStay] > DATEDIFF(DAY, R.[ArrivalDate], R.[DepartureDate]), 6, 7)
+            FROM   #SaveRooms AS R
+                   INNER JOIN #SaveNights AS N
+                           ON  N.[RowNo] = R.[RowNo]
+                           AND N.[StayDate] = R.[ArrivalDate]
+                   CROSS APPLY [booking].[ArrivalLimits](R.[HotelID], @OperatorID, N.[ContractID], R.[RoomID],
+                                                         R.[ArrivalDate]) AS L
+            WHERE  R.[IsNew] = 0
+            AND    R.[Status] IN (1, 5)
+            AND    R.[OldStatus] NOT IN (1, 5)
+            AND    R.[State] IN (0, 2)
+            AND   (L.[MinStay] > DATEDIFF(DAY, R.[ArrivalDate], R.[DepartureDate])
+                   OR L.[ReleaseDays] > 0 AND L.[ReleaseDays] > DATEDIFF(DAY, @Today, R.[ArrivalDate]));
 
             DELETE FROM #AllotmentNights;
             INSERT INTO #AllotmentNights ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Rooms])
@@ -1119,7 +1265,7 @@ BEGIN
             BEGIN
                 IF @OverrideReason = N''
                     EXECUTE [system].[RaiseError] 422, 0,
-                        N'The room is not available for these dates. A supervisor can save it with a reason.';
+                        N'Not available (allotment, release or minimum stay). A supervisor can save it with a reason.';
                 EXECUTE [system].[RequireGrant] @UserId, 10294, 10440;
                 EXECUTE [booking].[MoveAllotments] @Direction = 1, @Force = 1;
                 SET @IsForced = 1;
@@ -1530,6 +1676,8 @@ BEGIN
             FROM   [booking].[Bookings] AS B
             WHERE  B.[BookingID] = @BookingID;
 
+            SET @ReadyTo = ISNULL(@ReadyTo, [system].[ExchangeRatesReadyTo]());
+
             SELECT R.[BookingRoomID], S.[RowNo], R.[HotelID], R.[RoomID], R.[BoardID], R.[ArrivalDate],
                    R.[DepartureDate], R.[Status], ISNULL(S.[State], 0) AS [State], A.[SellingCurrencyID],
                    A.[SellingAmount],
@@ -1540,7 +1688,9 @@ BEGIN
                              IIF(@ApiKeyID IS NULL AND R.[IsDirectPayment] = 0 AND A.[SellingEUR] < A.[BuyingEUR],
                                  'SellingBelowBuying', NULL),
                              IIF(A.[OperatorAmount] <> A.[SellingAmount]
-                                 OR A.[OperatorCurrencyID] <> A.[SellingCurrencyID], 'OperatorPriceDiffers', NULL))
+                                 OR A.[OperatorCurrencyID] <> A.[SellingCurrencyID], 'OperatorPriceDiffers', NULL),
+                             IIF(@ApiKeyID IS NULL AND R.[SoldDate] <= @ReadyTo AND A.[NoRates] > 0, 'NoExchangeRate',
+                                 NULL))
                        AS [Warnings]
             FROM   [booking].[BookingRooms] AS R
                    LEFT JOIN #SaveRooms AS S
@@ -1552,11 +1702,12 @@ BEGIN
                                        SUM(IIF(X.[TypeID] = 101, X.[Amount], NULL)) AS [BuyingAmount],
                                        MAX(IIF(X.[TypeID] = 999, X.[CurrencyID], NULL)) AS [OperatorCurrencyID],
                                        SUM(IIF(X.[TypeID] = 999, X.[Amount], NULL)) AS [OperatorAmount],
+                                       SUM(IIF(X.[ExchangeRate] IS NULL, 1, 0)) AS [NoRates],
                                        IIF(MIN(X.[AllCurrencies]) = 1, SUM(IIF(X.[TypeID] = 201, X.[Amount], NULL)),
                                            SUM(IIF(X.[TypeID] = 201, X.[AmountEUR], NULL))) AS [SellingEUR],
                                        IIF(MIN(X.[AllCurrencies]) = 1, SUM(IIF(X.[TypeID] = 101, X.[Amount], NULL)),
                                            SUM(IIF(X.[TypeID] = 101, X.[AmountEUR], NULL))) AS [BuyingEUR]
-                                FROM  (SELECT Y.[TypeID], Y.[CurrencyID], Y.[Amount], Y.[AmountEUR],
+                                FROM  (SELECT Y.[TypeID], Y.[CurrencyID], Y.[Amount], Y.[AmountEUR], Y.[ExchangeRate],
                                               IIF(MIN(IIF(Y.[TypeID] = 999, NULL, Y.[CurrencyID])) OVER ()
                                                   = MAX(IIF(Y.[TypeID] = 999, NULL, Y.[CurrencyID])) OVER (), 1, 0)
                                                   AS [AllCurrencies]
@@ -1655,6 +1806,7 @@ BEGIN
         [HotelID] int NOT NULL, [OperatorID] int NOT NULL, [StayDate] date NOT NULL, [ContractID] int NOT NULL,
         [RoomID] int NOT NULL, [Rooms] int NOT NULL
     );
+    CREATE TABLE #LockHotels ([HotelID] int NOT NULL PRIMARY KEY);
 
     BEGIN TRY
         EXECUTE [booking].[RequireBookingAccess] @UserId, @ApiKeyID, 10442, @BookingID;
@@ -1725,6 +1877,14 @@ BEGIN
         FROM   #CancelRooms AS C
                CROSS APPLY [booking].[RoomPenalties](C.[BookingRoomID], @Today, @PenaltyNights) AS P
         WHERE  C.[Status] = 1;
+
+        INSERT INTO #LockHotels ([HotelID])
+        SELECT DISTINCT R.[HotelID]
+        FROM   #CancelRooms AS C
+               INNER JOIN [booking].[BookingRooms] AS R
+                       ON R.[BookingRoomID] = C.[BookingRoomID];
+
+        EXECUTE [booking].[LockBookingHotels];
 
         INSERT INTO #AllotmentNights ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Rooms])
         SELECT R.[HotelID], @OperatorID, N.[StayDate], N.[AllotmentContractID], R.[RoomID], COUNT(*)
@@ -1838,6 +1998,7 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+    DECLARE @Today date = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time');
     DECLARE @Now datetime2(0) = SYSUTCDATETIME();
     DECLARE @Version bigint, @Status tinyint, @NewStatus tinyint, @OperatorID int, @CompanyID int;
     DECLARE @Voucher varchar(40), @Resource nvarchar(255), @Result int, @IsDone bit = 1, @IsForced bit = 0;
@@ -1848,6 +2009,7 @@ BEGIN
         [HotelID] int NOT NULL, [OperatorID] int NOT NULL, [StayDate] date NOT NULL, [ContractID] int NOT NULL,
         [RoomID] int NOT NULL, [Rooms] int NOT NULL
     );
+    CREATE TABLE #LockHotels ([HotelID] int NOT NULL PRIMARY KEY);
 
     BEGIN TRY
         EXECUTE [booking].[RequireBookingAccess] @UserId, NULL, 10442, @BookingID;
@@ -1903,6 +2065,14 @@ BEGIN
 
         IF @NewStatus IN (1, 5)
         BEGIN
+            INSERT INTO #LockHotels ([HotelID])
+            SELECT DISTINCT R.[HotelID]
+            FROM   #OpenRooms AS O
+                   INNER JOIN [booking].[BookingRooms] AS R
+                           ON R.[BookingRoomID] = O.[BookingRoomID];
+
+            EXECUTE [booking].[LockBookingHotels];
+
             INSERT INTO #AllotmentNights ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Rooms])
             SELECT R.[HotelID], @OperatorID, N.[StayDate], V.[ContractID], R.[RoomID], COUNT(*)
             FROM   #OpenRooms AS O
@@ -1926,6 +2096,22 @@ BEGIN
                                              AND    N.[SellingRevisionID] IS NOT NULL))
                 SET @IsDone = 0;
 
+            -- Giriş gününün release ve minimum konaklama kuralı
+            IF EXISTS (SELECT 1
+                       FROM   #OpenRooms AS O
+                              INNER JOIN [booking].[BookingRooms] AS R
+                                      ON R.[BookingRoomID] = O.[BookingRoomID]
+                              INNER JOIN [booking].[BookingRoomNights] AS N
+                                      ON  N.[BookingRoomID] = R.[BookingRoomID]
+                                      AND N.[StayDate] = R.[ArrivalDate]
+                              INNER JOIN [contract].[ContractRevisions] AS V
+                                      ON V.[RevisionID] = N.[SellingRevisionID]
+                              CROSS APPLY [booking].[ArrivalLimits](R.[HotelID], @OperatorID, V.[ContractID],
+                                                                    R.[RoomID], R.[ArrivalDate]) AS L
+                       WHERE  L.[MinStay] > R.[Nights]
+                       OR     L.[ReleaseDays] > 0 AND L.[ReleaseDays] > DATEDIFF(DAY, @Today, R.[ArrivalDate]))
+                SET @IsDone = 0;
+
             IF @IsDone = 1 AND EXISTS (SELECT 1 FROM #AllotmentNights)
             BEGIN
                 SAVE TRANSACTION [BookingHold];
@@ -1938,7 +2124,7 @@ BEGIN
             BEGIN
                 IF @OverrideReason = N''
                     EXECUTE [system].[RaiseError] 422, 0,
-                        N'The room is not available for these dates. A supervisor can open it with a reason.';
+                        N'Not available (allotment, release or minimum stay). A supervisor can open it with a reason.';
                 EXECUTE [system].[RequireGrant] @UserId, 10294, 10440;
                 EXECUTE [booking].[MoveAllotments] @Direction = 1, @Force = 1;
                 SET @IsForced = 1;
@@ -2182,6 +2368,7 @@ BEGIN
         [HotelID] int NOT NULL, [OperatorID] int NOT NULL, [StayDate] date NOT NULL, [ContractID] int NOT NULL,
         [RoomID] int NOT NULL, [Rooms] int NOT NULL
     );
+    CREATE TABLE #LockHotels ([HotelID] int NOT NULL PRIMARY KEY);
 
     BEGIN TRY
         BEGIN TRANSACTION;
@@ -2195,6 +2382,15 @@ BEGIN
         AND    EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
                        WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
         ORDER BY B.[OptionUntil];
+
+        INSERT INTO #LockHotels ([HotelID])
+        SELECT DISTINCT R.[HotelID]
+        FROM   #Expired AS X
+               INNER JOIN [booking].[BookingRooms] AS R
+                       ON  R.[BookingID] = X.[BookingID]
+                       AND R.[Active] = 1;
+
+        EXECUTE [booking].[LockBookingHotels];
 
         INSERT INTO #AllotmentNights ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Rooms])
         SELECT R.[HotelID], X.[OperatorID], N.[StayDate], N.[AllotmentContractID], R.[RoomID], COUNT(*)
@@ -2261,7 +2457,7 @@ END
 GO
 
 /* Satış günündeki kuru boş kalan tutarları, o güne kadarki bültenler okununca doldurur. Dolu kura dokunmaz.
-   Sonuç: doldurulan satır sayısı. */
+   Sonuç: doldurulan (Filled) ve döviz listede olmadığı için doldurulamayan (Missing) satır sayısı. */
 CREATE OR ALTER PROCEDURE [booking].[FillBookingRates]
 AS
 BEGIN
@@ -2290,7 +2486,17 @@ BEGIN
         AND    E.[Buying] > 0;
 
         SET @Filled = @@ROWCOUNT;
-        SELECT @Filled AS [Filled];
+
+        -- Missing: bültenleri okunduğu hâlde kuru olmayan tutar; dövizi kur listesinde değildir (126 RateCurrencies).
+        SELECT @Filled AS [Filled], COUNT(*) AS [Missing]
+        FROM   [booking].[BookingAmounts] AS A
+               INNER JOIN [booking].[Bookings] AS B
+                       ON B.[BookingID] = A.[BookingID]
+               LEFT JOIN [booking].[BookingRooms] AS R
+                      ON R.[BookingRoomID] = A.[BookingRoomID]
+        WHERE  A.[Active] = 1
+        AND    A.[ExchangeRate] IS NULL
+        AND    ISNULL(R.[SoldDate], B.[SoldDate]) <= @ReadyTo;
     END TRY
     BEGIN CATCH
         EXECUTE [system].[ErrorLoger];

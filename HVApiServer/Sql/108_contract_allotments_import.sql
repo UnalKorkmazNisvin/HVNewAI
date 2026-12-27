@@ -16,8 +16,11 @@
    İşlemler : numaralar korunur. Sayısı -1 olan işlem "değişmez" demektir, NULL olur. Kontratın kendi operatörüne
               girilen işlem bütün kontratındır (stop sale dışında). İşlem, günlere yeniden uygulanmaz: etkisi
               RoomCounts satırlarındadır. Saatler UTC'ye çevrilir.
-   Koruma   : 'ContractEntryOpen' = 1 ise çalışmaz (422); kapsamda hiç gün yoksa durur. Yalnızca eski numaralı
-              kontratlara ve işlemlere dokunur.
+   Koruma   : 'ContractEntryOpen' = 1 ya da 'BookingEntryOpen' = 1 ise çalışmaz (422); kapsamda hiç gün yoksa durur.
+              Yalnızca eski numaralı kontratlara ve işlemlere dokunur.
+   DİKKAT   : satılan oda sayısını (Sold) da eski sistemdekiyle değiştirir. Rezervasyonlardan hesaplanan sayı
+              ([booking].[CompareAllotments] @Apply = 1, Sql\130) bu yordamdan SONRA yazılmalıdır; bu yordam yeniden
+              çalıştırılırsa o da yeniden çalıştırılır.
    Sonuçlar : 1) tablo başına eklenen / güncellenen / silinen satır   2) gözden geçirilecek kayıtlar
    ============================================================================ */
 SET ANSI_NULLS ON;
@@ -58,6 +61,11 @@ BEGIN
     IF EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
                WHERE P.[Code] = 'ContractEntryOpen' AND P.[IntValue] = 1)
         EXECUTE [system].[RaiseError] 422, 0, N'Contracts are entered in this system now; the import is closed.';
+
+    IF EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
+               WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
+        EXECUTE [system].[RaiseError] 422, 0,
+            N'Bookings are entered in this system now; the import would overwrite the sold rooms.';
 
     EXECUTE @Result = sys.sp_getapplock @Resource = N'contract.import', @LockMode = 'Exclusive',
                                         @LockOwner = 'Session', @LockTimeout = 0;
