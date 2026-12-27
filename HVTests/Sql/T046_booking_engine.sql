@@ -412,7 +412,7 @@ EXECUTE #Check N'An API booking without a free room becomes a priced request', N
 EXECUTE #Sold N'The request takes no room', 'B', '20350510', N'1/1/1';
 
 UPDATE [booking].[Bookings] SET [OptionUntil] = '20200101' WHERE [BookingID] = @B;
-DECLARE @Expired TABLE ([Expired] int);
+DECLARE @Expired TABLE ([Expired] int, [Skipped] int);
 INSERT INTO @Expired EXECUTE [booking].[ExpireOptions];
 SELECT @A = CONCAT([Status], N' ', (SELECT IIF([Expired] >= 1, N'yes', N'no') FROM @Expired))
         FROM [booking].[Bookings] WHERE [BookingID] = @B;

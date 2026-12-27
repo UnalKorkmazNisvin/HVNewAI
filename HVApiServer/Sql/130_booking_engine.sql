@@ -233,6 +233,9 @@ GO
    opsiyon odaların sayısını karşılaştırır; farklı satırlar döner. Odanın kontratı gecede yazılı kontrattır.
    Oteli tek tek, satış kilidini alarak denetler; giriş açıkken de çalıştırılabilir. 15 saniye kilitlenemeyen otel
    atlanır ve sonda 409 döner; diğerleri işlenmiştir.
+   ZAMAN AŞIMI: otel kilidi oturumundur. İstemci zaman aşımıyla keserse CATCH çalışmaz ve o otelde satış, bağlantı
+   gerçekten kapanana ya da havuzda sıfırlanana kadar durur. Servis görevi uzun bir komut süresi (en az 1 saat) ve
+   havuza dönmeyen kendi bağlantısını kullanmalı, hatada bağlantıyı kapatmalıdır. Ekrandan tek otel için çağrılır.
    @Apply 1: Sold'u rezervasyonlara eşitler ve gecelere düştükleri kontratı yazar. Geçişte son aktarımdan sonra, giriş
    açılmadan ÖNCE bir kez çalıştırılmalıdır; çalıştırılmazsa eskiden gelen odanın iptali kontenjanı bırakmaz. */
 CREATE OR ALTER PROCEDURE [booking].[CompareAllotments]
@@ -440,6 +443,9 @@ GO
    Kontenjana dokunan her yordam bunu gecelerini okumadan ÖNCE çağırır: önce rezervasyon satırı, sonra otel kilidi, en
    son kontenjan satırları. İç yordam. */
 CREATE OR ALTER PROCEDURE [booking].[LockBookingHotels]
+(
+    @LockTimeout int = 15000   -- otel başına, milisaniye
+)
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -450,7 +456,7 @@ BEGIN
     BEGIN
         SET @Resource = CONCAT(N'contract.hotel.', @HotelID);
         EXECUTE @Result = sys.sp_getapplock @Resource = @Resource, @LockMode = 'Shared', @LockOwner = 'Transaction',
-                                            @LockTimeout = 15000;
+                                            @LockTimeout = @LockTimeout;
         IF @Result < 0
             EXECUTE [system].[RaiseError] 409, 0, N'A contract of the hotel is being saved. Please try again.';
         SET @HotelID = (SELECT MIN(H.[HotelID]) FROM #LockHotels AS H WHERE H.[HotelID] > @HotelID);
@@ -2351,8 +2357,10 @@ BEGIN
 END
 GO
 
-/* Süresi dolan opsiyonları iptal eder ve kontenjanı bırakır; ceza kesilmez. O anda düzenlenen rezervasyon atlanır,
-   sonraki turda işlenir. Giriş kapalıyken bir şey yapmaz. Sonuç: iptal edilen rezervasyon sayısı. */
+/* Süresi dolan opsiyonları iptal eder ve kontenjanı bırakır; ceza kesilmez. Her rezervasyon ayrı transaction'dır: o
+   anda düzenlenen ya da işlenemeyen kayıt ötekileri durdurmaz, sonraki turda yeniden denenir. Oteli 2 saniye
+   kilitlenemeyen kaydın otelindeki öteki opsiyonlar da o turda beklenmez. Bir turda en çok 200 kayıt. Giriş kapalıyken
+   bir şey yapmaz. Sonuç: iptal edilen (Expired) ve sonraki tura kalan (Skipped) rezervasyon sayısı. */
 CREATE OR ALTER PROCEDURE [booking].[ExpireOptions]
 AS
 BEGIN
@@ -2361,7 +2369,9 @@ BEGIN
 
     DECLARE @Today date = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time');
     DECLARE @Now datetime2(0) = SYSUTCDATETIME();
+    DECLARE @BookingID int, @Expired int = 0, @Skipped int = 0, @Outer int = @@TRANCOUNT;
 
+    CREATE TABLE #Due ([BookingID] int NOT NULL PRIMARY KEY, [OptionUntil] datetime2(0) NOT NULL);
     CREATE TABLE #Expired ([BookingID] int NOT NULL PRIMARY KEY, [OperatorID] int NULL);
     CREATE TABLE #AllotmentNights
     (
@@ -2370,89 +2380,131 @@ BEGIN
     );
     CREATE TABLE #LockHotels ([HotelID] int NOT NULL PRIMARY KEY);
 
-    BEGIN TRY
-        BEGIN TRANSACTION;
+    INSERT INTO #Due ([BookingID], [OptionUntil])
+    SELECT TOP (200) B.[BookingID], B.[OptionUntil]
+    FROM   [booking].[Bookings] AS B
+    WHERE  B.[Status] = 5
+    AND    B.[Active] = 1
+    AND    B.[OptionUntil] <= @Now
+    AND    EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
+                   WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
+    ORDER BY B.[OptionUntil];
 
-        INSERT INTO #Expired ([BookingID], [OperatorID])
-        SELECT TOP (200) B.[BookingID], B.[OperatorID]
-        FROM   [booking].[Bookings] AS B WITH (UPDLOCK, ROWLOCK, READPAST)
-        WHERE  B.[Status] = 5
-        AND    B.[Active] = 1
-        AND    B.[OptionUntil] <= @Now
-        AND    EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
-                       WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
-        ORDER BY B.[OptionUntil];
+    SET @BookingID = (SELECT TOP (1) D.[BookingID] FROM #Due AS D ORDER BY D.[OptionUntil], D.[BookingID]);
 
-        INSERT INTO #LockHotels ([HotelID])
-        SELECT DISTINCT R.[HotelID]
-        FROM   #Expired AS X
-               INNER JOIN [booking].[BookingRooms] AS R
-                       ON  R.[BookingID] = X.[BookingID]
-                       AND R.[Active] = 1;
+    WHILE @BookingID IS NOT NULL   -- süresi dolan kayıt sayısı kadar (en çok 200)
+    BEGIN
+        DELETE FROM #Due WHERE [BookingID] = @BookingID;
+        DELETE FROM #Expired;
+        DELETE FROM #AllotmentNights;
+        DELETE FROM #LockHotels;
 
-        EXECUTE [booking].[LockBookingHotels];
+        BEGIN TRY
+            BEGIN TRANSACTION;
 
-        INSERT INTO #AllotmentNights ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Rooms])
-        SELECT R.[HotelID], X.[OperatorID], N.[StayDate], N.[AllotmentContractID], R.[RoomID], COUNT(*)
-        FROM   #Expired AS X
-               INNER JOIN [booking].[BookingRooms] AS R
-                       ON  R.[BookingID] = X.[BookingID]
-                       AND R.[Active] = 1
-               INNER JOIN [booking].[BookingRoomNights] AS N
-                       ON N.[BookingRoomID] = R.[BookingRoomID]
-        WHERE  N.[AllotmentContractID] IS NOT NULL
-        GROUP BY R.[HotelID], X.[OperatorID], N.[StayDate], N.[AllotmentContractID], R.[RoomID];
+            INSERT INTO #Expired ([BookingID], [OperatorID])
+            SELECT B.[BookingID], B.[OperatorID]
+            FROM   [booking].[Bookings] AS B WITH (UPDLOCK, ROWLOCK, READPAST)
+            WHERE  B.[BookingID] = @BookingID
+            AND    B.[Status] = 5
+            AND    B.[Active] = 1
+            AND    B.[OptionUntil] <= @Now;
 
-        EXECUTE [booking].[MoveAllotments] @Direction = -1;
+            SET @Skipped += IIF(@@ROWCOUNT = 0, 1, 0);
 
-        UPDATE N
-        SET    [AllotmentContractID] = NULL
-        FROM   #Expired AS X
-               INNER JOIN [booking].[BookingRooms] AS R
-                       ON R.[BookingID] = X.[BookingID]
-               INNER JOIN [booking].[BookingRoomNights] AS N
-                       ON N.[BookingRoomID] = R.[BookingRoomID]
-        WHERE  N.[AllotmentContractID] IS NOT NULL;
+            INSERT INTO #LockHotels ([HotelID])
+            SELECT DISTINCT R.[HotelID]
+            FROM   #Expired AS X
+                   INNER JOIN [booking].[BookingRooms] AS R
+                           ON  R.[BookingID] = X.[BookingID]
+                           AND R.[Active] = 1;
 
-        UPDATE R
-        SET    [Status] = 3, [CancelledOn] = @Today, [UpdatedBy] = NULL, [UpdatedTerminal] = 'HVSERVER',
-               [UpdatedAt] = @Now
-        FROM   #Expired AS X
-               INNER JOIN [booking].[BookingRooms] AS R
-                       ON R.[BookingID] = X.[BookingID]
-        WHERE  R.[Active] = 1
-        AND    R.[Status] <> 3;
+            EXECUTE [booking].[LockBookingHotels] @LockTimeout = 2000;
 
-        UPDATE F
-        SET    [Status] = 3, [CancelledOn] = @Today, [UpdatedBy] = NULL, [UpdatedTerminal] = 'HVSERVER',
-               [UpdatedAt] = @Now
-        FROM   #Expired AS X
-               INNER JOIN [booking].[BookingFlights] AS F
-                       ON F.[BookingID] = X.[BookingID]
-        WHERE  F.[Active] = 1
-        AND    F.[Status] <> 3;
+            INSERT INTO #AllotmentNights ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Rooms])
+            SELECT R.[HotelID], X.[OperatorID], N.[StayDate], N.[AllotmentContractID], R.[RoomID], COUNT(*)
+            FROM   #Expired AS X
+                   INNER JOIN [booking].[BookingRooms] AS R
+                           ON  R.[BookingID] = X.[BookingID]
+                           AND R.[Active] = 1
+                   INNER JOIN [booking].[BookingRoomNights] AS N
+                           ON N.[BookingRoomID] = R.[BookingRoomID]
+            WHERE  N.[AllotmentContractID] IS NOT NULL
+            GROUP BY R.[HotelID], X.[OperatorID], N.[StayDate], N.[AllotmentContractID], R.[RoomID];
 
-        -- [OptionUntil] kalır: ne zaman dolduğu görünsün.
-        UPDATE B
-        SET    [Status] = 3, [CancelledOn] = @Today, [UpdatedBy] = NULL, [UpdatedTerminal] = 'HVSERVER',
-               [UpdatedAt] = @Now
-        FROM   #Expired AS X
-               INNER JOIN [booking].[Bookings] AS B
-                       ON B.[BookingID] = X.[BookingID];
+            EXECUTE [booking].[MoveAllotments] @Direction = -1;
 
-        INSERT INTO [booking].[BookingChanges] ([BookingID], [ChangeType], [Details], [ChangedTerminal])
-        SELECT X.[BookingID], 'OptionExpired', N'{"old":5,"new":3}', 'HVSERVER'
-        FROM   #Expired AS X;
+            UPDATE N
+            SET    [AllotmentContractID] = NULL
+            FROM   #Expired AS X
+                   INNER JOIN [booking].[BookingRooms] AS R
+                           ON R.[BookingID] = X.[BookingID]
+                   INNER JOIN [booking].[BookingRoomNights] AS N
+                           ON N.[BookingRoomID] = R.[BookingRoomID]
+            WHERE  N.[AllotmentContractID] IS NOT NULL;
 
-        COMMIT TRANSACTION;
+            UPDATE R
+            SET    [Status] = 3, [CancelledOn] = @Today, [UpdatedBy] = NULL, [UpdatedTerminal] = 'HVSERVER',
+                   [UpdatedAt] = @Now
+            FROM   #Expired AS X
+                   INNER JOIN [booking].[BookingRooms] AS R
+                           ON R.[BookingID] = X.[BookingID]
+            WHERE  R.[Active] = 1
+            AND    R.[Status] <> 3;
 
-        SELECT COUNT(*) AS [Expired] FROM #Expired;
-    END TRY
-    BEGIN CATCH
-        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-        EXECUTE [system].[ErrorLoger];
-        THROW;
-    END CATCH
+            UPDATE F
+            SET    [Status] = 3, [CancelledOn] = @Today, [UpdatedBy] = NULL, [UpdatedTerminal] = 'HVSERVER',
+                   [UpdatedAt] = @Now
+            FROM   #Expired AS X
+                   INNER JOIN [booking].[BookingFlights] AS F
+                           ON F.[BookingID] = X.[BookingID]
+            WHERE  F.[Active] = 1
+            AND    F.[Status] <> 3;
+
+            -- [OptionUntil] kalır: ne zaman dolduğu görünsün.
+            UPDATE B
+            SET    [Status] = 3, [CancelledOn] = @Today, [UpdatedBy] = NULL, [UpdatedTerminal] = 'HVSERVER',
+                   [UpdatedAt] = @Now
+            FROM   #Expired AS X
+                   INNER JOIN [booking].[Bookings] AS B
+                           ON B.[BookingID] = X.[BookingID];
+
+            INSERT INTO [booking].[BookingChanges] ([BookingID], [ChangeType], [Details], [ChangedTerminal])
+            SELECT X.[BookingID], 'OptionExpired', N'{"old":5,"new":3}', 'HVSERVER'
+            FROM   #Expired AS X;
+
+            SET @Expired += (SELECT COUNT(*) FROM #Expired);
+            COMMIT TRANSACTION;
+        END TRY
+        BEGIN CATCH
+            IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+            IF ERROR_NUMBER() NOT IN (50409, 1205, 13535)
+                EXECUTE [system].[ErrorLoger];
+            IF @Outer > 0
+                THROW;   -- dıştaki transaction da geri alındı; çağıran bilmelidir
+
+            SET @Skipped += 1;
+
+            IF ERROR_NUMBER() = 50409
+            BEGIN
+                DELETE D
+                FROM   #Due AS D
+                WHERE  EXISTS (SELECT 1
+                               FROM   [booking].[BookingRooms] AS R
+                                      INNER JOIN [booking].[BookingRooms] AS S
+                                              ON  S.[HotelID] = R.[HotelID]
+                                              AND S.[BookingID] = @BookingID
+                                              AND S.[Active] = 1
+                               WHERE  R.[BookingID] = D.[BookingID]
+                               AND    R.[Active] = 1);
+                SET @Skipped += @@ROWCOUNT;
+            END;
+        END CATCH;
+
+        SET @BookingID = (SELECT TOP (1) D.[BookingID] FROM #Due AS D ORDER BY D.[OptionUntil], D.[BookingID]);
+    END;
+
+    SELECT @Expired AS [Expired], @Skipped AS [Skipped];
 END
 GO
 
