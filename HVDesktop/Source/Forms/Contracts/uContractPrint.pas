@@ -64,14 +64,19 @@ const
   C_TAG_START         = '<#';
   C_TAG_END           = '>';
   C_TAG_KIND          = ':';
-  // "Geçersiz" damgası: resmin boyutu (piksel), yazının köşegene oranı ve rengi
+  // "Geçersiz" damgası: resmin genişliği (piksel), yazının köşegene oranı ve rengi
   C_MARK_WIDTH        = 1600;
-  C_MARK_HEIGHT       = 1000;
+  C_MARK_MIN_HEIGHT   = 60;
+  C_MARK_SHORT        = 0.6;     // köşegendeki yazı resmin bu payından kısaysa yatay yazılır
   C_MARK_FONT         = 'Arial';
   C_MARK_TRIAL        = 100;
   C_MARK_SHARE        = 0.75;
   C_MARK_ALPHA        = 105;
   C_MARK_GRAY         = 80;
+  C_ROW_PIXEL         = 15;
+  C_COLUMN_PIXEL      = 256 / 7;
+  C_TITLE_ROWS        = 4;       // şablonun her sayfada yinelenen satırları (Print_Titles)
+  C_ERROR_MARK        = 'The document could not be marked as invalid.';
   C_KIND_NUMBER       = 'n';
   C_KIND_DATE         = 'd';
   C_ROW_HEIGHT_UNIT   = 20;      // FlexCel satır yüksekliği: puntonun 1/20'si
@@ -395,9 +400,11 @@ begin
     FormatDateTime(C_TEMP_STAMP, Now), C_EXTENSION_PDF]));
 end;
 
-// Saydam zeminli PNG; yazı resmin köşegeni boyunca, sol alttan sağ üste, yarı saydam gridir.
-function DrawMark(const AText: string; AStream: TStream): Boolean;
+// Saydam zeminli PNG; yazı yarı saydam gridir. Resim sayfanın dolu alanının oranındadır (AHeight): yazı köşegen
+// boyunca, sol alttan sağ üstedir; alan basıksa ve köşegende küçük kalıyorsa yataydır.
+function DrawMark(const AText: string; AHeight: Integer; AStream: TStream): Boolean;
 var
+  LAngle: Double;
   LBitmap: TGPBitmap;
   LBounds: TGPRectF;
   LBrush: TGPSolidBrush;
@@ -406,12 +413,20 @@ var
   LFormat: TGPStringFormat;
   LGraphics: TGPGraphics;
   LOrigin: TGPPointF;
-  LSize: Single;
+  LScale: Double;
+
+  // Deneme boyundaki yazının, açıyla döndürülünce resme sığacağı en büyük oranı; boyu köşegenin payını aşmaz.
+  function FitScale(AAngle: Double): Double;
+  begin
+    Result := Min(C_MARK_WIDTH / (LBounds.Width * Cos(AAngle) + LBounds.Height * Sin(AAngle)),
+      AHeight / (LBounds.Width * Sin(AAngle) + LBounds.Height * Cos(AAngle)));
+    Result := Min(Result, C_MARK_SHARE * Hypot(C_MARK_WIDTH, AHeight) / LBounds.Width);
+  end;
+
 begin
-  Result    := False;
   LOrigin.X := 0;
   LOrigin.Y := 0;
-  LBitmap   := TGPBitmap.Create(C_MARK_WIDTH, C_MARK_HEIGHT, PixelFormat32bppARGB);
+  LBitmap   := TGPBitmap.Create(C_MARK_WIDTH, AHeight, PixelFormat32bppARGB);
   try
     LGraphics := TGPGraphics.Create(LBitmap);
     try
@@ -421,27 +436,35 @@ begin
         LGraphics.SetTextRenderingHint(TextRenderingHintAntiAlias);
         LFormat.SetAlignment(StringAlignmentCenter);
         LFormat.SetLineAlignment(StringAlignmentCenter);
-        // Yazı köşegenin dörtte üçü kadardır: önce deneme boyuyla ölçülür.
-        LSize := C_MARK_TRIAL;
         LFont := TGPFont.Create(C_MARK_FONT, C_MARK_TRIAL, FontStyleBold, UnitPixel);
         try
-          if (LGraphics.MeasureString(AText, -1, LFont, LOrigin, LFormat, LBounds) = Ok) and (LBounds.Width > 0) then
-            LSize := C_MARK_TRIAL * C_MARK_SHARE * Hypot(C_MARK_WIDTH, C_MARK_HEIGHT) / LBounds.Width;
+          Result := (LGraphics.MeasureString(AText, -1, LFont, LOrigin, LFormat, LBounds) = Ok) and
+            (LBounds.Width > 0) and (LBounds.Height > 0);
         finally
           LFont.Free;
         end;
-        LFont := TGPFont.Create(C_MARK_FONT, LSize, FontStyleBold, UnitPixel);
-        try
-          LBrush := TGPSolidBrush.Create(MakeColor(C_MARK_ALPHA, C_MARK_GRAY, C_MARK_GRAY, C_MARK_GRAY));
-          try
-            LGraphics.TranslateTransform(C_MARK_WIDTH / 2, C_MARK_HEIGHT / 2);
-            LGraphics.RotateTransform(-RadToDeg(ArcTan2(C_MARK_HEIGHT, C_MARK_WIDTH)));
-            Result := LGraphics.DrawString(AText, -1, LFont, LOrigin, LFormat, LBrush) = Ok;
-          finally
-            LBrush.Free;
+        if Result then
+        begin
+          LAngle := ArcTan2(AHeight, C_MARK_WIDTH);
+          LScale := FitScale(LAngle);
+          if LScale * LBounds.Width < C_MARK_SHORT * C_MARK_WIDTH then
+          begin
+            LAngle := 0;
+            LScale := FitScale(LAngle);
           end;
-        finally
-          LFont.Free;
+          LFont := TGPFont.Create(C_MARK_FONT, C_MARK_TRIAL * LScale, FontStyleBold, UnitPixel);
+          try
+            LBrush := TGPSolidBrush.Create(MakeColor(C_MARK_ALPHA, C_MARK_GRAY, C_MARK_GRAY, C_MARK_GRAY));
+            try
+              LGraphics.TranslateTransform(C_MARK_WIDTH / 2, AHeight / 2);
+              LGraphics.RotateTransform(-RadToDeg(LAngle));
+              Result := LGraphics.DrawString(AText, -1, LFont, LOrigin, LFormat, LBrush) = Ok;
+            finally
+              LBrush.Free;
+            end;
+          finally
+            LFont.Free;
+          end;
         end;
       finally
         LFormat.Free;
@@ -456,8 +479,24 @@ begin
   end;
 end;
 
+// Aralığın oranındaki resmin yüksekliği (genişlik C_MARK_WIDTH). Satır 1/20 punto, kolon 1/256 karakterdir.
+function MarkHeight(AXls: TXlsFile; const ARange: TXlsCellRange): Integer;
+var
+  LHeight: Double;
+  LIndex: Integer;
+  LWidth: Double;
+begin
+  LHeight := 0;
+  LWidth  := 0;
+  for LIndex := ARange.Top to ARange.Bottom do
+    LHeight := LHeight + AXls.GetRowHeight(LIndex) / C_ROW_PIXEL;
+  for LIndex := ARange.Left to ARange.Right do
+    LWidth := LWidth + AXls.GetColWidth(LIndex) / C_COLUMN_PIXEL;
+  Result := EnsureRange(Round(C_MARK_WIDTH * LHeight / Max(1, LWidth)), C_MARK_MIN_HEIGHT, C_MARK_WIDTH);
+end;
+
 // Basılacak sayfaların hücre aralıkları. ExportNext sayfayı işleyince aralığın başını sonraki sayfaya taşır: baş
-// çağrıdan önce, son çağrıdan sonra okunur.
+// çağrıdan önce, son çağrıdan sonra okunur. Her sayfada yinelenen başlık satırları alınmaz: oradaki resim de yinelenir.
 function PageRanges(AXls: TXlsFile): TArray<TXlsCellRange>;
 var
   LExport: TFlexCelImgExport;
@@ -473,7 +512,7 @@ begin
     while LExport.ExportNext(nil, LInfo) do
     begin
       LRange      := LInfo.ActiveSheet.PagePrintRange;
-      LRange.Top  := LStart.Top;
+      LRange.Top  := Max(LStart.Top, C_TITLE_ROWS + 1);
       LRange.Left := LStart.Left;
       if (LRange.Top >= 1) and (LRange.Left >= 1) and (LRange.Bottom >= LRange.Top) and
         (LRange.Right >= LRange.Left) then
@@ -498,22 +537,25 @@ begin
   LRanges := PageRanges(AXls);
   LStream := TMemoryStream.Create;
   try
-    if (LRanges = nil) or not DrawMark(AText, LStream) then
-      raise Exception.Create('The document could not be marked as invalid.');
-    LStream.Position := 0;
-    LImage := TUIImage.FromStream(LStream);
-    try
-      for LIndex := 0 to High(LRanges) do
-      begin
-        LRange           := LRanges[LIndex];
+    if LRanges = nil then
+      raise Exception.Create(C_ERROR_MARK);
+    for LIndex := 0 to High(LRanges) do
+    begin
+      LRange := LRanges[LIndex];
+      LStream.Clear;
+      if not DrawMark(AText, MarkHeight(AXls, LRange), LStream) then
+        raise Exception.Create(C_ERROR_MARK);
+      LStream.Position := 0;
+      LImage := TUIImage.FromStream(LStream);
+      try
         LStream.Position := 0;
         AXls.AddImage(LStream, TXlsImgType.Png, TImageProperties_Create(
           TClientAnchor.CreateKeepingAspectRatio(LImage, TFlxAnchorType.DontMoveAndDontResize, LRange.Top, 0,
           LRange.Left, 0, LRange.Bottom + 1, 0, LRange.Right + 1, 0, TFlexCelImageVertAlign.Center,
           TFlexCelImageHorizAlign.Center, AXls), '', 'Mark' + IntToStr(LIndex + 1)));
+      finally
+        LImage.Free;
       end;
-    finally
-      LImage.Free;
     end;
   finally
     LStream.Free;

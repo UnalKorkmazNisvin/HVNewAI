@@ -120,7 +120,6 @@ object frmContracts: TfrmContracts
       Width = 138
       Height = 17
       Alignment = taRightJustify
-      Anchors = [akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
     end
@@ -702,17 +701,6 @@ object frmContracts: TfrmContracts
               EllipsisPosition = epEndEllipsis
               FocusControl = edtPriceEffect
             end
-            object lblEffectNote: TLabel
-              Left = 968
-              Top = 9
-              Width = 212
-              Height = 17
-              Anchors = [akLeft, akTop, akRight]
-              AutoSize = False
-              EllipsisPosition = epEndEllipsis
-              ParentShowHint = False
-              ShowHint = True
-            end
             object edtPriceEffect: TEdit
               Left = 884
               Top = 6
@@ -750,6 +738,27 @@ object frmContracts: TfrmContracts
               OnClick = btnRateHistoryClick
             end
           end
+          object pnlEffectNote: TPanel
+            Left = 0
+            Top = 37
+            Width = 1192
+            Height = 24
+            Align = alTop
+            BevelOuter = bvNone
+            TabOrder = 1
+            Visible = False
+            object lblEffectNote: TLabel
+              Left = 8
+              Top = 2
+              Width = 1172
+              Height = 17
+              Anchors = [akLeft, akTop, akRight]
+              AutoSize = False
+              EllipsisPosition = epEndEllipsis
+              ParentShowHint = False
+              ShowHint = True
+            end
+          end
           object grdRatePaxes: TDrawGrid
             Left = 0
             Top = 37
@@ -762,7 +771,7 @@ object frmContracts: TfrmContracts
             DefaultRowHeight = 26
             FixedCols = 1
             Options = [goFixedHorzLine, goHorzLine, goThumbTracking]
-            TabOrder = 1
+            TabOrder = 2
           end
         end
       end

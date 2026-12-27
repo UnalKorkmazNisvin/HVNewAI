@@ -130,6 +130,7 @@ type
     chkAllPeriods: TCheckBox;
     lblPriceEffect: TLabel;
     edtPriceEffect: TEdit;
+    pnlEffectNote: TPanel;
     lblEffectNote: TLabel;
     grdRatePaxes: TDrawGrid;
     tabActions: TTabSheet;
@@ -247,6 +248,7 @@ type
     procedure ApplyActions(const AJson: string; ASelectID: Integer);
     procedure ApplyRecord(const AJson: string);
     procedure ApplyRoom(const AJson: string);
+    procedure ArrangeFilter;
     procedure BuildActionGrids;
     procedure BuildGrids;
     procedure BuildRateGrids;
@@ -362,6 +364,11 @@ uses
 const
   C_ENTITY_CONTRACTS     = 'contracts';
   C_FORMAT_EFFECT        = '0.##';
+  C_BASE_PPI             = 96;
+  // Süzgeç satırı: soldaki boşluk, aralık ve sayaçla birlikte tam genişlik (96 DPI)
+  C_FILTER_LEFT          = 24;
+  C_FILTER_GAP           = 8;
+  C_FILTER_WIDTH         = 1076;
   C_MIN_EFFECT           = -99.99;
   C_MAX_EFFECT           = 999;
   C_ENTITY_REVISIONS     = 'contractrevisions';
@@ -684,6 +691,7 @@ begin
   TNavPane.ColorPanel(pnlRateRevision, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRatePaxes, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlPaxView, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlEffectNote, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlAction, C_NAV_COLOR_CONTENT);
   lblTitle.Caption         := ATitle;
   lblInfo.Font.Color       := C_NAV_COLOR_SUBTLE;
@@ -889,8 +897,45 @@ begin
     FListState.FitToHost;
 end;
 
+// Süzgeçler dar pencerede aynı oranda daralır: sayaçla ve sayfa düğmeleriyle çakışmaz. Artan yer sayacındır.
+procedure TfrmContracts.ArrangeFilter;
+var
+  LFree: Integer;
+  LLeft: Integer;
+
+  function Scaled(AValue: Integer): Integer;
+  begin
+    Result := MulDiv(AValue, CurrentPPI, C_BASE_PPI);
+  end;
+
+  function Fitted(AValue: Integer): Integer;
+  begin
+    Result := MulDiv(Scaled(AValue), Min(LFree, Scaled(C_FILTER_WIDTH)), Scaled(C_FILTER_WIDTH));
+  end;
+
+  procedure Place(AControl: TControl; AWidth: Integer);
+  begin
+    AControl.SetBounds(LLeft, AControl.Top, Fitted(AWidth), AControl.Height);
+    LLeft := LLeft + Fitted(AWidth + C_FILTER_GAP);
+  end;
+
+begin
+  LLeft := Scaled(C_FILTER_LEFT);
+  LFree := btnPrevious.Left - Scaled(C_FILTER_GAP) - LLeft;
+  if LFree <= 0 then
+    Exit;
+  Place(edtSearch, 160);
+  Place(cmbSeason, 120);
+  Place(cmbOperator, 170);
+  Place(cmbUsage, 120);
+  Place(cmbStatus, 120);
+  Place(chkExported, 200);
+  lblCount.SetBounds(LLeft, lblCount.Top, Max(0, btnPrevious.Left - Scaled(C_FILTER_GAP) - LLeft), lblCount.Height);
+end;
+
 procedure TfrmContracts.FormResize(Sender: TObject);
 begin
+  ArrangeFilter;
   SizeGrids;
 end;
 
@@ -1332,6 +1377,9 @@ begin
     FPrices.PriceEffect := LEffect;
   lblEffectNote.Caption := LNote;
   lblEffectNote.Hint    := LNote;
+  // Görünürken seçim satırının altında kalır.
+  pnlEffectNote.Top     := pnlPaxView.Height;
+  pnlEffectNote.Visible := LNote <> '';
 end;
 
 procedure TfrmContracts.edtSearchChange(Sender: TObject);
