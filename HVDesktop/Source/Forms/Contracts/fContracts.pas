@@ -1045,6 +1045,8 @@ begin
         FChoices[LIndex].IconID        := TJsonHelper.Int(LItems[LIndex], 'IconID');
         FChoices[LIndex].IsOperational := TJsonHelper.Int(LItems[LIndex], 'IsOperational') = C_FLAG_ON;
         FChoices[LIndex].CountryIDs    := TJsonHelper.Str(LItems[LIndex], 'CountryIDs');
+        FChoices[LIndex].DateFrom      := TJsonHelper.Str(LItems[LIndex], C_FIELD_DATE_FROM);
+        FChoices[LIndex].DateTo        := TJsonHelper.Str(LItems[LIndex], C_FIELD_DATE_TO);
       end;
     finally
       LItems.Free;
@@ -1460,10 +1462,11 @@ begin
     Exit;
   if LGrid = nil then
   begin
+    // Yeni kontrat, listede seçili kontratın bilgileriyle dolu açılır.
     if AIsNew then
-      LSavedID := TfrmContractEdit.Execute(nil, FChoices, nil, nil, '')
+      LSavedID := TfrmContractEdit.Execute(FRecord, True, FChoices, nil, FCancellations, '')
     else
-      LSavedID := TfrmContractEdit.Execute(FRecord, FChoices, FShares, FCancellations, mmoRemarks.Text);
+      LSavedID := TfrmContractEdit.Execute(FRecord, False, FChoices, FShares, FCancellations, mmoRemarks.Text);
   end
   else
     LSavedID := TfrmContractRow.Execute(RowSetup(AIsNew));

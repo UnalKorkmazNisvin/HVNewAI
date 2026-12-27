@@ -18,6 +18,9 @@ type
     IsOperational: Boolean;
     /// Pazar grubunun ülkeleri (virgüllü numaralar); ülke pazarında boş.
     CountryIDs: string;
+    /// Season satırlarında sezonun dönemi (yyyy-mm-dd), diğerlerinde boş.
+    DateFrom: string;
+    DateTo: string;
   end;
 
 // Kontrat ekranı ve raporlarının ortak hücre metinleri.
@@ -29,7 +32,8 @@ function ActionAmountText(ARow: TJSONObject; const APrefix: string = ''): string
 function ActionRuleText(ARow: TJSONObject; const AChoices: TArray<TContractChoice>): string;
 /// Seçim listesinde olmayan (ör. pasif) kayıt numarasıyla gösterilir; 0 boş metindir.
 function ChoiceText(const AChoices: TArray<TContractChoice>; const AKind: string; AID: Integer): string;
-/// Kayıtta seçtirilecek satır mı: dövizlerden yalnızca operasyonel olanlar ve kayıtlı döviz (ASelectedID).
+/// Kayıtta seçtirilecek satır mı: dövizlerden operasyonel olanlar, sezonlardan bitmemiş olanlar (süren ve gelecek).
+/// Kaydın kendi değeri (ASelectedID) her zaman listededir.
 function IsEntryChoice(const AChoice: TContractChoice; ASelectedID: Integer): Boolean;
 function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;
 /// yyyy-mm-dd bilgisayarın kısa biçimiyle; tarih değilse (ör. henüz yazılmakta) olduğu gibi döner.
@@ -49,6 +53,7 @@ uses
 
 const
   C_KIND_CURRENCY        = 'Currency';
+  C_KIND_SEASON          = 'Season';
   // Commons numaraları (Sql\102, 104)
   C_AMOUNT_PERCENT       = 14041;
   C_RELATION_BETWEEN     = 13982;
@@ -85,7 +90,12 @@ end;
 
 function IsEntryChoice(const AChoice: TContractChoice; ASelectedID: Integer): Boolean;
 begin
-  Result := (AChoice.Kind <> C_KIND_CURRENCY) or AChoice.IsOperational or (AChoice.ID = ASelectedID);
+  Result := True;
+  if AChoice.Kind = C_KIND_CURRENCY then
+    Result := AChoice.IsOperational
+  else if AChoice.Kind = C_KIND_SEASON then
+    Result := (AChoice.DateTo = '') or (AChoice.DateTo >= FormatDateTime('yyyy-mm-dd', Date));
+  Result := Result or (AChoice.ID = ASelectedID);
 end;
 
 function JoinText(const ALeft: string; const ASeparator: string; const ARight: string): string;
