@@ -6,6 +6,8 @@ object frmBooking: TfrmBooking
   ClientHeight = 720
   ClientWidth = 1120
   Color = clBtnFace
+  Constraints.MinHeight = 460
+  Constraints.MinWidth = 700
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -13

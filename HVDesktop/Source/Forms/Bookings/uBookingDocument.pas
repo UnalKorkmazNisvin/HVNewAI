@@ -12,7 +12,9 @@ type
 
   /// Giriş penceresindeki rezervasyon: kapak, odalar, misafirler ve uçuşlar SaveBooking belgesinin alan adlarıyla
   /// (Sql\130) durur. Karttan yüklenir ve kaydedilirken yalnızca değişen alanlar gönderilir: verilmeyen alanı sunucu
-  /// değiştirmez, oda da değişmemişse yeniden fiyatlanmaz.
+  /// değiştirmez, oda da değişmemişse yeniden fiyatlanmaz. Seçimi kaldırılan numara alanı 0 gider: sunucu boşaltır.
+  ///   - Yeni kayıt, belge açılırken üretilen RequestID ile gider: yanıt gelmeyip yeniden kaydedilirse sunucu ikinci
+  ///     kez açmaz.
   ///   - Kartta misafirlerin yalnızca adı vardır. Kayıtlı rezervasyonun misafirleri LoadGuests ile (GET guests)
   ///     okunmadan değiştirilemez; okunmadıysa belgeye hiç yazılmaz.
   ///   - Misafir ve uçuş listesi değişmişse tamamı gider (sunucu listede olmayanı siler).
@@ -28,12 +30,16 @@ type
     FOldGuests: string;
     FOldHeader: string;
     FOldRooms: string;
+    FRequestID: string;
     FRooms: TBookingItems;
     FRowVersion: Int64;
     class procedure CopyFields(ASource: TJSONObject; const AFields: TArray<string>; ATarget: TJSONObject); static;
     class procedure CopyItems(ASource: TJSONValue; const AFields: TArray<string>; AItems: TBookingItems); static;
     class function ItemsJson(AItems: TBookingItems): string; static;
     class function ItemsText(AItems: TBookingItems; const AFields: TArray<string>): string; static;
+    class function IsCleared(AItem: TJSONObject; AOld: TJSONObject; const AFields: TArray<string>): Boolean; static;
+    /// AOld'daki (FOldRooms) aynı numaralı oda; yeni odada nil.
+    class function OldRoomOf(AOld: TJSONValue; ARoom: TJSONObject): TJSONObject; static;
     class function PlainText(AObject: TJSONObject; const AField: string): string; static;
     procedure ClearItems;
     procedure KeepOld;
@@ -48,6 +54,8 @@ type
     /// yeniden hesaplanır. AGuestsJson, GET guests yanıtıdır; boşsa kopyada kartın adları kullanılır.
     procedure LoadCard(const ACardJson: string; const AGuestsJson: string; ACopy: Boolean; const AToday: string);
     function HasChanges: Boolean;
+    /// Kayıtlı rezervasyonun bir tarihi silinmiş mi? Sunucu verilmeyen alanı değiştirmediği için kayıt değişmezdi.
+    function HasClearedDate: Boolean;
     /// Kaydetme belgesi; yeni kayıtta bütün dolu alanlar, değişiklikte yalnızca değişenler.
     function SaveJson(AReasonID: Integer; const ANotes: string; const AOverrideReason: string): string;
     /// '1, 2' -> [1,2]; sayı olmayan parça varsa nil.
@@ -123,6 +131,10 @@ const
   C_FIELD_ROOMS        = 'rooms';
   C_FIELD_FLIGHTS      = 'flights';
   C_FIELD_OPTION_UNTIL = 'optionUntil';
+  C_FIELD_ARRIVAL      = 'arrivalDate';
+  C_FIELD_DEPARTURE    = 'departureDate';
+  C_FIELD_REQUEST_ID   = 'requestID';
+  C_GUID_LENGTH        = 36;
 
 // Kartın, SaveBooking belgesinde de olan alanları.
 function HeaderFields: TArray<string>;
@@ -133,9 +145,9 @@ end;
 
 function RoomFields: TArray<string>;
 begin
-  Result := [C_FIELD_ROOM_ID, 'hotelID', 'roomID', 'boardID', C_FIELD_SOLD_DATE, 'arrivalDate', 'departureDate',
-    C_FIELD_GUEST_NOS, 'adult', 'adultAges', 'childAges', 'isHoneymoon', 'isCompanyCard', 'isExpedient',
-    'isDirectPayment', 'specialID', 'invoicingID'];
+  Result := [C_FIELD_ROOM_ID, 'hotelID', 'roomID', 'boardID', C_FIELD_SOLD_DATE, C_FIELD_ARRIVAL,
+    C_FIELD_DEPARTURE, C_FIELD_GUEST_NOS, 'adult', 'adultAges', 'childAges', 'isHoneymoon', 'isCompanyCard',
+    'isExpedient', 'isDirectPayment', 'specialID', 'invoicingID'];
 end;
 
 // Kartta başka adla duran ya da hiç olmayan alanlar: yalnızca kullanıcı yazınca gider.
@@ -297,6 +309,8 @@ begin
   FBookingID    := C_NO_ID;
   FRowVersion   := 0;
   FGuestsLoaded := True;
+  // Süslü ayraçsız GUID
+  FRequestID    := Copy(TGUID.NewGuid.ToString, 2, C_GUID_LENGTH);
 end;
 
 procedure TBookingDocument.KeepOld;
@@ -392,9 +406,60 @@ begin
   end;
 end;
 
+class function TBookingDocument.IsCleared(AItem: TJSONObject; AOld: TJSONObject;
+  const AFields: TArray<string>): Boolean;
+var
+  LField: string;
+begin
+  Result := False;
+  for LField in AFields do
+    Result := Result or ((PlainText(AItem, LField) = '') and (PlainText(AOld, LField) <> ''));
+end;
+
+class function TBookingDocument.OldRoomOf(AOld: TJSONValue; ARoom: TJSONObject): TJSONObject;
+var
+  LRoom: TJSONValue;
+begin
+  Result := nil;
+  if (TJsonHelper.Int(ARoom, C_FIELD_ROOM_ID) = C_NO_ID) or not (AOld is TJSONArray) then
+    Exit;
+  for LRoom in TJSONArray(AOld) do
+  begin
+    if TJsonHelper.Int(LRoom as TJSONObject, C_FIELD_ROOM_ID) = TJsonHelper.Int(ARoom, C_FIELD_ROOM_ID) then
+      Result := TJSONObject(LRoom);
+  end;
+end;
+
+function TBookingDocument.HasClearedDate: Boolean;
+var
+  LOld: TJSONValue;
+  LRoom: TJSONObject;
+begin
+  Result := False;
+  if FBookingID = C_NO_ID then
+    Exit;
+  LOld := TJSONObject.ParseJSONValue(FOldHeader);
+  try
+    Result := IsCleared(FHeader, LOld as TJSONObject, [C_FIELD_SOLD_DATE]) or
+      ((TJsonHelper.Int(FHeader, C_FIELD_STATUS) = C_STATUS_OPTION) and
+      IsCleared(FHeader, LOld as TJSONObject, [C_FIELD_OPTION_UNTIL]));
+  finally
+    LOld.Free;
+  end;
+  LOld := TJSONObject.ParseJSONValue(FOldRooms);
+  try
+    for LRoom in FRooms do
+      Result := Result or IsCleared(LRoom, OldRoomOf(LOld, LRoom),
+        [C_FIELD_ARRIVAL, C_FIELD_DEPARTURE, C_FIELD_SOLD_DATE]);
+  finally
+    LOld.Free;
+  end;
+end;
+
 function TBookingDocument.ChangedHeader: TJSONObject;
 var
   LField: string;
+  LIsSent: Boolean;
   LOld: TJSONValue;
   LValue: TJSONValue;
 begin
@@ -404,9 +469,12 @@ begin
     for LField in HeaderFields do
     begin
       LValue := TJsonHelper.Find(FHeader, LField);
-      // Numara alanında 0 "seçilmedi" demektir ve gönderilmez.
-      if (LValue <> nil) and not (LField.EndsWith('ID') and (PlainText(FHeader, LField) = '')) and
-        ((FBookingID = C_NO_ID) or (PlainText(FHeader, LField) <> PlainText(LOld as TJSONObject, LField))) then
+      // Yeni kayıtta seçilmemiş numara (0) yazılmaz; değişiklikte 0, kayıttaki seçimi kaldırır.
+      if FBookingID = C_NO_ID then
+        LIsSent := not (LField.EndsWith('ID') and (PlainText(FHeader, LField) = ''))
+      else
+        LIsSent := PlainText(FHeader, LField) <> PlainText(LOld as TJSONObject, LField);
+      if (LValue <> nil) and LIsSent then
         Result.AddPair(LField, LValue.Clone as TJSONValue);
     end;
   finally
@@ -421,7 +489,6 @@ var
   LField: string;
   LMatch: TJSONObject;
   LOld: TJSONValue;
-  LOldRoom: TJSONValue;
   LRoom: TJSONObject;
   LValue: TJSONValue;
 begin
@@ -430,22 +497,13 @@ begin
   try
     for LRoom in FRooms do
     begin
-      LMatch := nil;
-      if (TJsonHelper.Int(LRoom, C_FIELD_ROOM_ID) <> C_NO_ID) and (LOld is TJSONArray) then
-      begin
-        for LOldRoom in TJSONArray(LOld) do
-        begin
-          if TJsonHelper.Int(LOldRoom as TJSONObject, C_FIELD_ROOM_ID) = TJsonHelper.Int(LRoom, C_FIELD_ROOM_ID) then
-            LMatch := TJSONObject(LOldRoom);
-        end;
-      end;
+      LMatch := OldRoomOf(LOld, LRoom);
       LChanged := TJSONObject.Create;
       // Yeni odada boş alan yazılmaz: boş misafir listesi, "bütün misafirler o odada" kuralını kapatır (Sql\130).
       for LField in RoomFields do
       begin
         LValue := TJsonHelper.Find(LRoom, LField);
-        if (LValue <> nil) and not (LField.EndsWith('ID') and (PlainText(LRoom, LField) = '')) and
-          (PlainText(LRoom, LField) <> PlainText(LMatch, LField)) then
+        if (LValue <> nil) and (PlainText(LRoom, LField) <> PlainText(LMatch, LField)) then
           LChanged.AddPair(LField, LValue.Clone as TJSONValue);
       end;
       // Elle yazılan tutar 0 da olabilir (ücretsiz oda).
@@ -477,7 +535,9 @@ begin
   LBody := ChangedHeader;
   try
     if FBookingID <> C_NO_ID then
-      LBody.AddPair(C_FIELD_ROW_VERSION, TJSONNumber.Create(FRowVersion));
+      LBody.AddPair(C_FIELD_ROW_VERSION, TJSONNumber.Create(FRowVersion))
+    else
+      LBody.AddPair(C_FIELD_REQUEST_ID, FRequestID);
     LRooms := ChangedRooms;
     if LRooms.Count = 0 then
       LRooms.Free

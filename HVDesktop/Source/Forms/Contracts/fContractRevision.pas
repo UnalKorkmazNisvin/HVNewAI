@@ -79,6 +79,7 @@ uses
   uAppTheme,
   uJsonHelper,
   uLocalizer,
+  uNumberText,
   uNavPane;
 
 const
@@ -232,14 +233,14 @@ end;
 
 { Kayıt }
 
-// Ondalık ayırıcı nokta ya da virgül olabilir; boş bırakılan alan 0'dır.
+// Boş bırakılan alan 0'dır.
 function TfrmContractRevision.TryPriceRate(out ARate: Double): Boolean;
 var
   LText: string;
 begin
   ARate  := 0;
-  LText  := Trim(edtPriceRate.Text).Replace(',', '.');
-  Result := (LText = '') or (TryStrToFloat(LText, ARate, TFormatSettings.Invariant) and
+  LText  := Trim(edtPriceRate.Text);
+  Result := (LText = '') or (TNumberText.TryParse(LText, ARate) and
     (ARate >= C_PRICE_RATE_MIN) and (ARate <= C_PRICE_RATE_MAX));
 end;
 
@@ -277,8 +278,8 @@ begin
     StartSave(DataJson(LRate))
   else
   begin
-    lblInfo.Caption := TLocalizer.Text('Contracts.PriceChangeInvalid',
-      'The price change must be a number between -99 and 900.');
+    lblInfo.Caption := TNumberText.ErrorText(edtPriceRate.Text, TLocalizer.Text('Contracts.PriceChangeInvalid',
+      'The price change must be a number between -99 and 900.'));
     edtPriceRate.SetFocus;
   end;
 end;

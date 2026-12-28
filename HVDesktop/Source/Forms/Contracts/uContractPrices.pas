@@ -166,6 +166,7 @@ uses
   uDesignTokens,
   uJsonHelper,
   uLocalizer,
+  uNumberText,
   uNavPane;
 
 const
@@ -810,15 +811,16 @@ begin
   end;
 end;
 
-// Ondalık ayırıcı nokta ya da virgüldür. AValue sunucunun biçimindedir; boş metin sayı değildir.
+// AValue sunucunun biçimindedir; boş metin sayı değildir.
 function TContractPrices.TryNumber(const AText: string; out AValue: string): Boolean;
 var
   LNumber: Double;
 begin
-  AValue := AText.Replace(',', '.');
-  Result := TryStrToFloat(AValue, LNumber, TFormatSettings.Invariant) and (LNumber >= 0);
+  Result := TNumberText.TryParse(AText, LNumber) and (LNumber >= 0);
+  AValue := FloatToStr(LNumber, TFormatSettings.Invariant);
   if not Result and Assigned(FOnInfo) then
-    FOnInfo(Format(TLocalizer.Text('Contracts.NumberInvalid', '"%s" is not a valid number.'), [AText]));
+    FOnInfo(TNumberText.ErrorText(AText,
+      Format(TLocalizer.Text('Contracts.NumberInvalid', '"%s" is not a valid number.'), [AText])));
 end;
 
 function TContractPrices.RateOpen(ACol: Integer; ARow: Integer; out AText: string): Boolean;
@@ -833,7 +835,7 @@ begin
   if FRateView.ItemIndex = C_VIEW_FORMULA then
     AText := TJsonHelper.Str(LItem, C_FIELD_FORMULA)
   else
-    AText := PriceText(LItem, C_FIELD_BASE_RATE);
+    AText := TNumberText.EntryText(PriceText(LItem, C_FIELD_BASE_RATE));
 end;
 
 function TContractPrices.RateSave(ACol: Integer; ARow: Integer; const AText: string): Boolean;
@@ -871,7 +873,7 @@ begin
   if Result and ((LField = C_FIELD_CHILD_RATE) or (LField = C_FIELD_CHILD_MULTI)) then
     Result := TJsonHelper.Int(LItem, 'Child') > 0;
   if Result then
-    AText := PriceText(LItem, LField)
+    AText := TNumberText.EntryText(PriceText(LItem, LField))
   else if EntryOpen and (LItem <> nil) and (LField = '') and Assigned(FOnInfo) then
     FOnInfo(TLocalizer.Text('Contracts.ChoosePriceView',
       'Choose Adult Price, Child Price or a multiplier above the table to type into it.'));

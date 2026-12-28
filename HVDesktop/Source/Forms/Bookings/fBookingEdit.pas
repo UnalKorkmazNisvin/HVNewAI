@@ -31,7 +31,10 @@ type
   ///   - Satış tutarı boşsa fiyat kontrattan gelir. Elle fiyatlı oda değişince yeni tutar yazılmalı ya da Recalculate
   ///     seçilmelidir.
   ///   - Kaydedilmiş oda buradan silinmez, kartından iptal edilir.
+  ///   - Dar ya da alçak pencerede alanlar alt satıra geçer, sığmayan içerik kayar; Save ve Cancel hep görünür.
   TfrmBookingEdit = class(TForm)
+    sbxBody: TScrollBox;
+    pnlBody: TPanel;
     pgcItems: TPageControl;
     tabRooms: TTabSheet;
     pnlRoomButtons: TPanel;
@@ -101,6 +104,7 @@ type
     procedure Setup(ABookingID: Integer; ACopy: Boolean; const AChoices: TBookingChoices);
     procedure ShowDocument;
     procedure ShowInfo(const AText: string);
+    procedure SizeBody;
     procedure SizeGrids;
     function TryCommit(out AMessage: string): Boolean;
     procedure UpdateButtons;
@@ -116,6 +120,7 @@ implementation
 {$R *.dfm}
 
 uses
+  Winapi.Windows,
   System.Math,
   fMessage,
   uApiClient,
@@ -143,6 +148,9 @@ const
   C_DIRECTION_ARRIVAL  = 1;
   C_DIRECTION_RETURN   = 2;
   C_NOTE_LENGTH        = 400;
+  C_BASE_PPI           = 96;
+  C_TAB_HEIGHT         = 34;    // sekme başlıkları ve kenarları
+  C_MIN_GRID_HEIGHT    = 108;   // başlık ve üç satır
   C_PART_CARD          = 'card';
   C_PART_GUESTS        = 'guests';
   C_FIELD_OPTION_DATE  = 'optionDate';
@@ -268,6 +276,10 @@ begin
   FHotelRooms := TDictionary<Integer, TBookingChoices>.Create;
   TAppTheme.ApplyTo(Self);
   TLocalizer.Apply(Self);
+  sbxBody.StyleElements        := sbxBody.StyleElements - [seClient];
+  sbxBody.Color                := C_NAV_COLOR_CONTENT;
+  sbxBody.UseWheelForScrolling := True;
+  TNavPane.ColorPanel(pnlBody, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRoomButtons, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlGuestButtons, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlFlightButtons, C_NAV_COLOR_CONTENT);
@@ -280,6 +292,7 @@ begin
   else if ABookingID <> C_NO_ID then
     LAction := Format('%s (%d)', [TLocalizer.Caption(C_CAP_UPDATE, 'Update'), ABookingID]);
   Caption := Format('%s - %s', [TLocalizer.Caption(C_CAP_RESERVATION, 'Reservation'), LAction]);
+  TBookingUi.FitForm(Self);
   HandleNeeded;
   BuildHeader;
   BuildSaveFields;
@@ -294,7 +307,7 @@ end;
 
 procedure TfrmBookingEdit.BuildHeader;
 begin
-  FHeaderFields          := TFieldPanel.CreateIn(Self, Self, alTop, nil);
+  FHeaderFields          := TFieldPanel.CreateIn(Self, pnlBody, alTop, nil);
   FHeaderFields.TabOrder := 0;
   FHeaderFields.Add('operatorID', TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator'), fkChoice, 230);
   FHeaderFields.Add('voucher', TLocalizer.Caption(C_CAP_VOUCHER, 'Voucher'), fkText, 170, 40);
@@ -318,8 +331,7 @@ end;
 
 procedure TfrmBookingEdit.BuildSaveFields;
 begin
-  // alBottom panel, Top'u küçük olduğu için alt düğmelerin üstünde kalır.
-  FSaveFields          := TFieldPanel.CreateIn(Self, Self, alBottom, nil);
+  FSaveFields          := TFieldPanel.CreateIn(Self, pnlBody, alBottom, nil);
   FSaveFields.TabOrder := 2;
   if (FBookingID <> C_NO_ID) and not FIsCopy then
   begin
@@ -358,7 +370,7 @@ begin
   FRoomFields.Add('recalculate', TLocalizer.Caption(C_CAP_RECALCULATE, 'Recalculate'), fkChoice, 130);
   FRoomFields.Add('isHoneymoon', TLocalizer.Caption(C_CAP_HONEYMOONER, 'Honeymooner'), fkChoice, 100);
   FRoomFields.Add('isCompanyCard', TLocalizer.Caption(C_CAP_COMPANY_CARD, 'Company Card'), fkChoice, 110);
-  FRoomFields.Add('isExpedient', TLocalizer.Caption(C_CAP_EXPEDIENT, 'Expedient'), fkChoice, 100);
+  FRoomFields.Add('isExpedient', TLocalizer.Caption(C_CAP_EXPEDIENT, 'Expedient'), fkChoice, 140);
   FRoomFields.Add('isDirectPayment', TLocalizer.Caption(C_CAP_DIRECT, 'Direct Payment'), fkChoice, 120);
   FRoomFields.Add('specialID', TLocalizer.Caption(C_CAP_SPECIAL, 'Special'), fkChoice, 150);
   FRoomFields.Add('invoicingID', TLocalizer.Caption(C_CAP_INVOICING, 'Invoicing'), fkChoice, 150);
@@ -469,6 +481,8 @@ end;
 
 procedure TfrmBookingEdit.FormShow(Sender: TObject);
 begin
+  // Pencere başka ölçekteki ekranda açıldıysa boyu değişmiştir.
+  TBookingUi.FitForm(Self);
   SizeGrids;
   RetryLoad(Sender);
 end;
@@ -483,10 +497,34 @@ begin
   SizeGrids;
 end;
 
+// İçerik alana sığıyorsa tablo kalan yeri alır; sığmıyorsa en küçük tabloyla birlikte kayar.
+procedure TfrmBookingEdit.SizeBody;
+var
+  LFields: TFieldPanel;
+  LNeed: Integer;
+  LPass: Integer;
+begin
+  if (FHeaderFields = nil) or (FSaveFields = nil) or (FFlightFields = nil) then
+    Exit;
+  LFields := FRoomFields;
+  if pgcItems.ActivePage = tabGuests then
+    LFields := FGuestFields
+  else if pgcItems.ActivePage = tabFlights then
+    LFields := FFlightFields;
+  // İkinci geçiş: kaydırma çubuğu belirince alanlar daralan yere yeniden dizilmiş olur.
+  for LPass := 1 to 2 do
+  begin
+    LNeed := FHeaderFields.Height + FSaveFields.Height + LFields.Height + pnlRoomButtons.Height +
+      MulDiv(C_TAB_HEIGHT + C_MIN_GRID_HEIGHT, CurrentPPI, C_BASE_PPI);
+    pnlBody.Height := Max(sbxBody.ClientHeight, LNeed);
+  end;
+end;
+
 procedure TfrmBookingEdit.SizeGrids;
 var
   LSection: TBookingSection;
 begin
+  SizeBody;
   for LSection in TArray<TBookingSection>.Create(FRooms, FGuests, FFlights) do
   begin
     if LSection <> nil then
@@ -876,8 +914,14 @@ var
 begin
   if not FIsReady or (FPending > 0) then
     Exit;
-  if TryCommit(LMessage) and (FDocument.BookingID <> C_NO_ID) and not FDocument.HasChanges then
-    LMessage := TLocalizer.Text('Bookings.NoChanges', 'Nothing was changed.');
+  if TryCommit(LMessage) and (FDocument.BookingID <> C_NO_ID) then
+  begin
+    if FDocument.HasClearedDate then
+      LMessage := TLocalizer.Text('Bookings.DateCleared',
+        'The sales, arrival and departure dates and the end of an option cannot be left empty.')
+    else if not FDocument.HasChanges then
+      LMessage := TLocalizer.Text('Bookings.NoChanges', 'Nothing was changed.');
+  end;
   ShowInfo(LMessage);
   if LMessage <> '' then
     Exit;
@@ -905,6 +949,7 @@ end;
 
 procedure TfrmBookingEdit.Saved(const AResult: string; const AError: string; AState: TViewState);
 var
+  LIsRepeated: Boolean;
   LRoot: TJSONValue;
   LText: string;
   LWarnings: string;
@@ -913,20 +958,25 @@ begin
   if AError <> '' then
   begin
     LText := AError;
-    // Yanıt gelmediyse kayıt yapılmış olabilir; voucher'sız yeni kayıt ikinci kez yazılırdı.
-    if AState = vsOffline then
+    // Yanıt gelmediyse kayıt yapılmış olabilir; yeni kayıt aynı istek numarasıyla yinelenir (uBookingDocument).
+    if (AState = vsOffline) and (FDocument.BookingID = C_NO_ID) then
+      LText := Format('%s %s', [AError, TLocalizer.Text('Bookings.SaveAgain',
+        'The reservation may have been saved. Save again: it will not be recorded twice.')])
+    else if AState = vsOffline then
       LText := Format('%s %s', [AError, TLocalizer.Text('Bookings.CheckSaved',
         'The reservation may have been saved: check the list before you save again.')]);
     ShowInfo(LText);
     Exit;
   end;
-  LText := '';
-  LRoot := TJSONObject.ParseJSONValue(AResult);
+  LText       := '';
+  LIsRepeated := False;
+  LRoot       := TJSONObject.ParseJSONValue(AResult);
   try
     if LRoot is TJSONObject then
     begin
       FSavedID := TJsonHelper.Int(TJSONObject(LRoot), 'bookingID');
-      if TBookingUi.Flag(TJSONObject(LRoot), 'isExisting') then
+      LIsRepeated := TBookingUi.Flag(TJSONObject(LRoot), 'isRepeated');
+      if not LIsRepeated and TBookingUi.Flag(TJSONObject(LRoot), 'isExisting') then
         LText := Format(TLocalizer.Text('Bookings.AlreadyExists',
           'The operator already has this voucher in reservation %d. Nothing was saved.'), [FSavedID]);
     end;
@@ -941,7 +991,10 @@ begin
     Exit;
   end;
   LWarnings := TBookingTexts.SaveWarnings(AResult);
-  if LWarnings <> '' then
+  if LIsRepeated then
+    TfrmMessage.Execute(0, 1, Format(TLocalizer.Text('Bookings.AlreadySaved', 'Your first attempt was already ' +
+      'saved as reservation %d. Changes made after it are not in the reservation.'), [FSavedID]), LWarnings)
+  else if LWarnings <> '' then
     TfrmMessage.Execute(0, 1, TLocalizer.Text('Bookings.SavedWithWarnings',
       'The reservation was saved. Please check these rooms.'), LWarnings);
   ModalResult := mrOk;

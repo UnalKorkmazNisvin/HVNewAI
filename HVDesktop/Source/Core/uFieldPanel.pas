@@ -26,6 +26,8 @@ type
     Control: TWinControl;
     IDs: TArray<Integer>;
     Kind: TFieldKind;
+    /// Ondalıklı alana sunucudan yüklenen metin.
+    Loaded: string;
     Name: string;
     Title: TLabel;
     Width: Integer;
@@ -33,7 +35,7 @@ type
 
   /// Tanımdan kurulan kayıt alanları: her alan başlığı ve altındaki kutuyla yan yana dizilir, panel daralınca alt
   /// satıra geçer ve yüksekliğini kendisi ayarlar. Boş bırakılabilen sayı, saat ve tarih alanları içindir: boş kutu
-  /// sunucuya null gider. Ondalık ayırıcı nokta ya da virgül olabilir; saat SS:DD, tarih bilgisayarın kısa biçimidir.
+  /// sunucuya null gider. Ondalıklı sayı uNumberText'teki gibi okunur; saat SS:DD, tarih bilgisayarın kısa biçimidir.
   ///   FPanel := TFieldPanel.CreateIn(Self, tabItems, alBottom, ItemChanged);
   ///   FPanel.Add('Area', 'Area', fkDecimal, 80);  ...  FPanel.Arrange;
   ///   FPanel.LoadRow(LItem);  ...  if FPanel.TryValidate(LMessage) then FPanel.WriteTo(LBody);
@@ -72,7 +74,8 @@ type
     procedure SetChoices(const AName: string; const AChoices: TArray<TFieldChoice>);
     function ChoiceID(const AName: string): Integer;
     procedure SetChoiceID(const AName: string; AID: Integer);
-    /// Kutudaki metin (tarih alanında sunucu biçimi yyyy-mm-dd; çözülemezse yazıldığı gibi).
+    /// Kutudaki metin; tarih (yyyy-mm-dd) ve ondalıklı sayı (nokta) sunucu biçimindedir, çözülemezse yazıldığı gibi.
+    /// Değiştirilmemiş ondalıklı sayı, yüklendiği metinle döner.
     function Value(const AName: string): string;
     /// Tarihi sunucu biçiminden (yyyy-mm-dd) yazar.
     procedure SetDate(const AName: string; const AIsoDate: string);
@@ -93,6 +96,7 @@ uses
   System.Math,
   uJsonHelper,
   uLocalizer,
+  uNumberText,
   uNavPane;
 
 const
@@ -373,6 +377,11 @@ begin
         LText := TJsonHelper.Str(ARow, LField.Name);
       if LField.Kind = fkChoice then
         SelectID(LField, StrToIntDef(LText, C_NO_ID))
+      else if LField.Kind = fkDecimal then
+      begin
+        LField.Loaded              := LText;
+        TEdit(LField.Control).Text := TNumberText.EntryText(LText);
+      end
       else if LField.Kind <> fkDate then
         TEdit(LField.Control).Text := LText;
     end;
@@ -399,7 +408,7 @@ end;
 
 class function TFieldPanel.ParseDecimal(const AText: string; out AValue: Double): Boolean;
 begin
-  Result := TryStrToFloat(StringReplace(AText, ',', '.', []), AValue, TFormatSettings.Invariant) and (AValue >= 0);
+  Result := TNumberText.TryParse(AText, AValue) and (AValue >= 0);
 end;
 
 // 9:30 da kabul edilir; sunucuya 09:30 gider.
@@ -446,6 +455,7 @@ end;
 
 function TFieldPanel.Value(const AName: string): string;
 var
+  LDecimal: Double;
   LField: TPanelField;
   LText: string;
 begin
@@ -456,7 +466,11 @@ begin
   begin
     Result := Trim(TEdit(LField.Control).Text);
     if (LField.Kind = fkDate) and ParseDate(Result, LText) then
-      Result := LText;
+      Result := LText
+    else if (LField.Kind = fkDecimal) and (Result = TNumberText.EntryText(LField.Loaded)) then
+      Result := LField.Loaded
+    else if (LField.Kind = fkDecimal) and ParseDecimal(Result, LDecimal) then
+      Result := FloatToStr(LDecimal, TFormatSettings.Invariant);
   end;
 end;
 
@@ -474,6 +488,8 @@ begin
       if (LText <> '') and not IsValid(LField.Kind, LText) then
       begin
         AMessage := Format(TLocalizer.Text('Fields.Invalid', 'Check the value of "%s".'), [LField.Caption]);
+        if LField.Kind = fkDecimal then
+          AMessage := TNumberText.ErrorText(LText, AMessage);
         if LField.Control.CanFocus then
           LField.Control.SetFocus;
       end;

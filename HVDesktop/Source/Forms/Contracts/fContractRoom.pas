@@ -79,6 +79,7 @@ uses
   uAppTheme,
   uJsonHelper,
   uLocalizer,
+  uNumberText,
   uNavPane;
 
 const
@@ -238,14 +239,13 @@ var
   LValue: Double;
 begin
   Result := '';
-  if TryNumber(AValue, LValue) then
-    Result := FormatFloat(C_NUMBER_FORMAT, LValue, TFormatSettings.Invariant);
+  if TryStrToFloat(AValue, LValue, TFormatSettings.Invariant) then
+    Result := TNumberText.EntryText(FormatFloat(C_NUMBER_FORMAT, LValue, TFormatSettings.Invariant));
 end;
 
 class function TfrmContractRoom.TryNumber(const AText: string; out AValue: Double): Boolean;
 begin
-  Result := TryStrToFloat(StringReplace(Trim(AText), ',', '.', []), AValue, TFormatSettings.Invariant) and
-    (AValue >= 0);
+  Result := TNumberText.TryParse(AText, AValue) and (AValue >= 0);
 end;
 
 // Kutudaki sayı; boş ya da hatalıysa -1.
@@ -461,8 +461,8 @@ begin
     if (Result = '') and (Trim(grdAdults.Cells[LCol, 1]) <> '') then
     begin
       if not TryNumber(grdAdults.Cells[LCol, 1], LMulti) or IsZero(LMulti) then
-        Result := CellError(grdAdults, LCol, 1, Format(TLocalizer.Text('Fields.Invalid',
-          'Check the value of "%s".'), [lblAdults.Caption]))
+        Result := CellError(grdAdults, LCol, 1, TNumberText.ErrorText(grdAdults.Cells[LCol, 1],
+          Format(TLocalizer.Text('Fields.Invalid', 'Check the value of "%s".'), [lblAdults.Caption])))
       else
       begin
         LItem := TJSONObject.Create;

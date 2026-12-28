@@ -400,6 +400,8 @@ end;
 
 procedure TfrmBookings.FormResize(Sender: TObject);
 begin
+  TBookingUi.WrapRow(pnlActions, [btnConfirm, btnCancelBooking, btnReopen, btnRecalculate, btnLock, btnUnlock,
+    lblSelected]);
   if FListGrid <> nil then
     FListGrid.SizeColumns;
   if FListState <> nil then

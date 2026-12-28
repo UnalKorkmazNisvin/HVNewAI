@@ -157,6 +157,7 @@ uses
   uJsonHelper,
   uLanguageTexts,
   uLocalizer,
+  uNumberText,
   fRecordHistory;
 
 const
@@ -330,14 +331,11 @@ begin
   Result := Integer(TButtonedEdit(AComponent).Tag);
 end;
 
-// Ondalık ayırıcı olarak virgül de nokta da kabul edilir; boş metin 0 sayılır.
+// Boş metin 0 sayılır.
 function TryParseDecimal(const AText: string; out AValue: Double): Boolean;
-var
-  LText: string;
 begin
   AValue := 0;
-  LText  := StringReplace(Trim(AText), ',', '.', [rfReplaceAll]);
-  Result := (LText = '') or TryStrToFloat(LText, AValue, TFormatSettings.Invariant);
+  Result := (Trim(AText) = '') or TNumberText.TryParse(AText, AValue);
 end;
 
 // Alanlardaki değerleri {"Alan": değer, ...} JSON'una çevirir. Kullanıcının dili de eklenir:
@@ -470,8 +468,8 @@ begin
               TDateTimePicker(LComponent).Checked := LHasDate;
           end
           else if IsDecimalField(LComponent) then
-            TCustomEdit(LComponent).Text := FormatFloat(C_FORMAT_DECIMAL, JsonToNumber(LValue),
-              TFormatSettings.Invariant)
+            TCustomEdit(LComponent).Text := TNumberText.EntryText(FormatFloat(C_FORMAT_DECIMAL, JsonToNumber(LValue),
+              TFormatSettings.Invariant))
           else if LComponent is TCustomEdit then
           begin
             if LValue is TJSONNull then
@@ -980,8 +978,8 @@ begin
       not TryParseDecimal(TCustomEdit(Components[LIndex]).Text, LDecimal) then
     begin
       LInvalid := TWinControl(Components[LIndex]);
-      AMessage := Format(TLocalizer.Text('EntityEdit.InvalidNumber', '"%s" is not a valid number.'),
-        [TCustomEdit(Components[LIndex]).Text]);
+      AMessage := TNumberText.ErrorText(TCustomEdit(Components[LIndex]).Text, Format(TLocalizer.Text(
+        'EntityEdit.InvalidNumber', '"%s" is not a valid number.'), [TCustomEdit(Components[LIndex]).Text]));
     end;
   end;
   Result := LInvalid = nil;

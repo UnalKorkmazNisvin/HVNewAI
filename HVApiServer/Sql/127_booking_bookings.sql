@@ -64,6 +64,7 @@ IF OBJECT_ID(N'[booking].[Bookings]', N'U') IS NULL
         [Status]           tinyint        NOT NULL DEFAULT ((1)),
         [OptionUntil]      datetime2(0)   NULL,          -- UTC
         [CancelledOn]      date           NULL,
+        [RequestID]        uniqueidentifier NULL,        -- kaydı açan isteğin numarası; yinelenen istek onu bulur
         [Version]          rowversion     NOT NULL,
         [Active]           tinyint        NOT NULL DEFAULT ((1)),
         [CreatedBy]        int            NULL     DEFAULT ((0)),
@@ -104,6 +105,17 @@ IF OBJECT_ID(N'[booking].[Bookings]', N'U') IS NULL
         PERIOD FOR SYSTEM_TIME ([ValidFrom], [ValidTo])
     )
     WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [booking].[BookingsHistory]));
+GO
+
+-- İstek numarası 28.12.2026'da eklendi; geçmiş tablosuna da kendiliğinden eklenir.
+IF COL_LENGTH(N'[booking].[Bookings]', N'RequestID') IS NULL
+    ALTER TABLE [booking].[Bookings] ADD [RequestID] uniqueidentifier NULL;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+               WHERE [object_id] = OBJECT_ID(N'[booking].[Bookings]') AND [name] = N'UX_booking_Bookings_Request')
+    CREATE UNIQUE INDEX [UX_booking_Bookings_Request] ON [booking].[Bookings] ([RequestID])
+        WHERE [RequestID] IS NOT NULL;
 GO
 
 IF OBJECT_ID(N'[booking].[BookingRooms]', N'U') IS NULL

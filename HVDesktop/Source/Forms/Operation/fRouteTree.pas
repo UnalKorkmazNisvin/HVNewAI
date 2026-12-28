@@ -179,6 +179,7 @@ uses
   uAppContext,
   uAppTheme,
   uLocalizer,
+  uNumberText,
   uNavPane,
   uShortcuts,
   fEntityPicker,
@@ -1102,7 +1103,8 @@ begin
         rkTime:
           lblInfo.Caption := TLocalizer.Caption(C_CAP_INVALID_TIME, 'Enter the duration as HH:MM.');
       else
-        lblInfo.Caption := TLocalizer.Caption(C_CAP_INVALID_DECIMAL, 'Enter a number (0 or more).');
+        lblInfo.Caption := TNumberText.ErrorText(LEdit.Text,
+          TLocalizer.Caption(C_CAP_INVALID_DECIMAL, 'Enter a number (0 or more).'));
       end;
     end;
   end;

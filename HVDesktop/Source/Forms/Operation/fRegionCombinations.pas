@@ -129,6 +129,7 @@ uses
   uEntityLookups,
   uJsonHelper,
   uLocalizer,
+  uNumberText,
   uNavPane,
   uUserGrants,
   fEntityPicker;
@@ -732,15 +733,15 @@ begin
         end;
       ckDecimal:
         begin
-          LValid := TryStrToFloat(StringReplace(AText, ',', '.', []), LDecimal, TFormatSettings.Invariant) and
-            (LDecimal >= 0);
+          LValid := TNumberText.TryParse(AText, LDecimal) and (LDecimal >= 0);
           if LValid then
           begin
             LShown := FloatToStr(LDecimal, TFormatSettings.Invariant);
             LData.AddPair(LColumn.Field, TJSONNumber.Create(LDecimal));
           end
           else
-            lblInfo.Caption := TLocalizer.Caption(C_CAP_INVALID_DECIMAL, 'Enter a number (0 or more).');
+            lblInfo.Caption := TNumberText.ErrorText(AText,
+              TLocalizer.Caption(C_CAP_INVALID_DECIMAL, 'Enter a number (0 or more).'));
         end;
     else
       LValid := False;

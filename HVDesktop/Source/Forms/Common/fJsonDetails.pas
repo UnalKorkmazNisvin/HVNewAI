@@ -95,7 +95,8 @@ uses
   uAppTheme,
   uClientLog,
   uIconLibrary,
-  uLocalizer;
+  uLocalizer,
+  uNumberText;
 
 const
   C_LOOKUP_FIELD_PREFIX = 'Details.';    // [system].[ScreenLookups].[Field]: Details.<anahtar>
@@ -278,14 +279,11 @@ begin
   end;
 end;
 
-// Ondalık ayırıcı olarak virgül de nokta da kabul edilir; boş metin 0 sayılır.
+// Boş metin 0 sayılır.
 function TryParseDecimal(const AText: string; out AValue: Double): Boolean;
-var
-  LText: string;
 begin
   AValue := 0;
-  LText  := StringReplace(Trim(AText), ',', '.', [rfReplaceAll]);
-  Result := (LText = '') or TryStrToFloat(LText, AValue, TFormatSettings.Invariant);
+  Result := (Trim(AText) = '') or TNumberText.TryParse(AText, AValue);
 end;
 
 // Gün ve ay: '1.4', '01/04' ve '01-04' kabul edilir, 'GG-AA' olarak döner; boş metin geçerlidir (tarih yok).
@@ -684,8 +682,8 @@ begin
         if TryParseDecimal(TEdit(LComponent).Text, LNumber) then
           SetNumber(LValues, LField.Key, LNumber)
         else if AMessage = '' then
-          AMessage := Format(TLocalizer.Text('EntityEdit.InvalidNumber', '"%s" is not a valid number.'),
-            [TEdit(LComponent).Text]);
+          AMessage := TNumberText.ErrorText(TEdit(LComponent).Text, Format(TLocalizer.Text(
+            'EntityEdit.InvalidNumber', '"%s" is not a valid number.'), [TEdit(LComponent).Text]));
       end;
     end;
     AJson := LRoot.ToJSON;

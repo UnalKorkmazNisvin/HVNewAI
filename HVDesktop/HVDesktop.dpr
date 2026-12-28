@@ -13,6 +13,7 @@ uses
   uLocalizer in 'Source\Core\uLocalizer.pas',
   uEditGrid in 'Source\Core\uEditGrid.pas',
   uJsonHelper in 'Source\Core\uJsonHelper.pas',
+  uNumberText in 'Source\Core\uNumberText.pas',
   uCaptionIds in 'Source\Core\uCaptionIds.pas',
   uUserGrants in 'Source\Core\uUserGrants.pas',
   uLabelSets in 'Source\Core\uLabelSets.pas',

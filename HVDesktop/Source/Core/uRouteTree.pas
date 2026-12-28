@@ -126,7 +126,8 @@ implementation
 uses
   System.JSON,
   System.SysUtils,
-  uJsonHelper;
+  uJsonHelper,
+  uNumberText;
 
 type
   /// Düzeyin kayıt numarası, seçilen kaydın numarası ve ad alanları.
@@ -568,8 +569,7 @@ begin
     rkTime:
       Result := NormalizeTime(LText, AShown);
   else
-    Result := TryStrToFloat(StringReplace(LText, ',', '.', []), LDecimal, TFormatSettings.Invariant) and
-      (LDecimal >= 0);
+    Result := TNumberText.TryParse(LText, LDecimal) and (LDecimal >= 0);
     if Result then
       AShown := FloatToStr(LDecimal, TFormatSettings.Invariant);
   end;

@@ -1,6 +1,6 @@
 ﻿/* ============================================================================
    HappyVerse - Rezervasyon, 2. aşama: kontenjan, kayıt, iptal, no-show (form 10294 Reservation Entry; 27.12.2026)
-   Tekrar çalıştırılabilir. Önce 107, 112, 114, 126 ve 129 çalışmış olmalıdır. Veri taşımaz ve değiştirmez.
+   Tekrar çalıştırılabilir. Önce 107, 112, 114, 126, 127 ve 129 çalışmış olmalıdır. Veri taşımaz ve değiştirmez.
    Kayıt yordamları 'BookingEntryOpen' = 0 iken 422 döner; bu script parametreyi değiştirmez.
 
    [booking].[SaveBooking]        yeni kayıt ve değişiklik; bütün kanallar bunu çağırır
@@ -38,7 +38,9 @@
               durdurulmaz; odada NoExchangeRate uyarısı döner, tutar EUR toplamına girmez, [FillBookingRates] onu
               Missing olarak sayar. Döviz etkinleştirilince eski bültenler okunur ve kur kendiliğinden dolar.
    Tekrar   : aynı operatörün aynı voucher'ı ikinci kez gelirse kayıt açılmaz, ilk kaydın sonucu döner (IsExisting = 1).
-              İptal edilmiş kaydın voucher'ı yeniden kullanılabilir.
+              İptal edilmiş kaydın voucher'ı yeniden kullanılabilir. Yeni kayıtta requestID verilirse aynı numarayla
+              yinelenen istek de kayıt açmaz (IsExisting = 1, IsRepeated = 1): yanıtı alamayan istemci, voucher boş
+              olsa da güvenle yineler. İçerik karşılaştırılmaz, ilk kayıt olduğu gibi kalır.
    Muhasebe : AccountingID > 0 olan tutarın odası değiştirilemez, iptal edilemez.
    Elle kilit: LockedBy dolu oda değiştirilemez, iptal edilemez, geri açılamaz, no-show yapılamaz; kilidi koyan dahil
               herkes önce kaldırmalıdır (131). Misafir adı, uçuş ve not değişebilir. Süresi dolan opsiyon kilitli
@@ -695,6 +697,8 @@ END
 GO
 
 /* Yeni kayıt (@BookingID NULL) ya da değişiklik. @Document camelCase JSON'dur; verilmeyen ya da null alan değişmez.
+   marketID, countryID, companyID ve invoicingID'de 0 alanı boşaltır, specialID'de 0 normale (15140) döndürür.
+     requestID (yalnızca yeni kayıtta: istemcinin ürettiği GUID; yinelemede aynısı),
      operatorID, companyID, agentID, voucher, soldDate, marketID, countryID, serviceID, channelID,
      status (1 kesin, 2 istek, 4 test, 5 opsiyon), optionUntil (UTC), reasonID, notes, overrideReason
      guests  [guestNo, guestType, titleID, nationalityID, firstName, lastName, birthDate, age, passport, email, phone]
@@ -708,7 +712,7 @@ GO
    değiştirir; oda [CancelBooking] ile iptal edilir. Kapağın durumu iptal edilmemiş bütün odalara yazılır.
    API anahtarıyla: elle fiyat, kontrat seçimi, aşım, otele ödeme, şirket kartı ve expedient verilemez; satış günü
    bugündür. Sonuçta alış tutarı dönmez.
-   Sonuçlar: 1) BookingID, Status, RowVersion, IsExisting   2) odalar: durum, tutarlar, uyarılar.
+   Sonuçlar: 1) BookingID, Status, RowVersion, IsExisting, IsRepeated   2) odalar: durum, tutarlar, uyarılar.
    @IsQuiet 1: sonuç dönmez (başka yordamdan çağrı); numara @BookingID'dedir. */
 CREATE OR ALTER PROCEDURE [booking].[SaveBooking]
 (
@@ -730,6 +734,7 @@ BEGIN
     DECLARE @Now datetime2(0) = SYSUTCDATETIME();
     DECLARE @Level int = IIF(@BookingID IS NULL, 10443, 10442);
     DECLARE @ApiOperatorID int, @Resource nvarchar(255), @Result int, @HotelID int, @IsDone bit = 1;
+    DECLARE @RequestText nvarchar(100), @RequestID uniqueidentifier, @IsRepeated bit = 0;
     DECLARE @IsExisting bit = 0, @IsStrict bit, @IsForced bit = 0, @ReadyTo date, @Message nvarchar(400);
     DECLARE @OperatorID int, @CompanyID int, @AgentID int, @Voucher varchar(40), @SoldDate date, @MarketID int;
     DECLARE @CountryID int, @ServiceID int, @ChannelID int, @Status tinyint, @OptionUntil datetime2(0);
@@ -809,14 +814,19 @@ BEGIN
                @Voucher = TRIM(J.[Voucher]), @SoldDate = J.[SoldDate], @MarketID = J.[MarketID],
                @CountryID = J.[CountryID], @ServiceID = J.[ServiceID], @ChannelID = J.[ChannelID],
                @Status = J.[Status], @OptionUntil = J.[OptionUntil], @ReasonID = J.[ReasonID],
-               @Notes = ISNULL(TRIM(J.[Notes]), N''), @OverrideReason = ISNULL(TRIM(J.[OverrideReason]), N'')
+               @Notes = ISNULL(TRIM(J.[Notes]), N''), @OverrideReason = ISNULL(TRIM(J.[OverrideReason]), N''),
+               @RequestText = IIF(@IsNew = 1, J.[RequestID], NULL)
         FROM   OPENJSON(@Document)
                WITH ([OperatorID] int '$.operatorID', [CompanyID] int '$.companyID', [AgentID] int '$.agentID',
                      [Voucher] varchar(40) '$.voucher', [SoldDate] date '$.soldDate', [MarketID] int '$.marketID',
                      [CountryID] int '$.countryID', [ServiceID] int '$.serviceID', [ChannelID] int '$.channelID',
                      [Status] tinyint '$.status', [OptionUntil] datetime2(0) '$.optionUntil',
                      [ReasonID] int '$.reasonID', [Notes] nvarchar(400) '$.notes',
-                     [OverrideReason] nvarchar(400) '$.overrideReason') AS J;
+                     [OverrideReason] nvarchar(400) '$.overrideReason', [RequestID] nvarchar(100) '$.requestID') AS J;
+
+        SET @RequestID = TRY_CONVERT(uniqueidentifier, @RequestText);
+        IF @RequestText IS NOT NULL AND @RequestID IS NULL
+            EXECUTE [system].[RaiseError] 400, 0, N'The request number is not valid.';
 
         IF @ApiKeyID IS NOT NULL
         BEGIN
@@ -868,6 +878,27 @@ BEGIN
                 EXECUTE [system].[RaiseError] 422, 0, N'The booking is cancelled. Reopen it first.';
         END;
 
+        /* ---------- İsteğin tekrarı: diğer kurallardan önce bakılır, ilk kayıt onlardan geçmiştir ---------- */
+        IF @RequestID IS NOT NULL
+        BEGIN
+            SET @Resource = CONCAT(N'booking.request.', @RequestID);
+            EXECUTE @Result = sys.sp_getapplock @Resource = @Resource, @LockMode = 'Exclusive',
+                                                @LockOwner = 'Transaction', @LockTimeout = 15000;
+            IF @Result < 0
+                EXECUTE [system].[RaiseError] 409, 0, N'The same booking is being saved. Please try again.';
+
+            SELECT @IsExisting = 1, @IsRepeated = 1, @BookingID = B.[BookingID], @OldOperatorID = B.[OperatorID]
+            FROM   [booking].[Bookings] AS B
+            WHERE  B.[RequestID] = @RequestID;
+
+            IF @IsRepeated = 1 AND @ApiKeyID IS NOT NULL AND ISNULL(@OldOperatorID, 0) <> @ApiOperatorID
+                EXECUTE [system].[RaiseError] 409, 0, N'The request number has already been used.';
+        END;
+
+        -- 0 alanı boşaltır; verilmeyen alan yukarıda kayıttaki değerini aldı.
+        SELECT @OperatorID = NULLIF(@OperatorID, 0), @CompanyID = NULLIF(@CompanyID, 0),
+               @MarketID = NULLIF(@MarketID, 0), @CountryID = NULLIF(@CountryID, 0);
+
         SET @ServiceID = ISNULL(@ServiceID, 0);
         SET @OperatorID = IIF(@ServiceID = 100546, NULL, @OperatorID);
         SET @AgentID = ISNULL(@AgentID, 0);
@@ -879,6 +910,7 @@ BEGIN
         SET @IsStrict = IIF(@IsNew = 0 OR @ChannelID = 10018, 1, 0);
 
         SET @Message = CASE
+            WHEN @IsRepeated = 1 THEN NULL
             WHEN @ServiceID = 0 THEN N'The service type is required.'
             WHEN @ServiceID = 100546 AND @CompanyID IS NULL
                 THEN N'The transfer company is required for this service type.'
@@ -896,7 +928,8 @@ BEGIN
         SET @CompanyID = IIF(@ServiceID = 100546, @CompanyID, NULL);
 
         /* ---------- Voucher tekrarı ---------- */
-        IF @Voucher <> '' AND (@IsNew = 1 OR @Voucher <> @OldVoucher
+        IF @IsRepeated = 0 AND @Voucher <> ''
+                          AND (@IsNew = 1 OR @Voucher <> @OldVoucher
                                OR ISNULL(@OperatorID, 0) <> ISNULL(@OldOperatorID, 0)
                                OR ISNULL(@CompanyID, 0) <> ISNULL(@OldCompanyID, 0))
         BEGIN
@@ -1037,8 +1070,9 @@ BEGIN
                    [IsDirectPayment] = ISNULL(D.[IsDirectPayment], R.[IsDirectPayment]),
                    [IsSpecialPrice] = CASE WHEN D.[SellingAmount] IS NOT NULL THEN 1 WHEN D.[Recalculate] = 1 THEN 0
                                            ELSE R.[IsSpecialPrice] END,
-                   [SpecialID] = ISNULL(D.[SpecialID], R.[SpecialID]),
-                   [InvoicingID] = ISNULL(D.[InvoicingID], R.[InvoicingID]), [SellingPrice] = D.[SellingAmount],
+                   [SpecialID] = ISNULL(NULLIF(ISNULL(D.[SpecialID], R.[SpecialID]), 0), 15140),
+                   [InvoicingID] = NULLIF(ISNULL(D.[InvoicingID], R.[InvoicingID]), 0),
+                   [SellingPrice] = D.[SellingAmount],
                    [SellingCurrencyID] = D.[SellingCurrencyID], [BuyingPrice] = D.[BuyingAmount],
                    [BuyingCurrencyID] = D.[BuyingCurrencyID], [OperatorPrice] = D.[OperatorAmount],
                    [OperatorCurrencyID] = D.[OperatorCurrencyID], [Recalculate] = IIF(D.[Recalculate] = 1, 1, 0)
@@ -1055,7 +1089,8 @@ BEGIN
                    IIF(@ApiKeyID IS NULL, ISNULL(D.[SoldDate], @SoldDate), @Today), D.[ArrivalDate], D.[DepartureDate],
                    D.[GuestNos], D.[Adult], D.[AdultAges], D.[ChildAges], ISNULL(D.[IsHoneymoon], 0),
                    ISNULL(D.[IsCompanyCard], 0), ISNULL(D.[IsExpedient], 0), ISNULL(D.[IsDirectPayment], 0),
-                   IIF(D.[SellingAmount] IS NULL, 0, 1), ISNULL(D.[SpecialID], 15140), D.[InvoicingID],
+                   IIF(D.[SellingAmount] IS NULL, 0, 1), ISNULL(NULLIF(D.[SpecialID], 0), 15140),
+                   NULLIF(D.[InvoicingID], 0),
                    D.[SellingAmount], D.[SellingCurrencyID], D.[BuyingAmount], D.[BuyingCurrencyID],
                    D.[OperatorAmount], D.[OperatorCurrencyID]
             FROM   #DocRooms AS D
@@ -1401,11 +1436,11 @@ BEGIN
                 SET @BookingID = NEXT VALUE FOR [booking].[BookingID];
                 INSERT INTO [booking].[Bookings] ([BookingID], [OperatorID], [CompanyID], [AgentID], [Voucher],
                                                   [SoldDate], [ArrivalDate], [DepartureDate], [MarketID], [CountryID],
-                                                  [ServiceID], [ChannelID], [Status], [OptionUntil], [CreatedBy],
-                                                  [CreatedTerminal], [UpdatedBy], [UpdatedTerminal])
+                                                  [ServiceID], [ChannelID], [Status], [OptionUntil], [RequestID],
+                                                  [CreatedBy], [CreatedTerminal], [UpdatedBy], [UpdatedTerminal])
                 VALUES (@BookingID, @OperatorID, @CompanyID, @AgentID, @Voucher, @SoldDate, @ArrivalDate,
-                        @DepartureDate, @MarketID, @CountryID, @ServiceID, @ChannelID, @Status, @OptionUntil, @UserId,
-                        @UserTerminal, @UserId, @UserTerminal);
+                        @DepartureDate, @MarketID, @CountryID, @ServiceID, @ChannelID, @Status, @OptionUntil,
+                        @RequestID, @UserId, @UserTerminal, @UserId, @UserTerminal);
             END
             ELSE
                 UPDATE [booking].[Bookings]   -- alt satır değişse de sürüm ilerler
@@ -1744,7 +1779,7 @@ BEGIN
         IF @IsQuiet = 0
         BEGIN
             SELECT B.[BookingID], B.[Status], CONVERT(bigint, B.[Version]) AS [RowVersion], @IsExisting AS [IsExisting],
-                   1 AS [RequestResult]
+                   @IsRepeated AS [IsRepeated], 1 AS [RequestResult]
             FROM   [booking].[Bookings] AS B
             WHERE  B.[BookingID] = @BookingID;
 

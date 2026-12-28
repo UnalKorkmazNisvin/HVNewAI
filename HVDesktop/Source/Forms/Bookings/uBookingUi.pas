@@ -6,6 +6,9 @@ uses
   System.SysUtils,
   System.Generics.Collections,
   System.JSON,
+  Vcl.Controls,
+  Vcl.ExtCtrls,
+  Vcl.Forms,
   uBookingTexts,
   uFieldPanel,
   uViewState;
@@ -43,6 +46,10 @@ type
     class function ChoicesFilter(AHotelID: Integer): string; static;
     /// AObject'in AName dizisindeki nesneler; dizi yoksa boş. Nesneler AObject'indir.
     class function Items(AObject: TJSONObject; const AName: string): TArray<TJSONObject>; static;
+    /// Pencereyi ana pencerenin ekranındaki kullanılabilir alana sığdırır ve ana pencereye ortalar.
+    class procedure FitForm(AForm: TForm); static;
+    /// Görünür denetimleri soldan sağa dizer; sığmayan alt satıra geçer ve panel uzar.
+    class procedure WrapRow(APanel: TPanel; const AControls: TArray<TControl>); static;
   end;
 
 const
@@ -53,8 +60,11 @@ const
 implementation
 
 uses
+  Winapi.Windows,
   System.Classes,
+  System.Math,
   System.Threading,
+  System.Types,
   uJsonHelper,
   uLocalizer;
 
@@ -63,6 +73,11 @@ const
   C_CAP_NO  = 10003;   // No
   C_FLAG_ON = 1;
   C_NO_ID   = 0;
+
+  C_BASE_PPI   = 96;
+  C_ROW_MARGIN = 12;
+  C_ROW_GAP    = 6;
+  C_ROW_TOP    = 7;
 
 class procedure TBookingUi.Run(const AWork: TFunc<string>; const ADone: TBookingDone);
 begin
@@ -181,6 +196,56 @@ begin
     for LIndex := 0 to High(Result) do
       Result[LIndex] := TJSONArray(LList).Items[LIndex] as TJSONObject;
   end;
+end;
+
+class procedure TBookingUi.FitForm(AForm: TForm);
+var
+  LArea: TRect;
+  LCenter: TPoint;
+begin
+  LArea   := Screen.WorkAreaRect;
+  LCenter := LArea.CenterPoint;
+  if Application.MainForm <> nil then
+  begin
+    LArea   := Application.MainForm.Monitor.WorkareaRect;
+    LCenter := Application.MainForm.BoundsRect.CenterPoint;
+  end;
+  // poMainFormCenter, kenara dayalı ana pencerede formu ekrandan taşırır.
+  AForm.Position := poDesigned;
+  AForm.Width    := Min(AForm.Width, LArea.Width);
+  AForm.Height   := Min(AForm.Height, LArea.Height);
+  AForm.Left     := Max(LArea.Left, Min(LCenter.X - AForm.Width div 2, LArea.Right - AForm.Width));
+  AForm.Top      := Max(LArea.Top, Min(LCenter.Y - AForm.Height div 2, LArea.Bottom - AForm.Height));
+end;
+
+class procedure TBookingUi.WrapRow(APanel: TPanel; const AControls: TArray<TControl>);
+var
+  LControl: TControl;
+  LLeft: Integer;
+  LMargin: Integer;
+  LRowHeight: Integer;
+  LTop: Integer;
+begin
+  LMargin    := MulDiv(C_ROW_MARGIN, APanel.CurrentPPI, C_BASE_PPI);
+  LLeft      := LMargin;
+  LTop       := MulDiv(C_ROW_TOP, APanel.CurrentPPI, C_BASE_PPI);
+  LRowHeight := 0;
+  for LControl in AControls do
+    LRowHeight := Max(LRowHeight, LControl.Height);
+  for LControl in AControls do
+  begin
+    if LControl.Visible then
+    begin
+      if (LLeft > LMargin) and (LLeft + LControl.Width > APanel.ClientWidth - LMargin) then
+      begin
+        LLeft := LMargin;
+        Inc(LTop, LRowHeight + MulDiv(C_ROW_GAP, APanel.CurrentPPI, C_BASE_PPI));
+      end;
+      LControl.SetBounds(LLeft, LTop + (LRowHeight - LControl.Height) div 2, LControl.Width, LControl.Height);
+      Inc(LLeft, LControl.Width + MulDiv(C_ROW_GAP, APanel.CurrentPPI, C_BASE_PPI));
+    end;
+  end;
+  APanel.Height := LTop + LRowHeight + MulDiv(C_ROW_TOP, APanel.CurrentPPI, C_BASE_PPI);
 end;
 
 end.

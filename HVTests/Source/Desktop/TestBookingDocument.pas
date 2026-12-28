@@ -23,6 +23,10 @@ type
     [Test]
     procedure ChangedRoom_SendsOnlyChangedFields;
     [Test]
+    procedure ClearedChoice_IsSentAsZero;
+    [Test]
+    procedure ClearedDate_IsFound;
+    [Test]
     procedure Copy_DropsNumbersAndManualPrice;
     [Test]
     procedure Flag_IsSentAsNumber;
@@ -32,6 +36,8 @@ type
     procedure LoadedCard_HasNoChanges;
     [Test]
     procedure NumberList_RefusesText;
+    [Test]
+    procedure NewBooking_KeepsItsRequestID;
     [Test]
     procedure RewrittenGuest_IsNotAChange;
     [Test]
@@ -46,10 +52,12 @@ uses
 
 const
   C_TODAY  = '2026-12-28';
-  C_CARD   = '{"bookingID":10,"rowVersion":77,"operatorID":5,"voucher":"V1","soldDate":"2026-03-01","status":2,' +
+  C_CARD   = '{"bookingID":10,"rowVersion":77,"operatorID":5,"voucher":"V1","soldDate":"2026-03-01",' +
+    '"marketID":8,"status":2,' +
     '"rooms":[{"bookingRoomID":21,"hotelID":3,"roomID":4,"boardID":6,"arrivalDate":"2026-05-01",' +
     '"departureDate":"2026-05-08","adult":2,"adultAges":"","childAges":"","isHoneymoon":true,"guestNos":[1],' +
-    '"status":2},{"bookingRoomID":22,"hotelID":3,"roomID":4,"arrivalDate":"2026-05-01",' +
+    '"specialID":15141,"invoicingID":15404,"status":2},{"bookingRoomID":22,' +
+    '"hotelID":3,"roomID":4,"arrivalDate":"2026-05-01",' +
     '"departureDate":"2026-05-08","adult":2,"guestNos":[],"status":3}],' +
     '"guestNames":[{"guestNo":1,"guestType":1,"titleID":0,"firstName":"TEST","lastName":"GUEST","age":40}],' +
     '"flights":[]}';
@@ -85,6 +93,50 @@ begin
   Assert.IsTrue(FDocument.HasChanges);
   Assert.AreEqual('{"rowVersion":77,"rooms":[{"departureDate":"2026-05-09","bookingRoomID":21}],"reasonID":14952,' +
     '"notes":"late"}', FDocument.SaveJson(14952, ' late ', ''));
+end;
+
+// Pencerede '-' seçilen alan 0 olur: gönderilmezse sunucu eski değeri korur.
+procedure TBookingDocumentTests.ClearedChoice_IsSentAsZero;
+begin
+  LoadCard(False);
+  TBookingDocument.SetField(FDocument.Header, 'marketID', TJSONNumber.Create(0));
+  // Kayıtta zaten boş olan alan değişiklik değildir.
+  TBookingDocument.SetField(FDocument.Header, 'countryID', TJSONNumber.Create(0));
+  TBookingDocument.SetField(FDocument.Rooms[0], 'specialID', TJSONNumber.Create(0));
+  TBookingDocument.SetField(FDocument.Rooms[0], 'invoicingID', TJSONNumber.Create(0));
+  TBookingDocument.SetField(FDocument.Rooms[0], 'sellingCurrencyID', TJSONNumber.Create(0));
+  Assert.IsTrue(FDocument.HasChanges);
+  Assert.AreEqual('{"marketID":0,"rowVersion":77,"rooms":[{"specialID":0,"invoicingID":0,"bookingRoomID":21}]}',
+    FDocument.SaveJson(0, '', ''));
+end;
+
+procedure TBookingDocumentTests.ClearedDate_IsFound;
+begin
+  LoadCard(False);
+  Assert.IsFalse(FDocument.HasClearedDate);
+  TBookingDocument.SetField(FDocument.Rooms[0], 'departureDate', nil);
+  Assert.IsTrue(FDocument.HasClearedDate, 'departure');
+  LoadCard(False);
+  TBookingDocument.SetField(FDocument.Header, 'soldDate', nil);
+  Assert.IsTrue(FDocument.HasClearedDate, 'sales');
+  LoadCard(True);
+  Assert.IsFalse(FDocument.HasClearedDate, 'copy');
+end;
+
+// Yanıt gelmeyince yinelenen kayıt aynı numarayla gider; her yeni belgenin numarası ayrıdır.
+procedure TBookingDocumentTests.NewBooking_KeepsItsRequestID;
+var
+  LFirst: string;
+begin
+  FDocument.StartNew(C_TODAY);
+  LFirst := FDocument.SaveJson(0, '', '');
+  Assert.IsTrue(LFirst.Contains('"requestID":"'), LFirst);
+  Assert.AreEqual(0, LFirst.LastIndexOf('{'), 'the number has no braces');
+  Assert.AreEqual(LFirst, FDocument.SaveJson(0, '', ''));
+  FDocument.StartNew(C_TODAY);
+  Assert.AreNotEqual(LFirst, FDocument.SaveJson(0, '', ''));
+  LoadCard(False);
+  Assert.IsFalse(FDocument.SaveJson(0, '', '').Contains('requestID'));
 end;
 
 procedure TBookingDocumentTests.ZeroPrice_IsSent;

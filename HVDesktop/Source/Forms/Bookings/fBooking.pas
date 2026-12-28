@@ -312,6 +312,7 @@ end;
 
 procedure TfrmBooking.FormShow(Sender: TObject);
 begin
+  TBookingUi.FitForm(Self);
   SizeGrids;
   LoadCard;
 end;
@@ -330,6 +331,8 @@ procedure TfrmBooking.SizeGrids;
 var
   LGrid: TRecordGrid;
 begin
+  TBookingUi.WrapRow(pnlActions, [btnConfirm, btnCancelBooking, btnReopen, btnNoShow, btnRecalculate, btnLock,
+    btnUnlock, chkAllRooms]);
   for LGrid in TArray<TRecordGrid>.Create(FGeneralGrid, FRoomsGrid, FNightsGrid, FExtrasGrid, FGuestsGrid,
     FFlightsGrid, FHistoryGrid) do
   begin

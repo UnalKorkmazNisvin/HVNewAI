@@ -44,6 +44,7 @@ type
     [TestCase('Hour', '1,24:00')]
     [TestCase('Minute', '1,1:5')]
     [TestCase('Decimal', '2,-0.5')]
+    [TestCase('Ambiguous', '2,1.500')]
     procedure ParseCell_Invalid(AKind: Integer; const AText: string);
   end;
 

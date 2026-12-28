@@ -345,6 +345,7 @@ uses
   uContractPrint,
   uJsonHelper,
   uLocalizer,
+  uNumberText,
   uNavPane,
   uShortcuts,
   uContractRows,
@@ -1355,14 +1356,15 @@ var
 begin
   LEffect := 0;
   LNote   := '';
-  LText   := StringReplace(Trim(edtPriceEffect.Text), ',', '.', []);
+  LText   := Trim(edtPriceEffect.Text);
   if LText <> '' then
   begin
-    if not TryStrToFloat(LText, LEffect, TFormatSettings.Invariant) or (LEffect < C_MIN_EFFECT) or
+    if not TNumberText.TryParse(LText, LEffect) or (LEffect < C_MIN_EFFECT) or
       (LEffect > C_MAX_EFFECT) then
     begin
       LEffect := 0;
-      LNote   := TLocalizer.Text('Contracts.PriceEffectInvalid', 'Enter a number between -99.99 and 999.');
+      LNote   := TNumberText.ErrorText(LText,
+        TLocalizer.Text('Contracts.PriceEffectInvalid', 'Enter a number between -99.99 and 999.'));
     end
     else
     begin

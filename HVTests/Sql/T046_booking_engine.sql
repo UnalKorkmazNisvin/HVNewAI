@@ -5,7 +5,8 @@
    etkin bir otelin iki odası); gerçek kontrata ve kontenjana dokunmaz. Yalnızca kullanılan sıra numaraları ilerler.
      sqlcmd -S . -d HAPPYCORES -E -b -I -f 65001 -i T046_booking_engine.sql
    Kapsam:
-     - Kayıt    : fiyat = 112, gece, vergi, kur, misafir, uçuş, geçmiş; aynı voucher ikinci kez açılmaz
+     - Kayıt    : fiyat = 112, gece, vergi, kur, misafir, uçuş, geçmiş; aynı voucher ve aynı istek
+                  numarası ikinci kez açılmaz; 0 alanı boşaltır
      - Kontenjan: genel, operatör ve havuz satırı birlikte düşer; çıkış günü düşmez; son oda bir kez satılır
      - Genel satır: paylaşılan operatörün satışını engellemez, Sold orada da artar; kontratın sahibinde aranır
      - Serbest satış: işaretli kontratta sayı aranmaz, stop sale aranır; işaretsiz 0 kontenjan İstek olur
@@ -213,6 +214,53 @@ BEGIN
            CROSS APPLY (VALUES (0), (C.[OperatorID])) AS O ([ID])
     WHERE  R.[BookingID] = @BookingID;
 END
+GO
+
+/* ---------- 0) İstek numarası ve 0 ile boşaltma ---------- */
+BEGIN TRANSACTION;
+EXECUTE #Setup;
+DECLARE @Doc nvarchar(max), @E nvarchar(400), @A nvarchar(400), @V bigint;
+-- Voucher'sız kaydın tekrarı: istek numarası aynıysa ilk kayıt döner, sonradan bozulan içerik bile yeni kayıt açmaz
+DECLARE @R1 int, @R2 int, @R3 int, @Request nvarchar(100) = N'"requestID":"7b0e6a52-0f3f-4e0e-9a53-6a1f5d3c0461"';
+DECLARE @Plain nvarchar(400) = N',"rooms":[{{B},"arrivalDate":"2035-06-10","departureDate":"2035-06-12","adult":2}]}';
+SET @Doc = CONCAT(N'{{head},', @Request, @Plain);
+EXECUTE #Save @Doc, @R1 OUTPUT, @Error = @E OUTPUT;
+SET @A = CONCAT(@E, IIF(@R1 > 0, N'saved', N'none'));
+EXECUTE #Save @Doc, @R2 OUTPUT, @Error = @E OUTPUT;
+SET @A = CONCAT(@A, N' ', @E, IIF(@R2 = @R1, N'same', N'other'));
+SET @Doc = CONCAT(N'{', @Request, N',"status":5}');
+EXECUTE #Save @Doc, @R3 OUTPUT, @Error = @E OUTPUT;
+SET @A = CONCAT(@A, N' ', @E, IIF(@R3 = @R1, N'same', N'other'));
+EXECUTE #Check N'A repeated request without a voucher returns the first booking', N'saved same same', @A;
+EXECUTE #Sold N'The repeated request takes no room', 'B', '20350610', N'1/1/1';
+SELECT @A = CONCAT(COUNT(*), N' ', COUNT(B.[RequestID])) FROM [booking].[Bookings] AS B WHERE B.[BookingID] >= @R1;
+EXECUTE #Check N'One booking keeps the request number', N'1 1', @A;
+
+-- 0 alanı boşaltır, verilmeyen alan değişmez
+DECLARE @Clear nvarchar(20) = (SELECT CONVERT(nvarchar(20), MAX([BookingRoomID])) FROM [booking].[BookingRooms]
+        WHERE [BookingID] = @R1);
+SELECT @V = CONVERT(bigint, [Version]) FROM [booking].[Bookings] WHERE [BookingID] = @R1;
+SELECT @Doc = CONCAT(N'{"marketID":', C.[CountryID], N',"countryID":', C.[CountryID],
+                     N',"rooms":[{"bookingRoomID":', @Clear, N',"specialID":15141,"invoicingID":15404}]}')
+FROM   #Ctx AS C;
+EXECUTE #Save @Doc, @R1, @V, @Error = @E OUTPUT;
+SELECT @V = CONVERT(bigint, [Version]) FROM [booking].[Bookings] WHERE [BookingID] = @R1;
+SET @Doc = CONCAT(N'{"marketID":0,"rooms":[{"bookingRoomID":', @Clear, N',"invoicingID":0}]}');
+SET @A = @E;
+EXECUTE #Save @Doc, @R1, @V, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@A, @E, ISNULL(B.[MarketID], 0), N' ', IIF(B.[CountryID] > 0, N'kept', N'lost'), N' ',
+                   R.[SpecialID], N' ', ISNULL(R.[InvoicingID], 0))
+FROM   [booking].[Bookings] AS B INNER JOIN [booking].[BookingRooms] AS R ON R.[BookingID] = B.[BookingID]
+WHERE  B.[BookingID] = @R1;
+EXECUTE #Check N'Zero clears the market and the invoicing, the other fields stay', N'0 kept 15141 0', @A;
+SELECT @V = CONVERT(bigint, [Version]) FROM [booking].[Bookings] WHERE [BookingID] = @R1;
+SET @Doc = CONCAT(N'{"countryID":0,"rooms":[{"bookingRoomID":', @Clear, N',"specialID":0}]}');
+EXECUTE #Save @Doc, @R1, @V, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@E, ISNULL(B.[CountryID], 0), N' ', R.[SpecialID])
+FROM   [booking].[Bookings] AS B INNER JOIN [booking].[BookingRooms] AS R ON R.[BookingID] = B.[BookingID]
+WHERE  B.[BookingID] = @R1;
+EXECUTE #Check N'Zero clears the country and sets the room back to normal', N'0 15140', @A;
+ROLLBACK TRANSACTION;
 GO
 
 /* ---------- 1) Kayıt: tutar, gece, kontenjan, tekrar ---------- */
@@ -623,7 +671,8 @@ DECLARE @Refused TABLE ([No] int IDENTITY(1, 1) PRIMARY KEY, [Test] nvarchar(200
 DECLARE @R nvarchar(200) = N'"rooms":[{{B},"arrivalDate":"2035-05-10","departureDate":"2035-05-12","adult":2';
 INSERT INTO @Refused ([Test], [Document], [Kind], [Expected])
 -- [Kind]: 0 yeni, 1 değişiklik, 2 API, 3 giriş kapalı, 4 yetkisiz, 5 ikinci kayıt, 6 başka anahtar, 7 eski sürüm,
--- 8 muhasebeleşmiş, 9 release içinde kalan isteği kesinleştirme, 10 kısa konaklamayı geri açma
+-- 8 muhasebeleşmiş, 9 release içinde kalan isteği kesinleştirme, 10 kısa konaklamayı geri açma,
+-- 11 başka operatörün istek numarası
 VALUES (N'Entry is closed', N'{{head},' + @R + N'}]}', 3, N'50422'),
        (N'A user without a grant', N'{{head},' + @R + N'}]}', 4, N'50403'),
        (N'The last room is sold twice by hand', N'{{head},' + @R + N'}]}', 5, N'50422'),
@@ -652,7 +701,11 @@ VALUES (N'Entry is closed', N'{{head},' + @R + N'}]}', 3, N'50422'),
            N'{{head},"rooms":[{{B},"arrivalDate":"2035-05-10","departureDate":"2035-05-12","guestNos":[4]}]}',
         0, N'50400'),
        (N'A booking without a room or a flight', N'{{head}}', 0, N'50400'),
-       (N'A broken document', N'{"operatorID":', 0, N'50400');
+       (N'A broken document', N'{"operatorID":', 0, N'50400'),
+       (N'A request number that is not a GUID', N'{{head},"requestID":"x","rooms":[{{B},"arrivalDate":"2035-05-10",
+    "departureDate":"2035-05-12","adult":2}]}', 0, N'50400'),
+       (N'The request number of another operator', N'{"requestID":"7b0e6a52-0f3f-4e0e-9a53-6a1f5d3c0462",
+    "rooms":[{{B},"arrivalDate":"2035-05-10","departureDate":"2035-05-12","adult":2}]}', 11, N'50409');
 DECLARE @No int = 1, @Test nvarchar(200), @Doc nvarchar(1000), @Kind int, @Expected nvarchar(200), @E nvarchar(400);
 DECLARE @B int, @N int, @V bigint, @User int, @IsApi bit;
 WHILE @No <= (SELECT MAX([No]) FROM @Refused)
@@ -662,7 +715,7 @@ BEGIN
     FROM   @Refused WHERE [No] = @No;
     BEGIN TRANSACTION;
     EXECUTE #Setup;
-    IF @Kind IN (1, 5, 6, 7, 8, 9, 10)
+    IF @Kind IN (1, 5, 6, 7, 8, 9, 10, 11)
     BEGIN
         EXECUTE #Save N'{{head},"voucher":"T046-X",
     "rooms":[{{B},"arrivalDate":"2035-05-10","departureDate":"2035-05-12","adult":2}]}',
@@ -673,7 +726,9 @@ BEGIN
     END;
     IF @Kind = 3 UPDATE [system].[SystemParameters] SET [IntValue] = 0 WHERE [Code] = 'BookingEntryOpen';
     IF @Kind = 4 SET @User = -1;
-    IF @Kind = 6 UPDATE #Ctx SET [ApiKeyID] = [OtherKeyID];
+    IF @Kind = 11 UPDATE [booking].[Bookings] SET [RequestID] = '7b0e6a52-0f3f-4e0e-9a53-6a1f5d3c0462'
+                  WHERE [BookingID] = @B;
+    IF @Kind IN (6, 11) UPDATE #Ctx SET [ApiKeyID] = [OtherKeyID];
     IF @Kind = 7 SET @V = @V - 1;
     IF @Kind = 8 UPDATE [booking].[BookingAmounts] SET [AccountingID] = 1 WHERE [BookingID] = @B;
     IF @Kind = 9
@@ -690,8 +745,8 @@ BEGIN
                INNER JOIN #Ctx AS C ON C.[HotelID] = A.[HotelID] AND C.[SellID] = A.[ContractID];
     END;
     IF @Kind IN (9, 10) SELECT @V = CONVERT(bigint, [Version]) FROM [booking].[Bookings] WHERE [BookingID] = @B;
-    SET @N = IIF(@Kind = 5, NULL, @B);
-    SET @IsApi = IIF(@Kind IN (2, 6), 1, 0);
+    SET @N = IIF(@Kind IN (5, 11), NULL, @B);
+    SET @IsApi = IIF(@Kind IN (2, 6, 11), 1, 0);
     IF @Kind = 10
     BEGIN
         BEGIN TRY
@@ -726,7 +781,7 @@ FROM   @Results
 ORDER BY [TestNo];
 
 SET @Failed = (SELECT COUNT(*) FROM @Results WHERE [Expected] <> [Actual]);
-IF @Failed > 0 OR @Count <> 82
+IF @Failed > 0 OR @Count <> 89
     RAISERROR(N'T046: %d of %d tests failed.', 16, 1, @Failed, @Count);
 ELSE
     PRINT CONCAT(N'T046: all ', @Count, N' tests passed.');

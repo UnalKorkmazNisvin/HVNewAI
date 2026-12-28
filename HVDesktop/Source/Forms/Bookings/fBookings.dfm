@@ -89,12 +89,10 @@ object frmBookings: TfrmBookings
     ShowCaption = False
     TabOrder = 4
     object lblSelected: TLabel
-      Left = 1040
+      Left = 818
       Top = 12
       Width = 140
       Height = 17
-      Alignment = taRightJustify
-      Anchors = [akTop, akRight]
       AutoSize = False
     end
     object btnConfirm: TButton

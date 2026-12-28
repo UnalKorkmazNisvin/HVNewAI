@@ -17,7 +17,9 @@ type
   ///   POST bookings                      -> yeni kayıt; gövde SaveBooking belgesidir (alanlar: Sql\130)
   ///   PUT  bookings/{Id}                 -> değişiklik; gövdede rowVersion zorunludur. Verilmeyen alan değişmez;
   ///                                        guests ve flights verilirse listenin tamamıdır.
-  ///        yanıt: {"bookingID":n,"status":1,"rowVersion":n,"isExisting":false,"rooms":[{...,"warnings":["NoPrice"]}]}
+  ///        yanıt: {"bookingID":n,"status":1,"rowVersion":n,"isExisting":false,"isRepeated":false,"rooms":[...]}
+  ///        Yeni kayıtta requestID (istemcinin GUID'i) verilirse aynı numarayla yinelenen istek kayıt açmaz, ilk
+  ///        kaydın sonucu döner ("isRepeated":true).
   ///   POST bookings/{Id}/cancel   {"rowVersion":n,"reasonID":n,"bookingRoomIDs":[n],"notes":"","penaltyNights":n}
   ///   POST bookings/{Id}/reopen   {"rowVersion":n,"reasonID":n,"bookingRoomIDs":[n],"notes":"","overrideReason":""}
   ///   POST bookings/{Id}/no-show  {"rowVersion":n,"bookingRoomID":n,"buyingNights":n,"sellingNights":n,...}

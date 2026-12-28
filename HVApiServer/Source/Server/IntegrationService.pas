@@ -19,7 +19,8 @@ type
   ///
   ///   POST integration/bookings                      -> yeni rezervasyon; gövde BookingService'teki belgedir. Aynı
   ///        voucher ikinci kez gelirse kayıt açılmaz, ilk kaydın sonucu döner ("isExisting":true): yanıtı alamayan
-  ///        entegratör isteği güvenle yineler. Yer yoksa rezervasyon istek (status 2) olarak yazılır.
+  ///        entegratör isteği güvenle yineler. Voucher vermeyen aynı güvenceyi requestID (GUID) ile alır. Yer yoksa
+  ///        rezervasyon istek (status 2) olarak yazılır.
   ///   GET  integration/bookings/{Id}                 -> kart (alış, kilit ve kullanıcı bilgisi yoktur)
   ///   PUT  integration/bookings/{Id}                 -> değişiklik; gövdede rowVersion zorunludur
   ///   GET  integration/bookings/{Id}/cancel-preview  -> bugün iptal edilse kesilecek ceza
