@@ -35,10 +35,10 @@ type
     class function Run(const AProcName: string; const ACaller: TBookingCaller; ABookingID: Integer;
       ABody: TJSONObject; const ADocument: string; const ASets: array of string): TStream; static;
   public
-    /// Güncellemede 0 yeni kayıt açardı: kayıt numarası pozitif değilse HTTP 400.
     /// "confirmationIDs" dizisini yordamın beklediği virgüllü listeye çevirir ve yordamı çalıştırır.
     class function RunForConfirmations(const AProc: string; const ACaller: TBookingCaller; ABody: TStream;
       const AFields: array of string): TStream; static;
+    /// Güncellemede 0 yeni kayıt açardı: kayıt numarası pozitif değilse HTTP 400.
     class procedure RequireId(ABookingID: Integer); static;
     /// Tek satırda [Document] döndüren okuma yordamı (GetBooking, GetBookingGuests)
     class function ReadDocument(const AProcName: string; const ACaller: TBookingCaller; ABookingID: Integer;

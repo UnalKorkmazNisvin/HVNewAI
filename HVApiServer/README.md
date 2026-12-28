@@ -88,7 +88,11 @@ Servis açıkken arka planda çalışır (`uBookingJobs`). Rezervasyon girişi k
   3. yönetim uygulamasında **Ayarlar → Hotel mail**: SMTP2GO anahtarı (`mailApiKey`, dosyada DPAPI ile şifreli) ve gönderen adres (`mailSender`). Anahtar koda, SQL'e ve git'e yazılmaz,
   4. otel kartında rezervasyon maili (`[booking].[ImportHotelMailAddresses]` boş olanları portal kullanıcılarından bir kez doldurur; `;` ile birden çok adres yazılabilir).
 
+  Dakikada en çok 5 (`BookingConfirmationMailPerMinute`), saatte en çok 100 mail çıkar (`BookingConfirmationMailPerHour`); ikisi de `[system].[SystemParameters]`'tadır ve servis yeniden başlatılmadan geçerli olur. Her mailden önce bağlantı denenir ve iki anahtar yeniden okunur: gönderim açıkken kapatılırsa sıradaki mail çıkmaz.
+
   Sağlayıcının almadığı mail 5, 15, 60, sonra 240 dakikada bir yeniden denenir. Sonucu okunamayan mail kendiliğinden yinelenmez; teyit listesinde görünür. Hata metni `[booking].[ConfirmationMails]` tablosundadır; log'da yalnızca mail ve otel numarası vardır.
+
+  Geçiş sırası: önce `Sql\134`'ün son hâli ve `Sql\135`, sonra `[booking].[ImportConfirmations]` `@Apply = 1`, en son giriş açılır. 134 import'tan sonra çalıştırılırsa özet formülü değiştiği için bildirilmiş odalar "değişti" görünür; import yinelenir. `HVApiManager` servisle birlikte kurulmalıdır: eski yönetim uygulaması ayarı kaydederse tanımadığı `mailApiKey` ve `mailSender` silinir.
 
 ## Güvenlik tasarımı
 

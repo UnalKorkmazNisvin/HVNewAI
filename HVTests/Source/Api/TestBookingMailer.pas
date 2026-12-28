@@ -7,7 +7,7 @@ uses
 
 type
   /// Otele giden rezervasyon maili (uBookingMailer). Ağ ve veritabanı kullanılmaz: gönderici sahtedir,
-  /// TBookingMailer.Post çağrılmaz, adresler test.invalid'dir.
+  /// TBookingMailer.Post ve Probe çağrılmaz, adresler test.invalid'dir.
   [TestFixture]
   TBookingMailerTests = class
   public
@@ -32,11 +32,11 @@ type
     [TestCase('unavailable', '503||2|True', '|')]
     procedure ReadOutcome_ByAnswer(ACode: Integer; const AContent: string; AStatus: Integer; AIsDown: Boolean);
     [Test]
-    [TestCase('host not found', 'Error sending data: (12007) x,2')]
-    [TestCase('cannot connect', 'Error sending data: (12029) x,2')]
-    [TestCase('timeout', 'Error receiving data: (12002) x,3')]
-    [TestCase('connection lost', 'Error receiving data: (12030) x,3')]
-    procedure Send_WithoutAnswer(const AMessage: string; AStatus: Integer);
+    procedure Send_WithoutConnectionIsNotPosted;
+    [Test]
+    procedure Send_ClosedGateIsNotPosted;
+    [Test]
+    procedure Send_WithoutAnswerIsUnknown;
     [Test]
     procedure Send_HidesKeyInErrorText;
   end;
@@ -74,9 +74,18 @@ begin
     end;
 end;
 
+/// Bağlantı var ve gönderim açık
 function SendTo(const APost: TMailPost): TMailOutcome;
 begin
-  Result := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER, APost);
+  Result := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER,
+    procedure
+    begin
+      // Bağlantı kuruldu
+    end,
+    function: Boolean
+    begin
+      Result := True;
+    end, APost);
 end;
 
 procedure CheckBody(AMailType: Integer; const ATemplate: string; const ASubject: string);
@@ -140,16 +149,67 @@ begin
   Assert.AreNotEqual('', LOutcome.ErrorText);
 end;
 
-procedure TBookingMailerTests.Send_WithoutAnswer(const AMessage: string; AStatus: Integer);
+/// Zaman aşımı bağlanırken de olsa mail gitmemiştir; elle işlem gerekmez.
+procedure TBookingMailerTests.Send_WithoutConnectionIsNotPosted;
+var
+  LIsPosted: Boolean;
+  LOutcome: TMailOutcome;
+begin
+  LIsPosted := False;
+  LOutcome  := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER,
+    procedure
+    begin
+      raise Exception.Create('Error sending data: (12002) x');
+    end,
+    function: Boolean
+    begin
+      Result := True;
+    end,
+    function(const ABody: string; out AContent: string): Integer
+    begin
+      LIsPosted := True;
+      Result    := 200;
+    end);
+  Assert.AreEqual(C_MAIL_FAILED, LOutcome.Status);
+  Assert.IsTrue(LOutcome.IsServiceDown);
+  Assert.IsFalse(LIsPosted);
+end;
+
+procedure TBookingMailerTests.Send_ClosedGateIsNotPosted;
+var
+  LIsPosted: Boolean;
+  LOutcome: TMailOutcome;
+begin
+  LIsPosted := False;
+  LOutcome  := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER,
+    procedure
+    begin
+      // Bağlantı kuruldu
+    end,
+    function: Boolean
+    begin
+      Result := False;
+    end,
+    function(const ABody: string; out AContent: string): Integer
+    begin
+      LIsPosted := True;
+      Result    := 200;
+    end);
+  Assert.AreEqual(C_MAIL_NOT_TRIED, LOutcome.Status);
+  Assert.IsFalse(LOutcome.IsServiceDown);
+  Assert.IsFalse(LIsPosted);
+end;
+
+procedure TBookingMailerTests.Send_WithoutAnswerIsUnknown;
 var
   LOutcome: TMailOutcome;
 begin
   LOutcome := SendTo(
     function(const ABody: string; out AContent: string): Integer
     begin
-      raise Exception.Create(AMessage);
+      raise Exception.Create('Error receiving data: (12002) x');
     end);
-  Assert.AreEqual(AStatus, LOutcome.Status);
+  Assert.AreEqual(C_MAIL_UNKNOWN, LOutcome.Status);
   Assert.IsTrue(LOutcome.IsServiceDown);
 end;
 

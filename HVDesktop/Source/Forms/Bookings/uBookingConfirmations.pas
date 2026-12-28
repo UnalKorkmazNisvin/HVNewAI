@@ -17,11 +17,13 @@ const
   C_CONFIRM_BY_PORTAL = 2;
   C_CONFIRM_BY_HAND   = 3;
 
-  /// Bildirilmemiş isteğin mail durumu (Sql\134 GetConfirmationsList MailState); boşsa sırada ya da mail kapalı.
+  /// İsteğin mail durumu (Sql\134 GetConfirmationsList MailState); boşsa sırada ya da mail kapalı.
   C_MAIL_NO_ADDRESS = 'NoAddress';
   C_MAIL_SENDING    = 'Sending';
   C_MAIL_FAILED     = 'Failed';
   C_MAIL_UNKNOWN    = 'Unknown';
+  /// Bildirildi, ama karttaki adreslerden birini mail servisi almadı.
+  C_MAIL_PARTIAL    = 'Partial';
 
 type
   /// İş listesinin süzgeci (Sql\134 GetConfirmationsList @WorkType); bwToDo ilk üç türün hepsidir.
@@ -199,9 +201,12 @@ begin
   else if AMailState = C_MAIL_UNKNOWN then
     Result := TLocalizer.Text('Bookings.MailUnknown',
       'It is not known if the mail reached the hotel. Ask the hotel, then mark it as sent or mail again.')
+  else if AMailState = C_MAIL_PARTIAL then
+    Result := TLocalizer.Text('Bookings.MailPartial',
+      'The hotel was mailed, but an address on the hotel card was refused. Correct the card.')
   else
     Result := '';
-  if CanMailAgain(AMailState) and (AError <> '') then
+  if (CanMailAgain(AMailState) or (AMailState = C_MAIL_PARTIAL)) and (AError <> '') then
     Result := Result + ' ' + AError;
 end;
 

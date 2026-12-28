@@ -63,6 +63,7 @@
   "Bookings.MailAgainAsk": "Otel bu maili almış olabilir ve ikinci kez alabilir. Yeniden gönderilsin mi?",
   "Bookings.MailFailed": "Mail gönderilemedi; kendiliğinden yeniden denenecek.",
   "Bookings.MailNoAddress": "Otel kartında rezervasyon maili adresi yok.",
+  "Bookings.MailPartial": "Otele mail gitti, ama otel kartındaki adreslerden biri kabul edilmedi. Kartı düzeltin.",
   "Bookings.MailSending": "Mail gönderiliyor.",
   "Bookings.MailUnknown": "Mailin otele ulaşıp ulaşmadığı bilinmiyor. Otele sorun, sonra gönderildi olarak işaretleyin ya da yeniden gönderin.",
   "Bookings.ManualPrice": "Elle Fiyat",

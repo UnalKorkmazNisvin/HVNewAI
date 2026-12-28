@@ -5,7 +5,9 @@
    gönderir (uBookingJobs); servis ayarında mail anahtarı yoksa da çıkmaz.
 
    Yordamlar : TakeConfirmationMail      sıradaki maili alır: bir otelin bekleyen istekleri (iç)
+               CheckConfirmationMail     gönderimden hemen önce: hâlâ gönderilebilir mi (iç)
                FinishConfirmationMail    gönderimin sonucunu yazar (iç)
+               ReleaseMailRequests       gitmeyen mailin isteklerini geri bırakır ve sonrakileri düzeltir (iç)
                RetryConfirmationMails    gönderilemeyen ya da sonucu bilinmeyen isteği yeniden sıraya koyar (ekran)
                ImportHotelMailAddresses  otel kartının boş rezervasyon mailini portal kullanıcısından doldurur (elle)
 
@@ -15,6 +17,10 @@
      - Alıcı, otel kartının rezervasyon mailidir; yoksa istek "gönderilmedi" olarak listede kalır.
      - Bir istek iki maile girmez. Mail, gönderilmeden önce yazılır; sunucu yarıda kalırsa ya da sağlayıcının cevabı
        okunamazsa sonuç "bilinmiyor" olur ve kendiliğinden yinelenmez: kişi yeniden gönderir ya da bildirildi yapar.
+     - Dakikada 'BookingConfirmationMailPerMinute' (5), saatte 'BookingConfirmationMailPerHour' (100) mailden fazlası
+       çıkmaz; kalanlar sırasını bekler. Gönderilemeyen denemeler de sayılır.
+     - Mail yoldayken değişen ya da iptal olan odanın isteği, mail gitmezse otelin gerçekte bildiğine göre düzeltilir:
+       otelin hiç bilmediği odanın iptali gitmez.
      - Sağlayıcının almadığı mail 5, 15, 60, sonra 240 dakikada bir yeniden denenir; adres düzeltilince hemen.
    ============================================================================ */
 SET ANSI_NULLS ON;
@@ -39,7 +45,7 @@ BEGIN
 
     DECLARE @Now datetime2(0) = SYSUTCDATETIME(), @Delay int, @HotelID int, @MailType tinyint, @MailID int,
             @Recipients nvarchar(1000), @Requests int,
-            @Lock int = -1, @IsOpen bit = 0;
+            @Lock int = -1, @IsOpen bit = 0, @PerMinute int, @PerHour int;
     DECLARE @Today date = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time');
 
     IF (SELECT COUNT(DISTINCT P.[Code])
@@ -50,6 +56,10 @@ BEGIN
 
     SET @Delay = ISNULL((SELECT MAX(P.[IntValue]) FROM [system].[SystemParameters] AS P
                          WHERE  P.[Code] = 'BookingConfirmationMailDelay'), 10);
+    SET @PerMinute = ISNULL((SELECT MAX(P.[IntValue]) FROM [system].[SystemParameters] AS P
+                             WHERE  P.[Code] = 'BookingConfirmationMailPerMinute'), 5);
+    SET @PerHour = ISNULL((SELECT MAX(P.[IntValue]) FROM [system].[SystemParameters] AS P
+                           WHERE  P.[Code] = 'BookingConfirmationMailPerHour'), 100);
 
     BEGIN TRY
         BEGIN TRANSACTION;
@@ -67,28 +77,35 @@ BEGIN
             WHERE  M.[Status] = 0
             AND    M.[CreatedAt] < DATEADD(MINUTE, -10, @Now);
 
-            SELECT TOP (1) @HotelID = G.[HotelID], @MailType = G.[MailType], @Recipients = A.[Recipients]
-            FROM  (SELECT C.[HotelID], IIF(C.[RequestType] = 3, 3, 1) AS [MailType], MIN(C.[CreatedAt]) AS [Oldest]
-                   FROM   [booking].[RoomConfirmations] AS C
-                          INNER JOIN [booking].[BookingRooms] AS R
-                                  ON R.[BookingRoomID] = C.[BookingRoomID]
-                   WHERE  C.[IsCurrent] = 1
-                   AND    C.[Status] = 0
-                   AND    C.[MailID] IS NULL
-                   AND    C.[SendFrom] <= @Today
-                   AND    R.[DepartureDate] >= @Today
-                   GROUP BY C.[HotelID], IIF(C.[RequestType] = 3, 3, 1)) AS G
-                   CROSS APPLY [booking].[HotelMailAddresses](G.[HotelID]) AS A
-                   OUTER APPLY (SELECT TOP (1) M.[Status], M.[NextTryAt], M.[Recipients]
-                                FROM   [booking].[ConfirmationMails] AS M
-                                WHERE  M.[HotelID] = G.[HotelID]
-                                AND    M.[MailType] = G.[MailType]
-                                ORDER BY M.[MailID] DESC) AS L
-            WHERE  A.[Recipients] <> N''
-            AND    G.[Oldest] <= DATEADD(MINUTE, -@Delay, @Now)
-            AND   (L.[Status] IS NULL OR L.[Status] <> 2 OR L.[NextTryAt] <= @Now OR L.[Recipients] <> A.[Recipients])
-            ORDER BY G.[Oldest], G.[HotelID], G.[MailType]
-            OPTION (RECOMPILE);
+            IF (SELECT COUNT(*) FROM [booking].[ConfirmationMails] AS M
+                WHERE  M.[CreatedAt] > DATEADD(MINUTE, -1, @Now)) < @PerMinute
+            AND (SELECT COUNT(*) FROM [booking].[ConfirmationMails] AS M
+                 WHERE  M.[CreatedAt] > DATEADD(HOUR, -1, @Now)) < @PerHour
+            BEGIN
+                SELECT TOP (1) @HotelID = G.[HotelID], @MailType = G.[MailType], @Recipients = A.[Recipients]
+                FROM  (SELECT C.[HotelID], IIF(C.[RequestType] = 3, 3, 1) AS [MailType], MIN(C.[CreatedAt]) AS [Oldest]
+                       FROM   [booking].[RoomConfirmations] AS C
+                              INNER JOIN [booking].[BookingRooms] AS R
+                                      ON R.[BookingRoomID] = C.[BookingRoomID]
+                       WHERE  C.[IsCurrent] = 1
+                       AND    C.[Status] = 0
+                       AND    C.[MailID] IS NULL
+                       AND    C.[SendFrom] <= @Today
+                       AND    R.[DepartureDate] >= @Today
+                       GROUP BY C.[HotelID], IIF(C.[RequestType] = 3, 3, 1)) AS G
+                       CROSS APPLY [booking].[HotelMailAddresses](G.[HotelID]) AS A
+                       OUTER APPLY (SELECT TOP (1) M.[Status], M.[NextTryAt], M.[Recipients]
+                                    FROM   [booking].[ConfirmationMails] AS M
+                                    WHERE  M.[HotelID] = G.[HotelID]
+                                    AND    M.[MailType] = G.[MailType]
+                                    ORDER BY M.[MailID] DESC) AS L
+                WHERE  A.[Recipients] <> N''
+                AND    G.[Oldest] <= DATEADD(MINUTE, -@Delay, @Now)
+                AND   (L.[Status] IS NULL OR L.[Status] <> 2 OR L.[NextTryAt] <= @Now
+                       OR L.[Recipients] <> A.[Recipients])
+                ORDER BY G.[Oldest], G.[HotelID], G.[MailType]
+                OPTION (RECOMPILE);
+            END;
 
             IF @HotelID IS NOT NULL AND @CanSend = 0
                 EXECUTE [system].[RaiseError] 422, 0,
@@ -143,8 +160,105 @@ BEGIN
 END
 GO
 
-/* Gönderimin sonucu. @Status 1: sağlayıcı aldı; hâlâ geçerli istekler "gönderildi" olur ve cevap süresi başlar.
-   2: almadı; istekler yeniden sıraya girer. 3: bilinmiyor; istekler maile bağlı kalır. İç yordam. */
+/* Mail gönderilmeden hemen önce okunur: [CanSend] 1 ise gönderilir. Giriş ya da mail bu arada kapatılmış, ya da
+   maildeki bütün istekler düşmüş olabilir. İç yordam. */
+CREATE OR ALTER PROCEDURE [booking].[CheckConfirmationMail]
+(
+    @MailID int
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT IIF((SELECT COUNT(DISTINCT P.[Code])
+                FROM   [system].[SystemParameters] AS P
+                WHERE  P.[Code] IN ('BookingEntryOpen', 'BookingConfirmationMail')
+                AND    P.[IntValue] = 1) = 2
+               AND EXISTS (SELECT 1 FROM [booking].[ConfirmationMails] AS M
+                           WHERE M.[MailID] = @MailID AND M.[Status] = 0)
+               AND EXISTS (SELECT 1 FROM [booking].[RoomConfirmations] AS C
+                           WHERE C.[MailID] = @MailID AND C.[IsCurrent] = 1 AND C.[Status] = 0), 1, 0) AS [CanSend];
+END
+GO
+
+/* Otele gitmeyen mailin istekleri yeniden sıraya girer. Mail yoldayken yerine yenisi geçmiş istek otel biliyormuş gibi
+   hesaplanmıştı; yenisi, otelin gerçekte bildiğine göre düzeltilir. Yenisi de mail olmuş ya da bildirilmişse
+   dokunulmaz. İç yordam: çağıranın transaction'ı içinde. */
+CREATE OR ALTER PROCEDURE [booking].[ReleaseMailRequests]
+(
+    @MailID int
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Now datetime2(0) = SYSUTCDATETIME();
+    CREATE TABLE #Bookings ([BookingID] int NOT NULL PRIMARY KEY);
+    CREATE TABLE #Untold ([ConfirmationID] int NOT NULL PRIMARY KEY, [BookingRoomID] int NOT NULL,
+                          [HotelID] int NOT NULL, [RequestType] tinyint NOT NULL);
+
+    -- Kayıtla aynı sırada kilitlenir: önce rezervasyon, sonra istekleri.
+    INSERT INTO #Bookings ([BookingID])
+    SELECT DISTINCT B.[BookingID]
+    FROM   [booking].[Bookings] AS B WITH (UPDLOCK, ROWLOCK)
+    WHERE  EXISTS (SELECT 1 FROM [booking].[RoomConfirmations] AS C
+                   WHERE C.[BookingID] = B.[BookingID] AND C.[MailID] = @MailID)
+    OPTION (RECOMPILE);
+
+    INSERT INTO #Untold ([ConfirmationID], [BookingRoomID], [HotelID], [RequestType])
+    SELECT C.[ConfirmationID], C.[BookingRoomID], C.[HotelID], C.[RequestType]
+    FROM   [booking].[RoomConfirmations] AS C
+    WHERE  C.[MailID] = @MailID
+    AND    C.[Status] = 4
+    AND    C.[SentAt] IS NULL
+    AND    C.[IsMaybeTold] = 0
+    AND    C.[RequestType] IN (1, 3)
+    AND    NOT EXISTS (SELECT 1 FROM [booking].[RoomConfirmations] AS N
+                       WHERE  N.[BookingRoomID] = C.[BookingRoomID]
+                       AND    N.[HotelID] = C.[HotelID]
+                       AND    N.[ConfirmationID] > C.[ConfirmationID]
+                       AND   (N.[SentAt] IS NOT NULL OR N.[MailID] IS NOT NULL OR N.[IsMaybeTold] = 1));
+
+    UPDATE C
+    SET    [MailID] = NULL, [UpdatedTerminal] = 'HVSERVER', [UpdatedAt] = @Now
+    FROM   [booking].[RoomConfirmations] AS C
+    WHERE  C.[MailID] = @MailID
+    AND    C.[Status] IN (0, 4);
+
+    -- Yeni kaydı gitmemiş oda: iptali düşer, değişikliği yeni kayıt olur.
+    -- İptali gitmemiş oda: yeni kaydı değişiklik olur.
+    UPDATE C
+    SET    [RequestType] = CASE WHEN T.[RequestType] = 3 THEN 2
+                                WHEN C.[RequestType] = 2 THEN 1 ELSE C.[RequestType] END,
+           [IsCurrent] = IIF(T.[RequestType] = 1 AND C.[RequestType] = 3, 0, 1),
+           [Status] = IIF(T.[RequestType] = 1 AND C.[RequestType] = 3, 4, 0),
+           [UpdatedTerminal] = 'HVSERVER', [UpdatedAt] = @Now
+    FROM   #Untold AS T
+           INNER JOIN [booking].[RoomConfirmations] AS C
+                   ON  C.[BookingRoomID] = T.[BookingRoomID]
+                   AND C.[HotelID] = T.[HotelID]
+                   AND C.[IsCurrent] = 1
+                   AND C.[Status] = 0
+    WHERE (T.[RequestType] = 1 AND C.[RequestType] IN (2, 3))
+    OR    (T.[RequestType] = 3 AND C.[RequestType] = 1);
+
+    -- İptali yoldayken geri açılıp yeniden iptal edilen oda: otel odayı hâlâ biliyor, iptal yeniden sıraya girer.
+    UPDATE C
+    SET    [IsCurrent] = 1, [Status] = 0, [UpdatedTerminal] = 'HVSERVER', [UpdatedAt] = @Now
+    FROM   #Untold AS T
+           INNER JOIN [booking].[RoomConfirmations] AS C
+                   ON C.[ConfirmationID] = T.[ConfirmationID]
+    WHERE  T.[RequestType] = 3
+    AND    NOT EXISTS (SELECT 1 FROM [booking].[RoomConfirmations] AS N
+                       WHERE  N.[BookingRoomID] = T.[BookingRoomID]
+                       AND    N.[HotelID] = T.[HotelID]
+                       AND    N.[IsCurrent] = 1);
+END
+GO
+
+/* Gönderimin sonucu. @Status 1: sağlayıcı aldı; hâlâ geçerli istekler "gönderildi" olur ve cevap süresi başlar (@Error
+   doluysa alıcılardan birini almamıştır). 2: almadı; istekler yeniden sıraya girer. 3: bilinmiyor; istekler maile bağlı
+   kalır. 0: hiç denenmedi (bu arada kapatılmış); istekler sıraya döner, mail silinir. İç yordam. */
 CREATE OR ALTER PROCEDURE [booking].[FinishConfirmationMail]
 (
     @MailID     int,
@@ -159,7 +273,7 @@ BEGIN
 
     DECLARE @Now datetime2(0) = SYSUTCDATETIME(), @HotelID int, @MailType tinyint, @Failures int;
 
-    IF ISNULL(@Status, 0) NOT IN (1, 2, 3)
+    IF ISNULL(@Status, 9) NOT IN (0, 1, 2, 3)
         EXECUTE [system].[RaiseError] 400, 0, N'The mail status is not valid.';
 
     BEGIN TRY
@@ -204,12 +318,20 @@ BEGIN
             AND    C.[IsCurrent] = 1
             AND    C.[Status] = 0;
 
-        IF @Status = 2
-            UPDATE [booking].[RoomConfirmations]
-            SET    [MailID] = NULL, [UpdatedTerminal] = 'HVSERVER', [UpdatedAt] = @Now
+        IF @Status IN (0, 2)
+            EXECUTE [booking].[ReleaseMailRequests] @MailID;
+
+        -- Bu arada elle ya da portalda cevaplanan istek maile bağlı kaldıysa mail de kalır.
+        IF @Status = 0
+        BEGIN
+            DELETE FROM [booking].[ConfirmationMails]
             WHERE  [MailID] = @MailID
-            AND    [IsCurrent] = 1
-            AND    [Status] = 0;
+            AND    NOT EXISTS (SELECT 1 FROM [booking].[RoomConfirmations] AS C WHERE C.[MailID] = @MailID);
+
+            UPDATE [booking].[ConfirmationMails]
+            SET    [Status] = 2, [NextTryAt] = @Now, [Error] = N'The mail was not sent.'
+            WHERE  [MailID] = @MailID;
+        END;
 
         COMMIT TRANSACTION;
     END TRY
@@ -259,7 +381,8 @@ BEGIN
         BEGIN TRANSACTION;
 
         UPDATE C
-        SET    [MailID] = NULL, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = @Now
+        SET    [MailID] = NULL, [IsMaybeTold] = IIF(M.[Status] = 3, 1, C.[IsMaybeTold]), [UpdatedBy] = @UserId,
+               [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = @Now
         FROM   @Asked AS A
                INNER JOIN [booking].[RoomConfirmations] AS C
                        ON C.[ConfirmationID] = A.[ConfirmationID]

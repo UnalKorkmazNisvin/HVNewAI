@@ -41,7 +41,8 @@ type
     [TestCase('Sending', 'Sending,False,False')]
     [TestCase('Failed', 'Failed,True,True')]
     [TestCase('Unknown', 'Unknown,True,True')]
-    procedure MailText_ShowsErrorWhenItCanBeMailedAgain(const AState: string; ACanMail: Boolean; AHasError: Boolean);
+    [TestCase('One address refused', 'Partial,False,True')]
+    procedure MailText_ByState(const AState: string; ACanMail: Boolean; AHasError: Boolean);
     [Test]
     procedure MailText_IsEmptyWithoutState;
     [Test]
@@ -120,8 +121,8 @@ begin
   Assert.AreEqual('{"confirmationIDs":[11,12]}', TBookingConfirmations.MailAgainBody([11, 12]));
 end;
 
-procedure TBookingConfirmationsTests.MailText_ShowsErrorWhenItCanBeMailedAgain(const AState: string;
-  ACanMail: Boolean; AHasError: Boolean);
+procedure TBookingConfirmationsTests.MailText_ByState(const AState: string; ACanMail: Boolean;
+  AHasError: Boolean);
 var
   LText: string;
 begin
