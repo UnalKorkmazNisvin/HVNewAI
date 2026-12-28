@@ -116,6 +116,11 @@ begin
   TBookingDocument.SetField(FDocument.Guests[0], 'titleID', TJSONNumber.Create(0));
   Assert.IsFalse(FDocument.HasChanges);
   Assert.AreEqual('{"rowVersion":77}', FDocument.SaveJson(0, '', ''));
+  // Yaş 0 (bebek) boştan farklıdır; seçilmemiş numara (0) yazılmaz.
+  TBookingDocument.SetField(FDocument.Guests[0], 'age', TJSONNumber.Create(0));
+  Assert.IsTrue(FDocument.HasChanges);
+  Assert.IsTrue(FDocument.SaveJson(0, '', '').Contains('"age":0'));
+  Assert.IsFalse(FDocument.SaveJson(0, '', '').Contains('titleID'));
 end;
 
 procedure TBookingDocumentTests.Copy_DropsNumbersAndManualPrice;

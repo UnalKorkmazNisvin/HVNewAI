@@ -23,6 +23,7 @@ type
   /// Kartta pasaport, telefon ve doğum tarihi yoktur.
   /// İşlemler (fBookingAction) seçili odaya, "All Rooms" işaretliyse rezervasyonun bütün odalarına uygulanır;
   /// kesinleştirme her zaman bütün odalarındır, no-show her zaman tek odanındır. İşlemden sonra kart yeniden okunur.
+  /// Update ve Copy giriş penceresini açar (fBookingEdit); kopyanın kartı bu kartın yerine gösterilir.
   TfrmBooking = class(TForm)
     pnlActions: TPanel;
     btnConfirm: TButton;
@@ -50,9 +51,13 @@ type
     grdHistory: TDrawGrid;
     pnlFooter: TPanel;
     lblInfo: TLabel;
+    btnEdit: TButton;
+    btnCopy: TButton;
     btnRefresh: TButton;
     btnClose: TButton;
     procedure btnActionClick(Sender: TObject);
+    procedure btnCopyClick(Sender: TObject);
+    procedure btnEditClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
     procedure chkAllRoomsClick(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
@@ -79,7 +84,7 @@ type
     function CurrentRoom: TJSONObject;
     function FitsAction(ARoom: TJSONObject; AKind: TBookingActionKind): Boolean;
     procedure LoadCard;
-    procedure Loaded(const AResult: string; const AError: string; AState: TViewState);
+    procedure CardLoaded(const AResult: string; const AError: string; AState: TViewState);
     procedure RetryCard(Sender: TObject);
     procedure RoomSelected(Sender: TObject);
     procedure Setup(ABookingID: Integer; const AChoices: TBookingChoices);
@@ -108,6 +113,7 @@ uses
   System.Generics.Collections,
   System.SysUtils,
   fBookingAction,
+  fBookingEdit,
   uApiClient,
   uAppContext,
   uAppTheme,
@@ -259,6 +265,8 @@ begin
   btnLock.Caption          := TfrmBookingAction.TitleOf(baLock);
   btnUnlock.Caption        := TfrmBookingAction.TitleOf(baUnlock);
   pnlActions.Visible       := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaUpdate);
+  btnEdit.Visible          := pnlActions.Visible;
+  btnCopy.Visible          := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaCreate);
   pgcDetails.ActivePage    := tabRooms;
   if not FChoices.IsEntryOpen then
     lblInfo.Caption := TLocalizer.Text('Bookings.ViewOnly',
@@ -364,11 +372,11 @@ begin
     end,
     procedure(const AResult: string; const AError: string; AState: TViewState)
     begin
-      LSelf.Loaded(AResult, AError, AState);
+      LSelf.CardLoaded(AResult, AError, AState);
     end);
 end;
 
-procedure TfrmBooking.Loaded(const AResult: string; const AError: string; AState: TViewState);
+procedure TfrmBooking.CardLoaded(const AResult: string; const AError: string; AState: TViewState);
 var
   LCard: TJSONValue;
   LChanges: TJSONValue;
@@ -771,6 +779,9 @@ begin
   for LButton in TArray<TButton>.Create(btnConfirm, btnCancelBooking, btnReopen, btnNoShow, btnRecalculate, btnLock,
     btnUnlock) do
     LButton.Enabled := LCanChange and (Length(Target(TBookingActionKind(LButton.Tag))) > 0);
+  btnEdit.Enabled    := LCanChange and (FCard <> nil) and
+    (TJsonHelper.Int(FCard, C_FIELD_STATUS) <> C_STATUS_CANCELLED);
+  btnCopy.Enabled    := LCanChange and (FCard <> nil);
   btnRefresh.Enabled := not FBusy;
   btnClose.Enabled   := not FBusy;
 end;
@@ -778,6 +789,30 @@ end;
 procedure TfrmBooking.chkAllRoomsClick(Sender: TObject);
 begin
   UpdateButtons;
+end;
+
+procedure TfrmBooking.btnEditClick(Sender: TObject);
+begin
+  if not FBusy and (TfrmBookingEdit.Execute(FBookingID, False, FChoices) <> C_NO_ID) then
+  begin
+    FChanged := True;
+    LoadCard;
+  end;
+end;
+
+procedure TfrmBooking.btnCopyClick(Sender: TObject);
+var
+  LBookingID: Integer;
+begin
+  if FBusy then
+    Exit;
+  LBookingID := TfrmBookingEdit.Execute(FBookingID, True, FChoices);
+  if LBookingID <> C_NO_ID then
+  begin
+    FBookingID := LBookingID;
+    FChanged   := True;
+    LoadCard;
+  end;
 end;
 
 procedure TfrmBooking.btnActionClick(Sender: TObject);

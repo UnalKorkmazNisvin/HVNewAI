@@ -39,12 +39,23 @@ object frmBookings: TfrmBookings
     object lblInfo: TLabel
       Left = 336
       Top = 20
-      Width = 644
+      Width = 544
       Height = 17
       Alignment = taRightJustify
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
+    end
+    object btnNew: TButton
+      Tag = 10179
+      Left = 890
+      Top = 14
+      Width = 90
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'New'
+      TabOrder = 0
+      OnClick = btnNewClick
     end
     object btnOpen: TButton
       Left = 990
@@ -53,7 +64,7 @@ object frmBookings: TfrmBookings
       Height = 27
       Anchors = [akTop, akRight]
       Caption = 'Show'
-      TabOrder = 0
+      TabOrder = 1
       OnClick = btnOpenClick
     end
     object btnRefresh: TButton
@@ -64,7 +75,7 @@ object frmBookings: TfrmBookings
       Height = 27
       Anchors = [akTop, akRight]
       Caption = 'Refresh'
-      TabOrder = 1
+      TabOrder = 2
       OnClick = btnRefreshClick
     end
   end

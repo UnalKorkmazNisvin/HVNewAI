@@ -399,6 +399,10 @@
         <DCCReference Include="Source\Forms\Bookings\uBookingTexts.pas"/>
         <DCCReference Include="Source\Forms\Bookings\uBookingDocument.pas"/>
         <DCCReference Include="Source\Forms\Bookings\uBookingUi.pas"/>
+        <DCCReference Include="Source\Forms\Bookings\fBookingEdit.pas">
+            <Form>frmBookingEdit</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Bookings\uBookingSection.pas"/>
         <DCCReference Include="Source\Forms\Contracts\fContracts.pas">
             <Form>frmContracts</Form>
         </DCCReference>

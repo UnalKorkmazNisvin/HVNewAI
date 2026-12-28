@@ -24,7 +24,7 @@ type
   /// Rezervasyonlar (form 10292 Reservations, 10293 Reservation Monitor, 10294 Reservation Entry; Sql\131, 132). Satır
   /// başına bir oda. Süzgeçte en az biri olmalıdır: iki ucu verilmiş tarih aralığı, voucher'ın ilk üç harfi, misafir
   /// adının ilk iki harfi ya da rezervasyon numarası; yoksa sunucuya gidilmez. Voucher ya da numara yazılınca tarihe
-  /// bakılmaz. Satıra çift tıklamak (Enter) kartı açar (fBooking).
+  /// bakılmaz. Satıra çift tıklamak (Enter) kartı, New yeni kayıt penceresini açar (fBooking, fBookingEdit).
   ///   - Reservations bugünün girişleriyle, Reservation Entry bugünün satışlarıyla açılır.
   ///   - Reservation Monitor önümüzdeki bir haftanın girişleriyle açılır; satırlar ilk kolondan (ya da boşluk
   ///     tuşuyla) işaretlenir, başlığa tıklamak hepsini seçer. İşlem seçilen odalara uygulanır (fBookingAction).
@@ -35,6 +35,7 @@ type
     pnlHeader: TPanel;
     lblTitle: TLabel;
     lblInfo: TLabel;
+    btnNew: TButton;
     btnOpen: TButton;
     btnRefresh: TButton;
     pnlActions: TPanel;
@@ -52,6 +53,7 @@ type
     btnNext: TButton;
     tmrSearch: TTimer;
     procedure btnActionClick(Sender: TObject);
+    procedure btnNewClick(Sender: TObject);
     procedure btnNextClick(Sender: TObject);
     procedure btnOpenClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
@@ -139,6 +141,7 @@ uses
   System.Types,
   fBooking,
   fBookingAction,
+  fBookingEdit,
   uApiClient,
   uAppContext,
   uAppTheme,
@@ -309,11 +312,13 @@ begin
   btnLock.Caption          := TfrmBookingAction.TitleOf(baLock);
   btnUnlock.Caption        := TfrmBookingAction.TitleOf(baUnlock);
   pnlActions.Visible       := FIsMonitor and TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaUpdate);
+  btnNew.Visible           := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaCreate);
   btnOpen.Visible          := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaRead);
   BuildFilter;
   BuildGrid;
   FListState := TStatePanel.CreateOver(grdList, RetryList);
   TShortcuts.Bind(Self, scRefresh, btnRefresh);
+  TShortcuts.Bind(Self, scNew, btnNew);
   UpdateButtons;
   LoadChoices;
 end;
@@ -673,6 +678,7 @@ end;
 procedure TfrmBookings.UpdateButtons;
 begin
   btnRefresh.Enabled  := not Busy;
+  btnNew.Enabled      := not Busy and FChoices.IsEntryOpen;
   btnOpen.Enabled     := not Busy and (Length(FRows) > 0);
   btnPrevious.Enabled := not Busy and (FPage > C_FIRST_PAGE);
   btnNext.Enabled     := not Busy and (FPage * C_PAGE_SIZE < FTotal);
@@ -815,6 +821,21 @@ begin
   LKind := TBookingActionKind(TButton(Sender).Tag);
   if not Busy and TfrmBookingAction.Execute(LKind, Targets(LKind), FChoices) then
     LoadList;
+end;
+
+// Kaydedilen rezervasyonun kartı açılır; uyarıları ve fiyatı orada görülür.
+procedure TfrmBookings.btnNewClick(Sender: TObject);
+var
+  LBookingID: Integer;
+begin
+  if Busy then
+    Exit;
+  LBookingID := TfrmBookingEdit.Execute(C_NO_ID, False, FChoices);
+  if LBookingID <> C_NO_ID then
+  begin
+    TfrmBooking.Execute(LBookingID, FChoices);
+    LoadList;
+  end;
 end;
 
 procedure TfrmBookings.btnPreviousClick(Sender: TObject);

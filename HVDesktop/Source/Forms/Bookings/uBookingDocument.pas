@@ -223,18 +223,30 @@ begin
   end;
 end;
 
+// Numara alanında 0 "seçilmedi" demektir ve yazılmaz: sunucu varsayılanını yalnızca alan yoksa koyar.
 class function TBookingDocument.ItemsJson(AItems: TBookingItems): string;
 var
   LItem: TJSONObject;
+  LList: TJSONArray;
+  LPair: TJSONPair;
+  LRow: TJSONObject;
 begin
-  Result := '';
-  for LItem in AItems do
-  begin
-    if Result <> '' then
-      Result := Result + ',';
-    Result := Result + LItem.ToJSON;
+  LList := TJSONArray.Create;
+  try
+    for LItem in AItems do
+    begin
+      LRow := TJSONObject.Create;
+      LList.AddElement(LRow);
+      for LPair in LItem do
+      begin
+        if not (LPair.JsonString.Value.EndsWith('ID') and (LPair.JsonValue.Value = '0')) then
+          LRow.AddPair(LPair.JsonString.Value, LPair.JsonValue.Clone as TJSONValue);
+      end;
+    end;
+    Result := LList.ToJSON;
+  finally
+    LList.Free;
   end;
-  Result := '[' + Result + ']';
 end;
 
 // Karşılaştırma metni: olmayan, null, boş ve 0 aynıdır; dizi JSON metniyle karşılaştırılır.
@@ -264,7 +276,13 @@ begin
   for LItem in AItems do
   begin
     for LField in AFields do
-      Result := Result + PlainText(LItem, LField) + #9;
+    begin
+      // Yaşta 0 (bebek) ile boş aynı değildir.
+      if LField = 'age' then
+        Result := Result + TJsonHelper.Str(LItem, LField) + #9
+      else
+        Result := Result + PlainText(LItem, LField) + #9;
+    end;
     Result := Result + #10;
   end;
 end;

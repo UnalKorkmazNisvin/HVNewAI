@@ -262,11 +262,33 @@ object frmBooking: TfrmBooking
     object lblInfo: TLabel
       Left = 12
       Top = 18
-      Width = 860
+      Width = 628
       Height = 17
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
+    end
+    object btnEdit: TButton
+      Tag = 22584
+      Left = 652
+      Top = 13
+      Width = 108
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Update'
+      TabOrder = 0
+      OnClick = btnEditClick
+    end
+    object btnCopy: TButton
+      Tag = 23110
+      Left = 768
+      Top = 13
+      Width = 108
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Copy'
+      TabOrder = 1
+      OnClick = btnCopyClick
     end
     object btnRefresh: TButton
       Tag = 10241
@@ -276,7 +298,7 @@ object frmBooking: TfrmBooking
       Height = 27
       Anchors = [akTop, akRight]
       Caption = 'Refresh'
-      TabOrder = 0
+      TabOrder = 2
       OnClick = btnRefreshClick
     end
     object btnClose: TButton
@@ -289,7 +311,7 @@ object frmBooking: TfrmBooking
       Cancel = True
       Caption = 'Close'
       ModalResult = 2
-      TabOrder = 1
+      TabOrder = 3
     end
   end
 end

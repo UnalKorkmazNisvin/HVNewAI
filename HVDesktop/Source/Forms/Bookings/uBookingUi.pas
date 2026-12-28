@@ -27,6 +27,9 @@ type
     /// ANone doluysa ilk satır 0 numaralı odur (ör. "All", "None").
     class function FieldChoices(const AChoices: TBookingChoices; const AKind: string; AByCode: Boolean;
       const ANone: string = ''): TArray<TFieldChoice>; static;
+    /// Yalnızca kod görünür (dövizler).
+    class function CodeChoices(const AChoices: TBookingChoices; const AKind: string;
+      const ANone: string): TArray<TFieldChoice>; static;
     class function StatusChoices(const AStatuses: TArray<Integer>; const ANone: string = ''): TArray<TFieldChoice>;
       static;
     class function YesNoChoices: TArray<TFieldChoice>; static;
@@ -108,6 +111,16 @@ begin
   end;
   if ANone <> '' then
     Result := TArray<TFieldChoice>.Create(TFieldChoice.Create(C_NO_ID, ANone)) + Result;
+end;
+
+class function TBookingUi.CodeChoices(const AChoices: TBookingChoices; const AKind: string;
+  const ANone: string): TArray<TFieldChoice>;
+var
+  LItem: TBookingChoice;
+begin
+  Result := [TFieldChoice.Create(C_NO_ID, ANone)];
+  for LItem in AChoices.OfKind(AKind) do
+    Result := Result + [TFieldChoice.Create(LItem.ID, LItem.Code)];
 end;
 
 class function TBookingUi.StatusChoices(const AStatuses: TArray<Integer>; const ANone: string): TArray<TFieldChoice>;

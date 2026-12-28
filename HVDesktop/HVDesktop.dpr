@@ -103,6 +103,8 @@ uses
   uBookingTexts in 'Source\Forms\Bookings\uBookingTexts.pas',
   uBookingDocument in 'Source\Forms\Bookings\uBookingDocument.pas',
   uBookingUi in 'Source\Forms\Bookings\uBookingUi.pas',
+  fBookingEdit in 'Source\Forms\Bookings\fBookingEdit.pas' {frmBookingEdit},
+  uBookingSection in 'Source\Forms\Bookings\uBookingSection.pas',
   fContracts in 'Source\Forms\Contracts\fContracts.pas' {frmContracts},
   fContractYield in 'Source\Forms\Contracts\fContractYield.pas' {frmContractYield},
   fContractYieldNote in 'Source\Forms\Contracts\fContractYieldNote.pas' {frmContractYieldNote},
