@@ -279,10 +279,27 @@ object frmContactDetails: TfrmContactDetails
     MaxLength = 120
     TabOrder = 14
   end
+  object lblFieldReservationEmail: TLabel
+    Tag = 11033
+    Left = 512
+    Top = 276
+    Width = 150
+    Height = 17
+    AutoSize = False
+    Caption = 'Reservation e-mail'
+  end
+  object edtReservationEmail: TEdit
+    Left = 668
+    Top = 272
+    Width = 308
+    Height = 25
+    MaxLength = 240
+    TabOrder = 15
+  end
   object lblFieldNotes: TLabel
     Tag = 11035
     Left = 512
-    Top = 276
+    Top = 308
     Width = 150
     Height = 17
     AutoSize = False
@@ -290,24 +307,24 @@ object frmContactDetails: TfrmContactDetails
   end
   object edtNotes: TEdit
     Left = 668
-    Top = 272
+    Top = 304
     Width = 308
     Height = 25
     MaxLength = 500
-    TabOrder = 15
+    TabOrder = 16
   end
   object grdContacts: TStringGrid
     Left = 24
-    Top = 312
+    Top = 344
     Width = 952
-    Height = 280
+    Height = 248
     DefaultRowHeight = 24
     FixedCols = 1
     FixedRows = 1
     Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goEditing, goTabs, goThumbTracking]
     RowCount = 2
     ScrollBars = ssVertical
-    TabOrder = 16
+    TabOrder = 17
     ColWidths = (
       210
       220
@@ -322,7 +339,7 @@ object frmContactDetails: TfrmContactDetails
     Height = 60
     Align = alBottom
     BevelOuter = bvNone
-    TabOrder = 17
+    TabOrder = 18
     object btnOk: TButton
       Tag = 10217
       Left = 784

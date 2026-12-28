@@ -8,16 +8,19 @@ uses
   System.Generics.Collections,
   System.SyncObjs,
   FireDAC.Comp.Client,
+  uBookingMailer,
   uBookingSchedule;
 
 type
-  /// Rezervasyonun zamanlanmış görevleri (Sql\130). Servisle birlikte başlar ve durur; tek thread'dir.
+  /// Rezervasyonun zamanlanmış görevleri (Sql\130, Sql\135). Servisle birlikte başlar ve durur; tek thread'dir.
   ///   - ExpireOptions, 2 dakikada bir: süresi dolan opsiyonları bırakır.
   ///   - FillBookingRates, 30 dakikada bir: kuru sonradan gelen tutarları doldurur.
   ///   - CompareAllotments, gecede bir (03:00-06:00): kontenjanın Sold sayısını rezervasyonlarla otel otel
-  ///     karşılaştırır ve farkları loglar; düzeltmez (@Apply = 0). Oteller arasında öteki iki görevin zamanı
+  ///     karşılaştırır ve farkları loglar; düzeltmez (@Apply = 0). Oteller arasında öteki görevlerin zamanı
   ///     gelirse önce onlar çalışır.
-  /// Rezervasyon girişi kapalıyken ('BookingEntryOpen' = 0) üçü de boş döner: eski sistemden aktarımla çakışmazlar.
+  ///   - TakeConfirmationMail, dakikada bir: otele bekleyen teyit isteklerini bildirir, her turda tek mail. Mail
+  ///     yalnızca 'BookingConfirmationMail' 1 ve ayarlarda mail anahtarı varken çıkar; ikisi de kurulumda kapalıdır.
+  /// Rezervasyon girişi kapalıyken ('BookingEntryOpen' = 0) dördü de boş döner: eski sistemden aktarımla çakışmazlar.
   /// Her farklı hata bir kez loglanır; görev yeniden çalışınca bir satır yazılır.
   TBookingJobs = class(TThread)
   strict private
@@ -33,6 +36,8 @@ type
       FExpireAt: UInt64;
       FExpireSkipped: Integer;
       FLock: TObject;
+      FMailAt: UInt64;
+      FMailDowns: Integer;
       FRatesAt: UInt64;
       FSchedule: TBookingSchedule;
       FStopEvent: TEvent;
@@ -41,6 +46,13 @@ type
     procedure SetConnection(AConnection: TFDConnection);
     procedure ExpireOptions;
     procedure FillRates;
+    procedure SendNextMail;
+    function TakeMail(AConnection: TFDConnection; out AMail: TBookingMail): Boolean;
+    /// Mail alındıktan sonra servis duruyorsa gönderilmez; istekler yeniden sıraya girer.
+    function DeliverMail(const AMail: TBookingMail): TMailOutcome;
+    procedure FinishMail(AConnection: TFDConnection; const AMail: TBookingMail; const AOutcome: TMailOutcome);
+    /// Sıradaki tura kadar bekleme; sırada mail varsa kısadır.
+    function WaitTime: Cardinal;
     procedure StartAudit;
     procedure AuditNextHotel;
     procedure FinishAudit;
@@ -64,12 +76,19 @@ uses
   FireDAC.Stan.Param,
   uApiDatabase,
   uApiLog,
+  uApiRuntime,
   uApiStoredProc;
 
 const
   C_TICK_MS       = 15 * 1000;
   C_EXPIRE_MS     = 2 * 60 * 1000;
   C_RATES_MS      = 30 * 60 * 1000;
+  C_MAIL_MS       = 60 * 1000;
+  // Sırada başka mail olabilir
+  C_MAIL_NEXT_MS  = 500;
+  // Sağlayıcıya ulaşılamıyorsa ara her seferinde uzar: 5, 10, ... 30 dakika.
+  C_MAIL_DOWN_MS  = 5 * 60 * 1000;
+  C_MAX_DOWNS     = 6;
   // Denetimin farkları tabloda tutulmaz; ilk C_MAX_LOGGED fark log'a yazılır.
   C_MAX_LOGGED    = 20;
   C_MAX_FAILURES  = 3;
@@ -79,6 +98,8 @@ const
   C_PROC_RATES    = 'FillBookingRates';
   C_PROC_HOTELS   = 'GetAuditHotels';
   C_PROC_COMPARE  = 'CompareAllotments';
+  C_PROC_MAIL     = 'TakeConfirmationMail';
+  C_PROC_MAIL_END = 'FinishConfirmationMail';
 
 { TBookingJobs }
 
@@ -158,6 +179,8 @@ begin
       ExpireOptions;
     if not Terminated and (GetTickCount64 >= FRatesAt) then
       FillRates;
+    if not Terminated and (GetTickCount64 >= FMailAt) then
+      SendNextMail;
     if not Terminated then
     begin
       if FAuditHotels.Count > 0 then
@@ -165,9 +188,21 @@ begin
       else if TBookingSchedule.IsAuditDue(Now, FAuditDay) then
         StartAudit
       else
-        FStopEvent.WaitFor(C_TICK_MS);
+        FStopEvent.WaitFor(WaitTime);
     end;
   end;
+end;
+
+function TBookingJobs.WaitTime: Cardinal;
+var
+  LNow: UInt64;
+begin
+  Result := C_TICK_MS;
+  LNow   := GetTickCount64;
+  if FMailAt <= LNow then
+    Result := 0
+  else if FMailAt - LNow < Result then
+    Result := Cardinal(FMailAt - LNow);
 end;
 
 function TBookingJobs.RunJob(const AName: string; const AWork: TProc<TFDConnection>): Boolean;
@@ -252,6 +287,105 @@ begin
 end;
 
 /// Liste okunamazsa o gece yeniden denenmez; hata loglanır.
+/// Bir turda bir mail gider; arada öteki görevlerin zamanı gelmişse önce onlar çalışır.
+procedure TBookingJobs.SendNextMail;
+var
+  LWait: UInt64;
+begin
+  LWait := C_MAIL_MS;
+  RunJob(C_PROC_MAIL,
+    procedure(AConnection: TFDConnection)
+    var
+      LMail: TBookingMail;
+      LOutcome: TMailOutcome;
+    begin
+      if TakeMail(AConnection, LMail) then
+      begin
+        LOutcome := DeliverMail(LMail);
+        FinishMail(AConnection, LMail, LOutcome);
+        if LOutcome.IsServiceDown then
+        begin
+          if FMailDowns < C_MAX_DOWNS then
+            Inc(FMailDowns);
+          LWait := UInt64(C_MAIL_DOWN_MS) * UInt64(FMailDowns);
+        end
+        else
+        begin
+          FMailDowns := 0;
+          LWait      := C_MAIL_NEXT_MS;
+        end;
+      end;
+    end);
+  FMailAt := GetTickCount64 + LWait;
+end;
+
+function TBookingJobs.TakeMail(AConnection: TFDConnection; out AMail: TBookingMail): Boolean;
+var
+  LProc: TFDStoredProc;
+begin
+  AMail := Default(TBookingMail);
+  LProc := TApiStoredProc.New(AConnection, C_SCHEMA, C_PROC_MAIL);
+  try
+    // Anahtar yoksa yordam mail almaz; bekleyen varsa 422 verir ve bir kez loglanır.
+    TApiStoredProc.Param(LProc, 'CanSend').Value := Ord(Trim(TApiRuntime.Settings.MailApiKey) <> '');
+    LProc.Open;
+    Result := not LProc.Eof;
+    if Result then
+    begin
+      AMail.MailID     := LProc.FieldByName('MailID').AsInteger;
+      AMail.HotelID    := LProc.FieldByName('HotelID').AsInteger;
+      AMail.MailType   := LProc.FieldByName('MailType').AsInteger;
+      AMail.Requests   := LProc.FieldByName('Requests').AsInteger;
+      AMail.HotelName  := LProc.FieldByName('HotelName').AsString;
+      AMail.Recipients := LProc.FieldByName('Recipients').AsString;
+    end;
+  finally
+    LProc.Free;
+  end;
+end;
+
+function TBookingJobs.DeliverMail(const AMail: TBookingMail): TMailOutcome;
+begin
+  if Terminated then
+  begin
+    Result           := Default(TMailOutcome);
+    Result.Status    := C_MAIL_FAILED;
+    Result.ErrorText := 'The server was stopping.';
+  end
+  else
+    Result := TBookingMailer.Send(AMail, TApiRuntime.Settings.MailApiKey, TApiRuntime.Settings.MailSender,
+      TBookingMailer.Post);
+end;
+
+/// Hata metni alıcı adresi içerebilir; log'a değil [booking].[ConfirmationMails]'e yazılır.
+procedure TBookingJobs.FinishMail(AConnection: TFDConnection; const AMail: TBookingMail;
+  const AOutcome: TMailOutcome);
+var
+  LProc: TFDStoredProc;
+begin
+  LProc := TApiStoredProc.New(AConnection, C_SCHEMA, C_PROC_MAIL_END);
+  try
+    TApiStoredProc.Param(LProc, 'MailID').Value     := AMail.MailID;
+    TApiStoredProc.Param(LProc, 'Status').Value     := AOutcome.Status;
+    TApiStoredProc.Param(LProc, 'Error').Value      := AOutcome.ErrorText;
+    TApiStoredProc.Param(LProc, 'ProviderID').Value := AOutcome.ProviderID;
+    LProc.ExecProc;
+  finally
+    LProc.Free;
+  end;
+  case AOutcome.Status of
+    C_MAIL_SENT:
+      TApiLog.Info(Format('Booking mail: mail %d to hotel %d was sent, %d room(s).',
+        [AMail.MailID, AMail.HotelID, AMail.Requests]));
+    C_MAIL_FAILED:
+      TApiLog.Warn(Format('Booking mail: mail %d to hotel %d was refused and will be tried again.',
+        [AMail.MailID, AMail.HotelID]));
+  else
+    TApiLog.Warn(Format('Booking mail: the result of mail %d to hotel %d is unknown; it is not sent again by itself.',
+      [AMail.MailID, AMail.HotelID]));
+  end;
+end;
+
 procedure TBookingJobs.StartAudit;
 begin
   FAuditDay      := Date;

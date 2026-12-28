@@ -29,7 +29,8 @@ CREATE TABLE #List
     [BookingRoomID] int, [Voucher] varchar(40), [OperatorID] int, [OperatorCode] varchar(60), [HotelID] int,
     [HotelCode] varchar(60), [HotelName] nvarchar(max), [ArrivalDate] date, [DepartureDate] date, [RoomStatus] int,
     [SendFrom] date, [SentAt] datetime2(0), [SentChannelID] int, [DueAt] datetime2(0), [AnsweredAt] datetime2(0),
-    [Reason] nvarchar(400), [CreatedAt] datetime2(0), [RowVersion] bigint, [TotalCount] int
+    [Reason] nvarchar(400), [CreatedAt] datetime2(0), [RowVersion] bigint, [MailState] varchar(10),
+    [MailError] nvarchar(400), [TotalCount] int
 );
 CREATE TABLE #Card
 (
@@ -218,6 +219,8 @@ VALUES (N'New: one request per room', @Req, N'OK', N'A10* B10*'),
         WHERE [BookingRoomID] = {a}~' + @Req, N'OK', N'A12 A20* B10*'),
        (N'Confirmed: a new voucher keeps the confirmation', @Req + @SentA + @Yes + @Save + N'{"voucher":"T049-X"}''',
         N'OK', N'A12* B10*'),
+       (N'Confirmed: honeymoon and direct payment keep the confirmation', @Req + @SentA + @Yes + @Room
+        + N'[IsHoneymoon] = 1, [IsDirectPayment] = 1 WHERE [BookingRoomID] = {a}~' + @Req, N'OK', N'A12* B10*'),
        (N'Confirmed: SaveBooking to request cancels at the hotel', @Req + @SentA + @Yes + @Save
         + N'{"reasonID":14954,"status":2}''', N'OK', N'A12 A30* B14'),
        (N'Sent: another hotel', @Req + @SentA + @Room + N'[HotelID] = {h}, [RoomID] = NULL
@@ -391,11 +394,13 @@ ROLLBACK TRANSACTION;
 GO
 
 /* ---------- 3) Eski gönderimlerin sınıflanması. Gönderimler uydurmadır, eski tablolar okunmaz ve yazılmaz. ----------
-   [Sends]: oda harfi, otel (= odanın, x başka), hâli (L bugünkü, P geçmiş), tür, durum. */
+   [Sends]: oda harfi, otel (= odanın, x başka), hâli (L bugünkü, P geçmiş), tür, durum.
+   A odasının misafiri dün giriş yapmışsa [InHouseA] 1'dir. */
 DECLARE @Cases TABLE ([No] int IDENTITY(1, 1), [Test] nvarchar(200), [Sends] nvarchar(200), [CancelA] bit,
-                      [State] nvarchar(200), [Notes] nvarchar(200));
+                      [State] nvarchar(200), [Notes] nvarchar(200), [InHouseA] bit NOT NULL DEFAULT (0));
 DECLARE @No int = 1, @Test nvarchar(200), @Sends nvarchar(200), @CancelA bit, @State nvarchar(200),
-        @Notes nvarchar(200), @X nvarchar(400), @B int;
+        @Notes nvarchar(200), @X nvarchar(400), @B int, @InHouseA bit;
+DECLARE @Today date = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time');
 
 INSERT INTO @Cases ([Test], [Sends], [CancelA], [State], [Notes])
 VALUES (N'never sent', N'', 0, N'A10* B10*', N''),
@@ -412,6 +417,9 @@ VALUES (N'never sent', N'', 0, N'A10* B10*', N''),
         N'A:OldHotelNotCancelled'),
        (N'another hotel, the new one was not told', N'AxP12 B=L12', 0, N'A10* B12*', N'A:OldHotelNotCancelled'),
        (N'another hotel knows the cancellation', N'AxP31 A=L11 B=L12', 0, N'A11* B12*', N'');
+INSERT INTO @Cases ([Test], [Sends], [CancelA], [State], [Notes], [InHouseA])
+VALUES (N'never sent, the guest is at the hotel: not new', N'', 0, N'A12* B10*', N'', 1),
+       (N'sent before, the guest is at the hotel: a change', N'A=P11 B=L12', 0, N'A14 A20* B12*', N'A:SentBefore', 1);
 
 CREATE TABLE #OldSends ([BookingRoomID] int NOT NULL, [HotelID] int NOT NULL, [IsLast] bit NOT NULL,
                         [RequestType] tinyint NOT NULL, [Status] tinyint NOT NULL, [SentAt] datetime2(0) NOT NULL,
@@ -422,13 +430,16 @@ CREATE TABLE #OldSendNotes ([Note] varchar(30) NOT NULL, [BookingID] int NOT NUL
 WHILE @No <= (SELECT MAX([No]) FROM @Cases)   -- deneme sayısı kadar
 BEGIN
     SELECT @Test = CONCAT(N'Import: ', [Test]), @Sends = [Sends], @CancelA = [CancelA], @State = [State],
-           @Notes = [Notes]
+           @Notes = [Notes], @InHouseA = [InHouseA]
     FROM   @Cases WHERE [No] = @No;
     BEGIN TRANSACTION;
     EXECUTE #Setup;
     SET @B = (SELECT [BookingID] FROM #Ctx);
     UPDATE R SET [Status] = 3 FROM [booking].[BookingRooms] AS R INNER JOIN #Ctx AS C ON C.[RoomA] = R.[BookingRoomID]
     WHERE  @CancelA = 1;
+    UPDATE R SET [ArrivalDate] = DATEADD(DAY, -1, @Today), [DepartureDate] = DATEADD(DAY, 2, @Today)
+    FROM   [booking].[BookingRooms] AS R INNER JOIN #Ctx AS C ON C.[RoomA] = R.[BookingRoomID]
+    WHERE  @InHouseA = 1;
     INSERT INTO #OldSends ([BookingRoomID], [HotelID], [IsLast], [RequestType], [Status], [SentAt], [AnsweredAt])
     SELECT IIF(S.[value] LIKE N'A%', C.[RoomA], C.[RoomB]),
            IIF(SUBSTRING(S.[value], 2, 1) = N'x', C.[OtherHotelID], C.[HotelID]),
@@ -465,7 +476,7 @@ FROM   @Results
 ORDER BY [TestNo];
 
 SET @Failed = (SELECT COUNT(*) FROM @Results WHERE [Expected] <> [Actual]);
-IF @Failed > 0 OR @Count <> 101
+IF @Failed > 0 OR @Count <> 107
     RAISERROR(N'T049: %d of %d tests failed.', 16, 1, @Failed, @Count);
 ELSE
     PRINT CONCAT(N'T049: all ', @Count, N' tests passed.');

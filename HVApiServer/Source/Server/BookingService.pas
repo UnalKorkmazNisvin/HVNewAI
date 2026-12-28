@@ -27,10 +27,12 @@ type
   ///        bookingRoomIDs verilmezse bütün odalar. Bu dört uçta tanınmayan alan 400'dür.
   ///
   /// Otel teyidi (Sql\134). İş listesi v1/entities/bookingconfirmations/list (form 10292), kartın geçmişi
-  /// v1/entities/bookingroomconfirmations/list. İkisi de yalnızca kaydeder, otele bir şey göndermez:
+  /// v1/entities/bookingroomconfirmations/list. sent ve answer yalnızca kaydeder, otele bir şey göndermez:
   ///   POST bookings/confirmations/sent         {"confirmationIDs":[n],"channelID":3}   2 portal, 3 elle (varsayılan)
   ///   POST bookings/confirmations/{Id}/answer  {"rowVersion":n,"isConfirmed":true,"confirmationNo":"","reason":""}
   ///        Ret için reason zorunludur. Oda istekten sonra değiştiyse 409.
+  ///   POST bookings/confirmations/mail-again   {"confirmationIDs":[n]}   maili gönderilemeyen ya da sonucu bilinmeyen
+  ///        istekler (Sql\135). Sıraya koyar, maili uBookingJobs gönderir. Gönderim kapalıysa 422.
   ///
   /// Hatalar: 400 istek geçersiz, 403 yetki yok, 404 kayıt yok, 409 kayıt başkası tarafından değiştirildi,
   /// 413 gövde 1 MB'tan büyük, 422 kural (yer yok, oda kilitli ya da muhasebeleşmiş, giriş kapalı).
@@ -71,6 +73,9 @@ type
     [Authorize]
     [HttpPost, Route('confirmations/sent')]
     function SetConfirmationsSent(Body: TStream): TStream;
+    [Authorize]
+    [HttpPost, Route('confirmations/mail-again')]
+    function MailConfirmationsAgain(Body: TStream): TStream;
     [Authorize]
     [HttpPost, Route('confirmations/{Id}/answer')]
     function SetConfirmationAnswer(Id: Integer; Body: TStream): TStream;

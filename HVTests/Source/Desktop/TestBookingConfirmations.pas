@@ -35,6 +35,16 @@ type
     [Test]
     procedure SentBody_HasIDsAndChannel;
     [Test]
+    procedure MailAgainBody_HasOnlyIDs;
+    [Test]
+    [TestCase('No address', 'NoAddress,False,False')]
+    [TestCase('Sending', 'Sending,False,False')]
+    [TestCase('Failed', 'Failed,True,True')]
+    [TestCase('Unknown', 'Unknown,True,True')]
+    procedure MailText_ShowsErrorWhenItCanBeMailedAgain(const AState: string; ACanMail: Boolean; AHasError: Boolean);
+    [Test]
+    procedure MailText_IsEmptyWithoutState;
+    [Test]
     procedure AnswerBody_KeepsRowVersion;
     [Test]
     procedure WorkText_IsReadFromServerName;
@@ -103,6 +113,28 @@ procedure TBookingConfirmationsTests.SentBody_HasIDsAndChannel;
 begin
   Assert.AreEqual('{"confirmationIDs":[11,12],"channelID":2}',
     TBookingConfirmations.SentBody([11, 12], C_CONFIRM_BY_PORTAL));
+end;
+
+procedure TBookingConfirmationsTests.MailAgainBody_HasOnlyIDs;
+begin
+  Assert.AreEqual('{"confirmationIDs":[11,12]}', TBookingConfirmations.MailAgainBody([11, 12]));
+end;
+
+procedure TBookingConfirmationsTests.MailText_ShowsErrorWhenItCanBeMailedAgain(const AState: string;
+  ACanMail: Boolean; AHasError: Boolean);
+var
+  LText: string;
+begin
+  LText := TBookingConfirmations.MailText(AState, 'HTTP 400');
+  Assert.AreNotEqual('', LText);
+  Assert.AreEqual(ACanMail, TBookingConfirmations.CanMailAgain(AState));
+  Assert.AreEqual(AHasError, LText.EndsWith('HTTP 400'));
+end;
+
+procedure TBookingConfirmationsTests.MailText_IsEmptyWithoutState;
+begin
+  Assert.AreEqual('', TBookingConfirmations.MailText('', 'HTTP 400'));
+  Assert.IsFalse(TBookingConfirmations.CanMailAgain(''));
 end;
 
 procedure TBookingConfirmationsTests.AnswerBody_KeepsRowVersion;

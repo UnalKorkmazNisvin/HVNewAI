@@ -2,10 +2,11 @@
    HappyVerse - Rezervasyon, 5. aşama: otel teyidinin takibi (form 10292 liste, 10294 kart; 28.12.2026)
    Tekrar çalıştırılabilir. Önce 127, 129, 130 ve 131 çalışmış olmalıdır. 130 bu aşamada değişti, yeniden
    çalıştırılır: SaveBooking, CancelBooking ve ReopenBooking isteği aynı transaction'da üretir.
-   HİÇBİR ŞEY GÖNDERMEZ: mail gönderen kod henüz yoktur ve 'BookingConfirmationMail' 0 ile kurulur. Giriş
+   HİÇBİR ŞEY GÖNDERMEZ: mail kuyruğu 135'tedir ve 'BookingConfirmationMail' 0 ile kurulur. Giriş
    ('BookingEntryOpen') kapalıyken istek de üretilmez.
 
    Yeni tablo : [booking].[RoomConfirmations]   otele giden her yeni kayıt, değişiklik ve iptal bir satırdır
+                [booking].[ConfirmationMails]   otele giden (ya da gidemeyen) her mail bir satırdır; 135 yazar
    Yordamlar  : RequestConfirmations    odanın bugünkü hâlini otelin bildiğiyle karşılaştırır, farkı sıraya koyar (iç)
                 SetConfirmationsSent    telefonla ya da portaldan bildirileni "gönderildi" yapar
                 SetConfirmationAnswer   otelin cevabını elle yazar: teyit no ya da ret nedeni
@@ -18,12 +19,16 @@
 
    Kurallar
      - Otele yalnızca kesin oda bildirilir (eski kural); istek, test ve opsiyon bildirilmez.
-     - Otel değişirse eski otele iptal, yeni otele yeni kayıt gider. Oda, pansiyon, tarih, kişi, misafir (ad, tip,
-       doğum tarihi), balayı ya da "ödeme otele" değişirse teyit düşer ve değişiklik gider. Fiyat, uçuş, voucher ve
-       not değişince gitmez. Misafir bilgisi burada saklanmaz; karşılaştırma özetle (SHA-256) yapılır.
-     - Otelin henüz haberi olmayan istek değişirse yerine yenisi geçer; iptal olursa otele hiçbir şey gitmez.
+     - Otel değişirse eski otele iptal, yeni otele yeni kayıt gider. Yalnızca oda, pansiyon, tarih, kişi ya da misafir
+       (ad, tip, doğum tarihi) değişirse teyit düşer ve değişiklik gider (karar 28.12.2026). Fiyat, uçuş, voucher, not,
+       balayı ve "ödeme otele" değişince gitmez. Misafir bilgisi burada saklanmaz; karşılaştırma özetle (SHA-256)
+       yapılır.
+     - Otelin henüz haberi olmayan istek değişirse yerine yenisi geçer; iptal olursa otele hiçbir şey gitmez. Maili
+       yola çıkmış istek bildirilmiş sayılır.
      - Satış tarihi ileri olan kayıt o güne kadar sırada bekler (SendFrom). İptal beklemez.
      - Çıkışı geçmiş oda için istek üretilmez.
+     - Geçişte misafiri zaten otelde olan ve hiç bildirilmemiş oda "yeni" diye bildirilmez, teyitli sayılır
+       ([ApplyOldSends]); sonradan değişir ya da iptal olursa otele o gider.
      - Ret, rezervasyonu iptal etmez; oda değişene, iptal edilene ya da otel teyit edene kadar iş listesinde durur.
      - Cevap süresi: 'BookingConfirmHours' (24); girişe 'BookingConfirmUrgentDays' (3) günden az kalmışsa
        'BookingConfirmUrgentHours' (4).
@@ -31,6 +36,31 @@
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
+GO
+
+IF OBJECT_ID(N'[booking].[ConfirmationMails]', N'U') IS NULL
+    CREATE TABLE [booking].[ConfirmationMails]
+    (
+        [MailID]       int             NOT NULL IDENTITY (1, 1),
+        [HotelID]      int             NOT NULL,
+        [MailType]     tinyint         NOT NULL,      -- 1 yeni ve değişen odalar, 3 iptaller
+        [Status]       tinyint         NOT NULL DEFAULT ((0)),   -- 0 gönderiliyor, 1 gönderildi, 2 gönderilemedi,
+                                                                 -- 3 gidip gitmediği bilinmiyor
+        [Requests]     int             NOT NULL,      -- mailde yazan oda sayısı
+        [Recipients]   nvarchar(1000)  NOT NULL,      -- ';' ile
+        [NextTryAt]    datetime2(0)    NULL,          -- UTC; gönderilemediyse bundan önce denenmez
+        [ProviderID]   varchar(60)     NOT NULL DEFAULT (''),
+        [Error]        nvarchar(400)   NOT NULL DEFAULT (N''),
+        [CreatedAt]    datetime2(0)    NOT NULL DEFAULT (SYSUTCDATETIME()),
+        [FinishedAt]   datetime2(0)    NULL,
+        CONSTRAINT [PK_booking_ConfirmationMails] PRIMARY KEY CLUSTERED ([MailID]) WITH (DATA_COMPRESSION = PAGE),
+        CONSTRAINT [FK_booking_ConfirmationMails_Hotels] FOREIGN KEY ([HotelID])
+            REFERENCES [common].[Hotels] ([HotelID]),
+        CONSTRAINT [CK_booking_ConfirmationMails_Values]
+            CHECK ([MailType] IN (1, 3) AND [Status] <= 3 AND ([Status] <> 2 OR [NextTryAt] IS NOT NULL)),
+        INDEX [IX_booking_ConfirmationMails_Hotel] ([HotelID], [MailType], [MailID]) WITH (DATA_COMPRESSION = PAGE),
+        INDEX [IX_booking_ConfirmationMails_Sending] ([CreatedAt]) WHERE [Status] = 0
+    );
 GO
 
 IF OBJECT_ID(N'[booking].[RoomConfirmations]', N'U') IS NULL
@@ -89,10 +119,24 @@ IF OBJECT_ID(N'[booking].[RoomConfirmations]', N'U') IS NULL
     WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [booking].[RoomConfirmationsHistory]));
 GO
 
+-- İsteğin son maili. Gönderilemeyen mailin istekleri yeniden sıraya girer (NULL).
+IF COL_LENGTH(N'[booking].[RoomConfirmations]', N'MailID') IS NULL
+    ALTER TABLE [booking].[RoomConfirmations]
+        ADD [MailID] int NULL
+            CONSTRAINT [FK_booking_RoomConfirmations_Mails] REFERENCES [booking].[ConfirmationMails] ([MailID]);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes AS I
+               WHERE  I.[object_id] = OBJECT_ID(N'[booking].[RoomConfirmations]')
+               AND    I.[name] = N'IX_booking_RoomConfirmations_Mail')
+    CREATE INDEX [IX_booking_RoomConfirmations_Mail] ON [booking].[RoomConfirmations] ([MailID])
+        WHERE [MailID] IS NOT NULL;
+GO
+
 -- Eksikse eklenir; var olan değer korunur.
 INSERT INTO [system].[SystemParameters] ([Code], [IntValue], [Notes])
 SELECT V.[Code], V.[IntValue], V.[Notes]
 FROM  (VALUES ('BookingConfirmationMail', 0, N'1: the server mails new, changed and cancelled rooms to the hotels'),
+              ('BookingConfirmationMailDelay', 10, N'Minutes a request waits so that one mail covers the hotel'),
               ('BookingConfirmHours', 24, N'Hours a hotel has to answer a booking request'),
               ('BookingConfirmUrgentHours', 4, N'Hours a hotel has to answer when the arrival is near'),
               ('BookingConfirmUrgentDays', 3, N'Arrivals in less than this many days are urgent'))
@@ -111,8 +155,7 @@ RETURN
     SELECT CONVERT(binary(32), HASHBYTES('SHA2_256',
                CONCAT(CONVERT(nvarchar(max), R.[RoomID]), N'|', R.[BoardID], N'|',
                       CONVERT(char(8), R.[ArrivalDate], 112), N'|', CONVERT(char(8), R.[DepartureDate], 112), N'|',
-                      R.[Adult], N'|', R.[Child], N'|', R.[Infant], N'|', R.[IsHoneymoon], N'|', R.[IsDirectPayment],
-                      N'|', G.[Guests]))) AS [Fingerprint]
+                      R.[Adult], N'|', R.[Child], N'|', R.[Infant], N'|', G.[Guests]))) AS [Fingerprint]
     FROM   [booking].[BookingRooms] AS R
            OUTER APPLY (SELECT STRING_AGG(CONVERT(nvarchar(max), X.[Guest]), NCHAR(30))
                                    WITHIN GROUP (ORDER BY X.[Guest]) AS [Guests]
@@ -125,6 +168,29 @@ RETURN
                                               AND Z.[Active] = 1
                                WHERE  L.[BookingRoomID] = R.[BookingRoomID]) AS X) AS G
     WHERE  R.[BookingRoomID] = @BookingRoomID;
+GO
+
+/* Otel kartındaki rezervasyon mail adresleri ([Commons] $.commonaddress.email.reservation); birden çoğu ';', ',' ya da
+   '/' ile ayrılır. Geçersiz adres atlanır; hiç yoksa [Recipients] boştur. İç fonksiyon. */
+CREATE OR ALTER FUNCTION [booking].[HotelMailAddresses]
+(
+    @HotelID int
+)
+RETURNS TABLE
+AS
+RETURN
+    -- Küçük harfe Latin1 ile çevrilir: Turkish_CI_AS 'INFO@'yu 'ınfo@' yapar.
+    SELECT ISNULL(STRING_AGG(X.[Address], N';') WITHIN GROUP (ORDER BY X.[Address]), N'')
+           COLLATE DATABASE_DEFAULT AS [Recipients]
+    FROM  (SELECT DISTINCT LOWER(TRIM(V.[value]) COLLATE Latin1_General_100_CI_AS) AS [Address]
+           FROM   [common].[Hotels] AS H
+                  CROSS APPLY STRING_SPLIT(TRANSLATE(ISNULL(JSON_VALUE(IIF(ISJSON(H.[Commons]) = 1, H.[Commons],
+                              N'{}'), '$.commonaddress.email.reservation'), N''), N',/', N';;'), N';') AS V
+           WHERE  H.[HotelID] = @HotelID
+           AND    H.[Active] = 1
+           AND    TRIM(V.[value]) LIKE N'%_@_%._%'
+           AND    TRIM(V.[value]) NOT LIKE N'%[ <>"]%'
+           AND    TRIM(V.[value]) NOT LIKE N'%@%@%') AS X;
 GO
 
 /* @SentAt'te (UTC) gönderilen isteğin son cevap zamanı. İç fonksiyon. */
@@ -165,7 +231,7 @@ BEGIN
 
     CREATE TABLE #Wanted ([BookingRoomID] int NOT NULL PRIMARY KEY, [BookingID] int NOT NULL, [HotelID] int NOT NULL,
                           [SendFrom] date NOT NULL, [Fingerprint] binary(32) NOT NULL);
-    -- [IsTold]: otel odayı biliyor. İptal satırında: otel iptali biliyor.
+    -- [IsTold]: otel odayı biliyor ya da maili yolda. İptal satırında: otel iptali biliyor.
     CREATE TABLE #Told ([ConfirmationID] int NOT NULL PRIMARY KEY, [BookingID] int NOT NULL,
                         [BookingRoomID] int NOT NULL, [HotelID] int NOT NULL, [RequestType] tinyint NOT NULL,
                         [IsTold] bit NOT NULL, [Fingerprint] binary(32) NOT NULL);
@@ -187,7 +253,7 @@ BEGIN
     INSERT INTO #Told ([ConfirmationID], [BookingID], [BookingRoomID], [HotelID], [RequestType], [IsTold],
                        [Fingerprint])
     SELECT C.[ConfirmationID], C.[BookingID], C.[BookingRoomID], C.[HotelID], C.[RequestType],
-           IIF(C.[SentAt] IS NOT NULL OR C.[RequestType] = 2, 1, 0), C.[Fingerprint]
+           IIF(C.[SentAt] IS NOT NULL OR C.[MailID] IS NOT NULL OR C.[RequestType] = 2, 1, 0), C.[Fingerprint]
     FROM   [booking].[RoomConfirmations] AS C WITH (UPDLOCK)
            INNER JOIN [booking].[BookingRooms] AS R
                    ON R.[BookingRoomID] = C.[BookingRoomID]
@@ -421,7 +487,11 @@ GO
 /* İş listesi; girişi en yakın olan önce. Çıkışı geçmiş odalar görünmez. [WorkType]:
      Rejected  otel reddetti               Overdue  cevap süresi geçti
      NotSent   gönderilmeyi bekliyor       Waiting  gönderildi, süresi var      Later  satış tarihi ileride
-   @WorkType boşsa ilk üçü döner. Giriş kapalıyken boştur. Misafir bilgisi yoktur. */
+   @WorkType boşsa ilk üçü döner. Giriş kapalıyken boştur. Misafir bilgisi yoktur.
+   [MailState], günü gelmiş ve bildirilmemiş istekte dolabilir:
+     NoAddress  otel kartında rezervasyon maili yok      Sending  gönderiliyor
+     Failed     otelin son maili gönderilemedi, sunucu yeniden dener ([MailError] neden)
+     Unknown    gidip gitmediği bilinmiyor; kendiliğinden yeniden gönderilmez ([RetryConfirmationMails]) */
 CREATE OR ALTER PROCEDURE [booking].[GetConfirmationsList]
 (
     @UserId      int,
@@ -445,6 +515,9 @@ BEGIN
     DECLARE @Now datetime2(0) = SYSUTCDATETIME();
     DECLARE @Today date = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time');
 
+    DECLARE @IsMailOn bit = IIF(EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
+                                        WHERE  P.[Code] = 'BookingConfirmationMail' AND P.[IntValue] = 1), 1, 0);
+
     SELECT @WorkType = TRIM(ISNULL(@WorkType, '')), @HotelID = ISNULL(@HotelID, 0),
            @OperatorID = ISNULL(@OperatorID, 0);
 
@@ -455,7 +528,9 @@ BEGIN
            B.[Voucher], B.[OperatorID], O.[OperatorCode], C.[HotelID], H.[HotelCode],
            COALESCE(NULLIF(HN.TextUser, N''), HN.TextEN) AS [HotelName], R.[ArrivalDate], R.[DepartureDate],
            R.[Status] AS [RoomStatus], C.[SendFrom], C.[SentAt], C.[SentChannelID], C.[DueAt], C.[AnsweredAt],
-           C.[Reason], C.[CreatedAt], CONVERT(bigint, C.[Version]) AS [RowVersion], COUNT(*) OVER () AS [TotalCount]
+           C.[Reason], C.[CreatedAt], CONVERT(bigint, C.[Version]) AS [RowVersion], M.[MailState],
+           IIF(M.[MailState] IN ('Failed', 'Unknown'), M.[Error], N'') AS [MailError],
+           COUNT(*) OVER () AS [TotalCount]
     FROM   [booking].[RoomConfirmations] AS C
            INNER JOIN [booking].[BookingRooms] AS R
                    ON R.[BookingRoomID] = C.[BookingRoomID]
@@ -469,6 +544,21 @@ BEGIN
            CROSS APPLY (SELECT CASE WHEN C.[Status] = 3 THEN 'Rejected'
                                     WHEN C.[Status] = 1 THEN IIF(C.[DueAt] < @Now, 'Overdue', 'Waiting')
                                     ELSE IIF(C.[SendFrom] <= @Today, 'NotSent', 'Later') END AS [WorkType]) AS W
+           -- İsteğin kendi maili, yoksa otele giden aynı türden son mail
+           OUTER APPLY (SELECT TOP (1) L.[Status], L.[Error]
+                        FROM   [booking].[ConfirmationMails] AS L
+                        WHERE  W.[WorkType] = 'NotSent'
+                        AND   (L.[MailID] = C.[MailID]
+                               OR C.[MailID] IS NULL AND L.[HotelID] = C.[HotelID]
+                                  AND L.[MailType] = IIF(C.[RequestType] = 3, 3, 1))
+                        ORDER BY L.[MailID] DESC) AS L
+           CROSS APPLY [booking].[HotelMailAddresses](C.[HotelID]) AS A
+           CROSS APPLY (SELECT ISNULL(L.[Error], N'') AS [Error],
+                               CASE WHEN W.[WorkType] <> 'NotSent' THEN ''
+                                    WHEN C.[MailID] IS NOT NULL THEN IIF(L.[Status] = 0, 'Sending', 'Unknown')
+                                    WHEN A.[Recipients] = N'' THEN IIF(@IsMailOn = 1, 'NoAddress', '')
+                                    WHEN L.[Status] = 2 THEN 'Failed'
+                                    ELSE '' END AS [MailState]) AS M
     WHERE  C.[IsCurrent] = 1
     AND    C.[Status] IN (0, 1, 3)
     AND    R.[DepartureDate] >= @Today
@@ -523,7 +613,9 @@ GO
        SentBefore           otel odanın eski hâlini biliyor: kesin odada değişiklik, iptal odada iptal sıraya girer
        OldHotelNotCancelled oda gönderildikten sonra otel değişmiş; [HotelID] eski oteldir ve iptali ona bildirildiği
                             görünmüyor. İstek üretilmez, elle denetlenir.
-   Son gönderimi iptal olan geçmiş satır alınmaz: otel odayı bilmiyor sayılır. */
+   Son gönderimi iptal olan geçmiş satır alınmaz: otel odayı bilmiyor sayılır.
+   Misafiri bugünden önce giriş yapmış ve hiç bildirilmemiş oda sıraya girmez, elle teyit edilmiş sayılır; nedeni
+   [Reason]'da yazar. */
 CREATE OR ALTER PROCEDURE [booking].[ApplyOldSends]
 (
     @BookingID int = NULL      -- NULL: hepsi
@@ -568,6 +660,23 @@ BEGIN
                            AND    X.[IsLast] = 1));
 
     EXECUTE [booking].[RequestConfirmations] @BookingID = @BookingID, @UserTerminal = 'HVIMPORT';
+
+    DECLARE @Now datetime2(0) = SYSUTCDATETIME();
+    DECLARE @Today date = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time');
+
+    UPDATE C
+    SET    [Status] = 2, [SentAt] = @Now, [SentChannelID] = 3, [DueAt] = @Now, [AnsweredAt] = @Now,
+           [AnswerChannelID] = 3,
+           [Reason] = N'The guest was already at the hotel when the bookings were moved to this system.',
+           [UpdatedTerminal] = 'HVIMPORT', [UpdatedAt] = @Now
+    FROM   [booking].[RoomConfirmations] AS C
+           INNER JOIN [booking].[BookingRooms] AS R
+                   ON R.[BookingRoomID] = C.[BookingRoomID]
+    WHERE (@BookingID IS NULL OR C.[BookingID] = @BookingID)
+    AND    C.[IsCurrent] = 1
+    AND    C.[Status] = 0
+    AND    C.[RequestType] = 1
+    AND    R.[ArrivalDate] < @Today;
 END
 GO
 
@@ -576,7 +685,7 @@ GO
    satırlarını silip yeniden yazar. Aktarımın yazmadığı ya da sonradan değişmiş tek satır bile varsa 422 ile durur ve
    hiçbir şey silmez. Eski sisteme hiçbir şey yazmaz.
    Eskide gönderilmiş ama bugünkü hâlini otelin bilmediği (iptali gitmemiş, hiç gönderilmemiş kesin) odalar için sıraya
-   istek koyar. @Apply 0: deneme; aynı işi yapıp geri alır.
+   istek koyar; misafiri zaten otelde olan "yeni" odalar sıraya girmez, teyitli yazılır. @Apply 0: deneme; aynı işi yapıp geri alır.
    Sonuç 1: istek türü ve durum başına oda sayısı. Sonuç 2: tek tek bakılacak odalar ([ApplyOldSends] #OldSendNotes);
    [QueuedType] sıraya konan istektir, OldHotelNotCancelled satırında yeni otelinkidir. */
 CREATE OR ALTER PROCEDURE [booking].[ImportConfirmations]

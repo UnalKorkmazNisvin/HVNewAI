@@ -28,7 +28,9 @@ type
   ///   commonaddress: address, town, city, country, postcode, latitude, longitude, www, taxoffice, taxno, notes,
   ///                  email {main, accounting, eInvoice, ...}, phone {main, ...}, other {main = fax, ...}
   ///   contactnames : [{title = ünvanın CommonID'si, name, email, phone, other, order}]
-  /// Formda gösterilmeyen anahtarlar (api, portal, email.reservation ...) ve satırlar olduğu gibi korunur.
+  /// Formda gösterilmeyen anahtarlar (api, portal ...) ve satırlar olduğu gibi korunur.
+  /// email.reservation: otel kartında, rezervasyon maillerinin alıcısıdır (Sql\134 HotelMailAddresses); birden çok
+  /// adres ';' ile ayrılır.
   /// Üstte adres alanları, altta ünvan satırları vardır: sol sütun ünvandır ve değiştirilemez; diğer sütunlar
   /// yerinde düzenlenir.
   /// İki kullanım:
@@ -52,6 +54,7 @@ type
     lblFieldTaxNo: TLabel;
     lblFieldAccountingEmail: TLabel;
     lblFieldEInvoiceEmail: TLabel;
+    lblFieldReservationEmail: TLabel;
     lblFieldNotes: TLabel;
     edtAddress: TEdit;
     edtTown: TEdit;
@@ -68,6 +71,7 @@ type
     edtTaxNo: TEdit;
     edtAccountingEmail: TEdit;
     edtEInvoiceEmail: TEdit;
+    edtReservationEmail: TEdit;
     edtNotes: TEdit;
     grdContacts: TStringGrid;
     pnlFooter: TPanel;
@@ -164,7 +168,7 @@ const
   C_KEY_EINVOICE_OLD = 'einvoice';
   C_CONTROL_EINVOICE = 'edtEInvoiceEmail';
 
-  C_ADDRESS_FIELDS: array[0..15] of TAddressField = (
+  C_ADDRESS_FIELDS: array[0..16] of TAddressField = (
     (Control: 'edtAddress'; Group: ''; Key: 'address'),
     (Control: 'edtTown'; Group: ''; Key: 'town'),
     (Control: 'edtCity'; Group: ''; Key: 'city'),
@@ -180,6 +184,7 @@ const
     (Control: 'edtTaxNo'; Group: ''; Key: 'taxno'),
     (Control: 'edtAccountingEmail'; Group: 'email'; Key: 'accounting'),
     (Control: C_CONTROL_EINVOICE; Group: 'email'; Key: 'eInvoice'),
+    (Control: 'edtReservationEmail'; Group: 'email'; Key: 'reservation'),
     (Control: 'edtNotes'; Group: ''; Key: 'notes'));
 
   // [common].[Company].[Commons] nvarchar(4000): daha uzun metin sunucuda kesilir ve JSON bozulur.

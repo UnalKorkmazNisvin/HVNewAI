@@ -73,6 +73,12 @@ type
     chkAiFallback: TCheckBox;
     btnTestAi: TButton;
     btnClearAiKey: TButton;
+    tsMail: TTabSheet;
+    lblMailInfo: TLabel;
+    lblMailState: TLabel;
+    edtMailKey: TLabeledEdit;
+    edtMailSender: TLabeledEdit;
+    btnClearMailKey: TButton;
     btnSave: TButton;
     btnCancel: TButton;
     procedure FormCreate(Sender: TObject);
@@ -84,6 +90,7 @@ type
     procedure btnClearTranslateKeyClick(Sender: TObject);
     procedure btnTestAiClick(Sender: TObject);
     procedure btnClearAiKeyClick(Sender: TObject);
+    procedure btnClearMailKeyClick(Sender: TObject);
   strict private
     FSettings: TApiSettings;
     function ReadInt(AEdit: TLabeledEdit; AMin: Integer; AMax: Integer): Integer;
@@ -93,6 +100,7 @@ type
     procedure UpdateJwtState;
     procedure UpdateTranslateState;
     procedure UpdateAiState;
+    procedure UpdateMailState;
   end;
 
 implementation
@@ -130,6 +138,7 @@ begin
   edtDbPassword.TextHint := 'Type to change';
   edtTranslateKey.TextHint := 'Type to change';
   edtAiKey.TextHint := 'Type to change';
+  edtMailKey.TextHint := 'Type to change';
   LoadToControls;
 end;
 
@@ -178,9 +187,12 @@ begin
   edtAiPerMinute.Text        := IntToStr(FSettings.AiRequestsPerMinute);
   edtAiKnowledgeFolder.Text  := FSettings.AiKnowledgeFolder;
   chkAiFallback.Checked      := FSettings.AiServerFallback;
+  edtMailKey.Text            := '';
+  edtMailSender.Text         := FSettings.MailSender;
   UpdateJwtState;
   UpdateTranslateState;
   UpdateAiState;
+  UpdateMailState;
 end;
 
 function TfrmManagerSettings.ReadInt(AEdit: TLabeledEdit; AMin: Integer; AMax: Integer): Integer;
@@ -237,6 +249,10 @@ begin
   FSettings.AiRequestsPerMinute := ReadInt(edtAiPerMinute, 1, 120);
   FSettings.AiKnowledgeFolder   := Trim(edtAiKnowledgeFolder.Text);
   FSettings.AiServerFallback    := chkAiFallback.Checked;
+  // Mail anahtarı da boş bırakılırsa korunur; silmek için "Clear key" kullanılır.
+  if Trim(edtMailKey.Text) <> '' then
+    FSettings.MailApiKey := Trim(edtMailKey.Text);
+  FSettings.MailSender := Trim(edtMailSender.Text);
 end;
 
 procedure TfrmManagerSettings.UpdateJwtState;
@@ -253,6 +269,14 @@ begin
     lblTranslateState.Caption := 'Translation key: set'
   else
     lblTranslateState.Caption := 'Translation key: not set (translation is disabled)';
+end;
+
+procedure TfrmManagerSettings.UpdateMailState;
+begin
+  if Trim(FSettings.MailApiKey) <> '' then
+    lblMailState.Caption := 'Mail key: set'
+  else
+    lblMailState.Caption := 'Mail key: not set (no mail is sent to the hotels)';
 end;
 
 procedure TfrmManagerSettings.UpdateAiState;
@@ -393,6 +417,16 @@ begin
   FSettings.AiApiKey := '';
   edtAiKey.Text      := '';
   UpdateAiState;
+end;
+
+procedure TfrmManagerSettings.btnClearMailKeyClick(Sender: TObject);
+begin
+  if MessageDlg('Remove the stored mail key? No mail is sent to the hotels once you save and restart the service.',
+    mtWarning, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+  FSettings.MailApiKey := '';
+  edtMailKey.Text      := '';
+  UpdateMailState;
 end;
 
 end.

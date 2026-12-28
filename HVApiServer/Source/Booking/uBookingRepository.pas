@@ -36,6 +36,9 @@ type
       ABody: TJSONObject; const ADocument: string; const ASets: array of string): TStream; static;
   public
     /// Güncellemede 0 yeni kayıt açardı: kayıt numarası pozitif değilse HTTP 400.
+    /// "confirmationIDs" dizisini yordamın beklediği virgüllü listeye çevirir ve yordamı çalıştırır.
+    class function RunForConfirmations(const AProc: string; const ACaller: TBookingCaller; ABody: TStream;
+      const AFields: array of string): TStream; static;
     class procedure RequireId(ABookingID: Integer); static;
     /// Tek satırda [Document] döndüren okuma yordamı (GetBooking, GetBookingGuests)
     class function ReadDocument(const AProcName: string; const ACaller: TBookingCaller; ABookingID: Integer;
@@ -50,6 +53,8 @@ type
       AIsLocked: Boolean): TStream; static;
     /// Otele telefonla ya da portaldan bildirilen teyit istekleri; sunucu hiçbir şey göndermez.
     class function ConfirmationsSent(const ACaller: TBookingCaller; ABody: TStream): TStream; static;
+    /// Maili gönderilemeyen ya da sonucu bilinmeyen istekler yeniden sıraya girer; maili uBookingJobs gönderir.
+    class function ConfirmationsMailAgain(const ACaller: TBookingCaller; ABody: TStream): TStream; static;
     /// Otelin elle yazılan cevabı
     class function ConfirmationAnswer(const ACaller: TBookingCaller; AConfirmationID: Integer;
       ABody: TStream): TStream; static;
@@ -93,6 +98,7 @@ const
   C_PROC_LOCK         = 'SetBookingLock';
   C_PROC_PREVIEW      = 'GetCancelPreview';
   C_PROC_SENT         = 'SetConfirmationsSent';
+  C_PROC_MAIL_AGAIN   = 'RetryConfirmationMails';
   C_PROC_ANSWER       = 'SetConfirmationAnswer';
   C_FIELD_DOCUMENT    = 'Document';
   C_JSON_ROOM_IDS     = 'bookingRoomIDs';
@@ -406,12 +412,13 @@ begin
   end;
 end;
 
-class function TBookingRepository.ConfirmationsSent(const ACaller: TBookingCaller; ABody: TStream): TStream;
+class function TBookingRepository.RunForConfirmations(const AProc: string; const ACaller: TBookingCaller;
+  ABody: TStream; const AFields: array of string): TStream;
 var
   LBody: TJSONObject;
   LIDs: string;
 begin
-  LBody := ParseRequest(ReadBody(ABody), [C_JSON_CONFIRM_IDS, 'channelID']);
+  LBody := ParseRequest(ReadBody(ABody), AFields);
   try
     try
       LIDs := TBookingJson.IdList(LBody, C_JSON_CONFIRM_IDS);
@@ -422,10 +429,20 @@ begin
     // Yordam virgüllü liste bekler; boş listeyi 400 ile kendisi reddeder.
     LBody.RemovePair(C_JSON_CONFIRM_IDS).Free;
     LBody.AddPair(C_JSON_CONFIRM_IDS, LIDs);
-    Result := Run(C_PROC_SENT, ACaller, 0, LBody, '', ['']);
+    Result := Run(AProc, ACaller, 0, LBody, '', ['']);
   finally
     LBody.Free;
   end;
+end;
+
+class function TBookingRepository.ConfirmationsSent(const ACaller: TBookingCaller; ABody: TStream): TStream;
+begin
+  Result := RunForConfirmations(C_PROC_SENT, ACaller, ABody, [C_JSON_CONFIRM_IDS, 'channelID']);
+end;
+
+class function TBookingRepository.ConfirmationsMailAgain(const ACaller: TBookingCaller; ABody: TStream): TStream;
+begin
+  Result := RunForConfirmations(C_PROC_MAIL_AGAIN, ACaller, ABody, [C_JSON_CONFIRM_IDS]);
 end;
 
 class function TBookingRepository.ConfirmationAnswer(const ACaller: TBookingCaller; AConfirmationID: Integer;

@@ -27,7 +27,7 @@ object frmBookingConfirmations: TfrmBookingConfirmations
     ShowCaption = False
     TabOrder = 1
     object lblSelected: TLabel
-      Left = 502
+      Left = 658
       Top = 12
       Width = 160
       Height = 17
@@ -51,13 +51,22 @@ object frmBookingConfirmations: TfrmBookingConfirmations
       TabOrder = 1
       OnClick = btnAnswerClick
     end
-    object btnOpen: TButton
+    object btnMailAgain: TButton
       Left = 374
+      Top = 7
+      Width = 150
+      Height = 27
+      Caption = 'Mail Again'
+      TabOrder = 2
+      OnClick = btnMailAgainClick
+    end
+    object btnOpen: TButton
+      Left = 530
       Top = 7
       Width = 108
       Height = 27
       Caption = 'Show'
-      TabOrder = 2
+      TabOrder = 3
       OnClick = btnOpenClick
     end
   end

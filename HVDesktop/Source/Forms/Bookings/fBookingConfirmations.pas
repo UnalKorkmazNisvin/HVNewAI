@@ -21,13 +21,15 @@ type
   /// Otel teyidinin iş listesi (Reservations ekranından açılır, yetkisi form 10292; Sql\134 GetConfirmationsList):
   /// otelin reddettiği, cevabı geciken ve bildirilmemiş istekler, girişi en yakın olan önce. Satır başına bir oda;
   /// misafir bilgisi yoktur. Satırlar ilk kolondan (ya da boşluk tuşuyla) işaretlenir; başlıktan hepsini işaretlemek
-  /// günü gelmemiş istekleri almaz. Seçili satırın notu (otelin nedeni) altta da yazar. "Mark as Sent" işaretli ve
-  /// bildirilmemiş isteklerin, "Hotel Answer" seçili satırındır (fBookingConfirm). Çift tıklamak (Enter) kartı açar.
-  /// Buradan otele bir şey gönderilmez. Rezervasyon girişi eski sistemdeyken liste boştur.
+  /// günü gelmemiş istekleri almaz. Seçili satırın notu (otelin nedeni ya da mailin neden gitmediği) altta da yazar.
+  /// "Mark as Sent" işaretli ve bildirilmemiş isteklerin, "Hotel Answer" seçili satırındır (fBookingConfirm). "Mail
+  /// Again", maili gönderilemeyen ya da sonucu bilinmeyen işaretli istekleri yeniden sıraya koyar (Sql\135); maili
+  /// sunucu gönderir. Çift tıklamak (Enter) kartı açar. Rezervasyon girişi eski sistemdeyken liste boştur.
   TfrmBookingConfirmations = class(TForm)
     pnlActions: TPanel;
     btnSent: TButton;
     btnAnswer: TButton;
+    btnMailAgain: TButton;
     btnOpen: TButton;
     lblSelected: TLabel;
     grdList: TDrawGrid;
@@ -40,6 +42,7 @@ type
     btnClose: TButton;
     tmrSearch: TTimer;
     procedure btnAnswerClick(Sender: TObject);
+    procedure btnMailAgainClick(Sender: TObject);
     procedure btnNextClick(Sender: TObject);
     procedure btnOpenClick(Sender: TObject);
     procedure btnPreviousClick(Sender: TObject);
@@ -61,7 +64,9 @@ type
         Status: Integer;
         IsChecked: Boolean;
         IsLater: Boolean;
-        Reason: string;
+        /// Otelin yazdığı neden ya da mailin durumu
+        Note: string;
+        MailState: string;
         Title: string;
         Cells: TArray<string>;
       end;
@@ -81,6 +86,7 @@ type
     function FilterJson: string;
     procedure ListLoaded(const AJson: string; const AError: string; AState: TViewState);
     procedure LoadList;
+    procedure MailAgainDone(const AError: string);
     procedure ReadRows(ARoot: TJSONValue);
     procedure RetryList(Sender: TObject);
     procedure RowSelected(Sender: TObject);
@@ -91,6 +97,7 @@ type
     procedure ToggleRow(AIndex: Integer);
     procedure UpdateButtons;
     class function ViewOnlyText: string; static;
+    function MailAgainIDs(out AHasUnknown: Boolean): TArray<Integer>;
     function WaitingIDs: TArray<Integer>;
   public
     class procedure Execute(const AChoices: TBookingChoices); static;
@@ -106,6 +113,7 @@ uses
   System.Types,
   fBooking,
   fBookingConfirm,
+  fMessage,
   uApiClient,
   uAppContext,
   uAppTheme,
@@ -121,6 +129,9 @@ const
   C_NO_ID              = 0;
   C_FIRST_PAGE         = 1;
   C_PAGE_SIZE          = 100;
+  C_NO_MESSAGE         = 0;
+  C_FOCUS_OK           = 1;
+  C_FOCUS_NO           = 2;
   C_FIXED_ROWS         = 1;
   C_MARK_ON            = #$2611;
   C_MARK_OFF           = #$2610;
@@ -175,11 +186,13 @@ begin
   lblSelected.Font.Color := C_NAV_COLOR_SUBTLE;
   btnSent.Caption        := TfrmBookingConfirm.SentCaption;
   btnAnswer.Caption      := TfrmBookingConfirm.AnswerCaption;
+  btnMailAgain.Caption   := TLocalizer.Text('Bookings.MailAgain', 'Mail Again');
   btnOpen.Caption        := TLocalizer.Caption(C_CAP_SHOW, 'Show');
   btnPrevious.Hint       := TLocalizer.Caption(C_CAP_PREVIOUS, 'Previous');
   btnNext.Hint           := TLocalizer.Caption(C_CAP_NEXT, 'Next');
   btnSent.Visible        := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaUpdate);
   btnAnswer.Visible      := btnSent.Visible;
+  btnMailAgain.Visible   := btnSent.Visible;
   btnOpen.Visible        := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaRead);
   TBookingUi.FitForm(Self);
   BuildFilter;
@@ -205,7 +218,7 @@ begin
   LText  := '';
   LIndex := CurrentIndex;
   if LIndex >= 0 then
-    LText := FRows[LIndex].Reason;
+    LText := FRows[LIndex].Note;
   if (LText = '') and not FChoices.IsEntryOpen then
     LText := ViewOnlyText;
   lblInfo.Caption := LText;
@@ -263,7 +276,7 @@ end;
 
 procedure TfrmBookingConfirmations.FormResize(Sender: TObject);
 begin
-  TBookingUi.WrapRow(pnlActions, [btnSent, btnAnswer, btnOpen, lblSelected]);
+  TBookingUi.WrapRow(pnlActions, [btnSent, btnAnswer, btnMailAgain, btnOpen, lblSelected]);
   if FListGrid <> nil then
     FListGrid.SizeColumns;
   if FListState <> nil then
@@ -402,11 +415,15 @@ begin
     FRows[LIndex].Status         := TJsonHelper.Int(LItem, 'Status');
     FRows[LIndex].IsChecked      := False;
     FRows[LIndex].IsLater        := TBookingConfirmations.IsLater(LItem, LToday);
-    FRows[LIndex].Reason         := TJsonHelper.Str(LItem, 'Reason');
+    FRows[LIndex].MailState      := TJsonHelper.Str(LItem, 'MailState');
+    FRows[LIndex].Note           := TJsonHelper.Str(LItem, 'Reason');
+    if FRows[LIndex].Note = '' then
+      FRows[LIndex].Note := TBookingConfirmations.MailText(FRows[LIndex].MailState,
+        TJsonHelper.Str(LItem, 'MailError'));
     FRows[LIndex].Title          := Format('%d  %s  %s  %s', [FRows[LIndex].BookingID,
       TJsonHelper.Str(LItem, 'Voucher'), TJsonHelper.Str(LItem, 'HotelName'), TJsonHelper.Str(LItem, 'ArrivalDate')]);
     FRows[LIndex].Cells          := [TBookingConfirmations.WorkText(TJsonHelper.Str(LItem, 'WorkType')),
-      FRows[LIndex].Reason, TBookingConfirmations.RequestText(TJsonHelper.Int(LItem, 'RequestType')),
+      FRows[LIndex].Note, TBookingConfirmations.RequestText(TJsonHelper.Int(LItem, 'RequestType')),
       TJsonHelper.Str(LItem, 'ArrivalDate'), TJsonHelper.Str(LItem, 'DepartureDate'),
       TJsonHelper.Str(LItem, 'HotelName'),
       TJsonHelper.Str(LItem, 'BookingID'), TJsonHelper.Str(LItem, 'Voucher'),
@@ -476,13 +493,32 @@ begin
   end;
 end;
 
+// İşaretli satırlardan maili yeniden gönderilebilecekler. AHasUnknown: birinin maili otele ulaşmış olabilir.
+function TfrmBookingConfirmations.MailAgainIDs(out AHasUnknown: Boolean): TArray<Integer>;
+var
+  LRow: TListRow;
+begin
+  Result      := nil;
+  AHasUnknown := False;
+  for LRow in FRows do
+  begin
+    if LRow.IsChecked and TBookingConfirmations.CanMailAgain(LRow.MailState) then
+    begin
+      Result      := Result + [LRow.ConfirmationID];
+      AHasUnknown := AHasUnknown or (LRow.MailState = C_MAIL_UNKNOWN);
+    end;
+  end;
+end;
+
 procedure TfrmBookingConfirmations.UpdateButtons;
 var
   LCanChange: Boolean;
+  LHasUnknown: Boolean;
 begin
   LCanChange          := not FBusy and FChoices.IsEntryOpen;
   btnSent.Enabled     := LCanChange and (Length(WaitingIDs) > 0);
   btnAnswer.Enabled   := LCanChange and (CurrentIndex >= 0);
+  btnMailAgain.Enabled := LCanChange and (Length(MailAgainIDs(LHasUnknown)) > 0);
   btnOpen.Enabled     := not FBusy and (CurrentIndex >= 0);
   btnPrevious.Enabled := not FBusy and (FPage > C_FIRST_PAGE);
   btnNext.Enabled     := not FBusy and (FPage * C_PAGE_SIZE < FTotal);
@@ -583,6 +619,45 @@ begin
   // Başlık işaretli satırların sayısıdır; bildirilmiş olanlar pencerede yazan istek sayısına girmez.
   if not FBusy and TfrmBookingConfirm.ExecuteSent(WaitingIDs, lblSelected.Caption) then
     LoadList;
+end;
+
+procedure TfrmBookingConfirmations.btnMailAgainClick(Sender: TObject);
+var
+  LBody: string;
+  LClient: THVApiClient;
+  LHasUnknown: Boolean;
+  LIDs: TArray<Integer>;
+  LSelf: TfrmBookingConfirmations;
+begin
+  LIDs := MailAgainIDs(LHasUnknown);
+  if FBusy or (Length(LIDs) = 0) then
+    Exit;
+  if LHasUnknown and not TfrmMessage.Confirm(C_NO_MESSAGE, C_FOCUS_NO, TLocalizer.Text('Bookings.MailAgainAsk',
+    'The hotel may already have received this mail and can get it twice. Mail again?')) then
+    Exit;
+  LClient := TAppContext.Client;
+  LBody   := TBookingConfirmations.MailAgainBody(LIDs);
+  LSelf   := Self;
+  FBusy   := True;
+  UpdateButtons;
+  TBookingUi.Run(
+    function: string
+    begin
+      Result := LClient.MailBookingConfirmationsAgain(LBody);
+    end,
+    procedure(const AResult: string; const AError: string; AState: TViewState)
+    begin
+      LSelf.MailAgainDone(AError);
+    end);
+end;
+
+// Hata, isteklerin bu arada değiştiği anlamına gelebilir; liste her durumda yeniden okunur.
+procedure TfrmBookingConfirmations.MailAgainDone(const AError: string);
+begin
+  FBusy := False;
+  if AError <> '' then
+    TfrmMessage.Execute(C_NO_MESSAGE, C_FOCUS_OK, AError);
+  LoadList;
 end;
 
 procedure TfrmBookingConfirmations.btnAnswerClick(Sender: TObject);

@@ -1,0 +1,168 @@
+﻿unit TestBookingMailer;
+
+interface
+
+uses
+  DUnitX.TestFramework;
+
+type
+  /// Otele giden rezervasyon maili (uBookingMailer). Ağ ve veritabanı kullanılmaz: gönderici sahtedir,
+  /// TBookingMailer.Post çağrılmaz, adresler test.invalid'dir.
+  [TestFixture]
+  TBookingMailerTests = class
+  public
+    [Test]
+    procedure RequestBody_NewBookings;
+    [Test]
+    procedure RequestBody_Cancellations;
+    [Test]
+    procedure Send_Accepted;
+    [Test]
+    procedure Send_AcceptedForSomeRecipients;
+    [Test]
+    [TestCase('no recipient accepted', '200|{"data":{"succeeded":0,"failed":1,"failures":["x"]}}|2|False', '|')]
+    [TestCase('not json', '200|<html>|3|False', '|')]
+    [TestCase('empty answer', '200||3|False', '|')]
+    [TestCase('bad request', '400|{"data":{"error":"x","error_code":"E1"}}|2|False', '|')]
+    [TestCase('wrong key', '401|{"data":{"error":"x","error_code":"E2"}}|2|True', '|')]
+    [TestCase('redirect', '302||2|True', '|')]
+    [TestCase('too many requests', '429||2|True', '|')]
+    [TestCase('server error', '500||3|True', '|')]
+    [TestCase('gateway timeout', '504||3|True', '|')]
+    [TestCase('unavailable', '503||2|True', '|')]
+    procedure ReadOutcome_ByAnswer(ACode: Integer; const AContent: string; AStatus: Integer; AIsDown: Boolean);
+    [Test]
+    [TestCase('host not found', 'Error sending data: (12007) x,2')]
+    [TestCase('cannot connect', 'Error sending data: (12029) x,2')]
+    [TestCase('timeout', 'Error receiving data: (12002) x,3')]
+    [TestCase('connection lost', 'Error receiving data: (12030) x,3')]
+    procedure Send_WithoutAnswer(const AMessage: string; AStatus: Integer);
+    [Test]
+    procedure Send_HidesKeyInErrorText;
+  end;
+
+implementation
+
+uses
+  System.SysUtils,
+  System.JSON,
+  uBookingMailer;
+
+const
+  C_TEST_KEY    = 'test-key';
+  C_TEST_SENDER = 'sender@test.invalid';
+
+function TestMail(AMailType: Integer): TBookingMail;
+begin
+  Result            := Default(TBookingMail);
+  Result.MailID     := 1;
+  Result.HotelID    := 2;
+  Result.MailType   := AMailType;
+  Result.Requests   := 3;
+  Result.HotelName  := 'Işık "Beach" Otel';
+  Result.Recipients := 'a@test.invalid;b@test.invalid';
+end;
+
+/// Verilen cevabı döndüren sahte gönderici
+function FakePost(ACode: Integer; const AContent: string): TMailPost;
+begin
+  Result :=
+    function(const ABody: string; out AAnswer: string): Integer
+    begin
+      AAnswer := AContent;
+      Result  := ACode;
+    end;
+end;
+
+function SendTo(const APost: TMailPost): TMailOutcome;
+begin
+  Result := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER, APost);
+end;
+
+procedure CheckBody(AMailType: Integer; const ATemplate: string; const ASubject: string);
+var
+  LBody: TJSONValue;
+begin
+  LBody := TJSONObject.ParseJSONValue(TBookingMailer.RequestBody(TestMail(AMailType), C_TEST_KEY, C_TEST_SENDER));
+  try
+    Assert.AreEqual(ATemplate, LBody.GetValue<string>('template_id'));
+    Assert.AreEqual(ASubject, LBody.GetValue<string>('subject'));
+    Assert.AreEqual(C_TEST_KEY, LBody.GetValue<string>('api_key'));
+    Assert.AreEqual(C_TEST_SENDER, LBody.GetValue<string>('sender'));
+    Assert.AreEqual(2, LBody.GetValue<TJSONArray>('to').Count);
+    Assert.AreEqual('b@test.invalid', LBody.GetValue<TJSONArray>('to').Items[1].Value);
+    Assert.AreEqual('Işık "Beach" Otel yetkilisi', LBody.GetValue<string>('template_data.PartnerName'));
+    Assert.AreEqual('3', LBody.GetValue<string>('template_data.NewCount'));
+  finally
+    LBody.Free;
+  end;
+end;
+
+procedure TBookingMailerTests.RequestBody_NewBookings;
+begin
+  CheckBody(1, '0193537', 'Yeni Rezervasyon Bildirimi');
+end;
+
+procedure TBookingMailerTests.RequestBody_Cancellations;
+begin
+  CheckBody(C_MAIL_CANCELLED, '4725770', 'Rezervasyon İptal Bildirimi');
+end;
+
+procedure TBookingMailerTests.Send_Accepted;
+var
+  LOutcome: TMailOutcome;
+begin
+  LOutcome := SendTo(FakePost(200, '{"data":{"succeeded":2,"failed":0,"failures":[],"email_id":"id-1"}}'));
+  Assert.AreEqual(C_MAIL_SENT, LOutcome.Status);
+  Assert.AreEqual('id-1', LOutcome.ProviderID);
+  Assert.AreEqual('', LOutcome.ErrorText);
+  Assert.IsFalse(LOutcome.IsServiceDown);
+end;
+
+/// Bir alıcı aldıysa otel haberdardır; mail yinelenmez, alınmayan adres kayıtta kalır.
+procedure TBookingMailerTests.Send_AcceptedForSomeRecipients;
+var
+  LOutcome: TMailOutcome;
+begin
+  LOutcome := SendTo(FakePost(200, '{"data":{"succeeded":1,"failed":1,"failures":["b@test.invalid"]}}'));
+  Assert.AreEqual(C_MAIL_SENT, LOutcome.Status);
+  Assert.IsTrue(LOutcome.ErrorText.Contains('b@test.invalid'));
+end;
+
+procedure TBookingMailerTests.ReadOutcome_ByAnswer(ACode: Integer; const AContent: string; AStatus: Integer;
+  AIsDown: Boolean);
+var
+  LOutcome: TMailOutcome;
+begin
+  LOutcome := TBookingMailer.ReadOutcome(ACode, AContent);
+  Assert.AreEqual(AStatus, LOutcome.Status);
+  Assert.AreEqual(AIsDown, LOutcome.IsServiceDown);
+  Assert.AreNotEqual('', LOutcome.ErrorText);
+end;
+
+procedure TBookingMailerTests.Send_WithoutAnswer(const AMessage: string; AStatus: Integer);
+var
+  LOutcome: TMailOutcome;
+begin
+  LOutcome := SendTo(
+    function(const ABody: string; out AContent: string): Integer
+    begin
+      raise Exception.Create(AMessage);
+    end);
+  Assert.AreEqual(AStatus, LOutcome.Status);
+  Assert.IsTrue(LOutcome.IsServiceDown);
+end;
+
+procedure TBookingMailerTests.Send_HidesKeyInErrorText;
+var
+  LOutcome: TMailOutcome;
+begin
+  LOutcome := SendTo(FakePost(400, '{"data":{"error":"Key test-key is not valid","error_code":"E1"}}'));
+  Assert.AreEqual(C_MAIL_FAILED, LOutcome.Status);
+  Assert.AreEqual('HTTP 400 E1 Key *** is not valid', LOutcome.ErrorText);
+end;
+
+initialization
+  TDUnitX.RegisterTestFixture(TBookingMailerTests);
+
+end.

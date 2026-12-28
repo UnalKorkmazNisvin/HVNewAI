@@ -17,6 +17,12 @@ const
   C_CONFIRM_BY_PORTAL = 2;
   C_CONFIRM_BY_HAND   = 3;
 
+  /// Bildirilmemiş isteğin mail durumu (Sql\134 GetConfirmationsList MailState); boşsa sırada ya da mail kapalı.
+  C_MAIL_NO_ADDRESS = 'NoAddress';
+  C_MAIL_SENDING    = 'Sending';
+  C_MAIL_FAILED     = 'Failed';
+  C_MAIL_UNKNOWN    = 'Unknown';
+
 type
   /// İş listesinin süzgeci (Sql\134 GetConfirmationsList @WorkType); bwToDo ilk üç türün hepsidir.
   TBookingWork = (bwToDo, bwRejected, bwOverdue, bwNotSent, bwWaiting, bwLater);
@@ -38,6 +44,10 @@ type
     /// Sırada bekliyor ama gönderme günü gelmemiş.
     class function IsLater(ARow: TJSONObject; const AToday: string): Boolean; static;
     class function IsCurrent(ARow: TJSONObject): Boolean; static;
+    /// Mailin neden gitmediği ve ne yapılacağı; AError sunucunun ya da mail servisinin metnidir.
+    class function MailText(const AMailState: string; const AError: string): string; static;
+    /// Kişi yeniden gönderebilir.
+    class function CanMailAgain(const AMailState: string): Boolean; static;
     /// ConfirmationID'li satır; yoksa nil.
     class function Find(const ARows: TArray<TJSONObject>; AConfirmationID: Integer): TJSONObject; static;
     /// "Gönderildi" yapılabilecek istekler: seçili satır, AWholeHotel ise aynı otelin sırada bekleyen istekleri de.
@@ -46,6 +56,8 @@ type
       const AToday: string): TArray<Integer>; static;
     /// POST bookings/confirmations/sent
     class function SentBody(const AConfirmationIDs: TArray<Integer>; AChannelID: Integer): string; static;
+    /// POST bookings/confirmations/mail-again
+    class function MailAgainBody(const AConfirmationIDs: TArray<Integer>): string; static;
     /// POST bookings/confirmations/{Id}/answer
     class function AnswerBody(ARowVersion: Int64; AIsConfirmed: Boolean; const AConfirmationNo: string;
       const AReason: string): string; static;
@@ -73,6 +85,7 @@ const
   C_REQUEST_CANCEL   = 3;
   C_FLAG_ON          = 1;
   C_ISO_LENGTH       = 10;
+  C_BODY_IDS         = 'confirmationIDs';
   C_FIELD_ID         = 'ConfirmationID';
   C_FIELD_HOTEL_ID   = 'HotelID';
   C_FIELD_STATUS     = 'Status';
@@ -175,6 +188,28 @@ begin
   Result := (TJsonHelper.Int(ARow, 'IsCurrent') = C_FLAG_ON) or TJsonHelper.Bool(ARow, 'IsCurrent');
 end;
 
+class function TBookingConfirmations.MailText(const AMailState: string; const AError: string): string;
+begin
+  if AMailState = C_MAIL_NO_ADDRESS then
+    Result := TLocalizer.Text('Bookings.MailNoAddress', 'The hotel card has no reservation e-mail address.')
+  else if AMailState = C_MAIL_SENDING then
+    Result := TLocalizer.Text('Bookings.MailSending', 'The mail is being sent.')
+  else if AMailState = C_MAIL_FAILED then
+    Result := TLocalizer.Text('Bookings.MailFailed', 'The mail could not be sent; it is tried again by itself.')
+  else if AMailState = C_MAIL_UNKNOWN then
+    Result := TLocalizer.Text('Bookings.MailUnknown',
+      'It is not known if the mail reached the hotel. Ask the hotel, then mark it as sent or mail again.')
+  else
+    Result := '';
+  if CanMailAgain(AMailState) and (AError <> '') then
+    Result := Result + ' ' + AError;
+end;
+
+class function TBookingConfirmations.CanMailAgain(const AMailState: string): Boolean;
+begin
+  Result := (AMailState = C_MAIL_FAILED) or (AMailState = C_MAIL_UNKNOWN);
+end;
+
 class function TBookingConfirmations.Find(const ARows: TArray<TJSONObject>; AConfirmationID: Integer): TJSONObject;
 var
   LRow: TJSONObject;
@@ -207,18 +242,35 @@ begin
   end;
 end;
 
-class function TBookingConfirmations.SentBody(const AConfirmationIDs: TArray<Integer>; AChannelID: Integer): string;
+function IdArray(const AConfirmationIDs: TArray<Integer>): TJSONArray;
+var
+  LID: Integer;
+begin
+  Result := TJSONArray.Create;
+  for LID in AConfirmationIDs do
+    Result.Add(LID);
+end;
+
+class function TBookingConfirmations.MailAgainBody(const AConfirmationIDs: TArray<Integer>): string;
 var
   LBody: TJSONObject;
-  LID: Integer;
-  LIDs: TJSONArray;
 begin
   LBody := TJSONObject.Create;
   try
-    LIDs := TJSONArray.Create;
-    LBody.AddPair('confirmationIDs', LIDs);
-    for LID in AConfirmationIDs do
-      LIDs.Add(LID);
+    LBody.AddPair(C_BODY_IDS, IdArray(AConfirmationIDs));
+    Result := LBody.ToJSON;
+  finally
+    LBody.Free;
+  end;
+end;
+
+class function TBookingConfirmations.SentBody(const AConfirmationIDs: TArray<Integer>; AChannelID: Integer): string;
+var
+  LBody: TJSONObject;
+begin
+  LBody := TJSONObject.Create;
+  try
+    LBody.AddPair(C_BODY_IDS, IdArray(AConfirmationIDs));
     LBody.AddPair('channelID', TJSONNumber.Create(AChannelID));
     Result := LBody.ToJSON;
   finally

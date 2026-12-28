@@ -22,6 +22,7 @@ type
     function LockRooms(Id: Integer; Body: TStream): TStream;
     function UnlockRooms(Id: Integer; Body: TStream): TStream;
     function SetConfirmationsSent(Body: TStream): TStream;
+    function MailConfirmationsAgain(Body: TStream): TStream;
     function SetConfirmationAnswer(Id: Integer; Body: TStream): TStream;
   end;
 
@@ -84,6 +85,11 @@ end;
 function TBookingService.SetConfirmationsSent(Body: TStream): TStream;
 begin
   Result := TBookingRepository.ConfirmationsSent(TBookingCaller.FromToken, Body);
+end;
+
+function TBookingService.MailConfirmationsAgain(Body: TStream): TStream;
+begin
+  Result := TBookingRepository.ConfirmationsMailAgain(TBookingCaller.FromToken, Body);
 end;
 
 function TBookingService.SetConfirmationAnswer(Id: Integer; Body: TStream): TStream;

@@ -569,6 +569,60 @@ object frmManagerSettings: TfrmManagerSettings
         OnClick = btnClearAiKeyClick
       end
     end
+    object tsMail: TTabSheet
+      Caption = 'Hotel mail'
+      object lblMailInfo: TLabel
+        Left = 16
+        Top = 12
+        Width = 428
+        Height = 30
+        AutoSize = False
+        Caption =
+          'SMTP2GO, reservation mails to the hotels. No mail is sent withou' +
+          't the key, or while BookingConfirmationMail is 0.'
+        WordWrap = True
+      end
+      object lblMailState: TLabel
+        Left = 16
+        Top = 172
+        Width = 428
+        Height = 15
+        AutoSize = False
+        Caption = 'Mail key'
+      end
+      object edtMailKey: TLabeledEdit
+        Left = 16
+        Top = 66
+        Width = 428
+        Height = 23
+        EditLabel.Width = 41
+        EditLabel.Height = 15
+        EditLabel.Caption = 'API key'
+        PasswordChar = '*'
+        TabOrder = 0
+        Text = ''
+      end
+      object edtMailSender: TLabeledEdit
+        Left = 16
+        Top = 114
+        Width = 260
+        Height = 23
+        EditLabel.Width = 79
+        EditLabel.Height = 15
+        EditLabel.Caption = 'Sender address'
+        TabOrder = 1
+        Text = ''
+      end
+      object btnClearMailKey: TButton
+        Left = 288
+        Top = 112
+        Width = 156
+        Height = 27
+        Caption = 'Clear key'
+        TabOrder = 2
+        OnClick = btnClearMailKeyClick
+      end
+    end
   end
   object btnSave: TButton
     Left = 284

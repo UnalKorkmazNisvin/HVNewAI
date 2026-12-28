@@ -195,6 +195,7 @@
         <DCCReference Include="..\HVApiServer\Source\Booking\uBookingEntities.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Booking\uBookingJson.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Booking\uBookingSchedule.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Booking\uBookingMailer.pas"/>
         <DCCReference Include="..\HVMcpServer\Source\uMcpSqlGuard.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uClientPaths.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uClientLog.pas"/>
@@ -259,6 +260,7 @@
         <DCCReference Include="Source\Api\TestAiRateLimiter.pas"/>
         <DCCReference Include="Source\Api\TestSaleEngine.pas"/>
         <DCCReference Include="Source\Api\TestBookingJson.pas"/>
+        <DCCReference Include="Source\Api\TestBookingMailer.pas"/>
         <DCCReference Include="Source\Api\TestAiPiiMasker.pas"/>
         <DCCReference Include="Source\Api\TestAiKnowledge.pas"/>
         <DCCReference Include="Source\Api\TestApiCors.pas"/>

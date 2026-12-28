@@ -129,6 +129,8 @@ type
     function BookingAction(ABookingID: Integer; const AAction: string; const ABody: string): string;
     /// Otel teyidi (Sql\134); ikisi de yalnızca kaydeder, otele bir şey göndermez. Gövdeler: uBookingConfirmations.
     function MarkBookingConfirmationsSent(const ABody: string): string;
+    /// Maili gönderilemeyen ya da sonucu bilinmeyen istekleri yeniden sıraya koyar (bookings/confirmations/mail-again).
+    function MailBookingConfirmationsAgain(const ABody: string): string;
     function AnswerBookingConfirmation(AConfirmationID: Integer; const ABody: string): string;
     /// Form listesini (başlık, ipucu, ikon; ham JSON) döndürür. Bkz. TLocalizer.LoadFormSet.
     function GetForms(const ALanguage: string): string;
@@ -740,6 +742,11 @@ end;
 function THVApiClient.MarkBookingConfirmationsSent(const ABody: string): string;
 begin
   Result := SendAuthorized(C_METHOD_POST, 'bookings/confirmations/sent', ABody);
+end;
+
+function THVApiClient.MailBookingConfirmationsAgain(const ABody: string): string;
+begin
+  Result := SendAuthorized(C_METHOD_POST, 'bookings/confirmations/mail-again', ABody);
 end;
 
 function THVApiClient.AnswerBookingConfirmation(AConfirmationID: Integer; const ABody: string): string;

@@ -11,7 +11,7 @@ type
   EApiSettings = class(Exception);
 
   /// Servis ayarları. Dosya: %ProgramData%\HappyVerse\ApiServer\settings.json
-  /// DbPassword, JwtSecret ve Pepper dosyada DPAPI ile şifreli tutulur.
+  /// DbPassword, JwtSecret, Pepper ve servis anahtarları dosyada DPAPI ile şifreli tutulur.
   TApiSettings = class
   strict private
     FBaseUrl: string;
@@ -52,6 +52,8 @@ type
     FAiRequestsPerMinute: Integer;
     FAiKnowledgeFolder: string;
     FAiServerFallback: Boolean;
+    FMailApiKey: string;
+    FMailSender: string;
     FRequestLog: Boolean;
     FSlowRequestMs: Integer;
     FLogRetentionDays: Integer;
@@ -70,6 +72,8 @@ type
     procedure ValidateTranslation;
     /// Yapay zekâ ayarlarını denetler; anahtar girilmemişse (asistan kapalı) denetim yapılmaz.
     procedure ValidateAi;
+    /// Otel maili ayarlarını denetler; anahtar girilmemişse (mail çıkmaz) denetim yapılmaz.
+    procedure ValidateMail;
     /// Anlık bildirim TLS ayarlarını denetler: sertifika ve anahtar birlikte verilmeli, dosyalar bulunmalı.
     procedure ValidateRealtime;
     procedure ValidateLogging;
@@ -142,6 +146,11 @@ type
     /// True: model isteği reddederse Anthropic sunucusu önerilen yedek modelle yineler (fallbacks: "default").
     /// settings.json: "aiServerFallback".
     property AiServerFallback: Boolean read FAiServerFallback write FAiServerFallback;
+    /// SMTP2GO anahtarı (otele giden rezervasyon mailleri, uBookingMailer); dosyada DPAPI ile şifreli tutulur, loga ve
+    /// istemciye gitmez. Boşsa hiçbir mail çıkmaz. settings.json: "mailApiKey".
+    property MailApiKey: string read FMailApiKey write FMailApiKey;
+    /// Otel maillerinin gönderen adresi; SMTP2GO'da doğrulanmış olmalıdır. settings.json: "mailSender".
+    property MailSender: string read FMailSender write FMailSender;
     /// True: her istek için bir log satırı (yöntem, yol, durum, süre, kullanıcı, IP, istek kimliği; uApiRequestLog).
     /// settings.json: "requestLog".
     property RequestLog: Boolean read FRequestLog write FRequestLog;
@@ -195,6 +204,7 @@ const
   C_AUTH_RATE_LIMIT_PER_MINUTE = 30;
   C_RATE_LIMIT_MAX            = 100000;
   C_HTTPS_PREFIX              = 'https://';
+  C_MAIL_SENDER               = 'noreply@suntalya.com';
   C_CLIENT_WEB    = 2;
   C_CLIENT_MOBILE = 3;
 
@@ -225,6 +235,7 @@ begin
   FAiMaxToolRounds         := C_AI_MAX_TOOL_ROUNDS;
   FAiRequestsPerMinute     := C_AI_REQUESTS_PER_MINUTE;
   FAiServerFallback        := True;
+  FMailSender              := C_MAIL_SENDER;
   FRequestLog              := True;
   FSlowRequestMs           := C_SLOW_REQUEST_MS;
   FLogRetentionDays        := C_LOG_RETENTION_DAYS;
@@ -273,6 +284,8 @@ begin
   FAiRequestsPerMinute     := AJson.GetValue<Integer>('aiRequestsPerMinute', FAiRequestsPerMinute);
   FAiKnowledgeFolder       := AJson.GetValue<string>('aiKnowledgeFolder', FAiKnowledgeFolder);
   FAiServerFallback        := AJson.GetValue<Boolean>('aiServerFallback', FAiServerFallback);
+  FMailApiKey              := TApiDpapi.Unprotect(AJson.GetValue<string>('mailApiKey', ''));
+  FMailSender              := AJson.GetValue<string>('mailSender', FMailSender);
   FRequestLog              := AJson.GetValue<Boolean>('requestLog', FRequestLog);
   FSlowRequestMs           := AJson.GetValue<Integer>('slowRequestMs', FSlowRequestMs);
   FLogRetentionDays        := AJson.GetValue<Integer>('logRetentionDays', FLogRetentionDays);
@@ -322,6 +335,8 @@ begin
   Result.AddPair('aiRequestsPerMinute', TJSONNumber.Create(FAiRequestsPerMinute));
   Result.AddPair('aiKnowledgeFolder', FAiKnowledgeFolder);
   Result.AddPair('aiServerFallback', TJSONBool.Create(FAiServerFallback));
+  Result.AddPair('mailApiKey', TApiDpapi.Protect(FMailApiKey));
+  Result.AddPair('mailSender', FMailSender);
   Result.AddPair('requestLog', TJSONBool.Create(FRequestLog));
   Result.AddPair('slowRequestMs', TJSONNumber.Create(FSlowRequestMs));
   Result.AddPair('logRetentionDays', TJSONNumber.Create(FLogRetentionDays));
@@ -384,6 +399,7 @@ begin
     raise EApiSettings.Create('Authentication settings are invalid');
   ValidateTranslation;
   ValidateAi;
+  ValidateMail;
   ValidateRealtime;
   ValidateLogging;
 end;
@@ -424,6 +440,14 @@ begin
   if (FAiRequestsPerMinute < 1) or (FAiRequestsPerMinute > C_AI_REQUESTS_PER_MINUTE_MAX) then
     raise EApiSettings.CreateFmt('AI questions per minute must be between 1 and %d',
       [C_AI_REQUESTS_PER_MINUTE_MAX]);
+end;
+
+procedure TApiSettings.ValidateMail;
+begin
+  if Trim(FMailApiKey) = '' then
+    Exit;
+  if Pos('@', Trim(FMailSender)) < 2 then
+    raise EApiSettings.Create('The sender address of the hotel mails is not valid');
 end;
 
 procedure TApiSettings.ValidateTranslation;

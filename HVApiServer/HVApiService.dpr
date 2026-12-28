@@ -65,6 +65,7 @@ uses
   SaleServiceImp in 'Source\Server\SaleServiceImp.pas',
   uBookingJson in 'Source\Booking\uBookingJson.pas',
   uBookingSchedule in 'Source\Booking\uBookingSchedule.pas',
+  uBookingMailer in 'Source\Booking\uBookingMailer.pas',
   uBookingRepository in 'Source\Booking\uBookingRepository.pas',
   uBookingJobs in 'Source\Booking\uBookingJobs.pas',
   BookingService in 'Source\Server\BookingService.pas',

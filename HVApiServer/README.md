@@ -69,18 +69,26 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 | `POST bookings`, `PUT bookings/{Id}` | Token | Rezervasyon kaydı; gövde `Sql\130`'daki `SaveBooking` belgesidir, güncellemede `rowVersion` zorunludur → `{"bookingID":n,"status":1,"rowVersion":n,"isExisting":false,"rooms":[...]}`. Yeni kayıtta istemcinin bir kez ürettiği `requestID` (GUID) verilirse aynı istek yinelendiğinde ilk kaydın sonucu döner (`isExisting` ve `isRepeated` true). Yetki form 10294 |
 | `GET bookings/{Id}`, `GET bookings/{Id}/guests` | Token | Kart (doğum tarihi, pasaport, telefon, mail yok) ve misafirlerin bütün bilgileri. İkincisi Update yetkisi ister; okuyan `[booking].[BookingGuestReads]`'e yazılır |
 | `GET bookings/{Id}/cancel-preview`, `POST bookings/{Id}/cancel`, `/reopen`, `/no-show`, `/lock`, `/unlock` | Token | Ceza önizlemesi, iptal, geri açma, no-show, elle kilit. Gövdede tanınmayan alan 400'dür. Liste ve geçmiş: `v1/entities/bookings/list`, `v1/entities/bookingchanges/list` |
-| `POST bookings/confirmations/sent`, `POST bookings/confirmations/{Id}/answer` | Token | Otel teyidinin elle takibi: telefonla ya da portaldan bildirilen istekler ve otelin cevabı (`Sql\134`). Sunucu otele bir şey göndermez; `BookingConfirmationMail` 0'dır ve mail gönderen kod henüz yoktur. İş listesi `v1/entities/bookingconfirmations/list`, kartın geçmişi `v1/entities/bookingroomconfirmations/list` |
+| `POST bookings/confirmations/sent`, `POST bookings/confirmations/{Id}/answer` | Token | Otel teyidinin elle takibi: telefonla ya da portaldan bildirilen istekler ve otelin cevabı (`Sql\134`). İkisi de otele bir şey göndermez. İş listesi `v1/entities/bookingconfirmations/list`, kartın geçmişi `v1/entities/bookingroomconfirmations/list` |
+| `POST bookings/confirmations/mail-again` | Token | Maili gönderilemeyen ya da sonucu bilinmeyen istekleri yeniden sıraya koyar (`Sql\135`); maili `uBookingJobs` gönderir. `BookingConfirmationMail` 0 iken 422 |
 | `POST integration/bookings`, `GET` / `PUT integration/bookings/{Id}`, `GET .../cancel-preview`, `POST .../cancel` | API anahtarı | Entegratörün rezervasyonu; yalnızca anahtarın operatörünün kayıtları (başkasınınki 404). Aynı voucher ya da aynı `requestID` yinelenirse ilk kaydın sonucu döner (`isExisting`); `requestID` başka operatörün kaydındaysa 409. Yer yoksa istek (status 2) yazılır. Fiyat verilemez, alış bilgisi dönmez |
 
 `ClientType`: 1 masaüstü, 2 web, 3 mobil. Access token `Authorization: Bearer <token>` başlığıyla gönderilir.
 
 ## Rezervasyon görevleri
 
-Servis açıkken arka planda çalışır (`uBookingJobs`); ayar gerekmez. Rezervasyon girişi kapalıyken (`BookingEntryOpen` = 0) üçü de bir şey yapmaz. `FillBookingRates` elle çağrılınca giriş kapalıyken de çalışır.
+Servis açıkken arka planda çalışır (`uBookingJobs`). Rezervasyon girişi kapalıyken (`BookingEntryOpen` = 0) dördü de bir şey yapmaz. `FillBookingRates` elle çağrılınca giriş kapalıyken de çalışır.
 
 - **Opsiyon:** 2 dakikada bir süresi dolan opsiyonları bırakır (`ExpireOptions`). Bırakılamayan kayıt `[booking].[OptionFailures]` tablosundadır; aynı hatası günde bir kez loglanır.
 - **Kur:** 30 dakikada bir, bülteni sonradan gelen tutarların EUR karşılığını yazar (`FillBookingRates`).
 - **Gece denetimi:** 03:00–06:00 arasında, gecede bir, kontenjanın `Sold` sayısını rezervasyonlarla karşılaştırır (`CompareAllotments`). Farkları log dosyasına yazar (`Allotment check`), düzeltmez.
+- **Otel maili:** dakikada bir, bekleyen teyit isteklerini otele bildirir (`TakeConfirmationMail`, `uBookingMailer`). Otel başına tek mail gider, iptaller ayrı maildir. Kurulumda kapalıdır; çıkması için dördü birden gerekir:
+  1. `BookingEntryOpen` = 1,
+  2. `BookingConfirmationMail` = 1 (`[system].[SystemParameters]`). Mailde yalnızca oda sayısı yazar, ayrıntı otel portalındadır: portal yeni veritabanını okumadan açılmaz,
+  3. yönetim uygulamasında **Ayarlar → Hotel mail**: SMTP2GO anahtarı (`mailApiKey`, dosyada DPAPI ile şifreli) ve gönderen adres (`mailSender`). Anahtar koda, SQL'e ve git'e yazılmaz,
+  4. otel kartında rezervasyon maili (`[booking].[ImportHotelMailAddresses]` boş olanları portal kullanıcılarından bir kez doldurur; `;` ile birden çok adres yazılabilir).
+
+  Sağlayıcının almadığı mail 5, 15, 60, sonra 240 dakikada bir yeniden denenir. Sonucu okunamayan mail kendiliğinden yinelenmez; teyit listesinde görünür. Hata metni `[booking].[ConfirmationMails]` tablosundadır; log'da yalnızca mail ve otel numarası vardır.
 
 ## Güvenlik tasarımı
 
