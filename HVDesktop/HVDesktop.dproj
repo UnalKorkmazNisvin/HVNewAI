@@ -235,6 +235,7 @@
         <DCCReference Include="Source\Core\uRouteTree.pas"/>
         <DCCReference Include="Source\Core\uStatePanel.pas"/>
         <DCCReference Include="Source\Core\uFieldPanel.pas"/>
+        <DCCReference Include="Source\Core\uLiveForms.pas"/>
         <DCCReference Include="Source\Core\uRecordGrid.pas"/>
         <DCCReference Include="Source\Forms\fCommandPalette.pas">
             <Form>frmCommandPalette</Form>

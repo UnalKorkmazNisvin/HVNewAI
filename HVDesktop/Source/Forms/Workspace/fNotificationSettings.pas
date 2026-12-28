@@ -59,6 +59,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uLiveForms,
   uLocalizer,
   uNavPane,
   uUserGrants;
@@ -116,9 +117,11 @@ end;
 procedure TfrmNotificationSettings.RunRequest(const AWork: TFunc<string>; const ADone: TProc<string, string>);
 var
   LSelf: TfrmNotificationSettings;
+  LTicket: Integer;
 begin
   LSelf := Self;
   SetBusy(True);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -136,8 +139,12 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          LSelf.SetBusy(False);
-          ADone(LResult, LError);
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
+          begin
+            LSelf.SetBusy(False);
+            ADone(LResult, LError);
+          end;
         end);
     end);
 end;

@@ -44,7 +44,7 @@ type
     procedure NotifyChange;
     function ChooseSource(out ASourceRow: Integer): Boolean;
     function RowOf(const ACode: string): Integer;
-    procedure QueueCell(ACol: Integer; ARow: Integer; const AText: string);
+    procedure QueueCell(ATicket: Integer; ACol: Integer; ARow: Integer; const AText: string);
     procedure SetBusy(ABusy: Boolean);
     procedure SetCell(ACol: Integer; ARow: Integer; const AText: string);
     procedure TranslationFinished(AFailed: Integer; const AError: string);
@@ -75,6 +75,7 @@ uses
   uAppTheme,
   System.Threading,
   uCaptionIds,
+  uLiveForms,
   uLocalizer,
   fMessage;
 
@@ -299,12 +300,13 @@ end;
 
 // Arka plan thread'inden çağrılır: hücreye yazmayı ana thread'e bırakır. Ayrı yordam olduğu için her
 // çağrı kendi değerlerini yakalar.
-procedure TfrmLanguageTexts.QueueCell(ACol: Integer; ARow: Integer; const AText: string);
+procedure TfrmLanguageTexts.QueueCell(ATicket: Integer; ACol: Integer; ARow: Integer; const AText: string);
 begin
   TThread.Queue(nil,
     procedure
     begin
-      SetCell(ACol, ARow, AText);
+      if TLiveForms.IsLive(ATicket) then
+        SetCell(ACol, ARow, AText);
     end);
 end;
 
@@ -337,6 +339,7 @@ var
   LRow: Integer;
   LSourceRow: Integer;
   LText: string;
+  LTicket: Integer;
 begin
   if FBusy then
     Exit;
@@ -371,6 +374,7 @@ begin
   end;
   LClient := FClient;
   SetBusy(True);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -383,7 +387,7 @@ begin
       for LIndex := 0 to High(LJobs) do
       begin
         try
-          QueueCell(LJobs[LIndex].Col, LJobs[LIndex].Row,
+          QueueCell(LTicket, LJobs[LIndex].Col, LJobs[LIndex].Row,
             LClient.Translate(LJobs[LIndex].Text, LFrom, LJobs[LIndex].ToLanguage));
         except
           on E: Exception do
@@ -396,7 +400,11 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          TranslationFinished(LFailed, LError);
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
+            TranslationFinished(LFailed, LError)
+          else
+            Screen.Cursor := crDefault;
         end);
     end);
 end;

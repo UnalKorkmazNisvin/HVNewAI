@@ -133,6 +133,7 @@ uses
   uDesignTokens,
   uFormPages,
   uJsonHelper,
+  uLiveForms,
   uLocalizer,
   uNavPane,
   uUserGrants;
@@ -369,6 +370,7 @@ var
   LFilter: string;
   LFrom: TDate;
   LSelf: TfrmCalendar;
+  LTicket: Integer;
   LTo: TDate;
 begin
   if FBusy then
@@ -383,6 +385,7 @@ begin
     [TLocalizer.Language, FDef.TypeValue, FormatDateTime(C_FORMAT_JSON, LFrom), FormatDateTime(C_FORMAT_JSON, LTo)]);
   lblInfo.Caption := TLocalizer.Caption(C_CAP_LOADING, 'Loading...');
   SetBusy(True);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -400,12 +403,16 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          LSelf.SetBusy(False);
-          LSelf.EventsLoaded(LJson, LError);
-          if LSelf.FPendingLoad then
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
           begin
-            LSelf.FPendingLoad := False;
-            LSelf.LoadEvents;
+            LSelf.SetBusy(False);
+            LSelf.EventsLoaded(LJson, LError);
+            if LSelf.FPendingLoad then
+            begin
+              LSelf.FPendingLoad := False;
+              LSelf.LoadEvents;
+            end;
           end;
         end);
     end);

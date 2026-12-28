@@ -120,6 +120,7 @@ uses
   uAppContext,
   uAppTheme,
   uJsonHelper,
+  uLiveForms,
   uLocalizer,
   uSystemCatalog,
   uUserGrants,
@@ -607,6 +608,7 @@ var
   LItem: TModuleItem;
   LKnown: Boolean;
   LName: string;
+  LTicket: Integer;
 begin
   // Okuma sürüyorsa yenisi başlatılmaz.
   if FBusy then
@@ -626,6 +628,7 @@ begin
   LClient := TAppContext.Client;
   FBusy   := True;
   lblDashInfo.Caption := TLocalizer.Text('Module.Loading', 'Loading...');
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -646,7 +649,9 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          CountsLoaded(LJson, LEntities, LError);
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
+            CountsLoaded(LJson, LEntities, LError);
         end);
     end);
 end;

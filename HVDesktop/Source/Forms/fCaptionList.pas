@@ -130,6 +130,7 @@ uses
   uJsonHelper,
   uLabelSets,
   uListExport,
+  uLiveForms,
   uLocalizer,
   uShortcuts,
   uUserGrants,
@@ -249,11 +250,13 @@ end;
 procedure TfrmCaptionList.RunList(const AEntity: string; const AFilter: string; const ADone: TProc<string, string>);
 var
   LClient: THVApiClient;
+  LTicket: Integer;
 begin
   LClient := TAppContext.Client;
   SetBusy(True);
   if Length(FRows) = 0 then
     FStatePanel.ShowState(vsLoading);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -276,9 +279,13 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          SetBusy(False);
-          FLoadState := LState;
-          ADone(LJson, LError);
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
+          begin
+            SetBusy(False);
+            FLoadState := LState;
+            ADone(LJson, LError);
+          end;
         end);
     end);
 end;

@@ -149,6 +149,7 @@ uses
   uAppContext,
   uAppTheme,
   uJsonHelper,
+  uLiveForms,
   uLocalizer,
   uUserGrants;
 
@@ -282,8 +283,11 @@ end;
 // AWork arka planda çalışır ve arayüze dokunmaz; sonucu ana thread'de ADone'a verilir.
 // Hata olursa ADone çağrılmaz, mesaj bilgi satırında gösterilir.
 procedure TfrmPermissions.RunTask(const AWork: TFunc<string>; const ADone: TProc<string>);
+var
+  LTicket: Integer;
 begin
   SetBusy(True);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -301,13 +305,17 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          SetBusy(False);
-          if LError <> '' then
-            lblInfo.Caption := LError
-          else
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
           begin
-            lblInfo.Caption := '';
-            ADone(LResult);
+            SetBusy(False);
+            if LError <> '' then
+              lblInfo.Caption := LError
+            else
+            begin
+              lblInfo.Caption := '';
+              ADone(LResult);
+            end;
           end;
         end);
     end);

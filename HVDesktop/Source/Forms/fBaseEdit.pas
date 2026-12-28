@@ -259,6 +259,7 @@ uses
   uClientLog,
   uIconLibrary,
   uCaptionIds,
+  uLiveForms,
   uLocalizer,
   uShortcuts,
   fIconPicker,
@@ -899,6 +900,8 @@ end;
 
 // AWork arka planda çalışır ve arayüze dokunmaz. Bitince ana thread'de, hata yoksa ADone çağrılır.
 procedure TfrmBaseEdit.RunInBackground(const AWork: TProc; const ADone: TProc);
+var
+  LTicket: Integer;
 begin
   // İşlem sırasında alanlar kapatıldığı için odak kaybolur; bitince aynı alana geri verilir.
   if not FEmbedded then
@@ -908,6 +911,7 @@ begin
   else
     FRestoreFocus := nil;
   SetBusy(True);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -923,7 +927,9 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          OperationFinished(LError, ADone);
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
+            OperationFinished(LError, ADone);
         end);
     end);
 end;

@@ -40,6 +40,7 @@ uses
   uRouteTree in 'Source\Core\uRouteTree.pas',
   uStatePanel in 'Source\Core\uStatePanel.pas',
   uFieldPanel in 'Source\Core\uFieldPanel.pas',
+  uLiveForms in 'Source\Core\uLiveForms.pas',
   uGridCellEdit in 'Source\Core\uGridCellEdit.pas',
   uRecordGrid in 'Source\Core\uRecordGrid.pas',
   fCommandPalette in 'Source\Forms\fCommandPalette.pas' {frmCommandPalette},

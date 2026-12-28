@@ -155,6 +155,7 @@ uses
   uDesignTokens,
   uIconLibrary,
   uJsonHelper,
+  uLiveForms,
   uLocalizer,
   uNavPane,
   uUserGrants,
@@ -315,9 +316,11 @@ end;
 procedure TfrmChat.RunRequest(const AWork: TFunc<string>; const ADone: TProc<string, string>);
 var
   LSelf: TfrmChat;
+  LTicket: Integer;
 begin
   LSelf := Self;
   SetBusy(True);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -335,9 +338,13 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          LSelf.SetBusy(False);
-          ADone(LResult, LError);
-          LSelf.RunPending;
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
+          begin
+            LSelf.SetBusy(False);
+            ADone(LResult, LError);
+            LSelf.RunPending;
+          end;
         end);
     end);
 end;

@@ -241,6 +241,7 @@ uses
   uListExport,
   uListFilters,
   uListLayouts,
+  uLiveForms,
   uLocalizer,
   uShortcuts,
   uUserGrants;
@@ -448,6 +449,7 @@ var
   LEntity: string;
   LFilter: string;
   LJson: TJSONObject;
+  LTicket: Integer;
 begin
   LJson := TJSONObject.Create;
   try
@@ -465,6 +467,7 @@ begin
   LClient := TAppContext.Client;
   LEntity := FDef.Side.Entity;
   SetBusy(True);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -482,7 +485,9 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          SideLoaded(LResult, LError);
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
+            SideLoaded(LResult, LError);
         end);
     end);
 end;
@@ -843,6 +848,7 @@ var
   LClient: THVApiClient;
   LEntity: string;
   LFilter: string;
+  LTicket: Integer;
 begin
   if FBusy then
     Exit;
@@ -853,6 +859,7 @@ begin
   // Izgara boşken yükleniyor durumu gösterilir; dolu ızgara yenilenirken eski kayıtlar görünür kalır.
   if Length(FRows) = 0 then
     FStatePanel.ShowState(vsLoading);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -875,7 +882,9 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          ListLoaded(LJson, LError, LState);
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
+            ListLoaded(LJson, LError, LState);
         end);
     end);
 end;
@@ -1273,6 +1282,7 @@ var
   LClient: THVApiClient;
   LFilter: TExtraFilter;
   LLookups: TArray<TEntityLookup>;
+  LTicket: Integer;
 begin
   LClient  := TAppContext.Client;
   LLookups := nil;
@@ -1281,6 +1291,7 @@ begin
   for LFilter in FExtraFilters do
     LLookups := LLookups + [LFilter.Lookup];
   SetBusy(True);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -1303,7 +1314,9 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          FilterItemsLoaded(LError);
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
+            FilterItemsLoaded(LError);
         end);
     end);
 end;
@@ -1728,6 +1741,7 @@ var
   LEntity: string;
   LIds: TArray<Integer>;
   LStatus: Integer;
+  LTicket: Integer;
 begin
   LIds := SelectedIds;
   if FBusy or (Length(LIds) = 0) or (Length(LIds) > C_BULK_MAX) then
@@ -1741,6 +1755,7 @@ begin
   LEntity := FDef.Name;
   LStatus := TMenuItem(Sender).Tag;
   SetBusy(True);
+  LTicket := TLiveForms.Ticket(Self);
   TTask.Run(
     procedure
     var
@@ -1758,7 +1773,9 @@ begin
       TThread.Queue(nil,
         procedure
         begin
-          StatusChanged(LJson, LError);
+          // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
+          if TLiveForms.IsLive(LTicket) then
+            StatusChanged(LJson, LError);
         end);
     end);
 end;
