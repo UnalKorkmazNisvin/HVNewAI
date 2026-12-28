@@ -9,6 +9,7 @@
     "prebuild": "node scripts/extract-icons.mjs",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "dev:portal": "vite --config portal/vite.config.ts",
+    "demo:portal": "vite --config portal/vite.config.ts --mode demo",
     "build:portal": "tsc --noEmit -p tsconfig.json && vite build --config portal/vite.config.ts",
     "preview": "vite preview",
     "test": "vitest run",

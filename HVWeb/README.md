@@ -23,7 +23,8 @@ Geliştirmede tarayıcı yalnızca Vite'a konuşur, `/hv/api` istekleri `HV_API_
 | `npm run dev` | Geliştirme sunucusu |
 | `npm test` | Birim testleri (Vitest) |
 | `npm run build` | Tip denetimi + `dist/` üretimi |
-| `npm run dev:portal` | Otel portalı geliştirme sunucusu (http://localhost:5174) |
+| `npm run dev:portal` | Otel portalı, gerçek API ile (http://localhost:5174) |
+| `npm run demo:portal` | Otel portalı, uydurma veriyle (http://localhost:5175); API'ye bağlanmaz |
 | `npm run build:portal` | Tip denetimi + otel portalının `dist-portal/` üretimi |
 | `npm run icons` | Kayıt ikonlarını `HVDesktop/Assets/HVIcons.hvpack`'ten `public/hv-icons`'a açar (dev ve build öncesi kendiliğinden çalışır; klasör git'e girmez) |
 | `npm run captions` | Masaüstü formlarındaki metin → CaptionID eşlemesini web (`src/lib/captionIds.ts`) ve mobil (`uMobileCaptionIds.pas`) için yeniden üretir; masaüstünde Tag değişince çalıştırılır |
@@ -159,6 +160,14 @@ Route'u `App.tsx`'e ekleyin. Genel liste yetmiyorsa kullanılır; menüye form k
 Otellerin teyit verdiği ayrı uygulama (Türkçe ve İngilizce). HVWeb'in giriş, oturum, istek ve görünüm parçalarını kullanır,
 iç ekranları içermez: kullanabileceği ortak dosyalar `portal/src/imports.test.ts`'teki listeyle sınırlıdır, liste büyüyecekse
 önce dosyanın otele gitmesinde sakınca olmadığına bakılır. Metinler `portal/src/texts.ts`'tedir (CaptionID kullanılmaz).
+
+**Kendi bilgisayarında açma.** HVWeb (`npm run dev`) açıkken ikinci bir komut penceresinde `npm run demo:portal` ya da
+`npm run dev:portal`; üçü aynı anda çalışabilir ve portal yalnızca o bilgisayardan açılır (`--host` verilmez).
+
+- `demo:portal`: otel, misafir ve istekler uydurmadır; veritabanına yazılmaz, mail gitmez. Giriş bilgisi komut penceresinde
+  yazar. "Parolamı unuttum" bağlantısı da mail yerine orada görünür. Kapatıp açınca veri ilk hâline döner.
+- `dev:portal`: `HV_API_TARGET`'taki API'ye bağlanır, yani veri gerçektir ve verilen cevap kaydedilir. Portal parolası
+  mail bağlantısıyla konduğu için mail kapalıyken giriş yapılamaz; `BookingEntryOpen` = 0 iken listeler de boştur.
 
 `npm run build:portal`, `dist-portal/` klasörünü HVWeb'den ayrı bir IIS sitesine kopyala. `web.config` (HTTPS, güvenlik
 başlıkları, yalnızca `auth/` ve `hotel/` yollarının API'ye iletilmesi) pakettedir ve değiştirilmez.
