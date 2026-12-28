@@ -16,7 +16,10 @@
               ([ChildMax] > 0) çocuklar yetişkin kombinasyonuyla satılır, etmiyorsa satılmaz.
               [ExtraInfant] odada bebek, sığıyorsa kombinasyona girmez. Çocuklar yaşa göre büyükten küçüğe sıralanır
               ([ChildrenID] 21923: küçükten büyüğe).
-   Kontenjan: Kontratın genel satırı ile operatörün satırı ayrı ayrı izin vermelidir; satırı olmayan gün satılmaz.
+   Kontenjan: Operatörün satırı izin vermelidir; satırı olmayan gün satılmaz. Kontratın genel satırı yalnızca satan
+              operatör kontratın sahibiyse aranır, paylaşılan operatörün satışını engellemez (karar 28.12.2026).
+              Serbest satış kontratında (Contracts.IsFreeSale) sayı aranmaz, [FreeRooms] 999 döner; diğer kurallar
+              geçerlidir. İşaretsiz kontratta 0 kontenjan "yer yok" demektir.
               Yalnızca konaklanan geceler aranır, çıkış günü aranmaz (karar 26.12.2026; eski sistem onu da arıyordu).
               Minimum konaklama ve release giriş gününden okunur.
    [State]  : 0 satılabilir   1 kombinasyon yok   2 fiyat yok   3 oda operatöre kapalı   4 kontenjan satırı eksik
@@ -82,7 +85,8 @@ BEGIN
         [BoardID]          int NOT NULL,
         [CurrencyID]       int NOT NULL,
         [ChildrenID]       int NOT NULL,
-        [InfantAge]        decimal(5, 2) NOT NULL
+        [InfantAge]        decimal(5, 2) NOT NULL,
+        [IsFreeSale]       tinyint NOT NULL
     );
 
     -- [Age] NULL: yaşı bilinmeyen yetişkin
@@ -118,9 +122,10 @@ BEGIN
 
     /* ---------- Kontratlar ---------- */
     INSERT INTO #Revisions ([ContractID], [RevisionID], [Part], [DateFrom], [DateTo], [OperatorID], [UsageID],
-                            [BuyingContractID], [BoardID], [CurrencyID], [ChildrenID], [InfantAge])
+                            [BuyingContractID], [BoardID], [CurrencyID], [ChildrenID], [InfantAge], [IsFreeSale])
     SELECT C.[ContractID], R.[RevisionID], V.[Part], R.[DateFrom], R.[DateTo], C.[OperatorID], C.[UsageID],
-           C.[BuyingContractID], C.[BoardID], C.[CurrencyID], C.[ChildrenID], C.[InfantAge]
+           C.[BuyingContractID], C.[BoardID], C.[CurrencyID], C.[ChildrenID], C.[InfantAge],
+           C.[IsFreeSale]
     FROM   [contract].[Contracts] AS C
            CROSS JOIN (VALUES (0), (1), (2)) AS V ([Part])
            CROSS APPLY (SELECT TOP (1) X.[RevisionID], X.[DateFrom], X.[DateTo]
@@ -453,28 +458,40 @@ BEGIN
                                                           AND    H.[Active] = 1
                                                           AND    H.[IsOpen] = 1
                                                           AND    H.[IsExporting] = 1)) THEN 3
-                          WHEN L.[Days] < 2 * @Nights    THEN 4
+                          WHEN L.[Days] < L.[Needed]     THEN 4
                           WHEN L.[Stops] > 0             THEN 5
                           WHEN L.[MinStay] > @Nights     THEN 6
                           WHEN L.[ReleaseDays] > DATEDIFF(DAY, @SoldDate, @ArrivalDate) THEN 7
                           WHEN L.[FreeRooms] < @Rooms    THEN 8
                           ELSE 0 END
     FROM   #StayOffers AS O
-           CROSS APPLY (SELECT COUNT(*) AS [Days], SUM(IIF(A.[IsStopped] = 1, 1, 0)) AS [Stops],
-                               MAX(IIF(A.[StayDate] = @ArrivalDate, A.[MinStay], 0)) AS [MinStay],
-                               MAX(IIF(A.[StayDate] = @ArrivalDate, A.[ReleaseDays], 0)) AS [ReleaseDays],
-                               MIN(A.[Allotment] - A.[Sold]) AS [FreeRooms]
-                        FROM  (VALUES (0), (@OperatorID)) AS V ([OperatorID])
-                               CROSS JOIN (VALUES (O.[ContractID], @ArrivalDate,
-                                                   ISNULL(DATEADD(DAY, -1, O.[NextDate]), @LastNight)),
-                                                  (O.[NextContractID], O.[NextDate], @LastNight))
-                                                  AS P ([ContractID], [DateFrom], [DateTo])
-                               INNER JOIN [contract].[Allotments] AS A WITH (FORCESEEK)
-                                       ON  A.[HotelID] = @HotelID
-                                       AND A.[OperatorID] = V.[OperatorID]
-                                       AND A.[StayDate] BETWEEN P.[DateFrom] AND P.[DateTo]
-                                       AND A.[ContractID] = P.[ContractID]
-                                       AND A.[RoomID] = O.[RoomID]) AS L;
+           -- Her kontrat kendi gecelerinde: operatörün satırı, kontratın sahibiyse genel satır (0) da
+           CROSS APPLY (SELECT SUM(DATEDIFF(DAY, P.[DateFrom], P.[DateTo]) + 1) AS [Needed], SUM(D.[Days]) AS [Days],
+                               SUM(D.[Stops]) AS [Stops], MAX(D.[MinStay]) AS [MinStay],
+                               MAX(D.[ReleaseDays]) AS [ReleaseDays],
+                               MIN(IIF(R.[IsFreeSale] = 1 AND D.[Days] > 0, 999, D.[FreeRooms])) AS [FreeRooms]
+                        FROM  (VALUES (O.[RevisionID], @ArrivalDate,
+                                       ISNULL(DATEADD(DAY, -1, O.[NextDate]), @LastNight)),
+                                      (O.[NextRevisionID], O.[NextDate], @LastNight))
+                                      AS P ([RevisionID], [DateFrom], [DateTo])
+                               INNER JOIN #Revisions AS R
+                                       ON R.[RevisionID] = P.[RevisionID]
+                               CROSS JOIN (VALUES (0), (@OperatorID)) AS V ([OperatorID])
+                               CROSS APPLY (SELECT COUNT(*) AS [Days], ISNULL(SUM(IIF(A.[IsStopped] = 1, 1, 0)), 0)
+                                                       AS [Stops],
+                                                   MAX(IIF(A.[StayDate] = @ArrivalDate, A.[MinStay], 0))
+                                                       AS [MinStay],
+                                                   MAX(IIF(A.[StayDate] = @ArrivalDate, A.[ReleaseDays], 0))
+                                                       AS [ReleaseDays],
+                                                   MIN(A.[Allotment] - A.[Sold]) AS [FreeRooms]
+                                            FROM   [contract].[Allotments] AS A WITH (FORCESEEK)
+                                            WHERE  A.[HotelID] = @HotelID
+                                            AND    A.[OperatorID] = V.[OperatorID]
+                                            AND    A.[StayDate] BETWEEN P.[DateFrom] AND P.[DateTo]
+                                            AND    A.[ContractID] = R.[ContractID]
+                                            AND    A.[RoomID] = O.[RoomID]) AS D
+                        WHERE  V.[OperatorID] = @OperatorID
+                        OR     R.[OperatorID] = @OperatorID) AS L;
 END
 GO
 

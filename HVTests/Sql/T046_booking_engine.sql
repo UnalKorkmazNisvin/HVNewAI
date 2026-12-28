@@ -7,6 +7,9 @@
    Kapsam:
      - Kayıt    : fiyat = 112, gece, vergi, kur, misafir, uçuş, geçmiş; aynı voucher ikinci kez açılmaz
      - Kontenjan: genel, operatör ve havuz satırı birlikte düşer; çıkış günü düşmez; son oda bir kez satılır
+     - Genel satır: paylaşılan operatörün satışını engellemez, Sold orada da artar; kontratın sahibinde aranır
+     - Serbest satış: işaretli kontratta sayı aranmaz, stop sale aranır; işaretsiz 0 kontenjan İstek olur
+     - Yaş      : fiyatta yaş geçerlidir; tipi uymayan misafir işaretlenir
      - Aşım     : elle kayıt 422, gerekçeyle geçer; API kaydı İstek olur ve kontenjandan düşmez
      - Değişiklik: neden zorunlu, eski gece bırakılır, fiyatı değişmeyen kayıt aynı fiyatta kalır, eski sürüm 409
      - İptal    : kademeler, elle ceza, kısmi iptal, geri açma; no-show; süresi dolan opsiyon
@@ -203,7 +206,7 @@ BEGIN
     EXECUTE #Shift @BookingID, 5;
     INSERT INTO [contract].[Allotments] ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Allotment],
                                          [ReleaseDays])
-    SELECT R.[HotelID], O.[ID], N.[StayDate], C.[SellID], R.[RoomID], 5, IIF(O.[ID] = 0, 10, 0)
+    SELECT R.[HotelID], O.[ID], N.[StayDate], C.[SellID], R.[RoomID], 5, IIF(O.[ID] = 0, 0, 10)
     FROM   [booking].[BookingRooms] AS R
            INNER JOIN [booking].[BookingRoomNights] AS N ON N.[BookingRoomID] = R.[BookingRoomID]
            CROSS JOIN #Ctx AS C
@@ -534,7 +537,86 @@ EXECUTE #Sold N'The nightly check corrects it', 'A', '20350521', N'2/2/2';
 ROLLBACK TRANSACTION;
 GO
 
-/* ---------- 7) Reddedilenler: hata her şeyi geri aldığı için her biri kendi transaction'ındadır ---------- */
+/* ---------- 7) Genel satır, serbest satış ve yaş (kararlar 28.12.2026) ---------- */
+BEGIN TRANSACTION;
+EXECUTE #Setup;
+DECLARE @B int, @E nvarchar(400), @A nvarchar(400);
+DECLARE @Room nvarchar(200) = N'"rooms":[{{B},"arrivalDate":"2035-05-10","departureDate":"2035-05-12","adult":2}]}';
+DECLARE @Shared nvarchar(400) = CONCAT(N'{{head},', @Room);
+DECLARE @Owner nvarchar(400) = CONCAT(N'{"operatorID":{other},"serviceID":100541,"channelID":10020,', @Room);
+
+UPDATE A SET [Allotment] = 0, [IsStopped] = 1, [MinStay] = 9, [ReleaseDays] = 200
+FROM   [contract].[Allotments] AS A
+       INNER JOIN #Ctx AS C ON C.[HotelID] = A.[HotelID] AND C.[SellID] = A.[ContractID] AND C.[RoomB] = A.[RoomID]
+WHERE  A.[OperatorID] = 0;
+EXECUTE #Save @Shared, @B OUTPUT, @Api = 1, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@E, [Status]) FROM [booking].[Bookings] WHERE [BookingID] = @B;
+EXECUTE #Check N'The whole contract row does not stop a shared operator', N'1', @A;
+EXECUTE #Sold N'The whole contract row counts the room and goes over', 'B', '20350510', N'1/1/1';
+
+UPDATE A SET [IsStopped] = 0, [MinStay] = 0, [ReleaseDays] = 0
+FROM   [contract].[Allotments] AS A
+       INNER JOIN #Ctx AS C ON C.[HotelID] = A.[HotelID] AND C.[SellID] = A.[ContractID] AND C.[RoomB] = A.[RoomID];
+SET @B = NULL;
+EXECUTE #Save @Owner, @B OUTPUT, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@E, [Status]) FROM [booking].[Bookings] WHERE [BookingID] = @B;
+EXECUTE #Check N'The owner of the contract needs the whole contract row', N'2', @A;
+
+UPDATE A SET [Allotment] = 2 FROM [contract].[Allotments] AS A
+       INNER JOIN #Ctx AS C ON C.[HotelID] = A.[HotelID] AND C.[SellID] = A.[ContractID] AND C.[RoomB] = A.[RoomID]
+WHERE  A.[OperatorID] = 0;
+SET @B = NULL;
+EXECUTE #Save @Owner, @B OUTPUT, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@E, [Status]) FROM [booking].[Bookings] WHERE [BookingID] = @B;
+EXECUTE #Check N'The owner sells when both rows have a room', N'1', @A;
+
+UPDATE A SET [Allotment] = 0 FROM [contract].[Allotments] AS A
+       INNER JOIN #Ctx AS C ON C.[HotelID] = A.[HotelID] AND C.[SellID] = A.[ContractID] AND C.[RoomB] = A.[RoomID];
+SET @Shared = REPLACE(REPLACE(@Shared, N'05-10', N'05-20'), N'05-12', N'05-22');
+SET @B = NULL;
+EXECUTE #Save @Shared, @B OUTPUT, @Api = 1, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@E, [Status]) FROM [booking].[Bookings] WHERE [BookingID] = @B;
+EXECUTE #Check N'No allotment is not a free sale: the API booking is a request', N'2', @A;
+
+UPDATE C SET [IsFreeSale] = 1 FROM [contract].[Contracts] AS C INNER JOIN #Ctx AS X ON X.[SellID] = C.[ContractID];
+SET @B = NULL;
+EXECUTE #Save @Shared, @B OUTPUT, @Api = 1, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@E, [Status]) FROM [booking].[Bookings] WHERE [BookingID] = @B;
+EXECUTE #Check N'A free sale contract is sold without allotment', N'1', @A;
+EXECUTE #Sold N'The free sale is counted', 'B', '20350520', N'1/1/1';
+
+UPDATE A SET [IsStopped] = 1 FROM [contract].[Allotments] AS A
+       INNER JOIN #Ctx AS C ON C.[HotelID] = A.[HotelID] AND C.[SellID] = A.[ContractID] AND C.[RoomB] = A.[RoomID]
+WHERE  A.[OperatorID] = C.[OperatorID];
+SET @B = NULL;
+EXECUTE #Save @Shared, @B OUTPUT, @Api = 1, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@E, [Status]) FROM [booking].[Bookings] WHERE [BookingID] = @B;
+EXECUTE #Check N'A stop sale closes the free sale too', N'2', @A;
+
+-- 8 yaşındaki "yetişkin" çocuk, 20 yaşındaki "çocuk" yetişkin fiyatı alır; tip olduğu gibi kalır.
+SET @B = NULL;
+EXECUTE #Save N'{{head},"guests":[{"guestType":1,"age":40},{"guestType":2,"age":20},{"guestType":1,"age":8}],
+    "rooms":[{{A},"arrivalDate":"2035-05-10","departureDate":"2035-05-11"}]}', @B OUTPUT, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@E, R.[Adult], N'+', R.[Child], N' ',
+                   (SELECT SUM(N.[SellingAmount]) FROM [booking].[BookingRoomNights] AS N
+                    WHERE N.[BookingRoomID] = R.[BookingRoomID]), N' ',
+                   (SELECT STRING_AGG(CONCAT(T.[GuestType], T.[PricedType], T.[IsDifferent]), ' ')
+                               WITHIN GROUP (ORDER BY T.[GuestNo])
+                    FROM   [booking].[RoomGuestTypes](R.[BookingRoomID]) AS T))
+FROM   [booking].[BookingRooms] AS R WHERE R.[BookingID] = @B;
+EXECUTE #Check N'The age decides the price and the wrong types are marked', N'2+1 150.00 110 211 121', @A;
+
+DECLARE @V bigint = (SELECT CONVERT(bigint, [Version]) FROM [booking].[Bookings] WHERE [BookingID] = @B);
+EXECUTE #Save N'{"guests":[{"guestNo":1,"guestType":1,"age":40},{"guestNo":2,"guestType":1,"age":20},
+    {"guestNo":3,"guestType":2,"age":8}]}', @B, @V, @Error = @E OUTPUT;
+SELECT @A = CONCAT(@E, COUNT(*), N' ', SUM(CONVERT(int, T.[IsDifferent])))
+FROM   [booking].[BookingRooms] AS R CROSS APPLY [booking].[RoomGuestTypes](R.[BookingRoomID]) AS T
+WHERE  R.[BookingID] = @B;
+EXECUTE #Check N'Correcting the types needs no reason and no new price', N'3 0', @A;
+ROLLBACK TRANSACTION;
+GO
+
+/* ---------- 8) Reddedilenler: hata her şeyi geri aldığı için her biri kendi transaction'ındadır ---------- */
 DECLARE @Refused TABLE ([No] int IDENTITY(1, 1) PRIMARY KEY, [Test] nvarchar(200), [Document] nvarchar(1000),
         [Kind] int,
                         [Expected] nvarchar(200));
@@ -644,7 +726,7 @@ FROM   @Results
 ORDER BY [TestNo];
 
 SET @Failed = (SELECT COUNT(*) FROM @Results WHERE [Expected] <> [Actual]);
-IF @Failed > 0 OR @Count <> 72
+IF @Failed > 0 OR @Count <> 82
     RAISERROR(N'T046: %d of %d tests failed.', 16, 1, @Failed, @Count);
 ELSE
     PRINT CONCAT(N'T046: all ', @Count, N' tests passed.');

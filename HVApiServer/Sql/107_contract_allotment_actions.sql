@@ -64,7 +64,8 @@ RETURN
 GO
 
 /* Kontratın kendi satırı olan operatörleri, oda başına: paylaşımdakiler ve kontratın kendi operatörü. Satış denetimi
-   kontratın satırıyla birlikte operatörün satırını da arar; eski sistemde operatör kendi kontratının paylaşımındadır.
+   operatörün satırını, operatör kontratın sahibiyse kontratın satırını da arar (112); eski sistemde operatör kendi
+   kontratının paylaşımındadır.
    Kendi şirketlerimizin (21926) kontratında bu satır yoktur; eskiden gelmiş satırı varsa korunur. [Allotment] boşsa
    sayılar odanınkidir. */
 CREATE OR ALTER FUNCTION [contract].[AllotmentOperators]

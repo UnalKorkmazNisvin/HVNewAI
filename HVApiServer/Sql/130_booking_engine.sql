@@ -12,16 +12,22 @@
    [booking].[FillBookingRates]   kuru boş kalmış tutarları doldurur (servis görevi; bültenler okunduktan sonra)
    [booking].[CompareAllotments]  Sold ile rezervasyonları karşılaştırır (gece denetimi); @Apply = 1 düzeltir
    İç yordam ve fonksiyonlar: RequireBookingAccess, LockBookingHotels, MoveAllotments, PriceBookingRooms, ArrivalLimits,
-                             RoomPenalties, StayAge
+                             RoomPenalties, StayAge, RoomGuestTypes
 
    Yetki    : @UserId ile 10294 formunda Create / Update; kontenjan aşımı Supervisor ister. @ApiKeyID doluysa (operatör
               anahtarı, 114) form yetkisi aranmaz; anahtar yalnızca kendi operatörünün kaydına erişir.
    Müşteri  : companyID yalnızca ServiceID 100546'da (Pas Transfer) ve zorunludur; diğerlerinde operatorID zorunludur.
    Fiyat    : [contract].[FillStayOffers] (112), yani arama ve fiyat sorgusuyla aynı hesap. Oda, pansiyon, tarih, kişi
               ya da satış tarihi değişmedikçe fiyat yeniden hesaplanmaz.
+   Yaş      : misafirin yaşı biliniyorsa fiyatta yaşı geçerlidir, yazılan tip (guestType) değil; yetişkin ile çocuğu
+              kontratın yaş sınırı ayırır. Tip olduğu gibi saklanır; uyuşmuyorsa odada GuestTypeDiffers uyarısı döner
+              (karar 28.12.2026). Yaşı bilinmeyen misafirde tip geçerlidir.
    Kontenjan: Kesin ve opsiyon düşer; istek, test ve iptal düşmez. Sold, denetimle aynı UPDATE'te artar:
-              kontratın genel satırı ile operatörün satırı ikisi de izin vermelidir. Aynı havuzdaki operatörlerin
-              satırları da artar (107), denetimleri aranmaz. Yalnızca konaklanan geceler sayılır.
+              operatörün satırı izin vermelidir. Kontratın genel satırı ve aynı havuzdaki operatörlerin satırları (107)
+              da artar, ama satışı engellemez: genel satırda Sold kontenjanı aşabilir. Satan operatör kontratın
+              sahibiyse genel satır da izin vermelidir. Serbest satış kontratında (Contracts.IsFreeSale) sayı
+              aranmaz, stop sale aranır; işaretsiz kontratta 0 kontenjan "yer yok" demektir (karar 28.12.2026).
+              Yalnızca konaklanan geceler sayılır.
               Yetmezse: başka kanaldan gelen yeni kayıt İstek olur; elle kayıt ve her değişiklik 422 ile reddedilir.
               Elle kayıtta overrideReason yazan yetkili aşabilir (BookingChanges: Overbooked). İstekten kesine dönen ve
               geri açılan odada giriş gününün release ve minimum konaklama kuralı da aranır.
@@ -57,6 +63,38 @@ RETURN
                DATEDIFF(YEAR, @BirthDate, @ArrivalDate)
                - IIF(DATEADD(YEAR, DATEDIFF(YEAR, @BirthDate, @ArrivalDate), @BirthDate) > @ArrivalDate, 1, 0))
                AS [Age];
+GO
+
+/* Odanın misafirleri: yazılan tip ve fiyattaki yeri ([PricedType] 1 yetişkin, 2 çocuk, 3 bebek). Yetişkin, çocuk ve
+   bebek sayısını kontratın yaş sınırları belirlemiştir (112); en büyükler yetişkin, en küçükler bebektir. Yaşları
+   bilinmeyen (eskiden gelen) ya da misafirleri eksik oda satır döndürmez. İç fonksiyon. */
+CREATE OR ALTER FUNCTION [booking].[RoomGuestTypes]
+(
+    @BookingRoomID int
+)
+RETURNS TABLE
+AS
+RETURN
+    SELECT X.[GuestNo], X.[GuestType], X.[Age], P.[PricedType],
+           CONVERT(bit, IIF(X.[GuestType] = 1 AND P.[PricedType] <> 1
+                            OR X.[GuestType] <> 1 AND P.[PricedType] = 1
+                            OR X.[GuestType] = 3 AND P.[PricedType] = 2 AND X.[Age] >= 2, 1, 0)) AS [IsDifferent]
+    FROM  (SELECT G.[GuestNo], G.[GuestType], A.[Age], R.[Adult], R.[Child], R.[Infant],
+                  -- Yaşı bilinmeyen misafir ancak yetişkin olabilir.
+                  ROW_NUMBER() OVER (ORDER BY IIF(A.[Age] IS NULL, 0, 1), A.[Age] DESC, G.[GuestNo]) AS [No],
+                  COUNT(*) OVER () AS [Guests]
+           FROM   [booking].[BookingRooms] AS R
+                  INNER JOIN [booking].[BookingRoomGuests] AS L
+                          ON L.[BookingRoomID] = R.[BookingRoomID]
+                  INNER JOIN [booking].[BookingGuests] AS G
+                          ON  G.[BookingGuestID] = L.[BookingGuestID]
+                          AND G.[Active] = 1
+                  CROSS APPLY [booking].[StayAge](G.[BirthDate], G.[Age], R.[ArrivalDate]) AS A
+           WHERE  R.[BookingRoomID] = @BookingRoomID
+           AND    R.[ChildAges] IS NOT NULL) AS X
+           CROSS APPLY (SELECT CASE WHEN X.[No] <= X.[Adult] THEN 1 WHEN X.[No] <= X.[Adult] + X.[Child] THEN 2
+                                    ELSE 3 END AS [PricedType]) AS P
+    WHERE  X.[Guests] = X.[Adult] + X.[Child] + X.[Infant];
 GO
 
 /* Odanın iptal cezası. Kademeler gecenin kontratındandır (ContractCancellations): ilk satır girişe DaysBefore gün ya da
@@ -180,7 +218,8 @@ BEGIN
         [ContractID] int      NOT NULL,
         [RoomID]     int      NOT NULL,
         [Rooms]      smallint NOT NULL,
-        [IsRequired] bit      NOT NULL,   -- genel satır ve satan operatörün satırı; havuzdakiler değil
+        [IsRequired] bit      NOT NULL,   -- satan operatörün satırı; kontratın sahibiyse genel satır da
+        [IsFreeSale] bit      NOT NULL,   -- kontenjan sayısı aranmaz
         PRIMARY KEY CLUSTERED ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID])
     );
 
@@ -196,10 +235,14 @@ BEGIN
     AND    P.[PoolOperatorID] = S.[PoolOperatorID]
     AND    P.[OperatorID] <> N.[OperatorID];
 
-    INSERT INTO #AllotmentCells ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Rooms], [IsRequired])
-    SELECT N.[HotelID], O.[OperatorID], N.[StayDate], N.[ContractID], N.[RoomID], SUM(N.[Rooms]), MAX(O.[IsRequired])
+    INSERT INTO #AllotmentCells ([HotelID], [OperatorID], [StayDate], [ContractID], [RoomID], [Rooms], [IsRequired],
+                                 [IsFreeSale])
+    SELECT N.[HotelID], O.[OperatorID], N.[StayDate], N.[ContractID], N.[RoomID], SUM(N.[Rooms]), MAX(O.[IsRequired]),
+           MAX(C.[IsFreeSale])
     FROM   #AllotmentNights AS N
-           CROSS APPLY (SELECT 0 AS [OperatorID], 1 AS [IsRequired]
+           INNER JOIN [contract].[Contracts] AS C
+                   ON C.[ContractID] = N.[ContractID]
+           CROSS APPLY (SELECT 0 AS [OperatorID], IIF(C.[OperatorID] = N.[OperatorID], 1, 0) AS [IsRequired]
                         UNION ALL
                         SELECT N.[OperatorID], 1
                         UNION ALL
@@ -223,7 +266,7 @@ BEGIN
     WHERE  @Direction < 0
     OR     @Force = 1
     OR     C.[IsRequired] = 0
-    OR     (A.[IsStopped] = 0 AND A.[Sold] + C.[Rooms] <= A.[Allotment])
+    OR     (A.[IsStopped] = 0 AND (C.[IsFreeSale] = 1 OR A.[Sold] + C.[Rooms] <= A.[Allotment]))
     OPTION (FORCE ORDER, MAXDOP 1);
 
     SET @IsDone = IIF(@Direction < 0 OR @Force = 1
@@ -467,8 +510,8 @@ BEGIN
 END
 GO
 
-/* Giriş gününün kuralları: kontratın genel satırı ile operatörün satırından büyük olanı (112 ile aynı). Kesine dönen ve
-   geri açılan odada kullanılır; release bugüne göre bakılır, çünkü oda otelden bugün istenir. İç fonksiyon. */
+/* Giriş gününün kuralları: operatörün satırı; kontratın sahibiyse genel satırla büyük olanı (112 ile aynı). Kesine
+   dönen ve geri açılan odada kullanılır; release bugüne göre bakılır, çünkü oda otelden bugün istenir. İç fonksiyon. */
 CREATE OR ALTER FUNCTION [booking].[ArrivalLimits]
 (
     @HotelID     int,
@@ -483,7 +526,11 @@ RETURN
     SELECT ISNULL(MAX(A.[MinStay]), 0) AS [MinStay], ISNULL(MAX(A.[ReleaseDays]), 0) AS [ReleaseDays]
     FROM   [contract].[Allotments] AS A
     WHERE  A.[HotelID] = @HotelID
-    AND    A.[OperatorID] IN (0, @OperatorID)
+    AND   (A.[OperatorID] = @OperatorID
+           OR A.[OperatorID] = 0
+              AND EXISTS (SELECT 1 FROM [contract].[Contracts] AS C
+                          WHERE  C.[ContractID] = @ContractID
+                          AND    C.[OperatorID] = @OperatorID))
     AND    A.[StayDate] = @ArrivalDate
     AND    A.[ContractID] = @ContractID
     AND    A.[RoomID] = @RoomID;
@@ -1069,16 +1116,20 @@ BEGIN
                    [AdultAges] = ISNULL(S.[AdultAges], ''),
                    [ChildAges] = IIF(S.[Unknown] > 0, NULL, ISNULL(S.[ChildAges], ''))
             FROM   #SaveRooms AS R
-                   CROSS APPLY (SELECT COUNT(*) AS [Guests], SUM(IIF(G.[GuestType] = 1, 1, 0)) AS [Adult],
-                                       SUM(IIF(G.[GuestType] > 1 AND A.[Age] IS NULL, 1, 0)) AS [Unknown],
-                                       STRING_AGG(IIF(G.[GuestType] = 1, CONVERT(varchar(3), A.[Age]), NULL), ',')
+                   -- Yaşı bilinen misafirde yaş geçerlidir; çocuk ile yetişkini kontratın sınırı ayırır (112).
+                   CROSS APPLY (SELECT COUNT(*) AS [Guests], SUM(T.[IsAdult]) AS [Adult],
+                                       SUM(IIF(T.[IsAdult] = 0 AND A.[Age] IS NULL, 1, 0)) AS [Unknown],
+                                       STRING_AGG(IIF(T.[IsAdult] = 1, CONVERT(varchar(3), A.[Age]), NULL), ',')
                                            WITHIN GROUP (ORDER BY A.[Age] DESC) AS [AdultAges],
-                                       STRING_AGG(IIF(G.[GuestType] > 1, CONVERT(varchar(3), A.[Age]), NULL), ',')
+                                       STRING_AGG(IIF(T.[IsAdult] = 0, CONVERT(varchar(3), A.[Age]), NULL), ',')
                                            WITHIN GROUP (ORDER BY A.[Age] DESC) AS [ChildAges]
                                 FROM   #SaveRoomGuests AS L
                                        INNER JOIN #SaveGuests AS G
                                                ON G.[GuestNo] = L.[GuestNo]
                                        CROSS APPLY [booking].[StayAge](G.[BirthDate], G.[Age], R.[ArrivalDate]) AS A
+                                       CROSS APPLY (SELECT IIF(A.[Age] >= 18
+                                                               OR A.[Age] IS NULL AND G.[GuestType] = 1, 1, 0)
+                                                               AS [IsAdult]) AS T
                                 WHERE  L.[RowNo] = R.[RowNo]) AS S
             WHERE  S.[Guests] > 0;
 
@@ -1711,7 +1762,9 @@ BEGIN
                              IIF(A.[OperatorAmount] <> A.[SellingAmount]
                                  OR A.[OperatorCurrencyID] <> A.[SellingCurrencyID], 'OperatorPriceDiffers', NULL),
                              IIF(@ApiKeyID IS NULL AND R.[SoldDate] <= @ReadyTo AND A.[NoRates] > 0, 'NoExchangeRate',
-                                 NULL))
+                                 NULL),
+                             IIF(EXISTS (SELECT 1 FROM [booking].[RoomGuestTypes](R.[BookingRoomID]) AS T
+                                         WHERE T.[IsDifferent] = 1), 'GuestTypeDiffers', NULL))
                        AS [Warnings]
             FROM   [booking].[BookingRooms] AS R
                    LEFT JOIN #SaveRooms AS S

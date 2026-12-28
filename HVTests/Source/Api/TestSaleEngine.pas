@@ -53,6 +53,10 @@ type
     [Test]
     procedure Search_ChecksDaysOfBothContracts;
     [Test]
+    procedure Search_IgnoresWholeRowForSharedOperator;
+    [Test]
+    procedure Search_SellsFreeSaleWithoutAllotment;
+    [Test]
     procedure Store_KeepsDaysOfReplacedContract;
     [Test]
     procedure Json_ReadsRequest;
@@ -430,6 +434,51 @@ begin
   LNext.Days[0].Values[2] := PackDay(4, 7, 2, True);
   Search([LFirst, LNext]);
   Assert.AreEqual(C_SaleStopped, FOffers[0].State);
+end;
+
+/// Genel satır yalnızca kontratın sahibi satarken aranır.
+procedure TSaleEngineTests.Search_IgnoresWholeRowForSharedOperator;
+var
+  LContract: TSaleContract;
+begin
+  FQuery.AllStates := True;
+  LContract := BuildContract;
+  LContract.Days[0].Values[1] := PackDay(0, 7, 2, False);
+  Search(LContract);
+  Assert.AreEqual(C_SaleFull, FOffers[0].State, 'owner');
+  FOffers.Clear;
+  LContract := BuildContract;
+  LContract.OperatorID := 99;
+  LContract.ShareOperators := [C_OPERATOR];
+  LContract.OpenRooms := [PairKey(C_ROOM, C_OPERATOR)];
+  LContract.Days[0].Values[1] := PackDay(0, 99, 9, True);
+  Search(LContract);
+  Assert.AreEqual(C_SaleSellable, FOffers[0].State, 'shared operator');
+end;
+
+/// 0 kontenjan yalnızca işaretli kontratta sınırsızdır; stop sale orada da geçerlidir.
+procedure TSaleEngineTests.Search_SellsFreeSaleWithoutAllotment;
+var
+  LContract: TSaleContract;
+begin
+  FQuery.AllStates := True;
+  LContract := BuildContract;
+  LContract.Days[1].Values[1] := PackDay(0, 7, 2, False);
+  Search(LContract);
+  Assert.AreEqual(C_SaleFull, FOffers[0].State, 'not marked');
+  FOffers.Clear;
+  LContract := BuildContract;
+  LContract.IsFreeSale := True;
+  LContract.Days[1].Values[1] := PackDay(0, 7, 2, False);
+  Search(LContract);
+  Assert.AreEqual(C_SaleSellable, FOffers[0].State, 'free sale');
+  Assert.AreEqual(C_SaleFreeRooms, FOffers[0].FreeRooms);
+  FOffers.Clear;
+  LContract := BuildContract;
+  LContract.IsFreeSale := True;
+  LContract.Days[1].Values[1] := PackDay(0, 7, 2, True);
+  Search(LContract);
+  Assert.AreEqual(C_SaleStopped, FOffers[0].State, 'stop sale');
 end;
 
 procedure TSaleEngineTests.Store_KeepsDaysOfReplacedContract;

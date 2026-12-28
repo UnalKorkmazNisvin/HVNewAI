@@ -2239,7 +2239,8 @@ begin
     TContractField.Create(TLocalizer.Text('Contracts.SignedBy', 'Signed By'), TJsonHelper.Str(ARecord, 'SignedBy')),
     TContractField.Create(TLocalizer.Text('Contracts.HotelSignedBy', 'Signed for the Hotel By'), LHotelSigner),
     Field(C_CAP_EXPORTABLE, 'Exportable', FlagText(ARecord, 'IsExporting')),
-    TContractField.Create(TLocalizer.Text('Contracts.Shareable', 'Shareable'), FlagText(ARecord, 'IsShareable'))];
+    TContractField.Create(TLocalizer.Text('Contracts.Shareable', 'Shareable'), FlagText(ARecord, 'IsShareable')),
+    TContractField.Create(TLocalizer.Text('Contracts.TypeFreeSale', 'Free Sale'), FlagText(ARecord, 'IsFreeSale'))];
 
   LRight := [
     Choice(C_CAP_PAYMENT, 'Payment', C_KIND_PAYMENT),

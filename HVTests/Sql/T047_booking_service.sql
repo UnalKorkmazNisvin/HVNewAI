@@ -225,6 +225,16 @@ SET @X = CONCAT(JSON_VALUE(@D, '$.rowVersion'), N'/', IIF(JSON_QUERY(@D, '$.gues
 SET @D = CONCAT((SELECT [Version] FROM #Ctx), N'/no guests');
 EXECUTE #Check N'Card: version of the booking; guests cannot be saved back', @D, @X;
 
+-- Yaşları bilinen odada, çocuk yazılan ama yetişkin fiyatı alan misafir işaretlenir.
+UPDATE R SET [AdultAges] = '45', [ChildAges] = '' FROM [booking].[BookingRooms] AS R
+       INNER JOIN #Ctx AS C ON C.[RoomB] = R.[BookingRoomID];
+UPDATE [booking].[BookingGuests] SET [GuestType] = 2 WHERE [BookingID] = @B;
+DELETE FROM #Doc;
+INSERT INTO #Doc EXECUTE [booking].[GetBooking] @BookingID = @B, @UserId = @S;
+SET @D = (SELECT [Document] FROM #Doc);
+SET @X = CONCAT(JSON_QUERY(@D, '$.rooms[0].guestTypeDiffers'), JSON_QUERY(@D, '$.rooms[1].guestTypeDiffers'));
+EXECUTE #Check N'Card: a guest whose type does not match the age is marked', N'[][2]', @X;
+
 DELETE FROM #Doc;
 INSERT INTO #Doc EXECUTE [booking].[GetBooking] @BookingID = @B, @ApiKeyID = @K;
 SET @D = (SELECT [Document] FROM #Doc);
@@ -358,7 +368,7 @@ FROM   @Results
 ORDER BY [TestNo];
 
 SET @Failed = (SELECT COUNT(*) FROM @Results WHERE [Expected] <> [Actual]);
-IF @Failed > 0 OR @Count <> 49
+IF @Failed > 0 OR @Count <> 50
     RAISERROR(N'T047: %d of %d tests failed.', 16, 1, @Failed, @Count);
 ELSE
     PRINT CONCAT(N'T047: all ', @Count, N' tests passed.');

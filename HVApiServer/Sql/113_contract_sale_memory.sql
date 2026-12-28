@@ -89,7 +89,7 @@ BEGIN
 
         SELECT C.[ContractID], C.[HotelID], C.[OperatorID], C.[UsageID], ISNULL(C.[BuyingContractID], 0)
                    AS [BuyingContractID], C.[BoardID], C.[CurrencyID], C.[ChildrenID],
-               CONVERT(int, C.[InfantAge] * 1000) AS [InfantAge]
+               CONVERT(int, C.[InfantAge] * 1000) AS [InfantAge], CONVERT(int, C.[IsFreeSale]) AS [IsFreeSale]
         FROM   [contract].[Contracts] AS C
                INNER JOIN #Contracts AS X
                        ON X.[ContractID] = C.[ContractID]

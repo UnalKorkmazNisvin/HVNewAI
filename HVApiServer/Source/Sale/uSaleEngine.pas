@@ -19,6 +19,9 @@ const
   C_SaleFull = 8;
   C_SaleNoBoard = 9;
 
+  /// Serbest satış kontratında dönen kalan oda (Sql\112)
+  C_SaleFreeRooms = 999;
+
   /// Kontratın konaklamadaki yeri: bütün konaklama, yalnızca başı, yalnızca sonu
   C_PartWhole = 0;
   C_PartBegin = 1;
@@ -144,6 +147,8 @@ type
     CurrencyID: Integer;
     ChildrenID: Integer;
     InfantAge: Integer;
+    /// Kontenjan sayısı aranmaz; stop sale, release ve minimum konaklama aranır.
+    IsFreeSale: Boolean;
     /// Küçükten büyüğe
     ShareOperators: TArray<Integer>;
     Countries: TArray<Integer>;
@@ -527,6 +532,7 @@ begin
   Result.CurrencyID := CurrencyID;
   Result.ChildrenID := ChildrenID;
   Result.InfantAge := InfantAge;
+  Result.IsFreeSale := IsFreeSale;
   Result.ShareOperators := ShareOperators;
   Result.Countries := Countries;
   Result.OpenRooms := OpenRooms;
@@ -1295,19 +1301,21 @@ begin
   Result.ChildAges := Copy(LAges, 0, Result.Child);
 end;
 
-/// Genel satır ile operatörün satırı ayrı ayrı izin vermelidir. Çıkış günü aranmaz; minimum konaklama ve release giriş
-/// gününden okunur.
+/// Operatörün satırı, operatör kontratın sahibiyse genel satır da izin vermelidir (Sql\112). Çıkış günü aranmaz;
+/// minimum konaklama ve release giriş gününden okunur.
 class procedure TSaleEngine.ReadDays(const AQuery: TSaleQuery; AContract: TSaleContract; ARoomID, AFirstNight,
   ALastNight: Integer; var ACheck: TDayCheck);
 var
   LDays: ^TSaleDays;
+  LFreeRooms: Integer;
   LIndex: Integer;
   LNight: Integer;
   LPosition: Integer;
   LShare: Integer;
   LValue: Cardinal;
 begin
-  for LShare := 0 to 1 do
+  // 0: genel satır, 1: operatörün satırı
+  for LShare := Ord(AContract.OperatorID <> AQuery.OperatorID) to 1 do
   begin
     LIndex := AContract.FindDays(ARoomID, LShare * AQuery.OperatorID);
     if LIndex < 0 then
@@ -1325,7 +1333,10 @@ begin
           Inc(ACheck.Missing)
         else
         begin
-          ACheck.FreeRooms := Min(ACheck.FreeRooms, Integer(LValue and $FFFF) - 32768);
+          LFreeRooms := C_SaleFreeRooms;
+          if not AContract.IsFreeSale then
+            LFreeRooms := Integer(LValue and $FFFF) - 32768;
+          ACheck.FreeRooms := Min(ACheck.FreeRooms, LFreeRooms);
           ACheck.IsStopped := ACheck.IsStopped or (LValue and $80000000 <> 0);
           if LNight = 0 then
           begin

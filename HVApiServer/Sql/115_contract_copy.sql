@@ -558,14 +558,15 @@ BEGIN
                ([ContractID], [CompanyID], [HotelID], [OperatorID], [SeasonID], [BoardID], [CurrencyID], [UsageID],
                 [MarketID], [BuyingContractID], [ApplicationID], [PricingID], [DurationID], [ChildrenID], [PaymentID],
                 [PaymentDayID], [PaymentDay], [InfantAge], [MinRooms], [MinStay], [IsDirectPayment], [IsExporting],
-                [IsShareable], [IsSharing], [SignedBy], [HotelSignedBy], [HotelSignedByEx], [ReferenceID], [CreatedBy],
-                [CreatedTerminal])
+                [IsShareable], [IsSharing], [IsFreeSale], [SignedBy], [HotelSignedBy], [HotelSignedByEx],
+                [ReferenceID], [CreatedBy], [CreatedTerminal])
         SELECT @ContractID, C.[CompanyID], C.[HotelID], @OperatorID, @SeasonID, ISNULL(@BoardID, C.[BoardID]),
                ISNULL(@CurrencyID, C.[CurrencyID]), @UsageID, ISNULL(@MarketID, C.[MarketID]),
                NULLIF(@BuyingContractID, 0), C.[ApplicationID], C.[PricingID], C.[DurationID], C.[ChildrenID],
                C.[PaymentID], C.[PaymentDayID], C.[PaymentDay], ISNULL(@InfantAge, C.[InfantAge]), C.[MinRooms],
-               C.[MinStay], C.[IsDirectPayment], C.[IsExporting], C.[IsShareable], C.[IsSharing], C.[SignedBy],
-               C.[HotelSignedBy], C.[HotelSignedByEx], C.[ContractID], @UserId, @UserTerminal
+               C.[MinStay], C.[IsDirectPayment], C.[IsExporting], C.[IsShareable], C.[IsSharing],
+               C.[IsFreeSale], C.[SignedBy], C.[HotelSignedBy], C.[HotelSignedByEx], C.[ContractID], @UserId,
+               @UserTerminal
         FROM   [contract].[Contracts] AS C
         WHERE  C.[ContractID] = @SourceContractID;
 

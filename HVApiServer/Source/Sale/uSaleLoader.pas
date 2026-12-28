@@ -171,6 +171,7 @@ begin
     LContract.CurrencyID := Value(6);
     LContract.ChildrenID := Value(7);
     LContract.InfantAge := Value(8);
+    LContract.IsFreeSale := Value(9) = 1;
   end;
 end;
 

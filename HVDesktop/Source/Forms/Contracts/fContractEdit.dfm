@@ -168,6 +168,15 @@ object frmContractEdit: TfrmContractEdit
         TabOrder = 3
         OnClick = clbCountriesClickCheck
       end
+      object chkFreeSale: TCheckBox
+        Left = 828
+        Top = 5
+        Width = 180
+        Height = 21
+        Caption = 'Free Sale'
+        TabOrder = 4
+        OnClick = clbCountriesClickCheck
+      end
     end
     object pnlTerms: TPanel
       Left = 0

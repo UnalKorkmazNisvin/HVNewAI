@@ -22,6 +22,8 @@
              - Dönemler ve odalar 096'dadır: yeni revizyon seçilen (yoksa bir önceki) revizyonun dönem, oda ve
                fiyatlarıyla başlar; fiyatlar yüzdeyle değişebilir (115). Silineni geri alma 116'dadır. Revizyonun
                tarihi değişince dönemler yeni tarihlere uyar; paylaşım değişince odaların operatörleri güncellenir.
+             - Serbest satış ([IsFreeSale]) kontratta kontenjan sayısı satışı sınırlamaz; stop sale, release ve minimum
+               konaklama geçerli kalır, satılan oda sayılır. İşaretsiz kontratta 0 kontenjan "yer yok" demektir.
    Kayıt   : kontrat girişi 5. aşamaya kadar eski sistemdedir (karar 25.12.2026). [system].[SystemParameters]
              'ContractEntryOpen' = 0 iken Crud yordamları 422 döner; 1 olunca aktarım (094) çalışmaz.
    Yetki   : [contract].[RequireContractsGrant]; yazma 10240, okumada 10239 ve 10241 - 10245 de yeter.
@@ -74,6 +76,7 @@ IF OBJECT_ID(N'[contract].[Contracts]', N'U') IS NULL
         [IsExporting]      tinyint        NOT NULL DEFAULT ((1)),
         [IsShareable]      tinyint        NOT NULL DEFAULT ((0)),
         [IsSharing]        tinyint        NOT NULL DEFAULT ((0)),
+        [IsFreeSale]       tinyint        NOT NULL DEFAULT ((0)),   -- 1: kontenjan sayısı satışı sınırlamaz
         [SignedBy]         nvarchar(80)   NOT NULL DEFAULT (N''),
         [HotelSignedBy]    nvarchar(80)   NOT NULL DEFAULT (N''),
         [HotelSignedByEx]  nvarchar(80)   NOT NULL DEFAULT (N''),
@@ -113,6 +116,7 @@ IF OBJECT_ID(N'[contract].[Contracts]', N'U') IS NULL
             CHECK ([PaymentDay] >= 0 AND [InfantAge] BETWEEN 0 AND 18 AND [MinRooms] >= 0 AND [MinStay] >= 0),
         CONSTRAINT [CK_contract_Contracts_Flags]
             CHECK ([IsDirectPayment] <= 1 AND [IsExporting] <= 1 AND [IsShareable] <= 1 AND [IsSharing] <= 1),
+        CONSTRAINT [CK_contract_Contracts_FreeSale] CHECK ([IsFreeSale] <= 1),
         INDEX [IX_contract_Contracts_Hotel] ([HotelID], [Active], [UsageID], [CurrencyID]) INCLUDE ([OperatorID]),
         INDEX [IX_contract_Contracts_Season] ([SeasonID], [Active]) INCLUDE ([HotelID], [OperatorID], [UsageID]),
         INDEX [IX_contract_Contracts_Operator] ([OperatorID], [Active], [SeasonID]),
@@ -120,6 +124,13 @@ IF OBJECT_ID(N'[contract].[Contracts]', N'U') IS NULL
         PERIOD FOR SYSTEM_TIME ([ValidFrom], [ValidTo])
     )
     WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = [contract].[ContractsHistory]));
+GO
+
+-- Serbest satış işareti 28.12.2026'da eklendi; geçmiş tablosuna da kendiliğinden eklenir.
+IF COL_LENGTH(N'[contract].[Contracts]', N'IsFreeSale') IS NULL
+    ALTER TABLE [contract].[Contracts]
+        ADD [IsFreeSale] tinyint NOT NULL DEFAULT ((0))
+            CONSTRAINT [CK_contract_Contracts_FreeSale] CHECK ([IsFreeSale] <= 1);
 GO
 
 IF OBJECT_ID(N'[contract].[ContractRevisions]', N'U') IS NULL
@@ -806,8 +817,9 @@ BEGIN
            C.[CurrencyID], C.[UsageID], C.[MarketID], ISNULL(C.[BuyingContractID], 0) AS [BuyingContractID],
            C.[ApplicationID], C.[PricingID], C.[DurationID], C.[ChildrenID], C.[PaymentID], C.[PaymentDayID],
            C.[PaymentDay], C.[InfantAge], C.[MinRooms], C.[MinStay], C.[IsDirectPayment], C.[IsExporting],
-           C.[IsShareable], C.[IsSharing], C.[SignedBy], C.[HotelSignedBy], C.[HotelSignedByEx], C.[TruvaID],
-           C.[ReferenceID], ISNULL(M.[CountryIDs], '') AS [CountryIDs], ISNULL(M.[Countries], N'') AS [Countries],
+           C.[IsShareable], C.[IsSharing], C.[IsFreeSale], C.[SignedBy], C.[HotelSignedBy], C.[HotelSignedByEx],
+           C.[TruvaID], C.[ReferenceID],
+           ISNULL(M.[CountryIDs], '') AS [CountryIDs], ISNULL(M.[Countries], N'') AS [Countries],
            (SELECT COUNT(*) FROM [common].[Rooms] AS X
             WHERE X.[HotelID] = C.[HotelID] AND X.[Active] = 1 AND X.[Status] = 1 AND X.[Order] <> 99) AS [RoomCount],
            ISNULL(H.[TotalRooms], 0) AS [TotalRooms],
@@ -1069,6 +1081,7 @@ CREATE OR ALTER PROCEDURE [contract].[CrudContracts]
     @IsExporting      tinyint        = NULL,
     @IsShareable      tinyint        = NULL,
     @IsSharing        tinyint        = NULL,
+    @IsFreeSale       tinyint        = NULL,
     @SignedBy         nvarchar(80)   = NULL,
     @HotelSignedBy    nvarchar(80)   = NULL,
     @HotelSignedByEx  nvarchar(80)   = NULL,
@@ -1165,6 +1178,7 @@ BEGIN
 
         IF @PaymentDay < 0 OR @MinRooms < 0 OR @MinStay < 0 OR @InfantAge NOT BETWEEN 0 AND 18
            OR @IsDirectPayment > 1 OR @IsExporting > 1 OR @IsShareable > 1 OR @IsSharing > 1
+           OR @IsFreeSale > 1
             EXECUTE [system].[RaiseError] 400, 0, N'One of the values is too long or out of range.';
 
         IF EXISTS (SELECT 1 FROM STRING_SPLIT(ISNULL(@CountryIDs, ''), ',') AS S
@@ -1206,14 +1220,14 @@ BEGIN
                    ([ContractID], [CompanyID], [HotelID], [OperatorID], [SeasonID], [BoardID], [CurrencyID], [UsageID],
                     [MarketID], [BuyingContractID], [ApplicationID], [PricingID], [DurationID], [ChildrenID],
                     [PaymentID], [PaymentDayID], [PaymentDay], [InfantAge], [MinRooms], [MinStay], [IsDirectPayment],
-                    [IsExporting], [IsShareable], [IsSharing], [SignedBy], [HotelSignedBy], [HotelSignedByEx],
-                    [CreatedBy], [CreatedTerminal])
+                    [IsExporting], [IsShareable], [IsSharing], [IsFreeSale], [SignedBy], [HotelSignedBy],
+                    [HotelSignedByEx], [CreatedBy], [CreatedTerminal])
             VALUES (@ContractID, @CompanyID, @HotelID, @OperatorID, @SeasonID, @BoardID, @CurrencyID, @UsageID,
                     @MarketID, NULLIF(@BuyingContractID, 0), ISNULL(@ApplicationID, 14129), ISNULL(@PricingID, 13950),
                     ISNULL(@DurationID, 14170), ISNULL(@ChildrenID, 21922), ISNULL(@PaymentID, 13914),
                     ISNULL(@PaymentDayID, 13919), ISNULL(@PaymentDay, 0), ISNULL(@InfantAge, 0), ISNULL(@MinRooms, 0),
                     ISNULL(@MinStay, 0), ISNULL(@IsDirectPayment, 0), ISNULL(@IsExporting, 1), ISNULL(@IsShareable, 0),
-                    ISNULL(@IsSharing, 0), ISNULL(@SignedBy, N''), ISNULL(@HotelSignedBy, N''),
+                    ISNULL(@IsSharing, 0), ISNULL(@IsFreeSale, 0), ISNULL(@SignedBy, N''), ISNULL(@HotelSignedBy, N''),
                     ISNULL(@HotelSignedByEx, N''), @UserId, @UserTerminal);
 
             INSERT INTO [contract].[ContractRevisions]
@@ -1328,6 +1342,7 @@ BEGIN
                        [IsExporting]      = ISNULL(@IsExporting, [IsExporting]),
                        [IsShareable]      = ISNULL(@IsShareable, [IsShareable]),
                        [IsSharing]        = ISNULL(@IsSharing, [IsSharing]),
+                       [IsFreeSale]       = ISNULL(@IsFreeSale, [IsFreeSale]),
                        [SignedBy]         = ISNULL(@SignedBy, [SignedBy]),
                        [HotelSignedBy]    = ISNULL(@HotelSignedBy, [HotelSignedBy]),
                        [HotelSignedByEx]  = ISNULL(@HotelSignedByEx, [HotelSignedByEx]),

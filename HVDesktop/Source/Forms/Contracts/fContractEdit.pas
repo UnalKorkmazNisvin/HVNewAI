@@ -47,6 +47,7 @@ type
     chkDirectPayment: TCheckBox;
     chkShareable: TCheckBox;
     chkSharing: TCheckBox;
+    chkFreeSale: TCheckBox;
     pnlTerms: TPanel;
     pnlRemarks: TPanel;
     lblRemarks: TLabel;
@@ -307,6 +308,7 @@ begin
   lblInfo.Font.Color          := C_NAV_COLOR_SUBTLE;
   chkShareable.Caption    := TLocalizer.Text('Contracts.Shareable', 'Shareable');
   chkSharing.Caption      := TLocalizer.Text('Contracts.SharedAllotment', 'Shared Allotment');
+  chkFreeSale.Caption     := TLocalizer.Text('Contracts.TypeFreeSale', 'Free Sale');
   Caption                 := TLocalizer.Caption(C_CAP_CONTRACT_ENTRY, 'Contract Entry') + ' | ';
   if FContractID = C_NO_ID then
     Caption := Caption + TLocalizer.Caption(C_CAP_NEW, 'New')
@@ -553,6 +555,7 @@ begin
   chkDirectPayment.Checked := TJsonHelper.Int(ACard, 'IsDirectPayment') = C_FLAG_ON;
   chkShareable.Checked     := TJsonHelper.Int(ACard, 'IsShareable') = C_FLAG_ON;
   chkSharing.Checked       := TJsonHelper.Int(ACard, 'IsSharing') = C_FLAG_ON;
+  chkFreeSale.Checked      := TJsonHelper.Int(ACard, 'IsFreeSale') = C_FLAG_ON;
   ShowMarket(TJsonHelper.Int(ACard, C_FIELD_MARKET), TJsonHelper.Str(ACard, C_FIELD_COUNTRIES));
 end;
 
@@ -1023,6 +1026,7 @@ begin
     LJson.AddPair('IsDirectPayment', TJSONNumber.Create(Ord(chkDirectPayment.Checked)));
     LJson.AddPair('IsShareable', TJSONNumber.Create(Ord(chkShareable.Checked)));
     LJson.AddPair('IsSharing', TJSONNumber.Create(Ord(chkSharing.Checked)));
+    LJson.AddPair('IsFreeSale', TJSONNumber.Create(Ord(chkFreeSale.Checked)));
     LJson.AddPair(C_FIELD_COUNTRIES, TContractMarkets.CheckedIDs(clbCountries));
     // Değişmeyen bölüm gönderilmez, sunucuda olduğu gibi kalır.
     LText := FShares.ChangesJson(FContractID = C_NO_ID);

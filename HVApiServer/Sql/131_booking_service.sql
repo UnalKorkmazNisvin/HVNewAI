@@ -380,6 +380,12 @@ BEGIN
                                            ON  G.[BookingGuestID] = L.[BookingGuestID]
                                            AND G.[Active] = 1
                             WHERE  L.[BookingRoomID] = R.[BookingRoomID]), N'[]')) AS [guestNos],
+                         -- Yazılan tipi fiyattaki yerine uymayan misafirler (130 RoomGuestTypes)
+                         JSON_QUERY(ISNULL(
+                           (SELECT CONCAT(N'[', STRING_AGG(CONVERT(nvarchar(max), T.[GuestNo]), N',')
+                                                    WITHIN GROUP (ORDER BY T.[GuestNo]), N']')
+                            FROM   [booking].[RoomGuestTypes](R.[BookingRoomID]) AS T
+                            WHERE  T.[IsDifferent] = 1), N'[]')) AS [guestTypeDiffers],
                          JSON_QUERY(ISNULL(
                            (SELECT A.[TypeID] AS [typeID], A.[CurrencyID] AS [currencyID],
                                    F.[FinancialCode] AS [currency], A.[Amount] AS [amount],

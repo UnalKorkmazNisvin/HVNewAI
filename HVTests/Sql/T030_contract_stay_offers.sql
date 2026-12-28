@@ -4,7 +4,8 @@
    alınır. Tekrar tekrar çalıştırılabilir. 112'den sonra çalıştırılır:
      sqlcmd -S . -d HAPPYCORES -E -b -I -f 65001 -i T030_contract_stay_offers.sql
    Kapsam (rastgele bir satılabilir konaklama, 3 gece, girişten 10 gün önce satış):
-     - Stop sale, minimum konaklama, release, kontenjan ve eksik gün: genel satırda ve operatör satırında
+     - Stop sale, minimum konaklama, release, kontenjan ve eksik gün: operatör satırında aranır; paylaşılan
+       operatörün satışında genel satır aranmaz (karar 28.12.2026). Sahibinin satışı T046'da denenir.
      - Çıkış günü denetlenmez (karar 26.12.2026)
      - Operatöre kapalı oda satılmaz
      - Uç uca gelen iki kontrat (2 + 2 gece): her kontrat yalnızca kendi gecelerinde denetlenir. Satılabilir
@@ -120,20 +121,20 @@ DECLARE @Tries TABLE
 );
 
 INSERT INTO @Tries ([Test], [Field], [Night], [Share], [Value], [Rooms], [Expected])
-VALUES (N'Stop sale of the hotel on the second night',        'Stop',      1, 0, 1,  1, 5),
+VALUES (N'Stop sale of the whole contract does not matter',   'Stop',      1, 0, 1,  1, 0),
        (N'Stop sale of the operator on the last night',       'Stop',      2, 1, 1,  1, 5),
-       (N'Stop sale on the departure day does not matter',    'Stop',      3, 0, 1,  1, 0),
-       (N'Minimum stay of 4 nights on the arrival day',       'MinStay',   0, 0, 4,  1, 6),
+       (N'Stop sale on the departure day does not matter',    'Stop',      3, 1, 1,  1, 0),
+       (N'Minimum stay of 4 nights on the arrival day',       'MinStay',   0, 1, 4,  1, 6),
        (N'Minimum stay of 3 nights on the arrival day',       'MinStay',   0, 1, 3,  1, 0),
-       (N'Minimum stay of 4 nights on the second night',      'MinStay',   1, 0, 4,  1, 0),
+       (N'Minimum stay of 4 nights on the second night',      'MinStay',   1, 1, 4,  1, 0),
        (N'Release of 11 days on the arrival day',             'Release',   0, 1, 11, 1, 7),
-       (N'Release of 10 days on the arrival day',             'Release',   0, 0, 10, 1, 0),
-       (N'Release of 11 days on the last night',              'Release',   2, 0, 11, 1, 0),
+       (N'Release of 10 days on the arrival day',             'Release',   0, 1, 10, 1, 0),
+       (N'Release of 11 days on the last night',              'Release',   2, 1, 11, 1, 0),
        (N'No room left for the operator on the last night',   'Allotment', 2, 1, 0,  1, 8),
-       (N'No room left in the hotel on the arrival day',      'Allotment', 0, 0, 0,  1, 8),
-       (N'No room left on the departure day does not matter', 'Allotment', 3, 0, 0,  1, 0),
-       (N'One room left, two rooms asked',                    'Allotment', 1, 0, 1,  2, 8),
-       (N'A night without allotment',                         'Missing',   1, 0, 0,  1, 4),
+       (N'No room left in the whole contract does not matter', 'Allotment', 0, 0, 0,  1, 0),
+       (N'No room left on the departure day does not matter', 'Allotment', 3, 1, 0,  1, 0),
+       (N'One room left, two rooms asked',                    'Allotment', 1, 1, 1,  2, 8),
+       (N'A night without allotment',                         'Missing',   1, 1, 0,  1, 4),
        (N'The departure day without allotment',               'Missing',   3, 1, 0,  1, 0),
        (N'The room is closed to the operator',                'Closed',    0, 1, 0,  1, 3);
 
@@ -322,7 +323,7 @@ BEGIN
            [Allotment] = IIF(@Field = 'Allotment', A.[Sold] + @Value, A.[Allotment])
     FROM   [contract].[Allotments] AS A
     WHERE  A.[HotelID] = @Hotel
-    AND    A.[OperatorID] = 0
+    AND    A.[OperatorID] = @Operator
     AND    A.[StayDate] = @Night
     AND    A.[ContractID] = @Share
     AND    A.[RoomID] = @Room
