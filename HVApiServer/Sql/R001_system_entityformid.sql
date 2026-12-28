@@ -27,6 +27,9 @@ BEGIN
     RETURN ISNULL((SELECT TOP (1) V.[FormID]
                    FROM  (VALUES
                      ('AirportRegions', 0, 12260),          -- Airport Region Settings (Sql\056)
+                     ('Bookings', 0, 10292),                -- Reservations (Sql\132)
+                     ('Bookings', 1, 10293),                -- Reservations Monitor: aynı ekran, toplu işlemlerle
+                     ('Bookings', 2, 10294),                -- Reservation Entry: aynı ekran, yeni kayıtla
                      ('Captions', 0, 10463),
                      ('Captions', 1003, 11300),
                      ('Captions', 1005, 11301),

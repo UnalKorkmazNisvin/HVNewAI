@@ -24,13 +24,16 @@ uses
 const
   C_SCHEMA = 'booking';
 
-  C_ENTITIES: array[0..1] of TEntityInfo = (
+  C_ENTITIES: array[0..2] of TEntityInfo = (
     // Satır başına bir oda (form 10292; Sql\131_booking_service.sql). En az bir seçici süzgeç zorunludur, yoksa 400.
     (Name: 'bookings'; Schema: C_SCHEMA; ListProc: 'GetBookingsList';
      ItemProc: ''; CrudProc: ''; KeyParam: 'BookingID'),
     // Rezervasyonun geçmişi; @BookingID süzgeciyle okunur.
     (Name: 'bookingchanges'; Schema: C_SCHEMA; ListProc: 'GetBookingChangesList';
-     ItemProc: ''; CrudProc: ''; KeyParam: 'BookingID'));
+     ItemProc: ''; CrudProc: ''; KeyParam: 'BookingID'),
+    // Ekranların seçim listeleri; @HotelID verilirse otelin odaları (Sql\132_booking_screens.sql).
+    (Name: 'bookingchoices'; Schema: C_SCHEMA; ListProc: 'GetBookingChoicesList';
+     ItemProc: ''; CrudProc: ''; KeyParam: 'HotelID'));
 
 class function TBookingEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var
