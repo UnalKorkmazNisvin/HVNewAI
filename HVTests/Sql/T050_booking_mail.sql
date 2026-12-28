@@ -5,10 +5,10 @@
    test.invalid'dir. Rezervasyonu test kendisi yazar (2036). Yalnızca kullanılan sıra numaraları ilerler.
      sqlcmd -S . -d HAPPYCORES -E -b -I -f 65001 -i T050_booking_mail.sql
    Kapsam:
-     - Kapı   : giriş ya da mail kapalıyken, anahtar yokken ve kartta adres yokken mail çıkmaz
+     - Kapı   : giriş ya da mail kapalıyken, anahtar yokken, kartta adres yokken ve sınır dolunca mail çıkmaz
      - Toplu  : otelin bütün odaları tek maildir, iptaller ayrı; bekleme süresi; satış tarihi gelmemiş oda
      - Sonuç  : gönderildi, gönderilemedi (bekleme, adres düzeltme), bilinmiyor; aynı istek iki kez gitmez
-     - Değişim: mail yoldayken değişen ya da iptal olan oda
+     - Değişim: mail yoldayken değişen ya da iptal olan oda; mail giderse, gitmezse ve bilinmezse
      - Ekran  : yeniden gönderme, yetkisi ve listedeki mail durumu
      - Adres  : portal kullanıcısından doldurma
    ============================================================================ */
@@ -76,7 +76,8 @@ BEGIN
     SET    [IntValue] = V.[IntValue]
     FROM   [system].[SystemParameters] AS P
            INNER JOIN (VALUES ('BookingEntryOpen', 1), ('BookingConfirmationMail', 1),
-                              ('BookingConfirmationMailDelay', 10),
+                              ('BookingConfirmationMailDelay', 10), ('BookingConfirmationMailPerMinute', 1000),
+                              ('BookingConfirmationMailPerHour', 1000),
                               ('BookingConfirmHours', 24), ('BookingConfirmUrgentHours', 4),
                               ('BookingConfirmUrgentDays', 3)) AS V ([Code], [IntValue])
                    ON V.[Code] = P.[Code];
@@ -269,7 +270,7 @@ ROLLBACK TRANSACTION;
 GO
 BEGIN TRANSACTION;
 EXECUTE #Setup;
-EXECUTE #Try N'Finish: unknown result', N'50400', N'EXECUTE [booking].[FinishConfirmationMail] 1, 0';
+EXECUTE #Try N'Finish: unknown result', N'50400', N'EXECUTE [booking].[FinishConfirmationMail] 1, 4';
 ROLLBACK TRANSACTION;
 GO
 
@@ -356,6 +357,135 @@ EXECUTE #Take N'On the way: the cancellation goes', N'3/1/a@test.invalid;bi@test
 ROLLBACK TRANSACTION;
 GO
 
+/* Mail yoldayken yapılan işlem ve sonucu. [Before]: ilk mail bu türdeyse önce yeni kayıtlar bildirilmiştir. */
+DECLARE @No int = 1, @Test nvarchar(200), @Step nvarchar(600), @Expected nvarchar(400), @Status int, @IsCancel bit,
+        @X nvarchar(400), @Mail int;
+DECLARE @A nvarchar(200) = N'UPDATE R SET [Status] = 3 FROM [booking].[BookingRooms] AS R INNER JOIN #Ctx AS C
+                             ON C.[RoomA] = R.[BookingRoomID]; EXECUTE #Ask; ';
+DECLARE @D nvarchar(200) = N'UPDATE R SET [DepartureDate] = ''20360606'' FROM [booking].[BookingRooms] AS R
+                             INNER JOIN #Ctx AS C ON C.[RoomA] = R.[BookingRoomID]; EXECUTE #Ask; ';
+DECLARE @O nvarchar(200) = N'UPDATE R SET [Status] = 1 FROM [booking].[BookingRooms] AS R INNER JOIN #Ctx AS C
+                             ON C.[RoomA] = R.[BookingRoomID]; EXECUTE #Ask; ';
+DECLARE @Cases TABLE ([No] int IDENTITY(1, 1), [Test] nvarchar(200), [IsCancel] bit, [Step] nvarchar(600),
+                      [Status] int, [Expected] nvarchar(400));
+INSERT INTO @Cases ([Test], [IsCancel], [Step], [Status], [Expected])
+VALUES (N'Refused: the hotel never knew the cancelled room', 0, @A, 2, N'A14 A34 B10*'),
+       (N'Refused: the change becomes a new room', 0, @D, 2, N'A14 A10* B10*'),
+       (N'Refused: changed, then cancelled', 0, @D + @A, 2, N'A14 A24 A34 B10*'),
+       (N'Refused: cancelled, then reopened', 0, @A + @O, 2, N'A14 A34 A10* B10*'),
+       (N'Refused: nothing changed', 0, N'', 2, N'A10* B10*'),
+       (N'Not tried: the hotel never knew the cancelled room', 0, @A, 0, N'A14 A34 B10*'),
+       (N'Unknown: the cancellation stays', 0, @A, 3, N'A14 A30* B10*'),
+       (N'Refused cancellation: the reopened room is a change', 1, @O, 2, N'A14 A34 A20* B14 B30*'),
+       (N'Refused cancellation: reopened and cancelled again', 1, @O + @A, 2, N'A14 A14 A30* B14 B30*'),
+       (N'Refused cancellation: tried again', 1, N'', 2, N'A14 A30* B14 B30*');
+WHILE @No <= (SELECT MAX([No]) FROM @Cases)   -- deneme sayısı kadar
+BEGIN
+    SELECT @Test = [Test], @IsCancel = [IsCancel], @Step = [Step], @Status = [Status], @Expected = [Expected],
+           @X = NULL
+    FROM   @Cases WHERE [No] = @No;
+    BEGIN TRANSACTION;
+    EXECUTE #Setup;
+    EXECUTE #Ask;
+    DELETE FROM #Mail;
+    INSERT INTO #Mail EXECUTE [booking].[TakeConfirmationMail];
+    IF @IsCancel = 1
+    BEGIN
+        EXECUTE #Mails 1;
+        UPDATE R SET [Status] = 3 FROM [booking].[BookingRooms] AS R INNER JOIN #Ctx AS C
+                                       ON C.[BookingID] = R.[BookingID];
+        EXECUTE #Ask;
+        DELETE FROM #Mail;
+        INSERT INTO #Mail EXECUTE [booking].[TakeConfirmationMail];
+    END;
+    EXECUTE sys.sp_executesql @Step;
+    EXECUTE #Mails @Status, N'x';
+    EXECUTE #State @X OUTPUT;
+    EXECUTE #Check @Test, @Expected, @X;
+    ROLLBACK TRANSACTION;
+    SET @No += 1;
+END;
+GO
+BEGIN TRANSACTION;
+EXECUTE #Setup;
+DECLARE @X nvarchar(400), @S int, @H int, @B int, @A int, @Mail int, @Ids varchar(100);
+SELECT @S = [SuperID], @H = [HotelID], @B = [BookingID], @A = [RoomA] FROM #Ctx;
+DECLARE @Check TABLE ([CanSend] int);
+EXECUTE #Ask;
+EXECUTE #Take N'Before sending: the mail', N'1/2/a@test.invalid;bi@test.invalid';
+SELECT @Mail = [MailID] FROM #Mail;
+INSERT INTO @Check EXECUTE [booking].[CheckConfirmationMail] @Mail;
+SELECT @X = CONCAT([CanSend], N'') FROM @Check;
+EXECUTE #Check N'Before sending: open', N'1', @X;
+UPDATE [system].[SystemParameters] SET [IntValue] = 0 WHERE [Code] = 'BookingConfirmationMail';
+DELETE FROM @Check;
+INSERT INTO @Check EXECUTE [booking].[CheckConfirmationMail] @Mail;
+SELECT @X = CONCAT([CanSend], N'') FROM @Check;
+EXECUTE #Check N'Before sending: switched off meanwhile', N'0', @X;
+EXECUTE #Mails 0;
+SELECT @X = CONCAT(COUNT(*), N'') FROM [booking].[ConfirmationMails] WHERE [MailID] = @Mail;
+EXECUTE #Check N'Not tried: the mail is deleted', N'0', @X;
+UPDATE [system].[SystemParameters] SET [IntValue] = 1 WHERE [Code] = 'BookingConfirmationMail';
+EXECUTE #Take N'Not tried: goes when it is switched on', N'1/2/a@test.invalid;bi@test.invalid';
+SELECT @Mail = [MailID] FROM #Mail;
+UPDATE [booking].[BookingRooms] SET [Status] = 3 WHERE [BookingID] = @B;
+EXECUTE #Ask;
+DELETE FROM @Check;
+INSERT INTO @Check EXECUTE [booking].[CheckConfirmationMail] @Mail;
+SELECT @X = CONCAT([CanSend], N'') FROM @Check;
+EXECUTE #Check N'Before sending: every room was cancelled', N'0', @X;
+ROLLBACK TRANSACTION;
+GO
+BEGIN TRANSACTION;
+EXECUTE #Setup;
+DECLARE @X nvarchar(400), @S int, @H int, @B int, @A int, @Ids varchar(100);
+SELECT @S = [SuperID], @H = [HotelID], @B = [BookingID], @A = [RoomA] FROM #Ctx;
+EXECUTE #Ask;
+EXECUTE #Take N'Maybe told: the mail', N'1/2/a@test.invalid;bi@test.invalid';
+EXECUTE #Mails 3;
+SELECT @Ids = STRING_AGG(CONVERT(varchar(20), [ConfirmationID]), ',') FROM [booking].[RoomConfirmations]
+WHERE  [BookingID] = @B;
+EXECUTE [booking].[RetryConfirmationMails] @Ids, @S, 'T050', 1;
+UPDATE [booking].[BookingRooms] SET [Status] = 3 WHERE [BookingRoomID] = @A;
+EXECUTE #Ask;
+EXECUTE #State @X OUTPUT;
+EXECUTE #Check N'Maybe told: cancelled before it was mailed again', N'A14 A30* B10*', @X;
+ROLLBACK TRANSACTION;
+GO
+
+/* ---------- Sınır ve alınmayan adres ---------- */
+BEGIN TRANSACTION;
+EXECUTE #Setup;
+DECLARE @X nvarchar(400), @S int, @H int, @B int, @A int, @C int;
+SELECT @S = [SuperID], @H = [HotelID], @B = [BookingID], @A = [RoomA], @C = [RoomB] FROM #Ctx;
+UPDATE [booking].[ConfirmationMails] SET [CreatedAt] = DATEADD(DAY, -1, [CreatedAt]);
+UPDATE [system].[SystemParameters] SET [IntValue] = 0 WHERE [Code] = 'BookingConfirmationMailPerMinute';
+EXECUTE #Ask;
+EXECUTE #Take N'Limit: 0 in a minute is no mail', N'';
+UPDATE [system].[SystemParameters] SET [IntValue] = 1 WHERE [Code] = 'BookingConfirmationMailPerMinute';
+EXECUTE #Take N'Limit: the first of the minute', N'1/2/a@test.invalid;bi@test.invalid';
+EXECUTE #Mails 1, N'["bi@test.invalid"]';
+INSERT INTO #List EXECUTE [booking].[GetConfirmationsList] @UserId = @S, @HotelID = @H;
+SELECT @X = CONCAT(COUNT(*), N'/', MIN([WorkType]), N'/', MIN([MailState]), N'/', MAX([MailError])) FROM #List
+WHERE  [BookingID] = @B;
+EXECUTE #Check N'List: one address was refused', N'2/Waiting/Partial/["bi@test.invalid"]', @X;
+UPDATE [booking].[BookingRooms] SET [DepartureDate] = '20360606' WHERE [BookingRoomID] = @C;
+EXECUTE #Ask;
+EXECUTE #Take N'Limit: the second waits', N'';
+UPDATE [booking].[ConfirmationMails] SET [CreatedAt] = DATEADD(MINUTE, -2, SYSUTCDATETIME()) WHERE [HotelID] = @H;
+UPDATE [system].[SystemParameters] SET [IntValue] = 1 WHERE [Code] = 'BookingConfirmationMailPerHour';
+EXECUTE #Take N'Limit: the hour is full', N'';
+UPDATE [system].[SystemParameters] SET [IntValue] = 2 WHERE [Code] = 'BookingConfirmationMailPerHour';
+EXECUTE #Take N'Limit: room in the minute and the hour', N'1/1/a@test.invalid;bi@test.invalid';
+UPDATE [common].[Hotels] SET [Commons] = JSON_MODIFY([Commons], '$.commonaddress.email.reservation', N'a@test.invalid')
+WHERE  [HotelID] = @H;
+DELETE FROM #List;
+INSERT INTO #List EXECUTE [booking].[GetConfirmationsList] @UserId = @S, @HotelID = @H;
+SELECT @X = CONCAT(COUNT(*), N'/', MIN([MailState])) FROM #List WHERE [BookingID] = @B;
+EXECUTE #Check N'List: the address was corrected on the card', N'1/Sending', @X;
+ROLLBACK TRANSACTION;
+GO
+
 /* ---------- 5) Yeniden gönderme ---------- */
 DECLARE @No int = 1, @Test nvarchar(200), @Step nvarchar(400), @Expected nvarchar(40), @Ids varchar(100), @User int,
         @Call nvarchar(4000);
@@ -429,7 +559,7 @@ FROM   @Results
 ORDER BY [TestNo];
 
 SET @Failed = (SELECT COUNT(*) FROM @Results WHERE [Expected] <> [Actual]);
-IF @Failed > 0 OR @Count <> 50
+IF @Failed > 0 OR @Count <> 75
     RAISERROR(N'T050: %d of %d tests failed.', 16, 1, @Failed, @Count);
 ELSE
     PRINT CONCAT(N'T050: all ', @Count, N' tests passed.');

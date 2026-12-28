@@ -17,13 +17,19 @@ type
 
   /// Gönderimin sonucu ([booking].[FinishConfirmationMail])
   TMailOutcome = record
-    /// C_MAIL_SENT, C_MAIL_FAILED ya da C_MAIL_UNKNOWN
+    /// C_MAIL_NOT_TRIED, C_MAIL_SENT, C_MAIL_FAILED ya da C_MAIL_UNKNOWN
     Status: Integer;
     ErrorText: string;
     ProviderID: string;
     /// Sorun bu maile özgü değil (anahtar, sınır, sağlayıcı ya da ağ); sıradaki mail hemen denenmez.
     IsServiceDown: Boolean;
   end;
+
+  /// Sağlayıcıya bağlanılamıyorsa exception fırlatır; hiçbir şey göndermez.
+  TMailProbe = reference to procedure;
+
+  /// Mail hâlâ gönderilebilir mi
+  TMailGate = reference to function: Boolean;
 
   /// Gövdeyi sağlayıcıya gönderir ve HTTP kodunu döndürür. Testler sahtesini verir.
   TMailPost = reference to function(const ABody: string; out AContent: string): Integer;
@@ -37,21 +43,26 @@ type
     class function Outcome(AStatus: Integer; const AErrorText: string; AIsServiceDown: Boolean): TMailOutcome; static;
     class function ReadAccepted(const AContent: string): TMailOutcome; static;
     class function ReadError(const AContent: string): string; static;
+    class function IsReachable(const AProbe: TMailProbe; out AError: string): Boolean; static;
+    class function PostMail(const ABody: string; const APost: TMailPost): TMailOutcome; static;
   public
     class function RequestBody(const AMail: TBookingMail; const AKey: string; const ASender: string): string; static;
     class function ReadOutcome(AStatusCode: Integer; const AContent: string): TMailOutcome; static;
-    /// İstek cevapsız kaldı: yalnızca sunucuya hiç ulaşılamadığı biliniyorsa C_MAIL_FAILED.
-    class function ReadException(const AMessage: string): TMailOutcome; static;
+    /// Sırayla: bağlantı denenir (olmazsa C_MAIL_FAILED), AGate sorulur (False ise C_MAIL_NOT_TRIED), mail gönderilir.
+    /// Gönderim cevapsız kalırsa C_MAIL_UNKNOWN: hata metninden gövdenin gidip gitmediği anlaşılamaz.
     class function Send(const AMail: TBookingMail; const AKey: string; const ASender: string;
-      const APost: TMailPost): TMailOutcome; static;
+      const AProbe: TMailProbe; const AGate: TMailGate; const APost: TMailPost): TMailOutcome; static;
+    /// Gerçek bağlantı denemesi: sağlayıcının kök adresini okur; anahtar ve mail göndermez.
+    class procedure Probe; static;
     /// Gerçek gönderim (HTTPS)
     class function Post(const ABody: string; out AContent: string): Integer; static;
   end;
 
 const
-  C_MAIL_SENT    = 1;
-  C_MAIL_FAILED  = 2;
-  C_MAIL_UNKNOWN = 3;
+  C_MAIL_NOT_TRIED = 0;
+  C_MAIL_SENT      = 1;
+  C_MAIL_FAILED    = 2;
+  C_MAIL_UNKNOWN   = 3;
 
   C_MAIL_CANCELLED = 3;
 
@@ -65,10 +76,11 @@ uses
   System.Net.URLClient;
 
 const
+  C_PROBE_URL          = 'https://api.smtp2go.com/';
   C_URL                = 'https://api.smtp2go.com/v3/email/send';
   C_CONTENT_TYPE       = 'application/json';
+  // Gövdenin gönderim süresi RTL'nin varsayılanıdır: THTTPClient.SendTimeout isteğe geçmez.
   C_CONNECT_TIMEOUT_MS = 5000;
-  C_SEND_TIMEOUT_MS    = 5000;
   C_ANSWER_TIMEOUT_MS  = 15000;
   C_HTTP_OK            = 200;
   C_HTTP_BAD_REQUEST   = 400;
@@ -82,8 +94,7 @@ const
   C_SUBJECT_CANCELLED  = 'Rezervasyon İptal Bildirimi';
   C_PARTNER_NAME       = '%s yetkilisi';
   C_NO_RESULT          = 'The mail service gave no readable answer.';
-  // WinHTTP: ad çözülemedi, bağlanılamadı, TLS kurulamadı. Üçünde de gövde gönderilmemiştir.
-  C_NOT_CONNECTED: array[0..2] of string = ('(12007)', '(12029)', '(12175)');
+  C_NOT_CONNECTED      = 'The mail service could not be reached. ';
 
 class function TBookingMailer.Outcome(AStatus: Integer; const AErrorText: string;
   AIsServiceDown: Boolean): TMailOutcome;
@@ -199,36 +210,67 @@ begin
     AStatusCode <> C_HTTP_BAD_REQUEST);
 end;
 
-class function TBookingMailer.ReadException(const AMessage: string): TMailOutcome;
-var
-  LCode: string;
-  LStatus: Integer;
+class function TBookingMailer.IsReachable(const AProbe: TMailProbe; out AError: string): Boolean;
 begin
-  LStatus := C_MAIL_UNKNOWN;
-  for LCode in C_NOT_CONNECTED do
-  begin
-    if AMessage.Contains(LCode) then
-      LStatus := C_MAIL_FAILED;
+  AError := '';
+  try
+    AProbe();
+    Result := True;
+  except
+    on E: Exception do
+    begin
+      AError := E.Message;
+      Result := False;
+    end;
   end;
-  Result := Outcome(LStatus, AMessage, True);
 end;
 
-class function TBookingMailer.Send(const AMail: TBookingMail; const AKey: string; const ASender: string;
-  const APost: TMailPost): TMailOutcome;
+class function TBookingMailer.PostMail(const ABody: string; const APost: TMailPost): TMailOutcome;
 var
   LContent: string;
   LStatusCode: Integer;
 begin
   try
-    LStatusCode := APost(RequestBody(AMail, AKey, ASender), LContent);
+    LStatusCode := APost(ABody, LContent);
     Result      := ReadOutcome(LStatusCode, LContent);
   except
     on E: Exception do
-      Result := ReadException(E.Message);
+      Result := Outcome(C_MAIL_UNKNOWN, E.Message, True);
   end;
+end;
+
+class function TBookingMailer.Send(const AMail: TBookingMail; const AKey: string; const ASender: string;
+  const AProbe: TMailProbe; const AGate: TMailGate; const APost: TMailPost): TMailOutcome;
+var
+  LError: string;
+begin
+  if not IsReachable(AProbe, LError) then
+    Result := Outcome(C_MAIL_FAILED, C_NOT_CONNECTED + LError, True)
+  else if not AGate() then
+    Result := Outcome(C_MAIL_NOT_TRIED, '', False)
+  else
+    Result := PostMail(RequestBody(AMail, AKey, ASender), APost);
   // Hata metni ekranda görünür; sağlayıcı anahtarı geri yazarsa oraya çıkmaz.
   if Trim(AKey) <> '' then
     Result.ErrorText := Result.ErrorText.Replace(Trim(AKey), '***');
+end;
+
+class procedure TBookingMailer.Probe;
+var
+  LClient: THTTPClient;
+  LResponse: IHTTPResponse;
+begin
+  LClient := THTTPClient.Create;
+  try
+    LClient.ConnectionTimeout := C_CONNECT_TIMEOUT_MS;
+    LClient.ResponseTimeout   := C_CONNECT_TIMEOUT_MS;
+    LClient.HandleRedirects   := False;
+    // HTTP kodu ne olursa olsun bağlantı kurulmuştur.
+    LResponse := LClient.Head(C_PROBE_URL);
+  finally
+    LResponse := nil;
+    LClient.Free;
+  end;
 end;
 
 class function TBookingMailer.Post(const ABody: string; out AContent: string): Integer;
@@ -240,7 +282,6 @@ begin
   LClient := THTTPClient.Create;
   try
     LClient.ConnectionTimeout := C_CONNECT_TIMEOUT_MS;
-    LClient.SendTimeout       := C_SEND_TIMEOUT_MS;
     LClient.ResponseTimeout   := C_ANSWER_TIMEOUT_MS;
     LClient.ContentType       := C_CONTENT_TYPE;
     // Gövdede anahtar var; başka adrese yönlendirilmez.

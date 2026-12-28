@@ -48,8 +48,9 @@ type
     procedure FillRates;
     procedure SendNextMail;
     function TakeMail(AConnection: TFDConnection; out AMail: TBookingMail): Boolean;
-    /// Mail alındıktan sonra servis duruyorsa gönderilmez; istekler yeniden sıraya girer.
-    function DeliverMail(const AMail: TBookingMail): TMailOutcome;
+    function DeliverMail(AConnection: TFDConnection; const AMail: TBookingMail): TMailOutcome;
+    /// Gönderimden hemen önce: servis duruyorsa ya da mail bu arada kapatıldıysa gönderilmez, istekler sıraya döner.
+    function CanDeliver(AConnection: TFDConnection; const AMail: TBookingMail): Boolean;
     procedure FinishMail(AConnection: TFDConnection; const AMail: TBookingMail; const AOutcome: TMailOutcome);
     /// Sıradaki tura kadar bekleme; sırada mail varsa kısadır.
     function WaitTime: Cardinal;
@@ -99,6 +100,7 @@ const
   C_PROC_HOTELS   = 'GetAuditHotels';
   C_PROC_COMPARE  = 'CompareAllotments';
   C_PROC_MAIL     = 'TakeConfirmationMail';
+  C_PROC_MAIL_ASK = 'CheckConfirmationMail';
   C_PROC_MAIL_END = 'FinishConfirmationMail';
 
 { TBookingJobs }
@@ -286,7 +288,6 @@ begin
   FRatesAt := GetTickCount64 + C_RATES_MS;
 end;
 
-/// Liste okunamazsa o gece yeniden denenmez; hata loglanır.
 /// Bir turda bir mail gider; arada öteki görevlerin zamanı gelmişse önce onlar çalışır.
 procedure TBookingJobs.SendNextMail;
 var
@@ -301,7 +302,7 @@ begin
     begin
       if TakeMail(AConnection, LMail) then
       begin
-        LOutcome := DeliverMail(LMail);
+        LOutcome := DeliverMail(AConnection, LMail);
         FinishMail(AConnection, LMail, LOutcome);
         if LOutcome.IsServiceDown then
         begin
@@ -309,7 +310,7 @@ begin
             Inc(FMailDowns);
           LWait := UInt64(C_MAIL_DOWN_MS) * UInt64(FMailDowns);
         end
-        else
+        else if LOutcome.Status <> C_MAIL_NOT_TRIED then
         begin
           FMailDowns := 0;
           LWait      := C_MAIL_NEXT_MS;
@@ -344,17 +345,32 @@ begin
   end;
 end;
 
-function TBookingJobs.DeliverMail(const AMail: TBookingMail): TMailOutcome;
+function TBookingJobs.DeliverMail(AConnection: TFDConnection; const AMail: TBookingMail): TMailOutcome;
 begin
+  Result := TBookingMailer.Send(AMail, TApiRuntime.Settings.MailApiKey, TApiRuntime.Settings.MailSender,
+    TBookingMailer.Probe,
+    function: Boolean
+    begin
+      Result := CanDeliver(AConnection, AMail);
+    end,
+    TBookingMailer.Post);
+end;
+
+function TBookingJobs.CanDeliver(AConnection: TFDConnection; const AMail: TBookingMail): Boolean;
+var
+  LProc: TFDStoredProc;
+begin
+  Result := False;
   if Terminated then
-  begin
-    Result           := Default(TMailOutcome);
-    Result.Status    := C_MAIL_FAILED;
-    Result.ErrorText := 'The server was stopping.';
-  end
-  else
-    Result := TBookingMailer.Send(AMail, TApiRuntime.Settings.MailApiKey, TApiRuntime.Settings.MailSender,
-      TBookingMailer.Post);
+    Exit;
+  LProc := TApiStoredProc.New(AConnection, C_SCHEMA, C_PROC_MAIL_ASK);
+  try
+    TApiStoredProc.Param(LProc, 'MailID').Value := AMail.MailID;
+    LProc.Open;
+    Result := LProc.FieldByName('CanSend').AsInteger = 1;
+  finally
+    LProc.Free;
+  end;
 end;
 
 /// Hata metni alıcı adresi içerebilir; log'a değil [booking].[ConfirmationMails]'e yazılır.
@@ -374,11 +390,14 @@ begin
     LProc.Free;
   end;
   case AOutcome.Status of
+    C_MAIL_NOT_TRIED:
+      TApiLog.Info(Format('Booking mail: mail %d to hotel %d was taken back before it was sent.',
+        [AMail.MailID, AMail.HotelID]));
     C_MAIL_SENT:
       TApiLog.Info(Format('Booking mail: mail %d to hotel %d was sent, %d room(s).',
         [AMail.MailID, AMail.HotelID, AMail.Requests]));
     C_MAIL_FAILED:
-      TApiLog.Warn(Format('Booking mail: mail %d to hotel %d was refused and will be tried again.',
+      TApiLog.Warn(Format('Booking mail: mail %d to hotel %d was not sent and will be tried again.',
         [AMail.MailID, AMail.HotelID]));
   else
     TApiLog.Warn(Format('Booking mail: the result of mail %d to hotel %d is unknown; it is not sent again by itself.',
@@ -386,6 +405,7 @@ begin
   end;
 end;
 
+/// Liste okunamazsa o gece yeniden denenmez; hata loglanır.
 procedure TBookingJobs.StartAudit;
 begin
   FAuditDay      := Date;

@@ -30,6 +30,8 @@
      - Geçişte misafiri zaten otelde olan ve hiç bildirilmemiş oda "yeni" diye bildirilmez, teyitli sayılır
        ([ApplyOldSends]); sonradan değişir ya da iptal olursa otele o gider.
      - Ret, rezervasyonu iptal etmez; oda değişene, iptal edilene ya da otel teyit edene kadar iş listesinde durur.
+     - Geçiş sırası: önce bu script'in son hâli, sonra [ImportConfirmations] @Apply = 1. Özetin formülü burada
+       değişirse eski özetler tutmaz ve bildirilmiş odalar "değişti" diye yeniden bildirilir; import yinelenir.
      - Cevap süresi: 'BookingConfirmHours' (24); girişe 'BookingConfirmUrgentDays' (3) günden az kalmışsa
        'BookingConfirmUrgentHours' (4).
    ============================================================================ */
@@ -131,12 +133,27 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes AS I
     CREATE INDEX [IX_booking_RoomConfirmations_Mail] ON [booking].[RoomConfirmations] ([MailID])
         WHERE [MailID] IS NOT NULL;
 GO
+-- 1: önceki bir mailinin gidip gitmediği bilinmiyordu ve istek yeniden sıraya kondu; otel odayı biliyor olabilir.
+IF COL_LENGTH(N'[booking].[RoomConfirmations]', N'IsMaybeTold') IS NULL
+    ALTER TABLE [booking].[RoomConfirmations]
+        ADD [IsMaybeTold] tinyint NOT NULL
+            CONSTRAINT [DF_booking_RoomConfirmations_IsMaybeTold] DEFAULT ((0));
+GO
+-- Dakika ve saat sınırının sayımı
+IF NOT EXISTS (SELECT 1 FROM sys.indexes AS I
+               WHERE  I.[object_id] = OBJECT_ID(N'[booking].[ConfirmationMails]')
+               AND    I.[name] = N'IX_booking_ConfirmationMails_Created')
+    CREATE INDEX [IX_booking_ConfirmationMails_Created] ON [booking].[ConfirmationMails] ([CreatedAt])
+        WITH (DATA_COMPRESSION = PAGE);
+GO
 
 -- Eksikse eklenir; var olan değer korunur.
 INSERT INTO [system].[SystemParameters] ([Code], [IntValue], [Notes])
 SELECT V.[Code], V.[IntValue], V.[Notes]
 FROM  (VALUES ('BookingConfirmationMail', 0, N'1: the server mails new, changed and cancelled rooms to the hotels'),
               ('BookingConfirmationMailDelay', 10, N'Minutes a request waits so that one mail covers the hotel'),
+              ('BookingConfirmationMailPerMinute', 5, N'Most mails to the hotels in a minute; 0: no mail'),
+              ('BookingConfirmationMailPerHour', 100, N'Most mails to the hotels in an hour; 0: no mail'),
               ('BookingConfirmHours', 24, N'Hours a hotel has to answer a booking request'),
               ('BookingConfirmUrgentHours', 4, N'Hours a hotel has to answer when the arrival is near'),
               ('BookingConfirmUrgentDays', 3, N'Arrivals in less than this many days are urgent'))
@@ -253,7 +270,8 @@ BEGIN
     INSERT INTO #Told ([ConfirmationID], [BookingID], [BookingRoomID], [HotelID], [RequestType], [IsTold],
                        [Fingerprint])
     SELECT C.[ConfirmationID], C.[BookingID], C.[BookingRoomID], C.[HotelID], C.[RequestType],
-           IIF(C.[SentAt] IS NOT NULL OR C.[MailID] IS NOT NULL OR C.[RequestType] = 2, 1, 0), C.[Fingerprint]
+           IIF(C.[SentAt] IS NOT NULL OR C.[MailID] IS NOT NULL OR C.[IsMaybeTold] = 1 OR C.[RequestType] = 2, 1, 0),
+           C.[Fingerprint]
     FROM   [booking].[RoomConfirmations] AS C WITH (UPDLOCK)
            INNER JOIN [booking].[BookingRooms] AS R
                    ON R.[BookingRoomID] = C.[BookingRoomID]
@@ -491,7 +509,9 @@ GO
    [MailState], günü gelmiş ve bildirilmemiş istekte dolabilir:
      NoAddress  otel kartında rezervasyon maili yok      Sending  gönderiliyor
      Failed     otelin son maili gönderilemedi, sunucu yeniden dener ([MailError] neden)
-     Unknown    gidip gitmediği bilinmiyor; kendiliğinden yeniden gönderilmez ([RetryConfirmationMails]) */
+     Unknown    gidip gitmediği bilinmiyor; kendiliğinden yeniden gönderilmez ([RetryConfirmationMails])
+     Partial    bildirildi, ama karttaki adreslerden birini mail servisi almadı; adres düzeltilene ya da otel cevap
+                verene kadar varsayılan listede de görünür */
 CREATE OR ALTER PROCEDURE [booking].[GetConfirmationsList]
 (
     @UserId      int,
@@ -529,7 +549,7 @@ BEGIN
            COALESCE(NULLIF(HN.TextUser, N''), HN.TextEN) AS [HotelName], R.[ArrivalDate], R.[DepartureDate],
            R.[Status] AS [RoomStatus], C.[SendFrom], C.[SentAt], C.[SentChannelID], C.[DueAt], C.[AnsweredAt],
            C.[Reason], C.[CreatedAt], CONVERT(bigint, C.[Version]) AS [RowVersion], M.[MailState],
-           IIF(M.[MailState] IN ('Failed', 'Unknown'), M.[Error], N'') AS [MailError],
+           IIF(M.[MailState] IN ('Failed', 'Unknown', 'Partial'), M.[Error], N'') AS [MailError],
            COUNT(*) OVER () AS [TotalCount]
     FROM   [booking].[RoomConfirmations] AS C
            INNER JOIN [booking].[BookingRooms] AS R
@@ -545,16 +565,18 @@ BEGIN
                                     WHEN C.[Status] = 1 THEN IIF(C.[DueAt] < @Now, 'Overdue', 'Waiting')
                                     ELSE IIF(C.[SendFrom] <= @Today, 'NotSent', 'Later') END AS [WorkType]) AS W
            -- İsteğin kendi maili, yoksa otele giden aynı türden son mail
-           OUTER APPLY (SELECT TOP (1) L.[Status], L.[Error]
+           OUTER APPLY (SELECT TOP (1) L.[Status], L.[Error], L.[Recipients]
                         FROM   [booking].[ConfirmationMails] AS L
-                        WHERE  W.[WorkType] = 'NotSent'
+                        WHERE (W.[WorkType] = 'NotSent' OR C.[Status] = 1)
                         AND   (L.[MailID] = C.[MailID]
-                               OR C.[MailID] IS NULL AND L.[HotelID] = C.[HotelID]
+                               OR C.[MailID] IS NULL AND C.[Status] = 0 AND L.[HotelID] = C.[HotelID]
                                   AND L.[MailType] = IIF(C.[RequestType] = 3, 3, 1))
                         ORDER BY L.[MailID] DESC) AS L
            CROSS APPLY [booking].[HotelMailAddresses](C.[HotelID]) AS A
            CROSS APPLY (SELECT ISNULL(L.[Error], N'') AS [Error],
-                               CASE WHEN W.[WorkType] <> 'NotSent' THEN ''
+                               CASE WHEN C.[Status] = 1 AND L.[Status] = 1 AND L.[Error] <> N''
+                                         AND L.[Recipients] = A.[Recipients] THEN 'Partial'
+                                    WHEN W.[WorkType] <> 'NotSent' THEN ''
                                     WHEN C.[MailID] IS NOT NULL THEN IIF(L.[Status] = 0, 'Sending', 'Unknown')
                                     WHEN A.[Recipients] = N'' THEN IIF(@IsMailOn = 1, 'NoAddress', '')
                                     WHEN L.[Status] = 2 THEN 'Failed'
@@ -564,7 +586,8 @@ BEGIN
     AND    R.[DepartureDate] >= @Today
     AND    EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
                    WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
-    AND   (W.[WorkType] = @WorkType OR @WorkType = '' AND W.[WorkType] IN ('Rejected', 'Overdue', 'NotSent'))
+    AND   (W.[WorkType] = @WorkType OR @WorkType = '' AND (W.[WorkType] IN ('Rejected', 'Overdue', 'NotSent')
+                                                               OR M.[MailState] = 'Partial'))
     AND   (@HotelID = 0 OR C.[HotelID] = @HotelID)
     AND   (@OperatorID = 0 OR B.[OperatorID] = @OperatorID)
     AND   (@ArrivalFrom IS NULL OR R.[ArrivalDate] >= @ArrivalFrom)
