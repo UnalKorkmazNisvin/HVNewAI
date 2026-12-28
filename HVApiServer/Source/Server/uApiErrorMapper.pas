@@ -12,13 +12,15 @@ type
   /// Bu aralıktaki hata istemciye {"error":{"code":"<CaptionID>","message":"<metin>"}} olarak gider;
   /// istemci CaptionID ile mesajı kullanıcının dilinde gösterir. Diğer tüm veritabanı hataları
   /// loglanır ve istemciye ayrıntı vermeyen HTTP 500 döner (SQL metni ve nesne adları sızmaz). Yordam ya da tablo
-  /// yoksa (bir script çalıştırılmamıştır) kod 'DatabaseOutdated' olur ve ileti bunu söyler.
+  /// yoksa (bir script çalıştırılmamıştır) kod 'DatabaseOutdated' olur ve ileti bunu söyler; dış firma (integration
+  /// uçları) genel iletiyi alır.
   /// Kural: Sql\000_raise_error.sql
   TApiErrorMapper = class
   public
     class procedure Handle(AArgs: TModuleExceptionArgs); static;
-    /// SQL hatası, sunucunun aradığı yordam ya da tablonun veritabanında olmadığını mı söylüyor?
-    class function IsMissingObject(ASqlError: Integer): Boolean; static;
+    /// İş hatası olmayan SQL hatasının istemciye giden kodu ve iletisi.
+    class procedure Describe(ASqlError: Integer; AIsExternal: Boolean; const AReference: string; out ACode: string;
+      out AMessage: string); static;
     /// RaiseError mesajını CaptionID ve metne ayırır (birim testi: HVTests\Source\Api\TestApiErrorMapper.pas).
     class procedure SplitMessage(const AMessage: string; out ACaptionID: string; out AText: string); static;
   end;
@@ -28,7 +30,8 @@ implementation
 uses
   System.SysUtils,
   FireDAC.Stan.Error,
-  uApiLog;
+  uApiLog,
+  uApiRequestLog;
 
 const
   C_SQL_ERROR_BASE  = 50000;
@@ -44,9 +47,16 @@ const
   C_CODE_OUTDATED      = 'DatabaseOutdated';   // istemci bu kodu tanır (uApiClient)
   C_REFERENCE_LENGTH   = 8;
 
-class function TApiErrorMapper.IsMissingObject(ASqlError: Integer): Boolean;
+class procedure TApiErrorMapper.Describe(ASqlError: Integer; AIsExternal: Boolean; const AReference: string;
+  out ACode: string; out AMessage: string);
 begin
-  Result := (ASqlError = C_SQL_NO_PROCEDURE) or (ASqlError = C_SQL_NO_OBJECT);
+  ACode    := C_CODE_DATABASE;
+  AMessage := 'Unexpected database error. Reference: ' + AReference;
+  if not AIsExternal and ((ASqlError = C_SQL_NO_PROCEDURE) or (ASqlError = C_SQL_NO_OBJECT)) then
+  begin
+    ACode    := C_CODE_OUTDATED;
+    AMessage := 'The server database is not up to date: an SQL script may not have been run. Reference: ' + AReference;
+  end;
 end;
 
 // Mesaj sürücü önekiyle gelebilir: '[FireDAC][Phys][ODBC]...[SQL Server]10512|Metin'.
@@ -85,6 +95,7 @@ end;
 class procedure TApiErrorMapper.Handle(AArgs: TModuleExceptionArgs);
 var
   LCaptionID: string;
+  LCode: string;
   LDbError: EFDDBEngineException;
   LReference: string;
   LText: string;
@@ -104,15 +115,10 @@ begin
   begin
     LReference := NewReference;
     TApiLog.Error(Format('Database error [%s] %d: %s', [LReference, LDbError.ErrorCode, LDbError.Message]));
+    Describe(LDbError.ErrorCode, TApiRequestLogMiddleware.IsExternalRequest, LReference, LCode, LText);
     AArgs.StatusCode   := C_HTTP_SERVER_ERROR;
-    AArgs.ErrorCode    := C_CODE_DATABASE;
-    AArgs.ErrorMessage := 'Unexpected database error. Reference: ' + LReference;
-    if IsMissingObject(LDbError.ErrorCode) then
-    begin
-      AArgs.ErrorCode    := C_CODE_OUTDATED;
-      AArgs.ErrorMessage := 'The server database is not up to date: an SQL script may not have been run. Reference: ' +
-        LReference;
-    end;
+    AArgs.ErrorCode    := LCode;
+    AArgs.ErrorMessage := LText;
   end;
 end;
 

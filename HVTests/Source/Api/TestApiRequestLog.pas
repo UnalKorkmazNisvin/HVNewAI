@@ -30,6 +30,11 @@ type
     procedure RequestID_IsPerThreadValue;
     [Test]
     procedure IsSearchPath_MatchesSaleSearches;
+    [Test]
+    [TestCase('Integration', '/hv/api/integration/bookings,,True')]
+    [TestCase('Key on search', '/hv/api/sales/search,abc,True')]
+    [TestCase('Own client', '/hv/api/entities/list,,False')]
+    procedure IsExternal_FindsOtherCompanies(const APath: string; const AApiKey: string; AExpected: Boolean);
   end;
 
 implementation
@@ -103,6 +108,12 @@ begin
     TApiLog.SetRequestID('');
   end;
   Assert.AreEqual('', TApiLog.RequestID);
+end;
+
+procedure TApiRequestLogTests.IsExternal_FindsOtherCompanies(const APath: string; const AApiKey: string;
+  AExpected: Boolean);
+begin
+  Assert.AreEqual<Boolean>(AExpected, TApiRequestLogMiddleware.IsExternal(APath, AApiKey));
 end;
 
 procedure TApiRequestLogTests.IsSearchPath_MatchesSaleSearches;

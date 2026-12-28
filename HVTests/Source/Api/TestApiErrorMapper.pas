@@ -30,16 +30,19 @@ type
     [Test]
     procedure EmptyMessage;
     [Test]
-    [TestCase('No procedure', '2812,True')]
-    [TestCase('No table', '208,True')]
-    [TestCase('Deadlock', '1205,False')]
-    [TestCase('Business error', '50422,False')]
-    procedure MissingObject_IsRecognized(ASqlError: Integer; AExpected: Boolean);
+    [TestCase('No procedure', '2812,False,DatabaseOutdated')]
+    [TestCase('No table', '208,False,DatabaseOutdated')]
+    [TestCase('Deadlock', '1205,False,DatabaseError')]
+    [TestCase('No procedure, other company', '2812,True,DatabaseError')]
+    [TestCase('No table, other company', '208,True,DatabaseError')]
+    procedure Describe_TellsMissingScriptOnlyInside(ASqlError: Integer; AIsExternal: Boolean;
+      const AExpectedCode: string);
   end;
 
 implementation
 
 uses
+  System.SysUtils,
   uApiErrorMapper;
 
 procedure TApiErrorMapperTests.Check(const AMessage: string; const AExpectedCaption: string;
@@ -95,9 +98,16 @@ begin
   Check('', '0', '');
 end;
 
-procedure TApiErrorMapperTests.MissingObject_IsRecognized(ASqlError: Integer; AExpected: Boolean);
+procedure TApiErrorMapperTests.Describe_TellsMissingScriptOnlyInside(ASqlError: Integer; AIsExternal: Boolean;
+  const AExpectedCode: string);
+var
+  LCode: string;
+  LMessage: string;
 begin
-  Assert.AreEqual(AExpected, TApiErrorMapper.IsMissingObject(ASqlError));
+  TApiErrorMapper.Describe(ASqlError, AIsExternal, 'ref-1', LCode, LMessage);
+  Assert.AreEqual<string>(AExpectedCode, LCode);
+  Assert.IsTrue(LMessage.EndsWith('Reference: ref-1'), LMessage);
+  Assert.AreEqual<Boolean>(AExpectedCode = 'DatabaseOutdated', LMessage.Contains('script'));
 end;
 
 initialization

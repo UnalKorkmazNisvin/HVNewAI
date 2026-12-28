@@ -53,6 +53,10 @@ type
     class function NewRequestID: string; static;
     /// Token'daki kullanıcı ("sub"); anonim istekte ya da JWT middleware'i çalışmadan önce boş.
     class function RequestUser(AContext: THttpServerContext): string; static;
+    /// İstek dış firmadan mı: integration/... yolu ya da API anahtarı.
+    class function IsExternal(const APath: string; const AApiKey: string): Boolean; static;
+    /// Geçerli thread'in isteği dış firmadan mı (uApiErrorMapper)?
+    class function IsExternalRequest: Boolean; static;
   end;
 
 const
@@ -81,6 +85,9 @@ const
   C_SUMMARY_MS        = 60000;
   C_INTEGRATION_PATH  = '/integration/';
   C_SEARCH_SUFFIXES: array [0 .. 1] of string = ('/sales/search', '/integration/search');
+
+threadvar
+  GIsExternal: Boolean;
 
 { TApiSearchSummary }
 
@@ -197,6 +204,16 @@ begin
     Result := LClaim.AsString;
 end;
 
+class function TApiRequestLogMiddleware.IsExternal(const APath: string; const AApiKey: string): Boolean;
+begin
+  Result := (AApiKey <> '') or APath.ToLower.Contains(C_INTEGRATION_PATH);
+end;
+
+class function TApiRequestLogMiddleware.IsExternalRequest: Boolean;
+begin
+  Result := GIsExternal;
+end;
+
 procedure TApiRequestLogMiddleware.ProcessRequest(Context: THttpServerContext; Next: THttpServerProc);
 var
   LCaller: string;
@@ -214,6 +231,7 @@ begin
     LRequestID := NewRequestID;
   Context.Response.Headers.SetValue(C_HEADER_REQUEST_ID, LRequestID);
   TApiLog.SetRequestID(LRequestID);
+  GIsExternal := IsExternal(Context.Request.Uri.Path, Context.Request.Headers.Get(C_HEADER_API_KEY));
   LFailed := False;
   LWatch  := TStopwatch.StartNew;
   try
@@ -252,6 +270,7 @@ begin
         TApiLog.Info(LLine);
     end;
     TApiLog.SetRequestID('');
+    GIsExternal := False;
   end;
 end;
 

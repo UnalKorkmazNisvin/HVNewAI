@@ -134,6 +134,7 @@ uses
   TestViewState in 'Source\Desktop\TestViewState.pas',
   TestRouteTree in 'Source\Desktop\TestRouteTree.pas',
   TestNumberText in 'Source\Desktop\TestNumberText.pas',
+  TestFieldPanel in 'Source\Desktop\TestFieldPanel.pas',
   TestLanguageDictionary in 'Source\Desktop\TestLanguageDictionary.pas',
   TestFormPagesContract in 'Source\Contracts\TestFormPagesContract.pas',
   TestEntityDbContract in 'Source\Contracts\TestEntityDbContract.pas',

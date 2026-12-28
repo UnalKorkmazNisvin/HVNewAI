@@ -3,12 +3,16 @@
 interface
 
 uses
+  Winapi.Messages,
   System.Classes,
   System.JSON,
   System.Generics.Collections,
   Vcl.Controls,
   Vcl.ExtCtrls,
   Vcl.StdCtrls;
+
+const
+  C_MSG_REALIGN = WM_APP + 1;   // TFieldPanel'in kendine gönderdiği ileti
 
 type
   TFieldKind = (fkText, fkInteger, fkDecimal, fkTime, fkDate, fkChoice);
@@ -36,6 +40,7 @@ type
   /// Tanımdan kurulan kayıt alanları: her alan başlığı ve altındaki kutuyla yan yana dizilir, panel daralınca alt
   /// satıra geçer ve yüksekliğini kendisi ayarlar. Boş bırakılabilen sayı, saat ve tarih alanları içindir: boş kutu
   /// sunucuya null gider. Ondalıklı sayı uNumberText'teki gibi okunur; saat SS:DD, tarih bilgisayarın kısa biçimidir.
+  /// Yüksekliği değişince yanındaki kontrolleri yeniden yerleştirtir.
   ///   FPanel := TFieldPanel.CreateIn(Self, tabItems, alBottom, ItemChanged);
   ///   FPanel.Add('Area', 'Area', fkDecimal, 80);  ...  FPanel.Arrange;
   ///   FPanel.LoadRow(LItem);  ...  if FPanel.TryValidate(LMessage) then FPanel.WriteTo(LBody);
@@ -48,6 +53,7 @@ type
     FLoading: Boolean;
     FOnFieldChange: TNotifyEvent;
     procedure ControlChange(Sender: TObject);
+    procedure RealignParent(var AMessage: TMessage); message C_MSG_REALIGN;
     function FieldOf(const AName: string): TPanelField;
     procedure SelectID(AField: TPanelField; AID: Integer);
     procedure SetEditable(AValue: Boolean);
@@ -205,6 +211,7 @@ end;
 procedure TFieldPanel.Arrange;
 var
   LField: TPanelField;
+  LHeight: Integer;
   LLeft: Integer;
   LRight: Integer;
   LRowHeight: Integer;
@@ -231,10 +238,22 @@ begin
       LField.Control.SetBounds(LLeft, LTop + ScalePx(C_TITLE_HEIGHT), LWidth, ScalePx(C_CONTROL_HEIGHT));
       Inc(LLeft, LWidth + ScalePx(C_GAP));
     end;
-    Height := LTop + LRowHeight;
+    LHeight := Height;
+    Height  := LTop + LRowHeight;
+    if (Height <> LHeight) and HandleAllocated then
+      PostMessage(Handle, C_MSG_REALIGN, 0, 0);
   finally
     FArranging := False;
   end;
+end;
+
+// Panel çoğunlukla formun hizalaması sürerken boylanır. VCL o sırada yeni yüksekliği yanındaki kontrollere uygulamaz
+// (hizalama kilitlidir ve bekleyen istek silinir): tablo eski yerinde, panelin altında kalır. Bu yüzden hizalama
+// bitince bir kez daha istenir.
+procedure TFieldPanel.RealignParent(var AMessage: TMessage);
+begin
+  if (Parent <> nil) and not (csDestroying in ComponentState) then
+    Parent.Realign;
 end;
 
 procedure TFieldPanel.ControlChange(Sender: TObject);
