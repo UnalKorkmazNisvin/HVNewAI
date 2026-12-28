@@ -140,7 +140,8 @@ uses
   fSalesParameters,
   fCocktails,
   fHotelFactsheets,
-  fContracts;
+  fContracts,
+  fBookings;
 
 const
   C_INDEX_DASHBOARD = -1;
@@ -425,6 +426,7 @@ begin
     ((FChild is TfrmCocktails) and TfrmCocktails(FChild).Busy) or
     ((FChild is TfrmHotelFactsheets) and TfrmHotelFactsheets(FChild).Busy) or
     ((FChild is TfrmContracts) and TfrmContracts(FChild).Busy) or
+    ((FChild is TfrmBookings) and TfrmBookings(FChild).Busy) or
     ((FChild is TfrmCalendar) and TfrmCalendar(FChild).Busy);
 end;
 
@@ -568,6 +570,9 @@ begin
     // Rooms, 10243 Contract Rates, 10244 Actions, 10245 Special Offers, 10247 Yield): liste ve seçili kontratın
     // bilgileri; tür, açılacak sekmeyi belirler
     FChild := TfrmContracts.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.TypeValue, LItem.Def.Title)
+  else if TfrmBookings.Supports(LItem.Def.Name) then
+    // Rezervasyonlar (bookings; 10292 Reservations, 10293 Reservation Monitor, 10294 Reservation Entry)
+    FChild := TfrmBookings.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.TypeValue, LItem.Def.Title)
   else if SameText(LItem.Def.Name, C_ENTITY_EVENTS) and (LItem.EditClass <> nil) then
     // Ajanda: takvim (ay / hafta); genel liste takvimin "List" görünümüdür.
     FChild := TfrmCalendar.CreateEmbedded(pnlHost, LItem.Def, LItem.EditClass)

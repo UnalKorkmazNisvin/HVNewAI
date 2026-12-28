@@ -387,6 +387,18 @@
         <DCCReference Include="Source\Forms\Common\fHotelFactsheets.pas">
             <Form>frmHotelFactsheets</Form>
         </DCCReference>
+        <DCCReference Include="Source\Forms\Bookings\fBookings.pas">
+            <Form>frmBookings</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Bookings\fBooking.pas">
+            <Form>frmBooking</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Bookings\fBookingAction.pas">
+            <Form>frmBookingAction</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Bookings\uBookingTexts.pas"/>
+        <DCCReference Include="Source\Forms\Bookings\uBookingDocument.pas"/>
+        <DCCReference Include="Source\Forms\Bookings\uBookingUi.pas"/>
         <DCCReference Include="Source\Forms\Contracts\fContracts.pas">
             <Form>frmContracts</Form>
         </DCCReference>

@@ -116,6 +116,17 @@ type
     /// Kaydın değişiklik geçmişi (POST entities/history; ham JSON {"items":[...],"total":n}). Kayıt okunamıyorsa
     /// (yetki ya da silinmiş) EApiError 404.
     function EntityHistory(const AEntity: string; AId: Integer; const ALanguage: string): string;
+    /// Rezervasyon kartı (GET bookings/{Id}; ham JSON). Pasaport, telefon ve doğum tarihi kartta yoktur.
+    function GetBooking(ABookingID: Integer; const ALanguage: string): string;
+    /// Misafirlerin bütün bilgileri; Update yetkisi ister ve okuyan sunucuda kaydedilir.
+    function GetBookingGuests(ABookingID: Integer): string;
+    /// Bugün iptal edilse kesilecek ceza: {"penalties":[...]}.
+    function GetBookingCancelPreview(ABookingID: Integer): string;
+    /// ABookingID = 0 ise yeni kayıt (POST), değilse değişiklik (PUT). ADocument: SaveBooking belgesi (Sql\130).
+    /// Yanıt ham JSON'dur: numara, sürüm ve odaların uyarıları.
+    function SaveBooking(ABookingID: Integer; const ADocument: string): string;
+    /// İptal, geri açma, no-show ve kilit: POST bookings/{Id}/{AAction}.
+    function BookingAction(ABookingID: Integer; const AAction: string; const ABody: string): string;
     /// Form listesini (başlık, ipucu, ikon; ham JSON) döndürür. Bkz. TLocalizer.LoadFormSet.
     function GetForms(const ALanguage: string): string;
     procedure UpdateCaption(const ABodyJson: string);
@@ -163,6 +174,7 @@ const
   C_REFRESH_MARGIN_SEC   = 30;
   C_METHOD_GET           = 'GET';
   C_METHOD_POST          = 'POST';
+  C_METHOD_PUT           = 'PUT';
 
 function ReadTerminalName: string;
 var
@@ -349,6 +361,8 @@ begin
       try
         if ARequest.Method = C_METHOD_GET then
           LResponse := LHttp.Get(BuildUrl(ARequest.Path))
+        else if ARequest.Method = C_METHOD_PUT then
+          LResponse := LHttp.Put(BuildUrl(ARequest.Path), LBody)
         else
           LResponse := LHttp.Post(BuildUrl(ARequest.Path), LBody);
       except
@@ -684,6 +698,34 @@ begin
   finally
     LData.Free;
   end;
+end;
+
+function THVApiClient.GetBooking(ABookingID: Integer; const ALanguage: string): string;
+begin
+  Result := SendAuthorized(C_METHOD_GET, Format('bookings/%d?Language=%s', [ABookingID, ALanguage]));
+end;
+
+function THVApiClient.GetBookingGuests(ABookingID: Integer): string;
+begin
+  Result := SendAuthorized(C_METHOD_GET, Format('bookings/%d/guests', [ABookingID]));
+end;
+
+function THVApiClient.GetBookingCancelPreview(ABookingID: Integer): string;
+begin
+  Result := SendAuthorized(C_METHOD_GET, Format('bookings/%d/cancel-preview', [ABookingID]));
+end;
+
+function THVApiClient.SaveBooking(ABookingID: Integer; const ADocument: string): string;
+begin
+  if ABookingID = 0 then
+    Result := SendAuthorized(C_METHOD_POST, 'bookings', ADocument)
+  else
+    Result := SendAuthorized(C_METHOD_PUT, Format('bookings/%d', [ABookingID]), ADocument);
+end;
+
+function THVApiClient.BookingAction(ABookingID: Integer; const AAction: string; const ABody: string): string;
+begin
+  Result := SendAuthorized(C_METHOD_POST, Format('bookings/%d/%s', [ABookingID, AAction]), ABody);
 end;
 
 function THVApiClient.EntitySave(const AEntity: string; AId: Integer; const ADataJson: string): Integer;
