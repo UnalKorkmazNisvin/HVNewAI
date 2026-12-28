@@ -98,7 +98,8 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 
 | Nerede | Ne |
 |---|---|
-| `settings.json` | `portalUrl`, `portalProxies`, `companyName`, `mailApiKey`, `mailSender`, `mailTemplateNew`, `mailTemplateCancelled`. Varsayılan gönderen adres ve şablon yoktur; boşsa mail çıkmaz |
+| `settings.json` | `portalUrl`, `portalProxies`, `companyName`, `mailApiKey`, `mailSender`, `mailTemplateNew`, `mailTemplateCancelled`. Varsayılan gönderen adres ve şablon yoktur; boşsa mail çıkmaz. Hepsi yönetim uygulamasından girilir (**Hotel mail** ve **Hotel portal** sekmeleri; `trustedProxies` de oradadır) |
+| `[system].[SystemParameters]` | `ContractCompanyID`: yeni kontratta önerilen ve eski kontrat aktarımının (`Sql\094`) kullandığı şirket. `Sql\093` Suntalya'nın veritabanında 1381, başka müşteride 0 (öneri yok) ile ekler. Masaüstünden önce 093 çalıştırılır; satırı bulamayan ekran şirketi boş getirir |
 | Portal sitesinin `customer/` klasörü | `brand.json` (ad, logo, renk, alt satır), logo dosyası, `rewritemaps.config` (API sunucusunun adresi). Örneği `customer.example/`; ayrıntı HVWeb/README.md |
 
 **Kurulum:** `Sql\007` (yeniden), `Sql\134`, `Sql\135`, `Sql\136`, `Sql\137`, sonra servis ve `HVApiManager`. `136` ya da `137` çalışmamışsa servis başlamaz ve hangi script'in eksik olduğunu yazar.
@@ -112,7 +113,7 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 - Üretimde `swaggerEnabled` = false ve `baseUrl` https.
 - Portal ayrı adresten yayımlanıyorsa kaynağı `corsOrigins` listesine eklenir; aynı kökten yayımlamada gerekmez.
 
-**Parola kuralları (personel ve otel):** en az `minPasswordLength` karakter; ad, e-posta, sık kullanılan sözcükler ve ardışık diziler çıkarıldıktan sonra kalan kısım zayıfsa kabul edilmez (`uApiPasswordPolicy`). Aynı parola 15 dakikada 10 kez ya da tek IP'den 30 kez başarısız denenirse 429 (`uApiLoginThrottle`; servis yeniden başlayınca sıfırlanır).
+**Parola kuralları (personel ve otel):** en az `minPasswordLength` karakter; ad, e-posta, kurulumun firma adı (`companyName`), sık kullanılan sözcükler ve ardışık diziler çıkarıldıktan sonra kalan kısım zayıfsa kabul edilmez (`uApiPasswordPolicy`). Aynı parola 15 dakikada 10 kez ya da tek IP'den 30 kez başarısız denenirse 429 (`uApiLoginThrottle`; servis yeniden başlayınca sıfırlanır).
 
 **Parolasını değiştirmesi gereken kullanıcı:** web ve mobil token'ı yalnızca parola değiştirme ve çıkış yollarında geçer (403 `PasswordChangeRequired`). HVDesktop bu kullanıcıya girişte parola değiştirme penceresini açar. Masaüstü token'ının (`ClientType` 1) sunucuda da kısıtlanması `requireDesktopPasswordChange` ayarına bağlıdır (varsayılan `false`), çünkü pencereyi tanımayan eski HVDesktop'ta kısıtlı kullanıcı giriş yapar ama hiçbir ekranı açamaz. Geçiş sırası:
 

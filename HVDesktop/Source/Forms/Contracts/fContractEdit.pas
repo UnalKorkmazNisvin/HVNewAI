@@ -109,6 +109,7 @@ type
     /// Pazarı ve ülke listesini gösterir; ACountryIDs (virgüllü numaralar) işaretli gelir.
     procedure ShowMarket(AMarketID: Integer; const ACountryIDs: string);
     procedure ShowState;
+    procedure SuggestCompany;
     procedure StartDefaults(const ASource: string);
     procedure StartSave(const ADataJson: string);
     function TryValidate(out AMessage: string): Boolean;
@@ -202,8 +203,8 @@ const
   C_FIELD_SEASON         = 'SeasonID';
   C_FIELD_SIGNED         = 'Signed';
   C_FIELD_SIGNED_BY      = 'SignedBy';
-  C_COMPANY_SUNTALYA     = 1381;    // yeni kontratta önerilen şirket (karar 25.12.2026)
   C_KIND_COMPANY         = 'Company';
+  C_KIND_NEW_COMPANY     = 'ContractCompany';   // yeni kontratta önerilen şirket ('ContractCompanyID', Sql\093)
   C_KIND_CURRENCY        = 'Currency';
   C_KIND_SEASON          = 'Season';
   C_SOURCE_SELECTED      = 'Selected';   // StartDefaults: kart seçili kontrattan geldi
@@ -559,6 +560,18 @@ begin
   ShowMarket(TJsonHelper.Int(ACard, C_FIELD_MARKET), TJsonHelper.Str(ACard, C_FIELD_COUNTRIES));
 end;
 
+// Kurulumun önerdiği şirket (093'ün 'ContractCompany' satırı); satır yoksa ya da şirket pasifse kutu boş kalır.
+procedure TfrmContractEdit.SuggestCompany;
+var
+  LChoice: TContractChoice;
+begin
+  for LChoice in FChoices do
+  begin
+    if (LChoice.Kind = C_KIND_NEW_COMPANY) and HasChoice(C_KIND_COMPANY, LChoice.ID) then
+      FMain.SetChoiceID(C_KIND_COMPANY + 'ID', LChoice.ID);
+  end;
+end;
+
 procedure TfrmContractEdit.LoadRecord(ASource: TJSONObject);
 var
   LCard: TJSONObject;
@@ -581,8 +594,7 @@ begin
   begin
     LoadPanel(FMain, C_NEW_MAIN);
     LoadPanel(FTermFields, C_NEW_TERMS);
-    if HasChoice(C_KIND_COMPANY, C_COMPANY_SUNTALYA) then
-      FMain.SetChoiceID(C_KIND_COMPANY + 'ID', C_COMPANY_SUNTALYA);
+    SuggestCompany;
     ShowMarket(C_NO_ID, '');
   end;
 end;

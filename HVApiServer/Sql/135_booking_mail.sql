@@ -2,7 +2,8 @@
    HappyVerse - Rezervasyon, 5. aşama: otele mail kuyruğu (28.12.2026)
    Tekrar çalıştırılabilir. Önce 134 çalışmış olmalıdır (bu aşamada değişti, yeniden çalıştırılır).
    Mail ancak 'BookingEntryOpen' VE 'BookingConfirmationMail' 1 iken çıkar; ikincisi 0 ile kurulur (134). Maili sunucu
-   gönderir (uBookingJobs); servis ayarında mail anahtarı yoksa da çıkmaz.
+   gönderir (uBookingJobs); servis ayarında mail anahtarı, gönderen adres ya da şablonlardan biri yoksa
+   da çıkmaz.
 
    Yordamlar : TakeConfirmationMail      sıradaki maili alır: bir otelin bekleyen istekleri (iç)
                CheckConfirmationMail     gönderimden hemen önce: hâlâ gönderilebilir mi (iç)
@@ -109,7 +110,7 @@ BEGIN
 
             IF @HotelID IS NOT NULL AND @CanSend = 0
                 EXECUTE [system].[RaiseError] 422, 0,
-                    N'Hotel mails are waiting but the mail key is not set in the server settings.';
+                    N'Hotel mails are waiting but the mail key, sender or template is not set in the server settings.';
 
             IF @HotelID IS NOT NULL
             BEGIN

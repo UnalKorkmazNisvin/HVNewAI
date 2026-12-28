@@ -477,7 +477,7 @@ var
   LProblem: string;
 begin
   LProblem := TApiPasswordPolicy.Problem(APassword, TApiRuntime.Settings.MinPasswordLength, C_MAX_PASSWORD_LENGTH,
-    ANames);
+    ANames + [TApiRuntime.Settings.CompanyName]);
   if LProblem <> '' then
     raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST, LProblem);
 end;

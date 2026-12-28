@@ -23,6 +23,7 @@ type
     [TestCase('sequence', '1234567890')]
     [TestCase('repeated', 'aaaaaaaaaaaa')]
     [TestCase('own name', 'GrandDeniz2026')]
+    [TestCase('company', 'OrnekTurizm2026')]
     [TestCase('own address', 'reservasyon.grand1')]
     [TestCase('few characters', 'ab!ab!ab!ab!')]
     procedure TooEasy(const APassword: string);
@@ -45,7 +46,7 @@ const
 function Problem(const APassword: string): string;
 begin
   Result := TApiPasswordPolicy.Problem(APassword, C_MIN, C_MAX,
-    ['Grand Deniz Hotel', 'reservasyon@granddeniz.test.invalid']);
+    ['Grand Deniz Hotel', 'reservasyon@granddeniz.test.invalid', 'Örnek Turizm A.Ş.']);
 end;
 
 procedure TApiPasswordPolicyTests.Accepted(const APassword: string);

@@ -26,6 +26,8 @@
                konaklama geçerli kalır, satılan oda sayılır. İşaretsiz kontratta 0 kontenjan "yer yok" demektir.
    Kayıt   : kontrat girişi 5. aşamaya kadar eski sistemdedir (karar 25.12.2026). [system].[SystemParameters]
              'ContractEntryOpen' = 0 iken Crud yordamları 422 döner; 1 olunca aktarım (094) çalışmaz.
+   Şirket  : yeni kontratta önerilen şirket 'ContractCompanyID' parametresidir; her müşteri kendi numarasını yazar,
+             0 ise şirket boş gelir. Ekrana @View = 1 listesinde 'ContractCompany' satırıyla gider.
    Yetki   : [contract].[RequireContractsGrant]; yazma 10240, okumada 10239 ve 10241 - 10245 de yeter.
    ============================================================================ */
 SET ANSI_NULLS ON;
@@ -273,6 +275,14 @@ GO
 INSERT INTO [system].[SystemParameters] ([Code], [IntValue], [Notes])
 SELECT 'ContractEntryOpen', 0, N'0: contracts are entered in the old system and imported; 1: contracts are entered here'
 WHERE  NOT EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P WHERE P.[Code] = 'ContractEntryOpen');
+
+-- Suntalya'nın veritabanında 1381 ile başlar (karar 25.12.2026), başka müşteride 0; sonradan yazılan değer korunur.
+INSERT INTO [system].[SystemParameters] ([Code], [IntValue], [Notes])
+SELECT 'ContractCompanyID',
+       ISNULL((SELECT Y.[CompanyID] FROM [common].[Company] AS Y
+               WHERE Y.[CompanyID] = 1381 AND Y.[CompanyName] = N'SUNTALYA'), 0),
+       N'Company suggested for a new contract and used by the contract import (common.Company); 0: none'
+WHERE  NOT EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P WHERE P.[Code] = 'ContractCompanyID');
 GO
 
 /* Kontrat kartının sabit seçenekleri: değer -> CaptionID. Ekranın listesi ve Crud denetimi aynı yerden okur. */
@@ -680,6 +690,12 @@ BEGIN
                FROM   [common].[Company] AS Y
                WHERE  Y.[CategoryID] = 10392
                AND    Y.[Active] = 1
+               UNION ALL
+               -- Yeni kontratta önerilen şirket; tanımlı değilse satır yoktur.
+               SELECT 'ContractCompany', P.[IntValue], N'', N'', '', '', 0
+               FROM   [system].[SystemParameters] AS P
+               WHERE  P.[Code] = 'ContractCompanyID'
+               AND    P.[IntValue] > 0
                UNION ALL
                SELECT P.[Kind], P.[ID], N'', COALESCE(NULLIF(N.TextUser, N''), N.TextEN, N''), '', '', P.[ID]
                FROM   [contract].[ContractOptions]() AS P

@@ -5,7 +5,7 @@ object frmManagerSettings: TfrmManagerSettings
   BorderStyle = bsDialog
   Caption = 'HappyVerse API Server - Settings'
   ClientHeight = 412
-  ClientWidth = 488
+  ClientWidth = 536
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -19,7 +19,7 @@ object frmManagerSettings: TfrmManagerSettings
   object pcSettings: TPageControl
     Left = 8
     Top = 8
-    Width = 472
+    Width = 520
     Height = 356
     ActivePage = tsDatabase
     TabOrder = 0
@@ -656,9 +656,57 @@ object frmManagerSettings: TfrmManagerSettings
         OnClick = btnClearMailKeyClick
       end
     end
+    object tsPortal: TTabSheet
+      Caption = 'Hotel portal'
+      object lblPortalInfo: TLabel
+        Left = 16
+        Top = 12
+        Width = 428
+        Height = 45
+        AutoSize = False
+        Caption =
+          'IP addresses are separated by commas. An address cannot be in bo' +
+          'th proxy lists: requests from the portal proxies are treated as ' +
+          'external.'
+        WordWrap = True
+      end
+      object edtPortalUrl: TLabeledEdit
+        Left = 16
+        Top = 82
+        Width = 428
+        Height = 23
+        EditLabel.Width = 79
+        EditLabel.Height = 15
+        EditLabel.Caption = 'Portal address (https://)'
+        TabOrder = 0
+        Text = ''
+      end
+      object edtPortalProxies: TLabeledEdit
+        Left = 16
+        Top = 130
+        Width = 428
+        Height = 23
+        EditLabel.Width = 79
+        EditLabel.Height = 15
+        EditLabel.Caption = 'IP addresses of the hotel portal proxy'
+        TabOrder = 1
+        Text = ''
+      end
+      object edtTrustedProxies: TLabeledEdit
+        Left = 16
+        Top = 178
+        Width = 428
+        Height = 23
+        EditLabel.Width = 79
+        EditLabel.Height = 15
+        EditLabel.Caption = 'IP addresses of the staff web proxy'
+        TabOrder = 2
+        Text = ''
+      end
+    end
   end
   object btnSave: TButton
-    Left = 284
+    Left = 332
     Top = 374
     Width = 94
     Height = 27
@@ -668,7 +716,7 @@ object frmManagerSettings: TfrmManagerSettings
     OnClick = btnSaveClick
   end
   object btnCancel: TButton
-    Left = 386
+    Left = 434
     Top = 374
     Width = 94
     Height = 27

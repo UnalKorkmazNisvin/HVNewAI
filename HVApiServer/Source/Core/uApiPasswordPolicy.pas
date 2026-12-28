@@ -16,7 +16,7 @@ type
     class function NameParts(const ANames: TArray<string>): TArray<string>; static;
     class function IsWeak(const AFolded: string; const ANames: TArray<string>): Boolean; static;
   public
-    /// Parola uygunsa boş, değilse kullanıcıya gösterilecek metin. ANames: ad, giriş adı, e-posta.
+    /// Parola uygunsa boş, değilse kullanıcıya gösterilecek metin. ANames: ad, giriş adı, e-posta, firma adı.
     class function Problem(const APassword: string; AMinLength: Integer; AMaxLength: Integer;
       const ANames: TArray<string>): string; static;
   end;
@@ -32,10 +32,10 @@ const
   C_MIN_NAME     = 4;
   C_MSG_LENGTH   = 'The new password must be at least %d and at most %d characters long';
   C_MSG_WEAK     = 'The new password is too easy to guess; do not use names, common words or number sequences';
-  C_COMMON: array[0..47] of string = ('password', 'passwort', 'parola', 'sifre', 'welcome', 'hosgeldin', 'merhaba',
+  C_COMMON: array[0..46] of string = ('password', 'passwort', 'parola', 'sifre', 'welcome', 'hosgeldin', 'merhaba',
     'administrator', 'admin', 'qwertyuiop', 'qwertz', 'qwerty', 'asdfgh', 'zxcvbn', 'letmein', 'iloveyou',
     'monkey', 'dragon', 'sunshine', 'princess', 'football', 'baseball', 'galatasaray', 'fenerbahce', 'besiktas',
-    'trabzonspor', 'turkiye', 'antalya', 'istanbul', 'alanya', 'belek', 'kemer', 'bodrum', 'marmaris', 'suntalya',
+    'trabzonspor', 'turkiye', 'antalya', 'istanbul', 'alanya', 'belek', 'kemer', 'bodrum', 'marmaris',
     'happyverse', 'happy', 'reservation', 'rezervasyon', 'booking', 'resort', 'hotels', 'hotel', 'otel', 'summer',
     'winter', 'secret', 'changeme');
 

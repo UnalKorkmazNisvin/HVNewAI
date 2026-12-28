@@ -151,6 +151,13 @@ INSERT @Choices
 EXECUTE [contract].[GetContractsList] @UserId = @User, @View = 1;
 
 INSERT @Results ([Test], [Expected], [Actual], [Passed])
+SELECT N'New contract: the suggested company is the parameter', V.[Expected], V.[Actual],
+       IIF(V.[Expected] = V.[Actual], 1, 0)
+FROM  (SELECT ISNULL((SELECT P.[IntValue] FROM [system].[SystemParameters] AS P
+                      WHERE  P.[Code] = 'ContractCompanyID'), -1) AS [Expected],
+              ISNULL((SELECT MAX(C.[ID]) FROM @Choices AS C WHERE C.[Kind] = 'ContractCompany'), 0) AS [Actual]) AS V;
+
+INSERT @Results ([Test], [Expected], [Actual], [Passed])
 SELECT N'Markets: groups and operational countries only are operational', V.[Expected], V.[Actual],
        IIF(V.[Expected] = V.[Actual] AND V.[Actual] > 0 AND V.[Wrong] = 0, 1, 0)
 FROM  (SELECT (SELECT COUNT(*) FROM [system].[Geographics] AS G

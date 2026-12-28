@@ -8,7 +8,7 @@
    Yön      : tek yön, istendiği kadar yinelenir. Yalnızca değişen satır yazılır; eskide silinen kontrat, revizyon ve
               paylaşım burada da Active = 9 olur. Eski sisteme hiçbir şey yazılmaz.
    Kapsam   : yaz 2026 ve sonrası (aşağıdaki sezon eşlemesi). Kontrat = eski MainID, revizyon = eski ContractID.
-   @CompanyID: bütün kontratların şirketi. VARSAYIM: 1381 SUNTALYA; eski tabloda şirket bilgisi yoktur.
+   @CompanyID: bütün kontratların şirketi; eski tabloda şirket bilgisi yoktur. Verilmezse 'ContractCompanyID' (093).
    Koruma   : [system].[SystemParameters] 'ContractEntryOpen' = 1 ise çalışmaz (422); kaynakta kapsamdaki kontrat hiç
               yoksa durur, böylece boş bir kaynak bütün kontratları silmez. Yalnızca eski numaralı kayıtlara
               (< 1.000.001) dokunur.
@@ -21,7 +21,7 @@ GO
 
 CREATE OR ALTER PROCEDURE [contract].[ImportOldContracts]
 (
-    @CompanyID int = 1381,
+    @CompanyID int = NULL,
     @Apply     bit = 0
 )
 AS
@@ -42,8 +42,11 @@ BEGIN
                WHERE P.[Code] = 'ContractEntryOpen' AND P.[IntValue] = 1)
         EXECUTE [system].[RaiseError] 422, 0, N'Contracts are entered in this system now; the import is closed.';
 
+    IF @CompanyID IS NULL
+        SELECT @CompanyID = P.[IntValue] FROM [system].[SystemParameters] AS P WHERE P.[Code] = 'ContractCompanyID';
+
     IF NOT EXISTS (SELECT 1 FROM [common].[Company] AS Y WHERE Y.[CompanyID] = @CompanyID AND Y.[Active] = 1)
-        EXECUTE [system].[RaiseError] 400, 0, N'The company is not valid.';
+        EXECUTE [system].[RaiseError] 400, 0, N'The company is not valid; give @CompanyID or set ContractCompanyID.';
 
     -- Eski sezon -> [system].[Commons] (1197). Eşleme kontrat tarihlerinden çıkarılmıştır.
     CREATE TABLE #Seasons ([OldID] int NOT NULL PRIMARY KEY, [SeasonID] int NOT NULL);

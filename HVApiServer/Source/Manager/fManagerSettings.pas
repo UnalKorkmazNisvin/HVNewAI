@@ -82,6 +82,11 @@ type
     edtMailTemplateNew: TLabeledEdit;
     edtMailTemplateCancelled: TLabeledEdit;
     btnClearMailKey: TButton;
+    tsPortal: TTabSheet;
+    lblPortalInfo: TLabel;
+    edtPortalUrl: TLabeledEdit;
+    edtPortalProxies: TLabeledEdit;
+    edtTrustedProxies: TLabeledEdit;
     btnSave: TButton;
     btnCancel: TButton;
     procedure FormCreate(Sender: TObject);
@@ -195,6 +200,9 @@ begin
   edtCompanyName.Text           := FSettings.CompanyName;
   edtMailTemplateNew.Text       := FSettings.MailTemplateNew;
   edtMailTemplateCancelled.Text := FSettings.MailTemplateCancelled;
+  edtPortalUrl.Text             := FSettings.PortalUrl;
+  edtPortalProxies.Text         := FSettings.PortalProxies;
+  edtTrustedProxies.Text        := FSettings.TrustedProxies;
   UpdateJwtState;
   UpdateTranslateState;
   UpdateAiState;
@@ -262,6 +270,9 @@ begin
   FSettings.CompanyName           := Trim(edtCompanyName.Text);
   FSettings.MailTemplateNew       := Trim(edtMailTemplateNew.Text);
   FSettings.MailTemplateCancelled := Trim(edtMailTemplateCancelled.Text);
+  FSettings.PortalUrl             := Trim(edtPortalUrl.Text);
+  FSettings.PortalProxies         := Trim(edtPortalProxies.Text);
+  FSettings.TrustedProxies        := Trim(edtTrustedProxies.Text);
 end;
 
 procedure TfrmManagerSettings.UpdateJwtState;
