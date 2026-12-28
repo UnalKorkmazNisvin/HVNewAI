@@ -113,7 +113,7 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 - Üretimde `swaggerEnabled` = false ve `baseUrl` https.
 - Portal ayrı adresten yayımlanıyorsa kaynağı `corsOrigins` listesine eklenir; aynı kökten yayımlamada gerekmez.
 
-**Parola kuralları (personel ve otel):** en az `minPasswordLength` karakter; ad, e-posta, kurulumun firma adı (`companyName`), sık kullanılan sözcükler ve ardışık diziler çıkarıldıktan sonra kalan kısım zayıfsa kabul edilmez (`uApiPasswordPolicy`). Aynı parola 15 dakikada 10 kez ya da tek IP'den 30 kez başarısız denenirse 429 (`uApiLoginThrottle`; servis yeniden başlayınca sıfırlanır).
+**Parola kuralları (personel ve otel; yöneticinin kullanıcı kaydından verdiği parola dahil):** en az `minPasswordLength` karakter; ad, e-posta, kurulumun firma adı (`companyName`), sık kullanılan sözcükler ve ardışık diziler çıkarıldıktan sonra kalan kısım zayıfsa kabul edilmez (`uApiPasswordPolicy`). Aynı parola 15 dakikada 10 kez ya da tek IP'den 30 kez başarısız denenirse 429 (`uApiLoginThrottle`; servis yeniden başlayınca sıfırlanır).
 
 **Parolasını değiştirmesi gereken kullanıcı:** web ve mobil token'ı yalnızca parola değiştirme ve çıkış yollarında geçer (403 `PasswordChangeRequired`). HVDesktop bu kullanıcıya girişte parola değiştirme penceresini açar. Masaüstü token'ının (`ClientType` 1) sunucuda da kısıtlanması `requireDesktopPasswordChange` ayarına bağlıdır (varsayılan `false`), çünkü pencereyi tanımayan eski HVDesktop'ta kısıtlı kullanıcı giriş yapar ama hiçbir ekranı açamaz. Geçiş sırası:
 

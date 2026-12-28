@@ -38,6 +38,7 @@ uses
   XData.Sys.Exceptions,
   uApiDatabase,
   uApiLog,
+  uApiPasswordPolicy,
   uApiRequestInfo,
   uApiRuntime,
   uNotificationDispatcher,
@@ -99,11 +100,12 @@ begin
   Result.KeyValue := AKeyValue;
 end;
 
-// Kullanıcı kaydında "Password" doluysa PBKDF2 değerini üretir; düz parola veritabanına gitmez
-// ve loglanmaz. Diğer tablolarda ve parola boşken boş döner (parolaya dokunulmaz).
+// Kullanıcı kaydında "Password" doluysa parola kurallarını denetler ve PBKDF2 değerini üretir;
+// düz parola veritabanına gitmez ve loglanmaz. Diğer tablolarda ve parola boşken boş döner (parolaya dokunulmaz).
 function TEntityService.HashNewPassword(const AInfo: TEntityInfo; AData: TJSONObject): string;
 var
   LPassword: string;
+  LProblem: string;
 begin
   Result := '';
   if not SameText(AInfo.Name, C_ENTITY_USERS) then
@@ -111,9 +113,10 @@ begin
   LPassword := AData.GetValue<string>(C_FIELD_PASSWORD, '');
   if LPassword = '' then
     Exit;
-  if Length(LPassword) < TApiRuntime.Settings.MinPasswordLength then
-    raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST,
-      Format('The password must be at least %d characters long', [TApiRuntime.Settings.MinPasswordLength]));
+  LProblem := TApiPasswordPolicy.Problem(LPassword, TApiRuntime.Settings.MinPasswordLength, C_MAX_PASSWORD_LENGTH,
+    TApiPasswordPolicy.UserNames(AData) + [TApiRuntime.Settings.CompanyName]);
+  if LProblem <> '' then
+    raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST, LProblem);
   Result := TApiRuntime.Hasher.Hash(LPassword);
 end;
 

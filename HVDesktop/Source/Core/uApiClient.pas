@@ -69,6 +69,9 @@ type
   public
     constructor Create(const ABaseUrl: string);
     destructor Destroy; override;
+    /// Sunucunun parola kuralı iletisini (uApiPasswordPolicy) kullanıcının diline çevirir; başka metin olduğu gibi
+    /// döner.
+    class function PasswordRuleText(const AMessage: string): string; static;
     /// Access token'ın süresi dolmak üzereyse (C_REFRESH_MARGIN_SEC) yeniler; başka bir thread aynı anda
     /// yenilediyse ikinci kez yenilemez. Anlık bağlantı (uRealtimeClient) token'ı tazelemek için çağırır.
     procedure EnsureFreshToken(AMarginSeconds: Integer = 0);
@@ -171,6 +174,8 @@ const
   C_CLIENT_TYPE_DESKTOP  = 1;
   C_CODE_DB_OUTDATED     = 'DatabaseOutdated';   // uApiErrorMapper
   C_REFERENCE            = 'Reference: ';
+  C_PASSWORD_LENGTH      = 'The new password must be at least ';
+  C_PASSWORD_WEAK        = 'The new password is too easy to guess';
   C_HEADER_CLIENT_TERMINAL = 'X-Client-Terminal';
   C_CONNECT_TIMEOUT_MS   = 8000;
   C_RESPONSE_TIMEOUT_MS  = 30000;
@@ -302,6 +307,17 @@ begin
   TTokenStore.Clear;
 end;
 
+class function THVApiClient.PasswordRuleText(const AMessage: string): string;
+begin
+  Result := AMessage;
+  if AMessage.StartsWith(C_PASSWORD_LENGTH) then
+    Result := Format(TLocalizer.Text('Api.PasswordLength', 'The new password must have at least %s characters.'),
+      [AMessage.Substring(Length(C_PASSWORD_LENGTH)).Split([' '])[0]])
+  else if AMessage.StartsWith(C_PASSWORD_WEAK) then
+    Result := TLocalizer.Text('Api.PasswordWeak',
+      'The new password is too easy to guess. Do not use names, the company name, common words or number sequences.');
+end;
+
 function THVApiClient.ExtractError(const AContent: string; AStatusCode: Integer): string;
 var
   LCaptionID: Integer;
@@ -325,7 +341,9 @@ begin
         else if ReadStr(TJSONObject(LError), 'code') = C_CODE_DB_OUTDATED then
           Result := Format(TLocalizer.Text('Api.DatabaseOutdated',
             'The server database is not up to date: an SQL script may not have been run. Reference: %s'),
-            [Copy(Result, Pos(C_REFERENCE, Result) + Length(C_REFERENCE), MaxInt)]);
+            [Copy(Result, Pos(C_REFERENCE, Result) + Length(C_REFERENCE), MaxInt)])
+        else
+          Result := PasswordRuleText(Result);
       end;
     end;
   finally

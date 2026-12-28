@@ -31,12 +31,27 @@ type
     procedure TooShort_GivesTheLength;
     [Test]
     procedure TooLong;
+    /// Yöneticinin kullanıcı kaydından verdiği parola (EntityServiceImp.HashNewPassword)
+    [Test]
+    [TestCase('random', 'Kx9#mP2vQz,False')]
+    [TestCase('sequence', '1234567890,True')]
+    [TestCase('login name', 'deniz.kaya.77,True')]
+    [TestCase('surname', 'Yildizhan2026,True')]
+    [TestCase('mail', 'marti-koyu-12,True')]
+    [TestCase('company', 'OrnekTurizm2026,True')]
+    [TestCase('short', 'Kx9#mP2vQ,True')]
+    procedure UserRecord(const APassword: string; AIsRefused: Boolean);
+    /// Masaüstü sunucunun iki iletisini de tanır; tanımazsa kullanıcı İngilizce metni görür.
+    [Test]
+    procedure Desktop_KnowsTheMessages;
   end;
 
 implementation
 
 uses
+  System.JSON,
   System.SysUtils,
+  uApiClient,
   uApiPasswordPolicy;
 
 const
@@ -74,6 +89,33 @@ end;
 procedure TApiPasswordPolicyTests.TooLong;
 begin
   Assert.AreNotEqual<string>('', Problem(StringOfChar('x', C_MAX + 1)));
+end;
+
+procedure TApiPasswordPolicyTests.UserRecord(const APassword: string; AIsRefused: Boolean);
+var
+  LUser: TJSONObject;
+begin
+  LUser := TJSONObject.Create;
+  try
+    LUser.AddPair('LoginName', 'deniz.kaya');
+    LUser.AddPair('LastName', 'Yıldızhan');
+    LUser.AddPair('EmailAddress', 'marti@koyu.test.invalid');
+    Assert.AreEqual(AIsRefused, TApiPasswordPolicy.Problem(APassword, C_MIN, C_MAX,
+      TApiPasswordPolicy.UserNames(LUser) + ['Örnek Turizm A.Ş.']) <> '');
+  finally
+    LUser.Free;
+  end;
+end;
+
+procedure TApiPasswordPolicyTests.Desktop_KnowsTheMessages;
+var
+  LText: string;
+begin
+  LText := THVApiClient.PasswordRuleText(Problem('1'));
+  Assert.AreNotEqual<string>(Problem('1'), LText);
+  Assert.IsTrue(LText.Contains(' 10 '), LText);
+  Assert.AreNotEqual<string>(Problem('1234567890'), THVApiClient.PasswordRuleText(Problem('1234567890')));
+  Assert.AreEqual<string>('Record not found.', THVApiClient.PasswordRuleText('Record not found.'));
 end;
 
 initialization

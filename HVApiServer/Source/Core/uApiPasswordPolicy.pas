@@ -2,6 +2,12 @@
 
 interface
 
+uses
+  System.JSON;
+
+const
+  C_MAX_PASSWORD_LENGTH = 1024;
+
 type
   /// Yeni parolanın kuralları. Kullanıcının ya da otelin yerine geçen parolalar (adı, "otel2026", "123456...") girişte
   /// denenen ilk değerlerdir; uzunluk kuralını geçseler de kabul edilmez.
@@ -19,6 +25,8 @@ type
     /// Parola uygunsa boş, değilse kullanıcıya gösterilecek metin. ANames: ad, giriş adı, e-posta, firma adı.
     class function Problem(const APassword: string; AMinLength: Integer; AMaxLength: Integer;
       const ANames: TArray<string>): string; static;
+    /// Kullanıcı kaydındaki adlar (users): yöneticinin verdiği parola bunlardan oluşamaz.
+    class function UserNames(AUser: TJSONObject): TArray<string>; static;
   end;
 
 implementation
@@ -161,6 +169,17 @@ begin
   Result := '';
   if IsWeak(Fold(APassword, False), LPlain) or IsWeak(Fold(APassword, True), LLeet) then
     Result := C_MSG_WEAK;
+end;
+
+class function TApiPasswordPolicy.UserNames(AUser: TJSONObject): TArray<string>;
+const
+  C_FIELDS: array[0..4] of string = ('LoginName', 'FirstName', 'LastName', 'FullName', 'EmailAddress');
+var
+  LField: string;
+begin
+  Result := nil;
+  for LField in C_FIELDS do
+    Result := Result + [AUser.GetValue<string>(LField, '')];
 end;
 
 end.

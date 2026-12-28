@@ -82,7 +82,6 @@ const
   // Portalın başarısız girişleri bu sürenin katlarında cevaplanır; veritabanı işinin süresi görünmez.
   C_REJECTION_STEP_MS   = 1000;
   C_MAX_USERNAME_LENGTH = 240;
-  C_MAX_PASSWORD_LENGTH = 1024;
   C_MAX_DEVICE_LENGTH   = 120;
   C_REFRESH_TOKEN_BYTES = 32;
   C_FAMILY_ID_BYTES     = 16;

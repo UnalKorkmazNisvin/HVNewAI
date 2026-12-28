@@ -4,6 +4,8 @@
   "Api.NoServer": "Sunucu adresi tanımlı değil",
   "Api.NoSession": "Oturum yok; yeniden giriş yapın",
   "Api.NoToken": "Sunucu yanıtında token bulunamadı",
+  "Api.PasswordLength": "Yeni parola en az %s karakter olmalı.",
+  "Api.PasswordWeak": "Yeni parola kolay tahmin ediliyor. Ad, firma adı, yaygın sözcük ya da sıralı rakam kullanmayın.",
   "Api.Rejected": "Sunucu isteği reddetti (HTTP %d)",
   "Api.Unreachable": "Sunucuya ulaşılamadı. Adresi ve ağ bağlantısını kontrol edin.",
   "Assistant.Ask": "Sor",
