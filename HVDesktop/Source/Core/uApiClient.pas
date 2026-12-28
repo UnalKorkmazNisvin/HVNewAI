@@ -167,6 +167,8 @@ uses
 
 const
   C_CLIENT_TYPE_DESKTOP  = 1;
+  C_CODE_DB_OUTDATED     = 'DatabaseOutdated';   // uApiErrorMapper
+  C_REFERENCE            = 'Reference: ';
   C_HEADER_CLIENT_TERMINAL = 'X-Client-Terminal';
   C_CONNECT_TIMEOUT_MS   = 8000;
   C_RESPONSE_TIMEOUT_MS  = 30000;
@@ -317,7 +319,11 @@ begin
         // mesaj kullanıcının dilinde gösterilir. Karşılığı yoksa sunucunun İngilizce metni kalır.
         LCaptionID := StrToIntDef(ReadStr(TJSONObject(LError), 'code'), 0);
         if LCaptionID > 0 then
-          Result := TLocalizer.Message(LCaptionID, Result);
+          Result := TLocalizer.Message(LCaptionID, Result)
+        else if ReadStr(TJSONObject(LError), 'code') = C_CODE_DB_OUTDATED then
+          Result := Format(TLocalizer.Text('Api.DatabaseOutdated',
+            'The server database is not up to date: an SQL script may not have been run. Reference: %s'),
+            [Copy(Result, Pos(C_REFERENCE, Result) + Length(C_REFERENCE), MaxInt)]);
       end;
     end;
   finally

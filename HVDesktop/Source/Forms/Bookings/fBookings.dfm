@@ -45,6 +45,7 @@ object frmBookings: TfrmBookings
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
+      ShowHint = True
     end
     object btnConfirmations: TButton
       Tag = 10160

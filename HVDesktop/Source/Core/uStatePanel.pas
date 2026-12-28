@@ -3,6 +3,7 @@
 interface
 
 uses
+  Winapi.Messages,
   System.Classes,
   Vcl.Controls,
   Vcl.ExtCtrls,
@@ -14,25 +15,31 @@ type
   /// yok / yetki yok / bağlantı yok / hata durumunu simge, başlık ve açıklamayla gösterir. Bağlantı ve sunucu
   /// hatalarında "Try again" düğmesi çıkar ve AOnRetry çağrılır. vsData durumunda gizlenir.
   /// Izgaranın sabit (başlık) satırları açık kalır; panel onların altından başlar.
+  /// Izgarayı kendisi izler: ızgara yer ya da boy değiştirince (ör. dar pencerede üstündeki süzgeç ikinci satıra
+  /// geçince) panel de aynı anda taşınır. Bu yüzden panele Anchors verilmez; o, eski yerine geri çekerdi.
   TStatePanel = class(TPanel)
   strict private
     FDetail: TLabel;
     FGlyph: TLabel;
     FHost: TControl;
+    FHostProc: TWndMethod;
     FOnRetry: TNotifyEvent;
     FRetry: TButton;
     FState: TViewState;
     FTitle: TLabel;
     procedure Arrange;
+    procedure HostWndProc(var AMessage: TMessage);
     procedure RetryClick(Sender: TObject);
     function ScalePx(AValue: Integer): Integer;
   protected
+    procedure Notification(AComponent: TComponent; AOperation: TOperation); override;
     procedure Resize; override;
   public
     /// AHost: üstüne yerleşilecek kontrol (genellikle liste ızgarası). Panel AHost'un sahibi tarafından yok edilir.
     constructor CreateOver(AHost: TControl; AOnRetry: TNotifyEvent);
+    destructor Destroy; override;
     procedure ShowState(AState: TViewState; const ADetail: string = '');
-    /// Paneli ızgaranın o anki yerine oturtur; ızgaranın yanında başka bir alan açılıp kapanınca çağrılır.
+    /// Paneli ızgaranın o anki yerine oturtur; ızgaranın başlık yüksekliği değişince çağrılır.
     procedure FitToHost;
     /// Kayıt sayılarına göre vsEmpty / vsNoMatch gösterir ya da (kayıt varsa) paneli gizler.
     procedure ShowRows(ATotal: Integer; AVisible: Integer);
@@ -85,7 +92,7 @@ begin
   BevelOuter := bvNone;
   ShowCaption := False;
   TNavPane.ColorPanel(Self, C_TOKEN_COLOR_SURFACE_CARD);
-  Anchors := [akLeft, akTop, akRight, akBottom];
+  Anchors := [akLeft, akTop];
 
   FGlyph := TLabel.Create(Self);
   FGlyph.Parent     := Self;
@@ -113,6 +120,37 @@ begin
   FRetry.Parent  := Self;
   FRetry.Caption := TLocalizer.Text('State.Retry', 'Try again');
   FRetry.OnClick := RetryClick;
+
+  FHost.FreeNotification(Self);
+  FHostProc        := FHost.WindowProc;
+  FHost.WindowProc := HostWndProc;
+end;
+
+destructor TStatePanel.Destroy;
+begin
+  if FHost <> nil then
+    FHost.WindowProc := FHostProc;
+  FHost := nil;
+  inherited;
+end;
+
+procedure TStatePanel.Notification(AComponent: TComponent; AOperation: TOperation);
+begin
+  inherited;
+  if (AOperation = opRemove) and (AComponent = FHost) then
+  begin
+    FHost.WindowProc := FHostProc;
+    FHost            := nil;
+  end;
+end;
+
+// Izgaranın yeri formun OnResize'ından sonra da değişebilir; doğru an ızgaranın kendi iletisidir.
+procedure TStatePanel.HostWndProc(var AMessage: TMessage);
+begin
+  FHostProc(AMessage);
+  if (AMessage.Msg = WM_WINDOWPOSCHANGED) and (FHost <> nil) and Visible and
+    ((ComponentState + FHost.ComponentState) * [csDestroying, csLoading] = []) then
+    FitToHost;
 end;
 
 function TStatePanel.ScalePx(AValue: Integer): Integer;
@@ -166,6 +204,8 @@ var
   LRect: TRect;
   LRow: Integer;
 begin
+  if FHost = nil then
+    Exit;
   LRect := FHost.BoundsRect;
   if FHost is TDrawGrid then
   begin

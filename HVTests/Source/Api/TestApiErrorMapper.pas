@@ -29,6 +29,12 @@ type
     procedure TextIsTrimmed;
     [Test]
     procedure EmptyMessage;
+    [Test]
+    [TestCase('No procedure', '2812,True')]
+    [TestCase('No table', '208,True')]
+    [TestCase('Deadlock', '1205,False')]
+    [TestCase('Business error', '50422,False')]
+    procedure MissingObject_IsRecognized(ASqlError: Integer; AExpected: Boolean);
   end;
 
 implementation
@@ -87,6 +93,11 @@ end;
 procedure TApiErrorMapperTests.EmptyMessage;
 begin
   Check('', '0', '');
+end;
+
+procedure TApiErrorMapperTests.MissingObject_IsRecognized(ASqlError: Integer; AExpected: Boolean);
+begin
+  Assert.AreEqual(AExpected, TApiErrorMapper.IsMissingObject(ASqlError));
 end;
 
 initialization

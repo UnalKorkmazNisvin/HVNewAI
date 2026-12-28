@@ -7,6 +7,7 @@ uses
   System.SysUtils,
   Vcl.ExtCtrls,
   Vcl.Forms,
+  fBookingConfirmations,
   DUnitX.TestFramework;
 
 type
@@ -24,12 +25,14 @@ type
     FHeight: Integer;
     FOldException: TExceptionEvent;
     FSeen: string;
+    FStateFits: Boolean;
     FTicks: Integer;
     FTimer: TTimer;
     FWidth: Integer;
     class function ModalForm: TCustomForm; static;
     procedure HandleException(Sender: TObject; AError: Exception);
     procedure Measure(AForm: TCustomForm);
+    procedure MeasureState(AForm: TfrmBookingConfirmations);
     procedure OpenCard(AWidth: Integer; AHeight: Integer);
     procedure Tick(Sender: TObject);
   public
@@ -46,6 +49,11 @@ type
     procedure Card_LeavesRoomForRooms(AWidth: Integer; AHeight: Integer);
     [Test]
     procedure Confirmations_Opens;
+    /// Dar pencerede süzgeç iki satırdır; hata paneli onun üstüne gelmemeli.
+    [Test]
+    [TestCase('Narrow', '800,640')]
+    [TestCase('Smallest', '700,420')]
+    procedure Confirmations_KeepsFilterVisible(AWidth: Integer; AHeight: Integer);
     [Test]
     procedure Edit_Opens;
   end;
@@ -55,11 +63,13 @@ implementation
 uses
   Winapi.Windows,
   System.UITypes,
+  Vcl.Controls,
   fBooking,
-  fBookingConfirmations,
   fBookingEdit,
   uAppContext,
   uBookingTexts,
+  uFieldPanel,
+  uStatePanel,
   uUserGrants;
 
 const
@@ -81,6 +91,7 @@ begin
   FGridRows    := 0;
   FFooterFits  := False;
   FBodyScrolls := False;
+  FStateFits   := False;
   FErrors      := TStringList.Create;
   TAppContext.Initialize;
   TUserGrants.LoadFromJson(C_GRANTS);
@@ -129,7 +140,30 @@ begin
     FFooterFits  := (LCard.pnlFooter.Top >= 0) and
       (LCard.pnlFooter.Top + LCard.btnClose.Top + LCard.btnClose.Height <= LCard.ClientHeight);
     FBodyScrolls := LCard.pnlBody.Height > LCard.sbxBody.ClientHeight;
+  end
+  else if AForm is TfrmBookingConfirmations then
+    MeasureState(TfrmBookingConfirmations(AForm));
+end;
+
+// Oturum olmadığı için panel açıktır: tablonun içinde ve süzgecin altında kalmalıdır.
+procedure TBookingFormsTests.MeasureState(AForm: TfrmBookingConfirmations);
+var
+  LFilterBottom: Integer;
+  LIndex: Integer;
+  LState: TControl;
+begin
+  LFilterBottom := 0;
+  LState        := nil;
+  for LIndex := 0 to AForm.ControlCount - 1 do
+  begin
+    if AForm.Controls[LIndex] is TFieldPanel then
+      LFilterBottom := AForm.Controls[LIndex].Top + AForm.Controls[LIndex].Height
+    else if AForm.Controls[LIndex] is TStatePanel then
+      LState := AForm.Controls[LIndex];
   end;
+  FStateFits := (LState <> nil) and LState.Visible and (LFilterBottom > 0) and (LState.Top >= LFilterBottom) and
+    (LState.Top >= AForm.grdList.Top) and
+    (LState.Top + LState.Height <= AForm.grdList.Top + AForm.grdList.Height);
 end;
 
 // Pencere açıldıktan sonra boyu verilir, ölçülür ve kapatılır. İstek sürerken pencere kapanmayı reddeder; yinelenir.
@@ -182,6 +216,14 @@ begin
   TfrmBookingConfirmations.Execute(Default(TBookingChoices));
   Assert.AreEqual('', Trim(FErrors.Text));
   Assert.AreEqual('TfrmBookingConfirmations', FSeen);
+end;
+
+procedure TBookingFormsTests.Confirmations_KeepsFilterVisible(AWidth: Integer; AHeight: Integer);
+begin
+  FWidth  := AWidth;
+  FHeight := AHeight;
+  Confirmations_Opens;
+  Assert.IsTrue(FStateFits, 'The state panel covers the filter');
 end;
 
 procedure TBookingFormsTests.Edit_Opens;

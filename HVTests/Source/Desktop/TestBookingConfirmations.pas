@@ -21,12 +21,15 @@ type
     procedure TearDown;
     [Test]
     [TestCase('Row', '11,False,11')]
-    [TestCase('Whole hotel', '11,True,11 12')]
-    [TestCase('Whole hotel from a sent row', '14,True,11 12')]
+    [TestCase('Later row with whole hotel', '11,True,11 12')]
+    [TestCase('Whole hotel leaves later rows', '12,True,12')]
+    [TestCase('Whole hotel from a sent row', '14,True,12')]
     [TestCase('Sent row', '14,False,')]
     [TestCase('Old row', '10,False,')]
     [TestCase('No row', '0,True,')]
     procedure WaitingIDs_ReturnsUnsentCurrentRequests(AID: Integer; AWholeHotel: Boolean; const AExpected: string);
+    [Test]
+    procedure WaitingIDs_TakesWholeHotelOnSendDate;
     [Test]
     procedure SentText_ShowsLaterSendDate;
     [Test]
@@ -81,7 +84,12 @@ end;
 procedure TBookingConfirmationsTests.WaitingIDs_ReturnsUnsentCurrentRequests(AID: Integer; AWholeHotel: Boolean;
   const AExpected: string);
 begin
-  Assert.AreEqual(AExpected, IdText(TBookingConfirmations.WaitingIDs(Rows, AID, AWholeHotel)));
+  Assert.AreEqual(AExpected, IdText(TBookingConfirmations.WaitingIDs(Rows, AID, AWholeHotel, '2026-01-05')));
+end;
+
+procedure TBookingConfirmationsTests.WaitingIDs_TakesWholeHotelOnSendDate;
+begin
+  Assert.AreEqual('11 12', IdText(TBookingConfirmations.WaitingIDs(Rows, 12, True, '2026-01-10')));
 end;
 
 procedure TBookingConfirmationsTests.SentText_ShowsLaterSendDate;

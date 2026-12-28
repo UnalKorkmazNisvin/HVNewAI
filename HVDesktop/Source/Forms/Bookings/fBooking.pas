@@ -112,6 +112,7 @@ type
     procedure RoomSelected(Sender: TObject);
     procedure Setup(ABookingID: Integer; const AChoices: TBookingChoices);
     procedure ShowConfirmations;
+    procedure ShowConfirmNote;
     procedure ShowExtras;
     procedure ShowFlights;
     procedure ShowGeneral;
@@ -158,6 +159,7 @@ const
   C_DIRECTION_ARRIVAL  = 1;
   C_GUEST_ADULT        = 1;
   C_GUEST_CHILD        = 2;
+  C_ISO_DATE           = 'yyyy-mm-dd';
   C_PART_CARD          = 'card';
   C_PART_CHANGES       = 'changes';
   C_PART_CONFIRMATIONS = 'confirmations';
@@ -372,11 +374,12 @@ begin
     TLocalizer.Caption(C_CAP_GUESTS, 'Guests'), TLocalizer.Caption(C_CAP_STATUS, 'Status')],
     [100, 96, 100, 110, 110, 80, 80, 0, 90], []);
   FConfirmGrid := TRecordGrid.CreateFor(grdConfirmations, [TLocalizer.Caption(C_CAP_HOTEL, 'Hotel'),
-    TLocalizer.Caption(C_CAP_ROOM, 'Room'), TLocalizer.Caption(C_CAP_TYPE, 'Type'),
-    TLocalizer.Caption(C_CAP_STATUS, 'Status'), TLocalizer.Caption(C_CAP_SENT, 'Sent'),
+    TLocalizer.Caption(C_CAP_ROOM, 'Room'), TLocalizer.Caption(C_CAP_STATUS, 'Status'),
+    TLocalizer.Caption(C_CAP_NOTES, 'Notes'), TLocalizer.Caption(C_CAP_TYPE, 'Type'),
+    TLocalizer.Caption(C_CAP_SENT, 'Sent'),
     TLocalizer.Caption(C_CAP_DEADLINE, 'Deadline'), TLocalizer.Caption(C_CAP_ANSWER, 'Answer'),
-    TLocalizer.Text('Bookings.ConfirmationNo', 'Confirmation No'), TLocalizer.Caption(C_CAP_NOTES, 'Notes'),
-    TLocalizer.Caption(C_CAP_USER, 'User')], [130, 210, 90, 90, 170, 120, 120, 110, 0, 110], []);
+    TLocalizer.Text('Bookings.ConfirmationNo', 'Confirmation No'),
+    TLocalizer.Caption(C_CAP_USER, 'User')], [130, 210, 90, 200, 90, 170, 120, 120, 110, 0], []);
   FConfirmGrid.OnSelect    := ConfirmSelected;
   FConfirmGrid.OnCellColor := ConfirmColor;
   FHistoryGrid := TRecordGrid.CreateFor(grdHistory, [TLocalizer.Caption(C_CAP_DATE, 'Date'),
@@ -826,29 +829,42 @@ end;
 
 procedure TfrmBooking.ShowConfirmations;
 var
-  LError: string;
   LItem: TJSONObject;
   LRows: TArray<TRecordRow>;
   LToday: string;
 begin
   LRows  := nil;
-  LError := '';
-  LToday := FormatDateTime('yyyy-mm-dd', Date);
+  LToday := FormatDateTime(C_ISO_DATE, Date);
   for LItem in TBookingUi.Items(FConfirmations, C_PART_ITEMS) do
     LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'ConfirmationID'), [TJsonHelper.Str(LItem, 'HotelName'),
-      ConfirmRoom(LItem), TBookingConfirmations.RequestText(TJsonHelper.Int(LItem, 'RequestType')),
-      TBookingConfirmations.StatusText(TJsonHelper.Int(LItem, 'Status')),
+      ConfirmRoom(LItem), TBookingConfirmations.StatusText(TJsonHelper.Int(LItem, 'Status')),
+      TJsonHelper.Str(LItem, 'Reason'), TBookingConfirmations.RequestText(TJsonHelper.Int(LItem, 'RequestType')),
       TBookingConfirmations.SentText(LItem, LToday), TJsonHelper.LocalTimeText(TJsonHelper.Str(LItem, 'DueAt')),
       TJsonHelper.LocalTimeText(TJsonHelper.Str(LItem, 'AnsweredAt')), TJsonHelper.Str(LItem, 'ConfirmationNo'),
-      TJsonHelper.Str(LItem, 'Reason'), TJsonHelper.Str(LItem, 'UpdatedByName')])];
+      TJsonHelper.Str(LItem, 'UpdatedByName')])];
   FConfirmGrid.SetRows(LRows, FConfirmGrid.CurrentID);
+  ShowConfirmNote;
+end;
+
+// Düğmelerin yanında teyitlerin neden okunamadığı, okunduysa seçili satırın notu yazar; sığmazsa ipucunda okunur.
+procedure TfrmBooking.ShowConfirmNote;
+var
+  LError: string;
+  LRequest: TJSONObject;
+  LText: string;
+begin
+  LError   := '';
+  LText    := '';
+  LRequest := TBookingConfirmations.Find(TBookingUi.Items(FConfirmations, C_PART_ITEMS), FConfirmGrid.CurrentID);
   if FConfirmations <> nil then
     LError := TJsonHelper.Str(FConfirmations, C_PART_ERROR);
   if LError <> '' then
-    LError := Format(TLocalizer.Text('Bookings.ConfirmationsFailed', 'The hotel confirmations could not be read: %s'),
-      [LError]);
-  lblConfirm.Caption := LError;
-  lblConfirm.Hint    := LError;
+    LText := Format(TLocalizer.Text('Bookings.ConfirmationsFailed', 'The hotel confirmations could not be read: %s'),
+      [LError])
+  else if LRequest <> nil then
+    LText := TJsonHelper.Str(LRequest, 'Reason');
+  lblConfirm.Caption := LText;
+  lblConfirm.Hint    := LText;
 end;
 
 // Yerine yenisi geçmiş istek soluk yazılır.
@@ -864,6 +880,7 @@ end;
 procedure TfrmBooking.ConfirmSelected(Sender: TObject);
 begin
   UpdateButtons;
+  ShowConfirmNote;
 end;
 
 // Seçili istek; geçmiş satırıysa nil.
@@ -874,11 +891,11 @@ begin
     Result := nil;
 end;
 
-// "All Rooms" işaretliyse seçili isteğin otelindeki bütün odalar.
+// "All Rooms" işaretliyse seçili isteğin otelindeki, gönderme günü gelmiş bütün odalar da.
 function TfrmBooking.WaitingRequests: TArray<Integer>;
 begin
   Result := TBookingConfirmations.WaitingIDs(TBookingUi.Items(FConfirmations, C_PART_ITEMS), FConfirmGrid.CurrentID,
-    chkAllRooms.Checked);
+    chkAllRooms.Checked, FormatDateTime(C_ISO_DATE, Date));
 end;
 
 procedure TfrmBooking.btnConfirmSentClick(Sender: TObject);
@@ -887,14 +904,14 @@ var
   LTitle: string;
   LWaiting: TArray<Integer>;
 begin
-  LRequest := TBookingConfirmations.Find(TBookingUi.Items(FConfirmations, C_PART_ITEMS), FConfirmGrid.CurrentID);
-  if FBusy or (LRequest = nil) then
-    Exit;
   LWaiting := WaitingRequests;
+  if FBusy or (Length(LWaiting) = 0) then
+    Exit;
+  // Tek istek seçili satırınki olmayabilir: seçili satır gönderilmişse otelin sırada bekleyen odasınınkidir.
+  LRequest := TBookingConfirmations.Find(TBookingUi.Items(FConfirmations, C_PART_ITEMS), LWaiting[0]);
   LTitle   := ConfirmTitle(LRequest);
   if Length(LWaiting) > 1 then
-    LTitle := Format('%d  %s  (%s: %d)', [FBookingID, TJsonHelper.Str(LRequest, 'HotelName'),
-      TLocalizer.Caption(C_CAP_ROOM, 'Room'), Length(LWaiting)]);
+    LTitle := Format('%d  %s', [FBookingID, TJsonHelper.Str(LRequest, 'HotelName')]);
   if TfrmBookingConfirm.ExecuteSent(LWaiting, LTitle) then
     LoadCard;
 end;

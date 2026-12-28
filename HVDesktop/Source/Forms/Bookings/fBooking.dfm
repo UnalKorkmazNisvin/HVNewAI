@@ -271,6 +271,7 @@ object frmBooking: TfrmBooking
               Anchors = [akLeft, akTop, akRight]
               AutoSize = False
               EllipsisPosition = epEndEllipsis
+              ShowAccelChar = False
               ShowHint = True
             end
             object btnConfirmSent: TButton

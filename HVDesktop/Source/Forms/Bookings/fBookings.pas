@@ -111,6 +111,7 @@ type
     procedure SetPending(ADelta: Integer);
     procedure Setup(AFormID: Integer; ARecordType: Integer; const ATitle: string);
     procedure ShowRows;
+    procedure SizeHeader;
     function Targets(AKind: TBookingActionKind): TArray<TBookingTarget>;
     procedure ToggleAll;
     procedure ToggleRow(AIndex: Integer);
@@ -174,6 +175,9 @@ const
   C_MARK_ON            = #$2611;
   C_MARK_OFF           = #$2610;
   C_MARK_WIDTH         = 32;
+  C_BASE_PPI           = 96;
+  C_TITLE_WIDTH        = 300;
+  C_HEADER_GAP         = 10;
   // Tarih süzgecinin türü; sunucunun süzgeç adlarının başı DateName'dedir.
   C_DATE_ARRIVAL       = 1;
   C_DATE_DEPARTURE     = 2;
@@ -403,8 +407,22 @@ begin
     AText := C_NAV_COLOR_SUBTLE;
 end;
 
+// Başlık, ilk düğmeye kadar olan yere sığar; dar pencerede önce açıklama, sonra başlık kısalır.
+procedure TfrmBookings.SizeHeader;
+var
+  LGap: Integer;
+  LRight: Integer;
+begin
+  LGap           := MulDiv(C_HEADER_GAP, CurrentPPI, C_BASE_PPI);
+  LRight         := btnConfirmations.Left - LGap;
+  lblTitle.Width := Max(0, Min(MulDiv(C_TITLE_WIDTH, CurrentPPI, C_BASE_PPI), LRight - lblTitle.Left));
+  lblInfo.Left   := lblTitle.Left + lblTitle.Width + LGap;
+  lblInfo.Width  := Max(0, LRight - lblInfo.Left);
+end;
+
 procedure TfrmBookings.FormResize(Sender: TObject);
 begin
+  SizeHeader;
   TBookingUi.WrapRow(pnlActions, [btnConfirm, btnCancelBooking, btnReopen, btnRecalculate, btnLock, btnUnlock,
     lblSelected]);
   if FListGrid <> nil then
@@ -469,6 +487,7 @@ begin
     if not FChoices.IsEntryOpen then
       lblInfo.Caption := TLocalizer.Text('Bookings.ViewOnly',
         'Reservations are still entered in the old system. This screen is view only.');
+    lblInfo.Hint := lblInfo.Caption;
     UpdateButtons;
     LoadList;
   end;

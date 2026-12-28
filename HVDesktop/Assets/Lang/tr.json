@@ -1,5 +1,6 @@
 ﻿{
   "Api.BadResponse": "Sunucudan beklenmeyen yanıt alındı",
+  "Api.DatabaseOutdated": "Sunucudaki veritabanı güncel değil: bir SQL script'i çalıştırılmamış olabilir. Referans: %s",
   "Api.NoServer": "Sunucu adresi tanımlı değil",
   "Api.NoSession": "Oturum yok; yeniden giriş yapın",
   "Api.NoToken": "Sunucu yanıtında token bulunamadı",
@@ -87,6 +88,7 @@
   "Bookings.SellingNights": "Satış Gecesi",
   "Bookings.SendFrom": "%s gününden itibaren",
   "Bookings.SendLater": "İleride Gönderilecek",
+  "Bookings.SentCount": "Gönderildi olarak işaretlenecek istek: %d",
   "Bookings.SomeFailed": "Bazı rezervasyonlar değişmedi. Nedenleri listede.",
   "Bookings.TakeOff": "Kalkış",
   "Bookings.ToDo": "Yapılacaklar",

@@ -20,7 +20,8 @@ uses
 type
   /// Otel teyidinin iş listesi (Reservations ekranından açılır, yetkisi form 10292; Sql\134 GetConfirmationsList):
   /// otelin reddettiği, cevabı geciken ve bildirilmemiş istekler, girişi en yakın olan önce. Satır başına bir oda;
-  /// misafir bilgisi yoktur. Satırlar ilk kolondan (ya da boşluk tuşuyla) işaretlenir. "Mark as Sent" işaretli ve
+  /// misafir bilgisi yoktur. Satırlar ilk kolondan (ya da boşluk tuşuyla) işaretlenir; başlıktan hepsini işaretlemek
+  /// günü gelmemiş istekleri almaz. Seçili satırın notu (otelin nedeni) altta da yazar. "Mark as Sent" işaretli ve
   /// bildirilmemiş isteklerin, "Hotel Answer" seçili satırındır (fBookingConfirm). Çift tıklamak (Enter) kartı açar.
   /// Buradan otele bir şey gönderilmez. Rezervasyon girişi eski sistemdeyken liste boştur.
   TfrmBookingConfirmations = class(TForm)
@@ -59,6 +60,8 @@ type
         RowVersion: Int64;
         Status: Integer;
         IsChecked: Boolean;
+        IsLater: Boolean;
+        Reason: string;
         Title: string;
         Cells: TArray<string>;
       end;
@@ -82,10 +85,12 @@ type
     procedure RetryList(Sender: TObject);
     procedure RowSelected(Sender: TObject);
     procedure Setup(const AChoices: TBookingChoices);
+    procedure ShowNote;
     procedure ShowRows;
     procedure ToggleAll;
     procedure ToggleRow(AIndex: Integer);
     procedure UpdateButtons;
+    class function ViewOnlyText: string; static;
     function WaitingIDs: TArray<Integer>;
   public
     class procedure Execute(const AChoices: TBookingChoices); static;
@@ -176,15 +181,35 @@ begin
   btnSent.Visible        := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaUpdate);
   btnAnswer.Visible      := btnSent.Visible;
   btnOpen.Visible        := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaRead);
-  if not FChoices.IsEntryOpen then
-    lblInfo.Caption := TLocalizer.Text('Bookings.ViewOnly',
-      'Reservations are still entered in the old system. This screen is view only.');
   TBookingUi.FitForm(Self);
   BuildFilter;
   BuildGrid;
   FListState := TStatePanel.CreateOver(grdList, RetryList);
   TShortcuts.Bind(Self, scRefresh, btnRefresh);
   UpdateButtons;
+  ShowNote;
+end;
+
+class function TfrmBookingConfirmations.ViewOnlyText: string;
+begin
+  Result := TLocalizer.Text('Bookings.ViewOnly',
+    'Reservations are still entered in the old system. This screen is view only.');
+end;
+
+// Altta seçili satırın notu, yoksa ve giriş kapalıysa bunun nedeni yazar; sığmazsa ipucunda okunur.
+procedure TfrmBookingConfirmations.ShowNote;
+var
+  LIndex: Integer;
+  LText: string;
+begin
+  LText  := '';
+  LIndex := CurrentIndex;
+  if LIndex >= 0 then
+    LText := FRows[LIndex].Reason;
+  if (LText = '') and not FChoices.IsEntryOpen then
+    LText := ViewOnlyText;
+  lblInfo.Caption := LText;
+  lblInfo.Hint    := LText;
 end;
 
 procedure TfrmBookingConfirmations.BuildFilter;
@@ -216,13 +241,15 @@ end;
 
 procedure TfrmBookingConfirmations.BuildGrid;
 begin
+  // Not, dar pencerede de görünsün diye durumun yanındadır.
   FListGrid := TRecordGrid.CreateFor(grdList, [C_MARK_OFF, TLocalizer.Caption(C_CAP_STATUS, 'Status'),
-    TLocalizer.Caption(C_CAP_TYPE, 'Type'), TLocalizer.Caption(C_CAP_ARRIVAL_DATE, 'Arrival Date'),
+    TLocalizer.Caption(C_CAP_NOTES, 'Notes'), TLocalizer.Caption(C_CAP_TYPE, 'Type'),
+    TLocalizer.Caption(C_CAP_ARRIVAL_DATE, 'Arrival Date'),
     TLocalizer.Caption(C_CAP_DEPARTURE_DATE, 'Departure Date'), TLocalizer.Caption(C_CAP_HOTEL, 'Hotel'),
     TLocalizer.Caption(C_CAP_RESERVATION, 'Reservation'), TLocalizer.Caption(C_CAP_VOUCHER, 'Voucher'),
-    TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator'), TLocalizer.Caption(C_CAP_SENT, 'Sent'),
-    TLocalizer.Caption(C_CAP_DEADLINE, 'Deadline'), TLocalizer.Caption(C_CAP_NOTES, 'Notes')],
-    [32, 110, 90, 84, 84, 170, 84, 110, 90, 170, 120, 0], [6]);
+    TLocalizer.Caption(C_CAP_SENT, 'Sent'), TLocalizer.Caption(C_CAP_DEADLINE, 'Deadline'),
+    TLocalizer.Caption(C_CAP_OPERATOR, 'Tour Operator')],
+    [32, 110, 200, 90, 84, 84, 170, 84, 110, 170, 120, 0], [7]);
   FListGrid.OnSelect := RowSelected;
 end;
 
@@ -346,6 +373,9 @@ begin
   end
   else if Length(FRows) > 0 then
     FListState.ShowState(vsData)
+  // Giriş eski sistemdeyken teyit isteği hiç oluşmaz: neden süzgeç değildir.
+  else if not FChoices.IsEntryOpen then
+    FListState.ShowState(vsEmpty, ViewOnlyText)
   else
     FListState.ShowState(vsNoMatch);
 end;
@@ -371,14 +401,17 @@ begin
     FRows[LIndex].RowVersion     := StrToInt64Def(TJsonHelper.Str(LItem, 'RowVersion'), 0);
     FRows[LIndex].Status         := TJsonHelper.Int(LItem, 'Status');
     FRows[LIndex].IsChecked      := False;
+    FRows[LIndex].IsLater        := TBookingConfirmations.IsLater(LItem, LToday);
+    FRows[LIndex].Reason         := TJsonHelper.Str(LItem, 'Reason');
     FRows[LIndex].Title          := Format('%d  %s  %s  %s', [FRows[LIndex].BookingID,
       TJsonHelper.Str(LItem, 'Voucher'), TJsonHelper.Str(LItem, 'HotelName'), TJsonHelper.Str(LItem, 'ArrivalDate')]);
     FRows[LIndex].Cells          := [TBookingConfirmations.WorkText(TJsonHelper.Str(LItem, 'WorkType')),
-      TBookingConfirmations.RequestText(TJsonHelper.Int(LItem, 'RequestType')), TJsonHelper.Str(LItem, 'ArrivalDate'),
-      TJsonHelper.Str(LItem, 'DepartureDate'), TJsonHelper.Str(LItem, 'HotelName'),
-      TJsonHelper.Str(LItem, 'BookingID'), TJsonHelper.Str(LItem, 'Voucher'), TJsonHelper.Str(LItem, 'OperatorCode'),
+      FRows[LIndex].Reason, TBookingConfirmations.RequestText(TJsonHelper.Int(LItem, 'RequestType')),
+      TJsonHelper.Str(LItem, 'ArrivalDate'), TJsonHelper.Str(LItem, 'DepartureDate'),
+      TJsonHelper.Str(LItem, 'HotelName'),
+      TJsonHelper.Str(LItem, 'BookingID'), TJsonHelper.Str(LItem, 'Voucher'),
       TBookingConfirmations.SentText(LItem, LToday), TJsonHelper.LocalTimeText(TJsonHelper.Str(LItem, 'DueAt')),
-      TJsonHelper.Str(LItem, 'Reason')];
+      TJsonHelper.Str(LItem, 'OperatorCode')];
   end;
 end;
 
@@ -414,6 +447,7 @@ begin
   lblCount.Caption    := LCount;
   lblSelected.Caption := Format('%s: %d', [TLocalizer.Caption(C_CAP_SELECTED, 'Selected'), LChecked]);
   UpdateButtons;
+  ShowNote;
 end;
 
 // Seçili satırın FRows'taki yeri; seçim yoksa -1.
@@ -459,6 +493,7 @@ end;
 procedure TfrmBookingConfirmations.RowSelected(Sender: TObject);
 begin
   UpdateButtons;
+  ShowNote;
 end;
 
 procedure TfrmBookingConfirmations.RetryList(Sender: TObject);
@@ -475,7 +510,7 @@ begin
   ShowRows;
 end;
 
-// Hepsi işaretliyse kaldırır, değilse hepsini işaretler.
+// Hepsi işaretliyse kaldırır, değilse hepsini işaretler. Günü gelmemiş istek yalnızca satırından işaretlenir.
 procedure TfrmBookingConfirmations.ToggleAll;
 var
   LIndex: Integer;
@@ -483,9 +518,9 @@ var
 begin
   LIsAll := True;
   for LIndex := 0 to High(FRows) do
-    LIsAll := LIsAll and FRows[LIndex].IsChecked;
+    LIsAll := LIsAll and (FRows[LIndex].IsChecked or FRows[LIndex].IsLater);
   for LIndex := 0 to High(FRows) do
-    FRows[LIndex].IsChecked := not LIsAll;
+    FRows[LIndex].IsChecked := not LIsAll and (FRows[LIndex].IsChecked or not FRows[LIndex].IsLater);
   ShowRows;
 end;
 
@@ -544,13 +579,9 @@ begin
 end;
 
 procedure TfrmBookingConfirmations.btnSentClick(Sender: TObject);
-var
-  LTitle: string;
-  LWaiting: TArray<Integer>;
 begin
-  LWaiting := WaitingIDs;
-  LTitle   := Format('%s: %d', [TLocalizer.Caption(C_CAP_SELECTED, 'Selected'), Length(LWaiting)]);
-  if not FBusy and TfrmBookingConfirm.ExecuteSent(LWaiting, LTitle) then
+  // Başlık işaretli satırların sayısıdır; bildirilmiş olanlar pencerede yazan istek sayısına girmez.
+  if not FBusy and TfrmBookingConfirm.ExecuteSent(WaitingIDs, lblSelected.Caption) then
     LoadList;
 end;
 

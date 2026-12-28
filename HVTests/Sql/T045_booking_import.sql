@@ -564,8 +564,10 @@ BEGIN CATCH
 END CATCH;
 IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 
-INSERT @Results VALUES (N'The import is refused while bookings are entered here', N'50422',
-                        ISNULL(LEFT(@Message, 400), N'imported'), IIF(@Message LIKE N'50422%', 1, 0));
+-- Numara yetmez: giriş anahtarının tetikleyicisi (134) de 50422 verir; ileti yordamın kendisinin olmalı.
+INSERT @Results VALUES (N'The import is refused while bookings are entered here', N'50422 ... the import is closed',
+                        ISNULL(LEFT(@Message, 400), N'imported'),
+                        IIF(@Message LIKE N'50422%the import is closed%', 1, 0));
 
 SELECT R.[TestNo], IIF(R.[Expected] = @Info, 'INFO', IIF(R.[Passed] = 1, 'OK', 'FAILED')) AS [Result],
        R.[Test], R.[Expected], R.[Actual]

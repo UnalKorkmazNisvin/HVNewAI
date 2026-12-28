@@ -35,12 +35,15 @@ type
     class function WorkText(const AName: string): string; overload; static;
     /// Gönderilme zamanı ve yolu; sırada bekleyip günü gelmemişse hangi günden sonra gönderileceği.
     class function SentText(ARow: TJSONObject; const AToday: string): string; static;
+    /// Sırada bekliyor ama gönderme günü gelmemiş.
+    class function IsLater(ARow: TJSONObject; const AToday: string): Boolean; static;
     class function IsCurrent(ARow: TJSONObject): Boolean; static;
     /// ConfirmationID'li satır; yoksa nil.
     class function Find(const ARows: TArray<TJSONObject>; AConfirmationID: Integer): TJSONObject; static;
-    /// "Gönderildi" yapılabilecek istekler: seçili satır, AWholeHotel ise aynı otelin sırada bekleyen bütün istekleri.
-    class function WaitingIDs(const ARows: TArray<TJSONObject>; AConfirmationID: Integer;
-      AWholeHotel: Boolean): TArray<Integer>; static;
+    /// "Gönderildi" yapılabilecek istekler: seçili satır, AWholeHotel ise aynı otelin sırada bekleyen istekleri de.
+    /// Günü gelmemiş istek yalnızca seçili satırsa alınır.
+    class function WaitingIDs(const ARows: TArray<TJSONObject>; AConfirmationID: Integer; AWholeHotel: Boolean;
+      const AToday: string): TArray<Integer>; static;
     /// POST bookings/confirmations/sent
     class function SentBody(const AConfirmationIDs: TArray<Integer>; AChannelID: Integer): string; static;
     /// POST bookings/confirmations/{Id}/answer
@@ -147,17 +150,24 @@ begin
   end;
 end;
 
-class function TBookingConfirmations.SentText(ARow: TJSONObject; const AToday: string): string;
-var
-  LSendFrom: string;
+function SendFromDate(ARow: TJSONObject): string;
 begin
-  LSendFrom := TJsonHelper.Str(ARow, 'SendFrom').Substring(0, C_ISO_LENGTH);
-  Result    := '';
+  Result := TJsonHelper.Str(ARow, 'SendFrom').Substring(0, C_ISO_LENGTH);
+end;
+
+class function TBookingConfirmations.IsLater(ARow: TJSONObject; const AToday: string): Boolean;
+begin
+  Result := (TJsonHelper.Int(ARow, C_FIELD_STATUS) = C_CONFIRM_WAITING) and (SendFromDate(ARow) > AToday);
+end;
+
+class function TBookingConfirmations.SentText(ARow: TJSONObject; const AToday: string): string;
+begin
+  Result := '';
   if TJsonHelper.Str(ARow, 'SentAt') <> '' then
     Result := Trim(TJsonHelper.LocalTimeText(TJsonHelper.Str(ARow, 'SentAt')) + '  ' +
       ChannelText(TJsonHelper.Int(ARow, 'SentChannelID')))
-  else if (TJsonHelper.Int(ARow, C_FIELD_STATUS) = C_CONFIRM_WAITING) and (LSendFrom > AToday) then
-    Result := Format(TLocalizer.Text('Bookings.SendFrom', 'From %s'), [LSendFrom]);
+  else if IsLater(ARow, AToday) then
+    Result := Format(TLocalizer.Text('Bookings.SendFrom', 'From %s'), [SendFromDate(ARow)]);
 end;
 
 class function TBookingConfirmations.IsCurrent(ARow: TJSONObject): Boolean;
@@ -178,7 +188,7 @@ begin
 end;
 
 class function TBookingConfirmations.WaitingIDs(const ARows: TArray<TJSONObject>; AConfirmationID: Integer;
-  AWholeHotel: Boolean): TArray<Integer>;
+  AWholeHotel: Boolean; const AToday: string): TArray<Integer>;
 var
   LIsAsked: Boolean;
   LRow: TJSONObject;
@@ -190,7 +200,7 @@ begin
     Exit;
   for LRow in ARows do
   begin
-    LIsAsked := (LRow = LSelected) or (AWholeHotel and
+    LIsAsked := (LRow = LSelected) or (AWholeHotel and not IsLater(LRow, AToday) and
       (TJsonHelper.Int(LRow, C_FIELD_HOTEL_ID) = TJsonHelper.Int(LSelected, C_FIELD_HOTEL_ID)));
     if LIsAsked and IsCurrent(LRow) and (TJsonHelper.Int(LRow, C_FIELD_STATUS) = C_CONFIRM_WAITING) then
       Result := Result + [TJsonHelper.Int(LRow, C_FIELD_ID)];

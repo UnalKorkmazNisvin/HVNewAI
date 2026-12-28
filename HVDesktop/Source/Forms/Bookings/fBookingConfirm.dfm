@@ -4,7 +4,7 @@ object frmBookingConfirm: TfrmBookingConfirm
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Hotel Confirmation'
-  ClientHeight = 250
+  ClientHeight = 284
   ClientWidth = 640
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -19,7 +19,7 @@ object frmBookingConfirm: TfrmBookingConfirm
     Left = 0
     Top = 0
     Width = 640
-    Height = 64
+    Height = 98
     Align = alTop
     BevelOuter = bvNone
     ShowCaption = False
@@ -28,15 +28,16 @@ object frmBookingConfirm: TfrmBookingConfirm
       Left = 12
       Top = 8
       Width = 616
-      Height = 54
+      Height = 88
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
+      ShowAccelChar = False
       WordWrap = True
     end
   end
   object pnlFooter: TPanel
     Left = 0
-    Top = 196
+    Top = 230
     Width = 640
     Height = 54
     Align = alBottom
@@ -50,6 +51,7 @@ object frmBookingConfirm: TfrmBookingConfirm
       Height = 36
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
+      ShowAccelChar = False
       ShowHint = True
       WordWrap = True
     end

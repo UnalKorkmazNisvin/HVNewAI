@@ -11,11 +11,14 @@ type
   ///   hata numarası = 50000 + HTTP durumu, mesaj = '<CaptionID>|<İngilizce metin>'
   /// Bu aralıktaki hata istemciye {"error":{"code":"<CaptionID>","message":"<metin>"}} olarak gider;
   /// istemci CaptionID ile mesajı kullanıcının dilinde gösterir. Diğer tüm veritabanı hataları
-  /// loglanır ve istemciye ayrıntı vermeyen HTTP 500 döner (SQL metni ve nesne adları sızmaz).
+  /// loglanır ve istemciye ayrıntı vermeyen HTTP 500 döner (SQL metni ve nesne adları sızmaz). Yordam ya da tablo
+  /// yoksa (bir script çalıştırılmamıştır) kod 'DatabaseOutdated' olur ve ileti bunu söyler.
   /// Kural: Sql\000_raise_error.sql
   TApiErrorMapper = class
   public
     class procedure Handle(AArgs: TModuleExceptionArgs); static;
+    /// SQL hatası, sunucunun aradığı yordam ya da tablonun veritabanında olmadığını mı söylüyor?
+    class function IsMissingObject(ASqlError: Integer): Boolean; static;
     /// RaiseError mesajını CaptionID ve metne ayırır (birim testi: HVTests\Source\Api\TestApiErrorMapper.pas).
     class procedure SplitMessage(const AMessage: string; out ACaptionID: string; out AText: string); static;
   end;
@@ -31,12 +34,20 @@ const
   C_SQL_ERROR_BASE  = 50000;
   C_SQL_HTTP_FIRST  = 50400;
   C_SQL_HTTP_LAST   = 50499;
+  C_SQL_NO_OBJECT     = 208;    // Invalid object name
+  C_SQL_NO_PROCEDURE  = 2812;   // Could not find stored procedure
   C_HTTP_SERVER_ERROR = 500;
 
   C_MESSAGE_SEPARATOR  = '|';
   C_NO_CAPTION         = '0';
   C_CODE_DATABASE      = 'DatabaseError';
+  C_CODE_OUTDATED      = 'DatabaseOutdated';   // istemci bu kodu tanır (uApiClient)
   C_REFERENCE_LENGTH   = 8;
+
+class function TApiErrorMapper.IsMissingObject(ASqlError: Integer): Boolean;
+begin
+  Result := (ASqlError = C_SQL_NO_PROCEDURE) or (ASqlError = C_SQL_NO_OBJECT);
+end;
 
 // Mesaj sürücü önekiyle gelebilir: '[FireDAC][Phys][ODBC]...[SQL Server]10512|Metin'.
 // Ayırıcıdan hemen önceki rakamlar CaptionID, sonrası metindir. Ayırıcı yoksa (yordam kuralı
@@ -96,6 +107,12 @@ begin
     AArgs.StatusCode   := C_HTTP_SERVER_ERROR;
     AArgs.ErrorCode    := C_CODE_DATABASE;
     AArgs.ErrorMessage := 'Unexpected database error. Reference: ' + LReference;
+    if IsMissingObject(LDbError.ErrorCode) then
+    begin
+      AArgs.ErrorCode    := C_CODE_OUTDATED;
+      AArgs.ErrorMessage := 'The server database is not up to date: an SQL script may not have been run. Reference: ' +
+        LReference;
+    end;
   end;
 end;
 

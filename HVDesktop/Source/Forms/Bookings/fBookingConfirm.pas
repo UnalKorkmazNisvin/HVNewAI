@@ -91,7 +91,8 @@ begin
   LForm := TfrmBookingConfirm.Create(Application);
   try
     LForm.FConfirmationIDs := AConfirmationIDs;
-    LForm.Setup(SentCaption, ATitle, TLocalizer.Text('Bookings.HintSent',
+    LForm.Setup(SentCaption, ATitle + sLineBreak + Format(TLocalizer.Text('Bookings.SentCount',
+      'Requests to mark as sent: %d'), [Length(AConfirmationIDs)]), TLocalizer.Text('Bookings.HintSent',
       'Nothing is sent from here. Use it after you told the hotel by phone or on the portal.'));
     Result := LForm.ShowModal = mrOk;
   finally
