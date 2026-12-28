@@ -1,13 +1,15 @@
 ﻿/* ============================================================================
    HappyVerse - Otel portalı: otelin kendi teyit istekleri ve cevabı (HVWeb/portal; 28.12.2026)
-   Tekrar çalıştırılabilir. Önce 004, 079, 127, 129, 130, 131 ve 134'ün yeni hâli ([MailID] kolonu) çalışmış olmalıdır.
-   Sunucunun bu dalı derlenip kurulmadan ÖNCE çalıştırılır: [auth].[GetUserGroup] her girişte çağrılır.
+   Tekrar çalıştırılabilir. Önce 004, 079, 127, 129, 130, 131 ve 134'ün son hâli ([IsMaybeTold] kolonu) çalışmış olmalıdır.
+   Sunucunun bu dalı derlenip kurulmadan ÖNCE çalıştırılır: [auth].[GetUserGroup] her girişte
+   çağrılır; portalın girişi 137'dedir.
    HİÇBİR ŞEY GÖNDERMEZ ve tablo açmaz.
 
-   Fonksiyonlar: [booking].[PortalHotels]     kullanıcının otelleri
+   Fonksiyonlar: [auth].[LoginGroupOf]        girişte kullanılan kullanıcı grubu
+                 [auth].[PortalUsers]         etkin otel kullanıcıları ve e-posta anahtarları
+                 [booking].[PortalHotels]     kullanıcının otelleri (aynı adresteki kullanıcılar birlikte)
                  [booking].[PortalRequests]   kullanıcının görebildiği istekler ve odanın o oteldeki hâli
-   Yordamlar   : [auth].[GetUserGroup]                  1031 personel, 1032 otel, 1033 API kullanıcısı (079)
-                 [auth].[GetPortalUsers]                e-posta adresiyle giren otel kullanıcıları
+   Yordamlar   : [auth].[GetUserGroup]                  1031 personel, 1032 otel, 1033 API kullanıcısı, 0 bilinmiyor
                  [booking].[RequirePortalUser]          otel kullanıcısı değilse 403 (iç)
                  [booking].[GetPortalUser]              kullanıcı, otelleri ve bekleyen sayıları
                  [booking].[GetPortalRequestsList]      bekleyenler, cevaplananlar, iptaller
@@ -18,7 +20,7 @@
      - Yetki her çağrıda oturumdaki kullanıcıdan bulunur: [system].[Users].[Grants] '$.hotels'. İstemcinin gönderdiği
        otel numarası yalnızca süzgeçtir. Başka otelin isteği "yok" (404) görünür.
      - Otel yalnızca kendisine bildirilen son isteği görür. Maili gönderilip sonucu okunamayan istek de görünür:
-       otel maili almış olabilir ([Status] 0, [MailID] dolu).
+       otel maili almış olabilir ([Status] 0; [MailID] dolu ya da [IsMaybeTold] 1).
      - Oda başka otele geçtiyse eski otel, odanın kendisindeki son hâlini görür; yeni otelin bilgisini görmez.
      - Doğum tarihi, pasaport, telefon, mail ve fiyat hiçbir yanıtta yoktur; misafirin adı, tipi ve yaşı vardır.
      - Reddedilen istek sonradan teyit edilebilir. Teyit edilen istek portaldan reddedilemez (422); numarası düzeltilir.
@@ -29,11 +31,46 @@ SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
 GO
 
-IF COL_LENGTH(N'[booking].[RoomConfirmations]', N'MailID') IS NULL
-    THROW 50422, N'Run the new version of script 134 first: [booking].[RoomConfirmations].[MailID] is missing.', 1;
+IF COL_LENGTH(N'[booking].[RoomConfirmations]', N'IsMaybeTold') IS NULL
+    THROW 50422, N'Run the new version of script 134 first: [booking].[RoomConfirmations].[IsMaybeTold] is missing.', 1;
 GO
 
-/* Token'a yazılan kullanıcı grubu (079 [UserGroupOf]); sunucu otel kullanıcısını iç uçlara bununla kapatır. */
+/* Girişte ve token'da kullanılan grup: 1032 otel, 1033 API kullanıcısı, 1031 personel, 0 bilinmiyor (giremez).
+   079 [UserGroupOf] tanımadığı her profili personel sayar; burada otel tipindeki kullanıcı (1033) profili ne olursa olsun
+   oteldir, personel sayılmak için de profil [system].[System] içinde bulunmalıdır. */
+CREATE OR ALTER FUNCTION [auth].[LoginGroupOf]
+(
+    @UserType  int,
+    @ProfileID int
+)
+RETURNS int
+AS
+BEGIN
+    RETURN CASE WHEN @UserType = 1033 OR [system].[UserGroupOf](@ProfileID) = 1032 THEN 1032
+                WHEN [system].[UserGroupOf](@ProfileID) = 1033 THEN 1033
+                WHEN EXISTS (SELECT 1 FROM [system].[System] AS P
+                             WHERE P.[SystemID] = @ProfileID AND P.[Type] = 1021) THEN 1031
+                ELSE 0
+           END;
+END
+GO
+
+/* Etkin otel kullanıcıları ve e-posta anahtarları. Portalda kimlik e-posta adresidir: aynı adresteki kullanıcılar tek
+   hesaptır (137). Anahtar küçük harftir; İ, ı ve I aynı sayılır (kolonun Turkish_CI_AS karşılaştırması I ile i'yi ayırır). */
+CREATE OR ALTER FUNCTION [auth].[PortalUsers] ()
+RETURNS TABLE
+AS
+RETURN
+    SELECT U.[UsersID], K.[EmailKey]
+    FROM   [system].[Users] AS U
+           CROSS APPLY (SELECT LOWER(TRANSLATE(CONVERT(nvarchar(240), TRIM(ISNULL(U.[EmailAddress], N'')))
+                                               COLLATE Latin1_General_100_BIN2, N'İıI', N'iii')) AS [EmailKey]) AS K
+    WHERE  U.[Status] = 1
+    AND    U.[Active] = 1
+    AND    [auth].[LoginGroupOf](U.[UserType], U.[ProfileID]) = 1032;
+GO
+
+/* Token'a yazılan grup; sunucu otel kullanıcısını iç uçlara bununla kapatır (uApiPortalGuard). */
 CREATE OR ALTER PROCEDURE [auth].[GetUserGroup]
 (
     @UsersID int
@@ -42,35 +79,15 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    SELECT [system].[UserGroupOf](U.[ProfileID]) AS [UserGroup]
+    SELECT [auth].[LoginGroupOf](U.[UserType], U.[ProfileID]) AS [UserGroup]
     FROM   [system].[Users] AS U
     WHERE  U.[UsersID] = @UsersID;
 END
 GO
 
-/* Portala e-posta adresiyle girilir. Aynı adres birden çok otel kullanıcısında olabilir; parolası tutan geçerlidir.
-   Kolonlar [auth].[GetUserByLogin] ile aynıdır. Personel bu yordamla bulunmaz. */
-CREATE OR ALTER PROCEDURE [auth].[GetPortalUsers]
-(
-    @Email nvarchar(240)
-)
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    SELECT TOP (5) L.[UsersID], L.[LoginName], L.[FullName], L.[LanguageCode], L.[UserType], L.[LevelID],
-           L.[PasswordHash], L.[HashScheme], L.[MustChange], L.[IsLocked]
-    FROM   [auth].[LoginUser] AS L
-           INNER JOIN [system].[Users] AS U
-                   ON U.[UsersID] = L.[UsersID]
-    WHERE  U.[EmailAddress] = @Email
-    AND    @Email <> N''
-    AND    [system].[UserGroupOf](U.[ProfileID]) = 1032
-    ORDER BY L.[UsersID];
-END
-GO
-
-/* Kullanıcının otelleri. Otel kullanıcısı değilse, pasifse ya da oteli yoksa boştur. */
+/* Kullanıcının otelleri: aynı e-posta adresindeki bütün etkin otel kullanıcılarının otelleri birlikte. Parola adrese
+   gönderilen bağlantıyla konduğu için (137) adresin sahibi hepsinin sahibidir. Otel kullanıcısı değilse, pasifse ya da
+   oteli yoksa boştur. */
 CREATE OR ALTER FUNCTION [booking].[PortalHotels]
 (
     @UserId int
@@ -79,15 +96,17 @@ RETURNS TABLE
 AS
 RETURN
     SELECT DISTINCT H.[HotelID]
-    FROM   [system].[Users] AS U
+    FROM   [auth].[PortalUsers]() AS M
+           INNER JOIN [auth].[PortalUsers]() AS S
+                   ON S.[UsersID] = M.[UsersID]
+                   OR (S.[EmailKey] = M.[EmailKey] AND M.[EmailKey] <> N'')
+           INNER JOIN [system].[Users] AS U
+                   ON U.[UsersID] = S.[UsersID]
            CROSS APPLY OPENJSON(IIF(ISJSON(U.[Grants]) = 1, U.[Grants], N'{}'), N'$.hotels')
                        WITH ([Item] nvarchar(40) N'$.Item', [Status] nvarchar(10) N'$.Status') AS J
            INNER JOIN [common].[Hotels] AS H
                    ON H.[HotelID] = TRY_CONVERT(int, J.[Item])
-    WHERE  U.[UsersID] = @UserId
-    AND    U.[Status] = 1
-    AND    U.[Active] = 1
-    AND    [system].[UserGroupOf](U.[ProfileID]) = 1032
+    WHERE  M.[UsersID] = @UserId
     AND    ISNULL(J.[Status], N'1') = N'1';
 GO
 
@@ -125,7 +144,7 @@ RETURN
                                AND    R.[HotelID] <> C.[HotelID]) AS S
                         ORDER BY S.[SeenUntil] DESC) AS X
     WHERE  C.[IsCurrent] = 1
-    AND   (C.[Status] IN (1, 2, 3) OR (C.[Status] = 0 AND C.[MailID] IS NOT NULL))
+    AND   (C.[Status] IN (1, 2, 3) OR (C.[Status] = 0 AND (C.[MailID] IS NOT NULL OR C.[IsMaybeTold] = 1)))
     AND    EXISTS (SELECT 1 FROM [system].[SystemParameters] AS E
                    WHERE E.[Code] = 'BookingEntryOpen' AND E.[IntValue] = 1);
 GO
@@ -147,11 +166,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    IF NOT EXISTS (SELECT 1 FROM [system].[Users] AS U
-                   WHERE  U.[UsersID] = @UserId
-                   AND    U.[Status] = 1
-                   AND    U.[Active] = 1
-                   AND    [system].[UserGroupOf](U.[ProfileID]) = 1032)
+    IF NOT EXISTS (SELECT 1 FROM [auth].[PortalUsers]() AS U WHERE U.[UsersID] = @UserId)
         EXECUTE [system].[RaiseError] 403, 0, N'This account is not a hotel account.';
 END
 GO
@@ -439,7 +454,7 @@ BEGIN
                INNER JOIN [booking].[RoomConfirmations] AS C WITH (UPDLOCK, ROWLOCK)
                        ON C.[ConfirmationID] = A.[ConfirmationID]
         WHERE  C.[HotelID] IN (SELECT P.[HotelID] FROM [booking].[PortalHotels](@UserId) AS P)
-        AND   (C.[Status] <> 0 OR C.[MailID] IS NOT NULL);
+        AND   (C.[Status] <> 0 OR C.[MailID] IS NOT NULL OR C.[IsMaybeTold] = 1);
 
         -- Başka otelin isteği ile olmayan istek ayırt edilmez.
         IF @@ROWCOUNT <> @Count

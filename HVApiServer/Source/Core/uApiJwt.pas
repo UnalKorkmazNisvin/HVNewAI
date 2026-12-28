@@ -8,6 +8,8 @@ uses
 const
   /// Kullanıcı grubu ([system].[UserGroupOf]): 1031 personel, 1032 otel, 1033 API kullanıcısı
   C_CLAIM_USER_GROUP = 'ugroup';
+  /// Yalnızca parolasını değiştirmesi gereken kullanıcının token'ında bulunur (uApiPortalGuard)
+  C_CLAIM_MUST_CHANGE = 'pwdchange';
 
 type
   TApiJwtClaims = record
@@ -17,13 +19,14 @@ type
     UserType: Integer;
     LevelID: Integer;
     UserGroup: Integer;
+    MustChange: Boolean;
     SessionId: string;
     LifetimeSeconds: Integer;
   end;
 
   /// HS256 imzalı access token üretir. REST isteklerinde doğrulamayı TJwtMiddleware yapar; WebSocket
   /// bağlantısında (XData dışında) TryReadToken kullanılır.
-  /// Claim'ler: iss, sub (UsersID metin olarak), name, login, utype, level, ugroup, sid, iat, exp, jti
+  /// Claim'ler: iss, sub (UsersID metin olarak), name, login, utype, level, ugroup, pwdchange, sid, iat, exp, jti
   TApiJwt = class
   public
     class function CreateToken(const AClaims: TApiJwtClaims; const ASecret: TBytes): string; static;
@@ -127,6 +130,8 @@ begin
     LPayload.AddPair('utype', TJSONNumber.Create(AClaims.UserType));
     LPayload.AddPair('level', TJSONNumber.Create(AClaims.LevelID));
     LPayload.AddPair(C_CLAIM_USER_GROUP, TJSONNumber.Create(AClaims.UserGroup));
+    if AClaims.MustChange then
+      LPayload.AddPair(C_CLAIM_MUST_CHANGE, TJSONNumber.Create(1));
     LPayload.AddPair('sid', AClaims.SessionId);
     LPayload.AddPair('iat', TJSONNumber.Create(LNow));
     LPayload.AddPair('exp', TJSONNumber.Create(LNow + AClaims.LifetimeSeconds));

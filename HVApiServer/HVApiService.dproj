@@ -187,16 +187,21 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="Source\Core\uApiConsts.pas"/>
+        <DCCReference Include="Source\Core\uApiClientAddress.pas"/>
         <DCCReference Include="Source\Core\uApiLog.pas"/>
         <DCCReference Include="Source\Core\uApiCrypto.pas"/>
         <DCCReference Include="Source\Core\uApiDpapi.pas"/>
         <DCCReference Include="Source\Core\uApiPassword.pas"/>
+        <DCCReference Include="Source\Core\uApiPasswordPolicy.pas"/>
         <DCCReference Include="Source\Core\uApiJwt.pas"/>
         <DCCReference Include="Source\Core\uApiSettings.pas"/>
         <DCCReference Include="Source\Core\uApiDatabase.pas"/>
         <DCCReference Include="Source\Core\uApiStoredProc.pas"/>
         <DCCReference Include="Source\Core\uApiRuntime.pas"/>
         <DCCReference Include="Source\Server\uAuthRepository.pas"/>
+        <DCCReference Include="Source\Server\uPortalAccountRepository.pas"/>
+        <DCCReference Include="Source\Server\uPortalMail.pas"/>
+        <DCCReference Include="Source\Server\uPortalPasswordMails.pas"/>
         <DCCReference Include="Source\Server\AuthService.pas"/>
         <DCCReference Include="Source\Server\AuthServiceImp.pas"/>
         <DCCReference Include="Source\Server\HealthService.pas"/>
@@ -258,6 +263,7 @@
         <DCCReference Include="Source\Server\uApiCors.pas"/>
         <DCCReference Include="Source\Server\uApiRequestLog.pas"/>
         <DCCReference Include="Source\Server\uApiRateLimit.pas"/>
+        <DCCReference Include="Source\Server\uApiLoginThrottle.pas"/>
         <DCCReference Include="Source\Server\uApiPortalGuard.pas"/>
         <DCCReference Include="Source\Server\uRealtimeTickets.pas"/>
         <DCCReference Include="Source\Server\uRealtimeHub.pas"/>

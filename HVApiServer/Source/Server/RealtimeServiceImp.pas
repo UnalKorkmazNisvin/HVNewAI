@@ -165,7 +165,7 @@ begin
   end;
   if LUsersID <= 0 then
   begin
-    TApiLog.Warn('Realtime: connection rejected (invalid token or ticket). Peer=' + LContext.Request.RemoteIp);
+    TApiLog.Warn('Realtime: connection rejected (invalid token or ticket). Peer=' + TApiRequestInfo.ClientIp);
     raise EXDataHttpException.Create(C_HTTP_UNAUTHORIZED, 'The session is invalid; please sign in again');
   end;
   if not TRealtimeHub.HasRoom then

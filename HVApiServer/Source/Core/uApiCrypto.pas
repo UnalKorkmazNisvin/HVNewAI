@@ -15,6 +15,8 @@ type
   public
     class function RandomBytes(ACount: Integer): TBytes; static;
     class function Sha256(const AData: TBytes): TBytes; static;
+    /// SHA-256 özeti, hex: gizli değerin (token, parola bağlantısı) veritabanındaki karşılığı
+    class function Sha256Hex(const AText: string): string; static;
     class function HmacSha256(const AData: TBytes; const AKey: TBytes): TBytes; static;
     class function Pbkdf2Sha256(const APassword: TBytes; const ASalt: TBytes; AIterations: Cardinal): TBytes; static;
     class function ConstantTimeEquals(const ALeft: TBytes; const ARight: TBytes): Boolean; static;
@@ -68,6 +70,11 @@ begin
   LHash := THashSHA2.Create(THashSHA2.TSHA2Version.SHA256);
   LHash.Update(AData, Length(AData));
   Result := LHash.HashAsBytes;
+end;
+
+class function TApiCrypto.Sha256Hex(const AText: string): string;
+begin
+  Result := BytesToHex(Sha256(TEncoding.UTF8.GetBytes(AText)));
 end;
 
 class function TApiCrypto.HmacSha256(const AData: TBytes; const AKey: TBytes): TBytes;

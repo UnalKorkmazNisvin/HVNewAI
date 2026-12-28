@@ -39,6 +39,8 @@ type
     procedure Send_WithoutAnswerIsUnknown;
     [Test]
     procedure Send_HidesKeyInErrorText;
+    [Test]
+    procedure SendBody_PostsTheGivenBody;
   end;
 
 implementation
@@ -220,6 +222,31 @@ begin
   LOutcome := SendTo(FakePost(400, '{"data":{"error":"Key test-key is not valid","error_code":"E1"}}'));
   Assert.AreEqual(C_MAIL_FAILED, LOutcome.Status);
   Assert.AreEqual('HTTP 400 E1 Key *** is not valid', LOutcome.ErrorText);
+end;
+
+procedure TBookingMailerTests.SendBody_PostsTheGivenBody;
+var
+  LOutcome: TMailOutcome;
+  LPosted: string;
+begin
+  LPosted  := '';
+  LOutcome := TBookingMailer.SendBody('{"to":["a@test.invalid"]}', C_TEST_KEY,
+    procedure
+    begin
+      // Bağlantı kuruldu
+    end,
+    function: Boolean
+    begin
+      Result := True;
+    end,
+    function(const ABody: string; out AAnswer: string): Integer
+    begin
+      LPosted := ABody;
+      AAnswer := '{"data":{"succeeded":1,"failed":0,"failures":[]}}';
+      Result  := 200;
+    end);
+  Assert.AreEqual('{"to":["a@test.invalid"]}', LPosted);
+  Assert.AreEqual(C_MAIL_SENT, LOutcome.Status);
 end;
 
 initialization

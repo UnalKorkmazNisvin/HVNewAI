@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { useAuth } from '../../src/auth/AuthContext';
 import { tokenStore } from '../../src/auth/tokenStore';
 import { AuthLayout } from '../../src/components/AuthLayout';
@@ -75,6 +75,9 @@ export function LoginPage() {
         <button className="btn btn-accent" type="submit" disabled={busy || !email.trim() || !password}>
           {busy ? T.signingIn : T.signIn}
         </button>
+        <Link className="portal-back" to="/password-link" state={{ email: email.trim() }}>
+          {T.firstSignIn}
+        </Link>
       </form>
       <LanguageSwitch />
     </AuthLayout>

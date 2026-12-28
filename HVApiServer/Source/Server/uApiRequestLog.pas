@@ -69,6 +69,7 @@ uses
   System.Classes,
   System.Diagnostics,
   Sparkle.Security,
+  uApiClientAddress,
   uApiKeys,
   uApiLog;
 
@@ -253,7 +254,8 @@ begin
       and TApiKeys.Find(Context.Request.Headers.Get(C_HEADER_API_KEY), LInfo) then
       LCaller := 'key=' + LInfo.ApiKeyID.ToString;
     LLine := Format('Request %s %s %d %d ms %s ip=%s',
-      [Context.Request.Method, LPath, LStatus, LElapsed, LCaller, Context.Request.RemoteIp]);
+      [Context.Request.Method, LPath, LStatus, LElapsed, LCaller,
+      TApiClientAddress.ClientIp(Context.Request.RemoteIp, Context.Request.Headers.Get(C_HEADER_FORWARDED))]);
     // WebSocket bağlantısı (realtime/ws) kapanana kadar sürer: süresi yavaş istek sayılmaz.
     if SameText(Context.Request.Headers.Get(C_HEADER_UPGRADE), C_UPGRADE_WEBSOCKET) then
       TApiLog.Info('WebSocket closed: ' + LLine)

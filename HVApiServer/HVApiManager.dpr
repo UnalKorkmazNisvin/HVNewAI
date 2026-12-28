@@ -4,6 +4,7 @@ uses
   Winapi.Windows,
   Vcl.Forms,
   uApiConsts in 'Source\Core\uApiConsts.pas',
+  uApiClientAddress in 'Source\Core\uApiClientAddress.pas',
   uApiLog in 'Source\Core\uApiLog.pas',
   uApiCrypto in 'Source\Core\uApiCrypto.pas',
   uApiDpapi in 'Source\Core\uApiDpapi.pas',

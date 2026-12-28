@@ -6,7 +6,19 @@ const C_EN = {
   loading: 'Loading…',
   signIn: 'Sign in',
   signingIn: 'Signing in…',
-  signInHint: 'Sign in with the e-mail address of your hotel account.',
+  signInHint: 'Sign in with the e-mail address of your hotel account and the password you set for this portal.',
+  firstSignIn: 'First sign-in or forgotten password',
+  linkTitle: 'Set your password',
+  linkHint: 'Enter the e-mail address of your hotel account. We send you a link to set your password. The password of the old portal is not valid here.',
+  sendLink: 'Send the link',
+  sending: 'Sending…',
+  linkSent: 'If this address belongs to a hotel account, a link is on its way. It works once and expires in one hour. If nothing arrives, check your spam folder or contact us.',
+  backToSignIn: 'Back to sign in',
+  setPasswordTitle: 'Set your password',
+  setPassword: 'Set the password',
+  passwordRules: 'Do not use the name of the hotel, common words or number sequences.',
+  passwordSet: 'Your password is set. You can sign in now.',
+  askNewLink: 'Ask for a new link',
   email: 'E-mail address',
   password: 'Password',
   remember: 'Remember me',
@@ -18,6 +30,7 @@ const C_EN = {
   newPassword: 'New password',
   repeatPassword: 'Confirm new password',
   passwordTooShort: 'The new password must be at least {0} characters long.',
+  passwordTooWeak: 'This password is too easy to guess or is the same as the current one. Do not use names, common words or number sequences.',
   passwordMismatch: 'The new passwords do not match.',
   passwordSignsOut: 'Changing your password signs you out on all devices; you will sign in again.',
   saving: 'Saving…',
@@ -88,14 +101,15 @@ const C_EN = {
   previous: 'Previous',
   next: 'Next',
   retry: 'Retry',
-  errorLogin: 'The e-mail address or the password is not correct.',
-  errorLocked: 'The account is temporarily locked; please try again later.',
+  errorLogin: 'The e-mail address or the password is not correct. After several wrong attempts the account is locked for a while. If you have not set a password for this portal yet, use the link below.',
+  errorLinkExpired: 'This link has been used or has expired.',
+  errorNoMail: 'Password links are not sent at the moment. Please contact us.',
   errorPassword: 'The current password is not correct.',
   errorNotHotel: 'This account is not a hotel account.',
   errorNotFound: 'The request was not found.',
   errorChanged: 'The reservation or its answer has changed in the meantime. The list was refreshed; please check it and answer again.',
   errorConfirmed: 'A confirmed request cannot be rejected here. Please contact us.',
-  errorTooMany: 'Too many requests; please try again in a minute.',
+  errorTooMany: 'Too many requests; please try again in a few minutes.',
   errorNetwork: 'The server cannot be reached. Please check your connection and try again.',
   errorUnexpected: 'An unexpected error occurred. Please try again.',
 };
@@ -106,7 +120,19 @@ const C_TR: Texts = {
   loading: 'Yükleniyor…',
   signIn: 'Giriş yap',
   signingIn: 'Giriş yapılıyor…',
-  signInHint: 'Otel hesabınızın e-posta adresiyle giriş yapın.',
+  signInHint: 'Otel hesabınızın e-posta adresi ve bu portal için belirlediğiniz parolayla giriş yapın.',
+  firstSignIn: 'İlk giriş ya da parolamı unuttum',
+  linkTitle: 'Parolanızı belirleyin',
+  linkHint: 'Otel hesabınızın e-posta adresini yazın. Parolanızı belirlemeniz için size bir bağlantı göndeririz. Eski portalın parolası burada geçmez.',
+  sendLink: 'Bağlantıyı gönder',
+  sending: 'Gönderiliyor…',
+  linkSent: 'Bu adres bir otel hesabına aitse bağlantı birazdan gelir. Bir kez kullanılır ve bir saat geçerlidir. Gelmezse istenmeyen posta klasörüne bakın ya da bizimle iletişime geçin.',
+  backToSignIn: 'Girişe dön',
+  setPasswordTitle: 'Parolanızı belirleyin',
+  setPassword: 'Parolayı belirle',
+  passwordRules: 'Otelin adını, sık kullanılan sözcükleri ve ardışık sayıları kullanmayın.',
+  passwordSet: 'Parolanız belirlendi. Şimdi giriş yapabilirsiniz.',
+  askNewLink: 'Yeni bağlantı iste',
   email: 'E-posta adresi',
   password: 'Parola',
   remember: 'Beni hatırla',
@@ -118,6 +144,7 @@ const C_TR: Texts = {
   newPassword: 'Yeni parola',
   repeatPassword: 'Yeni parola (tekrar)',
   passwordTooShort: 'Yeni parola en az {0} karakter olmalı.',
+  passwordTooWeak: 'Bu parola kolay tahmin edilir ya da şimdikiyle aynı. Ad, sık kullanılan sözcük ve ardışık sayı kullanmayın.',
   passwordMismatch: 'Yeni parolalar aynı değil.',
   passwordSignsOut: 'Parola değişince bütün cihazlardaki oturumlar kapanır; yeniden giriş yaparsınız.',
   saving: 'Kaydediliyor…',
@@ -188,14 +215,15 @@ const C_TR: Texts = {
   previous: 'Önceki',
   next: 'Sonraki',
   retry: 'Yeniden dene',
-  errorLogin: 'E-posta adresi ya da parola hatalı.',
-  errorLocked: 'Hesap geçici olarak kilitlendi; lütfen daha sonra yeniden deneyin.',
+  errorLogin: 'E-posta adresi ya da parola hatalı. Birkaç hatalı denemeden sonra hesap bir süre kilitlenir. Bu portal için henüz parola belirlemediyseniz aşağıdaki bağlantıyı kullanın.',
+  errorLinkExpired: 'Bu bağlantı kullanılmış ya da süresi dolmuş.',
+  errorNoMail: 'Parola bağlantısı şu an gönderilmiyor. Lütfen bizimle iletişime geçin.',
   errorPassword: 'Şimdiki parola hatalı.',
   errorNotHotel: 'Bu hesap bir otel hesabı değil.',
   errorNotFound: 'İstek bulunamadı.',
   errorChanged: 'Rezervasyon ya da cevabı bu arada değişti. Liste yenilendi; lütfen denetleyip yeniden cevaplayın.',
   errorConfirmed: 'Teyit edilmiş istek buradan reddedilemez. Lütfen bizimle iletişime geçin.',
-  errorTooMany: 'Çok fazla istek gönderildi; lütfen bir dakika sonra yeniden deneyin.',
+  errorTooMany: 'Çok fazla istek gönderildi; lütfen birkaç dakika sonra yeniden deneyin.',
   errorNetwork: 'Sunucuya ulaşılamıyor. Bağlantınızı denetleyip yeniden deneyin.',
   errorUnexpected: 'Beklenmeyen bir hata oluştu. Lütfen yeniden deneyin.',
 };
@@ -207,7 +235,7 @@ export function browserLanguage(ALanguage: string): Language {
   return ALanguage.toLowerCase().startsWith('tr') ? 'TR' : 'EN';
 }
 
-export type ErrorSource = 'login' | 'password' | 'load' | 'answer';
+export type ErrorSource = 'login' | 'password' | 'link' | 'setPassword' | 'load' | 'answer';
 
 /** Sunucunun İngilizce hata metni yerine portalın dilinde metin; tanınmayan 400'de sunucunun metni kalır. */
 export function errorText(E: unknown, ATexts: Texts, ASource: ErrorSource): string {
@@ -223,15 +251,15 @@ export function errorText(E: unknown, ATexts: Texts, ASource: ErrorSource): stri
     case 409:
       return ATexts.errorChanged;
     case 422:
-      return ATexts.errorConfirmed;
-    case 423:
-      return ATexts.errorLocked;
+      return ASource === 'link' ? ATexts.errorNoMail : ATexts.errorConfirmed;
     case 429:
       return ATexts.errorTooMany;
     case 400: {
-      // En kısa uzunluk sunucunun ayarıdır (MinPasswordLength); yalnızca hata metninde gelir.
-      const LLength = ASource === 'password' ? /\d+/.exec(E.message)?.[0] : undefined;
-      return LLength ? ATexts.passwordTooShort.replace('{0}', LLength) : E.message;
+      if (ASource !== 'password' && ASource !== 'setPassword') return E.message;
+      // En kısa uzunluk sunucunun ayarıdır (MinPasswordLength); yalnızca hata metninde gelir. Metinde sayı yoksa parola
+      // zayıftır (uApiPasswordPolicy).
+      const LLength = /\d+/.exec(E.message)?.[0];
+      return LLength ? ATexts.passwordTooShort.replace('{0}', LLength) : ATexts.passwordTooWeak;
     }
     default:
       return ATexts.errorUnexpected;

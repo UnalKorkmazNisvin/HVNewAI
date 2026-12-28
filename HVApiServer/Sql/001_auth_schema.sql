@@ -63,7 +63,7 @@ BEGIN
         UsersID        int           NULL,
         ClientType     tinyint       NOT NULL,
         IpAddress      varchar(45)   NULL,
-        Outcome        tinyint       NOT NULL,   -- 1 başarılı, 2 hatalı parola, 3 kilitli, 4 bilinmeyen kullanıcı, 5 kimlik kaydı yok
+        Outcome        tinyint       NOT NULL,   -- 1 başarılı, 2 hatalı parola, 3 kilitli, 4 bilinmeyen kullanıcı, 5 kimlik kaydı yok, 6 bu girişi kullanamaz
         CONSTRAINT PK_auth_LoginAttempt PRIMARY KEY CLUSTERED (LoginAttemptID)
     );
     CREATE NONCLUSTERED INDEX IX_auth_LoginAttempt_Name_At ON auth.LoginAttempt (LoginName, AttemptAt);

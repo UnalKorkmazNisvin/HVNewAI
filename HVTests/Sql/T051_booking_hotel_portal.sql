@@ -9,14 +9,14 @@
      - Liste : bekleyen, cevaplanan, iptal; sıradaki istek görünmez, maili belirsiz kalan görünür; süzgeçler
      - Cevap : teyit, ret, düzeltme, toplu; eski sürüm ve eski istek 409; ret nedeni zorunlu; teyitliyi ret 422
      - Oda başka otele geçince eski otel yeni otelin bilgisini görmez
-     - Giriş : e-posta ile yalnızca otel kullanıcısı bulunur; kullanıcı grubu
+     - Giriş : kullanıcı grubu; aynı adresteki kullanıcıların otelleri birlikte (hesap ve bağlantılar: T052)
    ============================================================================ */
 SET NOCOUNT ON;
 SET XACT_ABORT OFF;
 SET LOCK_TIMEOUT 10000;
 GO
 
-DROP TABLE IF EXISTS #Ctx, #List, #Logins, #Group;
+DROP TABLE IF EXISTS #Ctx, #List, #Group;
 DROP PROCEDURE IF EXISTS #Setup, #Check, #Try, #Seen;
 GO
 EXECUTE sys.sp_set_session_context N'T051', 0;
@@ -29,11 +29,6 @@ CREATE TABLE #List
     [RoomName] nvarchar(max), [BoardCode] varchar(60), [ArrivalDate] date, [DepartureDate] date, [Nights] int,
     [Adult] int, [Child] int, [Infant] int, [SentAt] varchar(20), [DueAt] varchar(20), [IsOverdue] bit,
     [AnsweredAt] varchar(20), [ConfirmationNo] varchar(40), [Reason] nvarchar(400), [TotalCount] int
-);
-CREATE TABLE #Logins
-(
-    [UsersID] int, [LoginName] nvarchar(240), [FullName] nvarchar(400), [LanguageCode] varchar(10), [UserType] int,
-    [LevelID] int, [PasswordHash] varchar(255), [HashScheme] int, [MustChange] bit, [IsLocked] int
 );
 CREATE TABLE #Group ([UserGroup] int);
 GO
@@ -77,13 +72,13 @@ BEGIN
                               ('BookingConfirmUrgentDays', 3)) AS V ([Code], [IntValue])
                    ON V.[Code] = P.[Code];
 
-    -- Uydurma kullanıcılar: iki otel kullanıcısı ve bir personel (-1 numaralı profil yoktur). E-postaları aynıdır.
+    -- Uydurma kullanıcılar: iki otel kullanıcısı ve bir personel (-1 numaralı profil yoktur).
     INSERT INTO [system].[Users] ([UsersID], [FirstName], [LastName], [FullName], [LoginName], [EmailAddress],
                                   [ProfileID], [Status], [Active], [Grants])
     VALUES (@User + 1, N'T051', N'HOTEL', N'T051 HOTEL', N't051-hotel', N't051@test.invalid', 11186, 1, 1,
             CONCAT(N'{"hotels":[{"Item":"', @HotelID, N'","Level":1,"Status":1},{"Item":"', @OtherHotelID,
                    N'","Level":1,"Status":0},{"Item":"T051X","Level":1,"Status":1}]}')),
-           (@User + 2, N'T051', N'OTHER', N'T051 OTHER', N't051-other', N't051@test.invalid', 11186, 1, 1,
+           (@User + 2, N'T051', N'OTHER', N'T051 OTHER', N't051-other', N't051-other@test.invalid', 11186, 1, 1,
             CONCAT(N'{"hotels":[{"Item":"', @OtherHotelID, N'","Level":1,"Status":1}]}')),
            (@User + 3, N'T051', N'STAFF', N'T051 STAFF', N't051-staff', N't051@test.invalid', -1, 1, 1,
             CONCAT(N'{"hotels":[{"Item":"', @HotelID, N'","Level":1,"Status":1}]}'));
@@ -317,19 +312,31 @@ SET @X = (SELECT CONCAT(C.[Status], N' ', C.[AnswerChannelID], N' [', C.[Confirm
 EXECUTE #Check N'Answer: stored values', N'2 2 [NO-7] [] by the hotel', @X;
 
 -- Giriş
-INSERT INTO #Logins EXECUTE [auth].[GetPortalUsers] N't051@test.invalid';
-SET @X = (SELECT STRING_AGG(CONVERT(nvarchar(40), L.[LoginName]), N' ') WITHIN GROUP (ORDER BY L.[UsersID])
-          FROM #Logins AS L);
-EXECUTE #Check N'Login: only the hotel users of the address', N't051-hotel t051-other', @X;
-TRUNCATE TABLE #Logins;
-INSERT INTO #Logins EXECUTE [auth].[GetPortalUsers] N'';
-SET @X = (SELECT COUNT(*) FROM #Logins);
-EXECUTE #Check N'Login: an empty address finds nobody', N'0', @X;
 INSERT INTO #Group EXECUTE [auth].[GetUserGroup] @User;
 INSERT INTO #Group EXECUTE [auth].[GetUserGroup] @Staff;
 SET @X = (SELECT STRING_AGG(CONVERT(nvarchar(10), G.[UserGroup]), N' ') WITHIN GROUP (ORDER BY G.[UserGroup] DESC)
           FROM #Group AS G);
-EXECUTE #Check N'Login: user groups', N'1032 1031', @X;
+EXECUTE #Check N'Login: a hotel user and an unknown profile', N'1032 0', @X;
+UPDATE [system].[Users] SET [ProfileID] = (SELECT MIN([SystemID]) FROM [system].[System] WHERE [Type] = 1021
+                                           AND [auth].[LoginGroupOf](1031, [SystemID]) = 1031)
+WHERE  [UsersID] = @Staff;
+TRUNCATE TABLE #Group;
+INSERT INTO #Group EXECUTE [auth].[GetUserGroup] @Staff;
+UPDATE [system].[Users] SET [UserType] = 1033 WHERE [UsersID] = @Staff;
+INSERT INTO #Group EXECUTE [auth].[GetUserGroup] @Staff;
+SET @X = (SELECT STRING_AGG(CONVERT(nvarchar(10), G.[UserGroup]), N' ') WITHIN GROUP (ORDER BY G.[UserGroup])
+          FROM #Group AS G);
+EXECUTE #Check N'Login: staff, and a hotel user type with a staff profile', N'1031 1032', @X;
+UPDATE [system].[Users] SET [EmailAddress] = N' T051-OTHER@TEST.INVALID ' WHERE [UsersID] = @User;
+SET @X = (SELECT STRING_AGG(CONVERT(nvarchar(20), IIF(P.[HotelID] = @H, N'own', N'other')), N' ')
+                 WITHIN GROUP (ORDER BY IIF(P.[HotelID] = @H, 0, 1))
+          FROM [booking].[PortalHotels](@User) AS P);
+EXECUTE #Check N'Hotels: the users of one address see their hotels together', N'own other', @X;
+UPDATE [booking].[RoomConfirmations]
+SET    [Status] = 0, [SentAt] = NULL, [SentChannelID] = NULL, [DueAt] = NULL, [MailID] = NULL, [IsMaybeTold] = 1
+WHERE  [ConfirmationID] = @A;
+SET @X = (SELECT COUNT(*) FROM [booking].[PortalRequests](@User) AS Q WHERE Q.[ConfirmationID] = @A);
+EXECUTE #Check N'List: a request the hotel may know stays visible', N'1', @X;
 ROLLBACK TRANSACTION;
 GO
 
@@ -376,7 +383,7 @@ FROM   @Results
 ORDER BY [TestNo];
 
 SET @Failed = (SELECT COUNT(*) FROM @Results WHERE [Expected] <> [Actual]);
-IF @Failed > 0 OR @Count <> 68
+IF @Failed > 0 OR @Count <> 69
     RAISERROR(N'T051: %d of %d tests failed.', 16, 1, @Failed, @Count);
 ELSE
     PRINT CONCAT(N'T051: all ', @Count, N' tests passed.');

@@ -54,6 +54,8 @@ type
     FAiServerFallback: Boolean;
     FMailApiKey: string;
     FMailSender: string;
+    FPortalProxies: string;
+    FPortalUrl: string;
     FRequestLog: Boolean;
     FSlowRequestMs: Integer;
     FLogRetentionDays: Integer;
@@ -74,6 +76,8 @@ type
     procedure ValidateAi;
     /// Otel maili ayarlarını denetler; anahtar girilmemişse (mail çıkmaz) denetim yapılmaz.
     procedure ValidateMail;
+    /// Otel portalı ayarlarını denetler; boşsa denetim yapılmaz.
+    procedure ValidatePortal;
     /// Anlık bildirim TLS ayarlarını denetler: sertifika ve anahtar birlikte verilmeli, dosyalar bulunmalı.
     procedure ValidateRealtime;
     procedure ValidateLogging;
@@ -151,6 +155,13 @@ type
     property MailApiKey: string read FMailApiKey write FMailApiKey;
     /// Otel maillerinin gönderen adresi; SMTP2GO'da doğrulanmış olmalıdır. settings.json: "mailSender".
     property MailSender: string read FMailSender write FMailSender;
+    /// Portalı internete açan vekil sunucuların IP adresleri (virgül ya da noktalı virgülle). Buradan gelen istek
+    /// dışarıdan sayılır: yalnızca auth/... ve hotel/... yolları ve yalnızca otel girişi geçer, X-Forwarded-For'a yalnızca
+    /// burada güvenilir. Personelin kullandığı bir vekil buraya yazılmaz. settings.json: "portalProxies".
+    property PortalProxies: string read FPortalProxies write FPortalProxies;
+    /// Portalın dışarıdan adresi (https); parola bağlantısı maili buna göre yazılır. Boşsa mail çıkmaz.
+    /// settings.json: "portalUrl".
+    property PortalUrl: string read FPortalUrl write FPortalUrl;
     /// True: her istek için bir log satırı (yöntem, yol, durum, süre, kullanıcı, IP, istek kimliği; uApiRequestLog).
     /// settings.json: "requestLog".
     property RequestLog: Boolean read FRequestLog write FRequestLog;
@@ -177,6 +188,7 @@ uses
   System.Classes,
   System.IOUtils,
   System.StrUtils,
+  uApiClientAddress,
   uApiCrypto,
   uApiDpapi;
 
@@ -286,6 +298,8 @@ begin
   FAiServerFallback        := AJson.GetValue<Boolean>('aiServerFallback', FAiServerFallback);
   FMailApiKey              := TApiDpapi.Unprotect(AJson.GetValue<string>('mailApiKey', ''));
   FMailSender              := AJson.GetValue<string>('mailSender', FMailSender);
+  FPortalProxies           := AJson.GetValue<string>('portalProxies', FPortalProxies);
+  FPortalUrl               := AJson.GetValue<string>('portalUrl', FPortalUrl);
   FRequestLog              := AJson.GetValue<Boolean>('requestLog', FRequestLog);
   FSlowRequestMs           := AJson.GetValue<Integer>('slowRequestMs', FSlowRequestMs);
   FLogRetentionDays        := AJson.GetValue<Integer>('logRetentionDays', FLogRetentionDays);
@@ -337,6 +351,8 @@ begin
   Result.AddPair('aiServerFallback', TJSONBool.Create(FAiServerFallback));
   Result.AddPair('mailApiKey', TApiDpapi.Protect(FMailApiKey));
   Result.AddPair('mailSender', FMailSender);
+  Result.AddPair('portalProxies', FPortalProxies);
+  Result.AddPair('portalUrl', FPortalUrl);
   Result.AddPair('requestLog', TJSONBool.Create(FRequestLog));
   Result.AddPair('slowRequestMs', TJSONNumber.Create(FSlowRequestMs));
   Result.AddPair('logRetentionDays', TJSONNumber.Create(FLogRetentionDays));
@@ -400,6 +416,7 @@ begin
   ValidateTranslation;
   ValidateAi;
   ValidateMail;
+  ValidatePortal;
   ValidateRealtime;
   ValidateLogging;
 end;
@@ -448,6 +465,21 @@ begin
     Exit;
   if Pos('@', Trim(FMailSender)) < 2 then
     raise EApiSettings.Create('The sender address of the hotel mails is not valid');
+end;
+
+procedure TApiSettings.ValidatePortal;
+var
+  LProxy: string;
+begin
+  for LProxy in TApiClientAddress.Split(FPortalProxies) do
+  begin
+    if not TApiClientAddress.IsAddress(LProxy) then
+      raise EApiSettings.CreateFmt('portalProxies: "%s" is not an IP address', [LProxy]);
+  end;
+  // Bağlantıdaki parça tek kullanımlık anahtarı taşır; şifresiz adresten verilmez. '#' ve '?' portalın kendisinindir.
+  if (Trim(FPortalUrl) <> '') and (not Trim(FPortalUrl).StartsWith(C_HTTPS_PREFIX, True)
+    or (Trim(FPortalUrl).IndexOfAny(['#', '?', ' ', '"', '<', '>']) >= 0)) then
+    raise EApiSettings.Create('portalUrl must be a plain https:// address');
 end;
 
 procedure TApiSettings.ValidateTranslation;

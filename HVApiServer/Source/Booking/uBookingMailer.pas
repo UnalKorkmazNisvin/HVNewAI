@@ -52,6 +52,9 @@ type
     /// Gönderim cevapsız kalırsa C_MAIL_UNKNOWN: hata metninden gövdenin gidip gitmediği anlaşılamaz.
     class function Send(const AMail: TBookingMail; const AKey: string; const ASender: string;
       const AProbe: TMailProbe; const AGate: TMailGate; const APost: TMailPost): TMailOutcome; static;
+    /// Hazır gövdeyi aynı kurallarla gönderir (portalın parola maili, uPortalMail). AKey yalnızca hata metninden silinir.
+    class function SendBody(const ABody: string; const AKey: string; const AProbe: TMailProbe;
+      const AGate: TMailGate; const APost: TMailPost): TMailOutcome; static;
     /// Gerçek bağlantı denemesi: sağlayıcının kök adresini okur; anahtar ve mail göndermez.
     class procedure Probe; static;
     /// Gerçek gönderim (HTTPS)
@@ -241,6 +244,12 @@ end;
 
 class function TBookingMailer.Send(const AMail: TBookingMail; const AKey: string; const ASender: string;
   const AProbe: TMailProbe; const AGate: TMailGate; const APost: TMailPost): TMailOutcome;
+begin
+  Result := SendBody(RequestBody(AMail, AKey, ASender), AKey, AProbe, AGate, APost);
+end;
+
+class function TBookingMailer.SendBody(const ABody: string; const AKey: string; const AProbe: TMailProbe;
+  const AGate: TMailGate; const APost: TMailPost): TMailOutcome;
 var
   LError: string;
 begin
@@ -249,7 +258,7 @@ begin
   else if not AGate() then
     Result := Outcome(C_MAIL_NOT_TRIED, '', False)
   else
-    Result := PostMail(RequestBody(AMail, AKey, ASender), APost);
+    Result := PostMail(ABody, APost);
   // Hata metni ekranda görünür; sağlayıcı anahtarı geri yazarsa oraya çıkmaz.
   if Trim(AKey) <> '' then
     Result.ErrorText := Result.ErrorText.Replace(Trim(AKey), '***');

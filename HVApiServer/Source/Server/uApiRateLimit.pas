@@ -41,6 +41,8 @@ type
     /// Sınırı anahtara göre değişen sayaç (API anahtarları); Limit yerine ALimit kullanılır.
     function TryAcquireLimit(const AKey: string; ALimit: Integer; ANowMs: UInt64; out ARetryAfterMs: UInt64;
       out AFirstReject: Boolean): Boolean;
+    /// Kabul edilmiş bir isteği geri alır (şimdiki pencerede).
+    procedure Release(const AKey: string);
     function KeyCount: Integer;
     property Limit: Integer read FLimit;
   end;
@@ -48,13 +50,13 @@ type
   /// İstek sınırı middleware'i (Ö7). JWT middleware'inden SONRA eklenir:
   ///   - Genel sınır (rateLimitPerMinute): token taşıyan istekte kullanıcı ("sub") başına, anonim istekte IP
   ///     başına. Aynı NAT arkasındaki ofis kullanıcıları birbirinin sınırını tüketmez.
-  ///   - Giriş sınırı (authRateLimitPerMinute): auth/login, auth/refresh ve auth/change-password IP başına
+  ///   - Giriş sınırı (authRateLimitPerMinute): C_AUTH_SUFFIXES yolları IP başına
   ///     ayrıca sayılır (parola deneme saldırısı; hesap kilidi kullanıcı başına zaten var).
   ///   - integration/... yollarında geçerli API anahtarı (X-Api-Key) anahtarın kendi sınırıyla sayılır; genel
   ///     sınıra girmez. Anahtar başka bir yolun sınırını değiştirmez.
   ///   - Aşılırsa HTTP 429, Retry-After (saniye) ve {"error":{"code":"TooManyRequests","message":...}}.
-  ///   - /health ve OPTIONS sayılmaz. IP, bağlantının uzak adresidir (http.sys); X-Forwarded-For dikkate
-  ///     alınmaz, çünkü istemci tarafından uydurulabilir.
+  ///   - /health ve OPTIONS sayılmaz. IP, bağlantının uzak adresidir (http.sys); X-Forwarded-For yalnızca
+  ///     ayardaki vekilden geliyorsa dikkate alınır (uApiClientAddress).
   TApiRateLimitMiddleware = class(THttpServerMiddleware, IHttpServerMiddleware)
   strict private
     FAuth: TApiRateCounter;
@@ -79,6 +81,7 @@ implementation
 uses
   System.SysUtils,
   System.Classes,
+  uApiClientAddress,
   uApiKeys,
   uApiLog,
   uApiRequestLog;
@@ -94,7 +97,8 @@ const
   C_KEY_IP            = 'ip:';
   C_KEY_API           = 'key:';
   C_INTEGRATION_PATH  = '/integration/';
-  C_AUTH_SUFFIXES: array[0..2] of string = ('/auth/login', '/auth/refresh', '/auth/change-password');
+  C_AUTH_SUFFIXES: array[0..4] of string = ('/auth/login', '/auth/refresh', '/auth/change-password',
+    '/auth/portal-link', '/auth/portal-password');
 
 { TApiRateCounter }
 
@@ -121,6 +125,22 @@ begin
   TMonitor.Enter(FLock);
   try
     Result := FBuckets.Count;
+  finally
+    TMonitor.Exit(FLock);
+  end;
+end;
+
+procedure TApiRateCounter.Release(const AKey: string);
+var
+  LBucket: TBucket;
+begin
+  TMonitor.Enter(FLock);
+  try
+    if FBuckets.TryGetValue(AKey, LBucket) and (LBucket.Current > 0) then
+    begin
+      Dec(LBucket.Current);
+      FBuckets.AddOrSetValue(AKey, LBucket);
+    end;
   finally
     TMonitor.Exit(FLock);
   end;
@@ -296,7 +316,8 @@ begin
     Exit;
   end;
   LNow   := TThread.GetTickCount64;
-  LIpKey := C_KEY_IP + Context.Request.RemoteIp;
+  LIpKey := C_KEY_IP + TApiClientAddress.ClientIp(Context.Request.RemoteIp,
+    Context.Request.Headers.Get(C_HEADER_FORWARDED));
   if IsAuthPath(LPath) and not FAuth.TryAcquire(LIpKey, LNow, LRetry, LFirst) then
   begin
     Reject(Context, LRetry, LFirst, 'auth ' + LIpKey);

@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, useAuth } from '../../src/auth/AuthContext';
+import { LinkPage } from './LinkPage';
 import { LoginPage } from './LoginPage';
 import { PasswordPage } from './PasswordPage';
 import { RequestsPage } from './RequestsPage';
+import { SetPasswordPage } from './SetPasswordPage';
 import { LanguageProvider, useTexts } from './LanguageContext';
 
 function RequireAuth({ children, allowPasswordChange = false }: { children: ReactNode; allowPasswordChange?: boolean }) {
@@ -22,6 +24,8 @@ export function PortalApp() {
         <HashRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/password-link" element={<LinkPage />} />
+            <Route path="/password/:token?" element={<SetPasswordPage />} />
             <Route
               path="/change-password"
               element={

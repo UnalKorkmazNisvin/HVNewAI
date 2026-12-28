@@ -143,6 +143,7 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="Source\Core\uApiConsts.pas"/>
+        <DCCReference Include="Source\Core\uApiClientAddress.pas"/>
         <DCCReference Include="Source\Core\uApiLog.pas"/>
         <DCCReference Include="Source\Core\uApiCrypto.pas"/>
         <DCCReference Include="Source\Core\uApiDpapi.pas"/>

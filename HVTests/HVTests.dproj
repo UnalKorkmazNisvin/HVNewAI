@@ -166,8 +166,10 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiConsts.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Core\uApiClientAddress.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiCrypto.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiPassword.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Core\uApiPasswordPolicy.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiJwt.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiLog.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiStoredProc.pas"/>
@@ -185,7 +187,9 @@
         <DCCReference Include="..\HVApiServer\Source\Server\uApiCors.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uApiRequestLog.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uApiRateLimit.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Server\uApiLoginThrottle.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uApiPortalGuard.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Server\uPortalMail.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uRealtimeTickets.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Server\uEntityRepository.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Common\uCommonEntities.pas"/>
@@ -268,6 +272,10 @@
         <DCCReference Include="Source\Api\TestApiRequestLog.pas"/>
         <DCCReference Include="Source\Api\TestApiRateLimit.pas"/>
         <DCCReference Include="Source\Api\TestApiPortalGuard.pas"/>
+        <DCCReference Include="Source\Api\TestApiClientAddress.pas"/>
+        <DCCReference Include="Source\Api\TestApiPasswordPolicy.pas"/>
+        <DCCReference Include="Source\Api\TestApiLoginThrottle.pas"/>
+        <DCCReference Include="Source\Api\TestPortalMail.pas"/>
         <DCCReference Include="Source\Api\TestRealtimeTickets.pas"/>
         <DCCReference Include="Source\Api\TestEntityListJson.pas"/>
         <DCCReference Include="Source\Api\TestEntityBinding.pas"/>

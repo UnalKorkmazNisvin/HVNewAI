@@ -20,7 +20,8 @@ type
     /// 1 desktop, 2 web, 3 mobil
     property ClientType: Integer read FClientType write FClientType;
     property DeviceName: string read FDeviceName write FDeviceName;
-    /// True: otel portalı. UserName e-posta adresidir ve yalnızca otel kullanıcısı girebilir (Sql\136).
+    /// True: otel portalı. UserName e-posta adresidir, parola portalın kendi parolasıdır (Sql\137). Otel kullanıcısı
+    /// yalnızca böyle girebilir.
     property Portal: Boolean read FPortal write FPortal;
   end;
 
@@ -37,6 +38,26 @@ type
     FNewPassword: string;
   public
     property CurrentPassword: string read FCurrentPassword write FCurrentPassword;
+    property NewPassword: string read FNewPassword write FNewPassword;
+  end;
+
+  TPortalLinkRequest = class
+  strict private
+    FEmail: string;
+    FLanguage: string;
+  public
+    property Email: string read FEmail write FEmail;
+    /// Mailin dili: TR ya da EN
+    property Language: string read FLanguage write FLanguage;
+  end;
+
+  TPortalPasswordRequest = class
+  strict private
+    FToken: string;
+    FNewPassword: string;
+  public
+    /// Maildeki bağlantının sonundaki tek kullanımlık anahtar
+    property Token: string read FToken write FToken;
     property NewPassword: string read FNewPassword write FNewPassword;
   end;
 
@@ -85,7 +106,7 @@ type
     property LanguageCode: string read FLanguageCode write FLanguageCode;
   end;
 
-  /// Login ve Refresh anonimdir; diğerleri geçerli access token ister.
+  /// Login, Refresh, PortalLink ve PortalPassword anonimdir; diğerleri geçerli access token ister.
   [ServiceContract]
   [Route('auth')]
   IAuthService = interface(IInvokable)
@@ -102,6 +123,13 @@ type
     [Authorize]
     [HttpPost, Route('change-password')]
     procedure ChangePassword([FromBody] ARequest: TChangePasswordRequest);
+    /// Portalın "ilk giriş" ve "parolamı unuttum" isteği: adrese tek kullanımlık bağlantı gönderir. Cevap adresin
+    /// kayıtlı olup olmadığını belli etmez. 422: mail kapalı.
+    [HttpPost, Route('portal-link')]
+    procedure PortalLink([FromBody] ARequest: TPortalLinkRequest);
+    /// Bağlantıyla portal parolasını koyar; adresin açık oturumları kapanır. 410: bağlantı kullanılmış ya da eskimiş.
+    [HttpPost, Route('portal-password')]
+    procedure PortalPassword([FromBody] ARequest: TPortalPasswordRequest);
     [Authorize]
     [HttpGet, Route('me')]
     function Me: TUserInfo;

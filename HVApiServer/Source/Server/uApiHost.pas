@@ -11,6 +11,8 @@ type
   TApiHost = class
   strict private
     FServer: THttpSysServer;
+    /// Girişin bağlı olduğu script'ler çalışmış mı; değilse EApiDatabase fırlatır ve servis başlamaz.
+    procedure CheckAuthScripts;
     procedure StartServer;
   public
     destructor Destroy; override;
@@ -29,10 +31,12 @@ uses
   Sparkle.Middleware.Compress,
   Sparkle.Middleware.WebSocket,
   Sparkle.Middleware.Jwt,
+  FireDAC.Comp.Client,
   XData.Server.Module,
   XData.Module.Events,
   XData.OpenAPI.Service,
   XData.SwaggerUI.Service,
+  uApiClientAddress,
   uApiConsts,
   uApiCors,
   uApiDatabase,
@@ -44,9 +48,12 @@ uses
   uApiRuntime,
   uApiSettings,
   uAiAssistant,
+  uAuthRepository,
   uBookingJobs,
   uExchangeRateLoader,
   uNotificationDispatcher,
+  uPortalAccountRepository,
+  uPortalPasswordMails,
   uSaleMemory,
   uRealtimeHub;
 
@@ -131,7 +138,7 @@ begin
       LSettings.AuthRateLimitPerMinute));
     if (LSettings.RateLimitPerMinute <= 0) and (LSettings.AuthRateLimitPerMinute <= 0) then
       TApiLog.Warn('Rate limiting is disabled (rateLimitPerMinute and authRateLimitPerMinute are 0)');
-    // Otel portalının kullanıcısı yalnızca auth/... ve hotel/... yollarını kullanır; iç uçlar ona kapalıdır.
+    // Otel portalının kullanıcısı ve dış adresi yalnızca auth/... ve hotel/... yollarını kullanır.
     LModule.AddMiddleware(TApiPortalGuardMiddleware.Create(LSettings.BaseUrl));
     // Anlık bildirimler (İ3): WebSocket el sıkışması aynı http.sys adresine gelir (GET realtime/ws). Middleware
     // yalnızca yükseltmeyi hazırlar; kimlik ve kaynak denetimi RealtimeServiceImp'tedir (AllowedOrigins boş).
@@ -149,8 +156,41 @@ begin
   end;
 end;
 
+procedure TApiHost.CheckAuthScripts;
+var
+  LAccounts: TPortalAccountRepository;
+  LAuth: TAuthRepository;
+  LConnection: TFDConnection;
+begin
+  LConnection := TApiDatabase.NewConnection;
+  try
+    LAuth := TAuthRepository.Create(LConnection);
+    try
+      LAccounts := TPortalAccountRepository.Create(LConnection);
+      try
+        try
+          LAuth.UserGroup(0);
+          LAccounts.IsMailOpen;
+        except
+          on E: Exception do
+            raise EApiDatabase.CreateFmt('The sign-in procedures cannot be used; run the scripts '
+              + '136_booking_hotel_portal.sql and 137_auth_portal_accounts.sql and check EXECUTE on schema auth. %s: %s',
+              [E.ClassName, E.Message]);
+        end;
+      finally
+        LAccounts.Free;
+      end;
+    finally
+      LAuth.Free;
+    end;
+  finally
+    LConnection.Free;
+  end;
+end;
+
 procedure TApiHost.Start;
 var
+  LIsDatabaseReady: Boolean;
   LSettings: TApiSettings;
 begin
   if IsRunning then
@@ -167,16 +207,29 @@ begin
   // Bu noktadan sonra LSettings'in sahibi TApiRuntime'dır.
   TApiRuntime.Initialize(LSettings);
   TApiDatabase.Configure(LSettings);
+  TApiClientAddress.Configure(LSettings.PortalProxies);
   // Yapay zekâ asistanı: anahtar yoksa kapalı kalır (ai/ask 501). Bilgi tabanı burada bir kez okunur.
   TAiAssistant.Initialize(LSettings);
+  LIsDatabaseReady := False;
   try
     TApiDatabase.TestConnection;
+    LIsDatabaseReady := True;
     TApiLog.Info(Format('Database ready: %s / %s', [LSettings.DbServer, LSettings.DbName]));
   except
     on E: Exception do
       // Veritabanı açılışta hazır olmayabilir; havuz ilk istekte yeniden dener.
       TApiLog.Warn('Database is unreachable: ' + E.ClassName + ': ' + E.Message);
   end;
+  // Kullanıcı grubu okunamıyorsa kimin otel, kimin personel olduğu bilinmez: servis başlamaz. Veritabanı açılışta
+  // hazır değilse denetlenemez; o durumda da grup okunamadan token verilmez.
+  if LIsDatabaseReady then
+    CheckAuthScripts;
+  if LSettings.PortalProxies = '' then
+    TApiLog.Info('Hotel portal: portalProxies is empty; no outside address is defined')
+  else if LSettings.SwaggerEnabled then
+    TApiLog.Warn('Swagger is enabled on a server that serves the hotel portal; turn swaggerEnabled off in production');
+  if (LSettings.PortalUrl <> '') and (LSettings.PortalProxies = '') then
+    TApiLog.Warn('portalUrl is set but portalProxies is empty; requests of the hotels count as internal');
   StartServer;
   TApiLog.Info('Server started: ' + LSettings.BaseUrl);
   // Token'lar ve parolalar şifresiz HTTP üzerinden taşınmasın: üretimde BaseUrl https olmalı
@@ -200,6 +253,8 @@ begin
   // Süresi dolan opsiyonlar, sonradan gelen kurlar ve gece kontenjan denetimi (giriş kapalıyken boş döner).
   TBookingJobs.Launch;
   TApiLog.Info('Booking jobs started');
+  // Portalın parola bağlantıları ('PortalPasswordMail' 0 iken mail çıkmaz).
+  TPortalPasswordMails.Launch;
   if LSettings.SaleMemoryEnabled then
   begin
     TSaleMemory.Launch;
@@ -224,6 +279,8 @@ begin
     on E: Exception do
       TApiLog.Error('Error while stopping the server: ' + E.ClassName + ': ' + E.Message);
   end;
+  // Sıraya istek thread'leri yazar; sunucu durduktan sonra kapatılır.
+  TPortalPasswordMails.Shutdown;
   // Aramalar belleği okuduğu için istekler bittikten sonra kapatılır.
   TSaleMemory.Shutdown;
   FreeAndNil(FServer);

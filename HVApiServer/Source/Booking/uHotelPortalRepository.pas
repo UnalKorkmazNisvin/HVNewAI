@@ -23,8 +23,8 @@ implementation
 
 uses
   System.JSON,
-  XData.Server.Module,
-  XData.Sys.Exceptions;
+  XData.Sys.Exceptions,
+  uApiRequestInfo;
 
 const
   C_HTTP_BAD_REQUEST = 400;
@@ -44,7 +44,7 @@ const
 class function THotelPortalRepository.Caller: TBookingCaller;
 begin
   Result          := TBookingCaller.FromToken;
-  Result.Terminal := Copy(C_TERMINAL_PREFIX + TXDataOperationContext.Current.Request.RemoteIp, 1, C_MAX_TERMINAL);
+  Result.Terminal := Copy(C_TERMINAL_PREFIX + TApiRequestInfo.ClientIp, 1, C_MAX_TERMINAL);
 end;
 
 class function THotelPortalRepository.LanguageCode(const ALanguage: string): string;

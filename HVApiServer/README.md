@@ -78,10 +78,32 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 
 ## Otel portalı
 
-- Giriş `POST auth/login`, gövdede `"Portal": true`; `UserName` e-posta adresidir ve yalnızca otel kullanıcısı (grup 1032) girebilir. Adres birden çok otel kullanıcısındaysa parolası tutan kullanıcı girer ve yalnızca kendi otellerini görür.
-- Otel kullanıcısının token'ı yalnızca `auth/` ve `hotel/` yollarında geçer; öteki her yol 403'tür (`uApiPortalGuard`, token'daki `ugroup`).
-- Kurulum sırası: `Sql\134`, `Sql\135`, `Sql\136`, sonra servis. `[auth].[GetUserGroup]` her girişte çağrıldığı için `136` çalışmadan yeni servis kurulursa kimse giriş yapamaz.
-- Portal ayrı adresten yayımlanıyorsa kaynağı `corsOrigins` listesine eklenir.
+- Giriş `POST auth/login`, gövdede `"Portal": true`; `UserName` e-posta adresidir. Portalın parolası ayrıdır (`[auth].[PortalAccounts]`, `Sql\137`): `[auth].[UserCredential]`'daki eski parola portalda geçmez, o tablo portal için okunmaz ve değişmez.
+- Hesap e-posta adresidir (büyük/küçük harf ve I/İ/ı farkı yok). Aynı adresteki otel kullanıcıları tek parolayla girer ve otellerini birlikte görür; kayıtlara numarası en küçük etkin kullanıcı yazılır.
+- Otel kullanıcısı (tipi 1033 ya da profili `UserGroupPortal` aralığında) `Portal` olmadan giremez. Grubu bilinmeyen (profili tanımsız) kullanıcı hiç giremez (`[auth].[LoginGroupOf]`, `Sql\136`).
+- Otel kullanıcısının token'ı yalnızca `auth/` ve `hotel/` yollarında geçer; öteki her yol 403'tür (`uApiPortalGuard`, token'daki `ugroup`). Grubu olmayan eski token 401 alır, istemci yeniler.
+- Başarısız portal girişlerinin hepsi (kilit de) aynı 401'dir ve süresi tam saniyeye tamamlanır.
+
+**Parola bağlantısı (ilk giriş ve "parolamı unuttum")**
+
+- `POST auth/portal-link` `{"Email":"...","Language":"TR"}` → 204. Cevap adresin kayıtlı olup olmadığını belli etmez; adrese arka planda bakılır (`uPortalPasswordMails`). Mail kapalıysa her adreste 422.
+- `POST auth/portal-password` `{"Token":"...","NewPassword":"..."}` → 204; bağlantı kullanılmış ya da eskimişse 410, parola zayıfsa 400. Adresin açık oturumları ve öteki bağlantıları kapanır; verilmiş access token'lar süreleri dolana kadar (15 dakika) geçerlidir.
+- Bağlantı 60 dakika geçerli ve tek kullanımlıktır; veritabanında yalnızca SHA-256 özeti durur. Sınırlar: IP başına saatte 10 istek, adres başına saatte 3 mail, toplam saatte `PortalPasswordMailPerHour` (200) mail.
+- Mailin çıkması için üçü birden gerekir: `PortalPasswordMail` = 1 (`[system].[SystemParameters]`, kurulumda 0; `BookingConfirmationMail`'den bağımsız), `mailApiKey` ve `portalUrl` ayarları. SMTP2GO'da tıklama izleme (click tracking) bu maillerde kapalı olmalıdır: bağlantıyı kendi adresiyle değiştirir.
+
+**Kurulum:** `Sql\134`, `Sql\135`, `Sql\136`, `Sql\137`, sonra servis ve `HVApiManager`. `136` ya da `137` çalışmamışsa servis başlamaz ve hangi script'in eksik olduğunu yazar.
+
+**İnternete açma** (`HVWeb/portal/public/web.config` örneği):
+
+- API doğrudan açılmaz; portalın IIS sitesi yalnızca `hv/api/auth/` ve `hv/api/hotel/` yollarını API'ye iletir.
+- `portalProxies`: o sitenin API'ye bağlandığı IP adresleri. Buradan gelen istek dışarıdan sayılır: iç yollar ve swagger 403'tür, giriş yalnızca `"Portal": true` ile, token yalnızca otel kullanıcısınınsa geçer. `X-Forwarded-For`'a yalnızca bu adreslerden gelince güvenilir. Personelin de kullandığı bir vekil (HVWeb'in sitesi gibi) buraya yazılmaz: portal ayrı makinede ya da ayrı IP'de olur.
+- `portalUrl`: portalın dışarıdan `https://` adresi; maildeki bağlantı buradan yazılır, isteğin `Host` başlığından değil.
+- Üretimde `swaggerEnabled` = false ve `baseUrl` https.
+- Portal ayrı adresten yayımlanıyorsa kaynağı `corsOrigins` listesine eklenir; aynı kökten yayımlamada gerekmez.
+
+**Parola kuralları (personel ve otel):** en az `minPasswordLength` karakter; ad, e-posta, sık kullanılan sözcükler ve ardışık diziler çıkarıldıktan sonra kalan kısım zayıfsa kabul edilmez (`uApiPasswordPolicy`). Aynı parola 15 dakikada 10 kez ya da tek IP'den 30 kez başarısız denenirse 429 (`uApiLoginThrottle`; servis yeniden başlayınca sıfırlanır).
+
+**Parolasını değiştirmesi gereken kullanıcı:** web ve mobil token'ı yalnızca parola değiştirme ve çıkış yollarında geçer (403 `PasswordChangeRequired`). HVDesktop'ın girişte parola değiştirme adımı olmadığı için `ClientType` 1 token'ı kısıtlanmaz.
 
 ## Rezervasyon görevleri
 
@@ -100,7 +122,7 @@ Servis açıkken arka planda çalışır (`uBookingJobs`). Rezervasyon girişi k
 
   Sağlayıcının almadığı mail 5, 15, 60, sonra 240 dakikada bir yeniden denenir. Sonucu okunamayan mail kendiliğinden yinelenmez; teyit listesinde görünür. Hata metni `[booking].[ConfirmationMails]` tablosundadır; log'da yalnızca mail ve otel numarası vardır.
 
-  Geçiş sırası: önce `Sql\134`'ün son hâli ve `Sql\135`, sonra `[booking].[ImportConfirmations]` `@Apply = 1`, en son giriş açılır. 134 import'tan sonra çalıştırılırsa özet formülü değiştiği için bildirilmiş odalar "değişti" görünür; import yinelenir. `HVApiManager` servisle birlikte kurulmalıdır: eski yönetim uygulaması ayarı kaydederse tanımadığı `mailApiKey` ve `mailSender` silinir.
+  Geçiş sırası: önce `Sql\134`'ün son hâli ve `Sql\135`, sonra `[booking].[ImportConfirmations]` `@Apply = 1`, en son giriş açılır. 134 import'tan sonra çalıştırılırsa özet formülü değiştiği için bildirilmiş odalar "değişti" görünür; import yinelenir. `HVApiManager` servisle birlikte kurulmalıdır: eski yönetim uygulaması ayarı kaydederse tanımadığı `mailApiKey`, `mailSender`, `portalProxies` ve `portalUrl` silinir.
 
 ## Güvenlik tasarımı
 

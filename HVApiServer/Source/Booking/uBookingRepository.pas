@@ -131,8 +131,7 @@ begin
   Result          := Default(TBookingCaller);
   Result.ApiKeyID := LInfo.ApiKeyID;
   // Kaydın izinde anahtar görünsün: "API-3 10.0.0.5". Entegratörün gönderdiği makine adına bakılmaz.
-  Result.Terminal := Copy(Format('API-%d %s', [LInfo.ApiKeyID, TXDataOperationContext.Current.Request.RemoteIp]), 1,
-    C_MAX_TERMINAL);
+  Result.Terminal := Copy(Format('API-%d %s', [LInfo.ApiKeyID, TApiRequestInfo.ClientIp]), 1, C_MAX_TERMINAL);
 end;
 
 { TBookingRepository }

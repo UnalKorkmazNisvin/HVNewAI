@@ -15,6 +15,7 @@ const
   C_ATTEMPT_LOCKED        = 3;
   C_ATTEMPT_UNKNOWN_USER  = 4;
   C_ATTEMPT_NO_CREDENTIAL = 5;
+  C_ATTEMPT_NOT_ALLOWED   = 6;  // parola doğru, bu kullanıcı grubu bu girişi kullanamaz
 
 type
   TAuthUser = record
@@ -68,25 +69,25 @@ type
   end;
 
   /// Kimlik doğrulama verisine erişim. Burada SQL metni yoktur; tüm sorgular
-  /// Sql\004_auth_procedures.sql dosyasındaki auth şeması yordamlarındadır (portal: Sql\136). Bağlantının sahibi
-  /// çağırandır.
+  /// Sql\004_auth_procedures.sql dosyasındaki auth şeması yordamlarındadır (kullanıcı grubu: Sql\136). Portalın
+  /// hesabı ayrıdır (uPortalAccountRepository). Bağlantının sahibi çağırandır.
   /// Zaman karşılaştırmaları sunucu saatine bağımlı kalmasın diye SQL Server'da SYSUTCDATETIME() ile yapılır.
   TAuthRepository = class
   strict private
     FConnection: TFDConnection;
     function NewProc(const AName: string): TFDStoredProc;
-    function ReadUser(AProc: TFDStoredProc): TAuthUser;
     /// Tek parametresi @UsersID olan ve sonuç döndürmeyen yordamlar.
     procedure ExecuteForUser(const AName: string; AUsersID: Integer);
   public
     constructor Create(AConnection: TFDConnection);
+    /// Açık yordamın geçerli satırı; kolonlar [GetUserByLogin] ile aynıdır.
+    class function ReadUser(AProc: TFDStoredProc): TAuthUser; static;
     function FindUserByLogin(const ALoginName: string): TAuthUser;
     function FindUserById(AUsersID: Integer): TAuthUser;
-    /// Bu e-posta adresindeki otel kullanıcıları; adres birden çok kullanıcıda olabilir. Personel dönmez.
-    function ListPortalUsers(const AEmail: string): TArray<TAuthUser>;
-    /// [system].[UserGroupOf]: 1031 personel, 1032 otel, 1033 API kullanıcısı
+    /// [auth].[LoginGroupOf]: 1031 personel, 1032 otel, 1033 API kullanıcısı, 0 bilinmiyor
     function UserGroup(AUsersID: Integer): Integer;
-    procedure SaveCredential(AUsersID: Integer; const APasswordHash: string; AHashScheme: Integer);
+    procedure SaveCredential(AUsersID: Integer; const APasswordHash: string; AHashScheme: Integer;
+      AMustChange: Boolean);
     procedure RegisterFailure(AUsersID: Integer; AThreshold: Integer; ALockMinutes: Integer);
     procedure ResetFailures(AUsersID: Integer);
     procedure InsertRefreshToken(const AToken: TAuthNewRefreshToken);
@@ -111,7 +112,6 @@ const
 
   C_PROC_USER_BY_LOGIN    = 'GetUserByLogin';
   C_PROC_USER_BY_ID       = 'GetUserByID';
-  C_PROC_PORTAL_USERS     = 'GetPortalUsers';
   C_PROC_USER_GROUP       = 'GetUserGroup';
   C_PROC_SAVE_CREDENTIAL  = 'SaveCredential';
   C_PROC_REGISTER_FAILURE = 'RegisterLoginFailure';
@@ -150,7 +150,7 @@ begin
   end;
 end;
 
-function TAuthRepository.ReadUser(AProc: TFDStoredProc): TAuthUser;
+class function TAuthRepository.ReadUser(AProc: TFDStoredProc): TAuthUser;
 begin
   Result       := Default(TAuthUser);
   Result.Found := not AProc.Eof;
@@ -197,25 +197,6 @@ begin
   end;
 end;
 
-function TAuthRepository.ListPortalUsers(const AEmail: string): TArray<TAuthUser>;
-var
-  LProc: TFDStoredProc;
-begin
-  Result := nil;
-  LProc  := NewProc(C_PROC_PORTAL_USERS);
-  try
-    TApiStoredProc.Param(LProc, 'Email').Value := Copy(AEmail, 1, C_MAX_LOGIN_NAME);
-    LProc.Open;
-    while not LProc.Eof do
-    begin
-      Result := Result + [ReadUser(LProc)];
-      LProc.Next;
-    end;
-  finally
-    LProc.Free;
-  end;
-end;
-
 function TAuthRepository.UserGroup(AUsersID: Integer): Integer;
 var
   LProc: TFDStoredProc;
@@ -232,7 +213,8 @@ begin
   end;
 end;
 
-procedure TAuthRepository.SaveCredential(AUsersID: Integer; const APasswordHash: string; AHashScheme: Integer);
+procedure TAuthRepository.SaveCredential(AUsersID: Integer; const APasswordHash: string; AHashScheme: Integer;
+  AMustChange: Boolean);
 var
   LProc: TFDStoredProc;
 begin
@@ -241,6 +223,7 @@ begin
     TApiStoredProc.Param(LProc, 'UsersID').Value      := AUsersID;
     TApiStoredProc.Param(LProc, 'PasswordHash').Value := APasswordHash;
     TApiStoredProc.Param(LProc, 'HashScheme').Value   := AHashScheme;
+    TApiStoredProc.Param(LProc, 'MustChange').Value   := AMustChange;
     LProc.ExecProc;
   finally
     LProc.Free;

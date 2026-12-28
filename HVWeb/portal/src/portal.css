@@ -16,6 +16,8 @@
 .portal-lines { list-style: none; margin: 0; padding: 0; }
 .portal-lines li { display: flex; justify-content: space-between; gap: var(--hv-space-m); padding: var(--hv-space-xs) 0; border-top: 1px solid var(--hv-color-border-default); }
 
+.portal-back { align-self: flex-start; color: var(--hv-color-accent-default); }
+
 /* On bir sütun 1280 piksele sığsın. */
 @media (min-width: 641px) {
   .portal .grid th, .portal .grid td { padding-inline: var(--hv-space-s); }

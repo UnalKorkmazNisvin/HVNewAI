@@ -75,6 +75,9 @@ describe('metinler', () => {
     expect(errorText(new ApiError(401, 'X', 'Invalid'), C_TEXTS.TR, 'login')).toBe(C_TEXTS.TR.errorLogin);
     expect(errorText(new ApiError(401, 'X', 'Invalid'), C_TEXTS.TR, 'password')).toBe(C_TEXTS.TR.errorPassword);
     expect(errorText(new ApiError(400, 'X', 'must be at least 10 characters'), C_TEXTS.TR, 'password')).toBe('Yeni parola en az 10 karakter olmalı.');
+    expect(errorText(new ApiError(400, 'X', 'too easy to guess'), C_TEXTS.TR, 'setPassword')).toBe(C_TEXTS.TR.passwordTooWeak);
+    expect(errorText(new ApiError(422, 'X', 'x'), C_TEXTS.TR, 'link')).toBe(C_TEXTS.TR.errorNoMail);
+    expect(errorText(new ApiError(422, 'X', 'x'), C_TEXTS.TR, 'answer')).toBe(C_TEXTS.TR.errorConfirmed);
     expect(errorText(new ApiError(409, 'X', 'Changed'), C_TEXTS.EN, 'answer')).toBe(C_TEXTS.EN.errorChanged);
     expect(errorText(new ApiError(0, C_CODE_NETWORK, 'x'), C_TEXTS.EN, 'load')).toBe(C_TEXTS.EN.errorNetwork);
     expect(errorText(new Error('x'), C_TEXTS.EN, 'load')).toBe(C_TEXTS.EN.errorUnexpected);

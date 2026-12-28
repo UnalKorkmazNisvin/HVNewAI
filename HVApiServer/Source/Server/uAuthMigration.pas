@@ -38,7 +38,7 @@ begin
       for LUser in LUsers do
       begin
         LRepository.SaveCredential(LUser.UsersID, TApiRuntime.Hasher.Hash(LUser.LegacyPassword),
-          C_SCHEME_LEGACY_MD5);
+          C_SCHEME_LEGACY_MD5, False);
         Inc(Result);
       end;
     finally

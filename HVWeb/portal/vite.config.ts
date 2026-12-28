@@ -14,8 +14,8 @@ export default defineConfig(({ mode }) => {
     envDir: C_WEB,
     // Göreli adres ve HashRouter: portal herhangi bir klasörden, sunucuda yönlendirme kuralı olmadan açılır.
     base: './',
-    // HVWeb/public'teki kayıt ikonları otele gitmez.
-    publicDir: false as const,
+    // Yalnızca portal/public (IIS'in web.config'i); HVWeb/public'teki kayıt ikonları otele gitmez.
+    publicDir: 'public',
     plugins: [react()],
     define: { 'import.meta.env.VITE_HV_PORTAL': JSON.stringify('1') },
     resolve: {

@@ -160,7 +160,9 @@ Otellerin teyit verdiği ayrı uygulama (Türkçe ve İngilizce). HVWeb'in giri�
 iç ekranları içermez: kullanabileceği ortak dosyalar `portal/src/imports.test.ts`'teki listeyle sınırlıdır, liste büyüyecekse
 önce dosyanın otele gitmesinde sakınca olmadığına bakılır. Metinler `portal/src/texts.ts`'tedir (CaptionID kullanılmaz).
 
-`npm run build:portal`, `dist-portal/` klasörünü HVWeb'den ayrı bir IIS sitesine kopyala. Adresler `#/` ile başladığı için
+`npm run build:portal`, `dist-portal/` klasörünü HVWeb'den ayrı bir IIS sitesine kopyala. `web.config` (HTTPS, güvenlik
+başlıkları, yalnızca `auth/` ve `hotel/` yollarının API'ye iletilmesi) pakettedir; içindeki `API-SUNUCUSU` adresi yazılır
+ve API'nin `portalProxies` ile `portalUrl` ayarları doldurulur (HVApiServer/README.md, "Otel portalı"). Adresler `#/` ile başladığı için
 yönlendirme kuralı gerekmez. API başka kökteyse `VITE_HV_API_BASE` ve `corsOrigins` aşağıdaki 3. maddedeki gibidir.
 
 ## Yayına alma
