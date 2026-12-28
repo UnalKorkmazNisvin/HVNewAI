@@ -42,6 +42,10 @@ type
     [Test]
     procedure SendBody_PostsTheGivenBody;
     [Test]
+    procedure Send_TestAddressReplacesTheHotel;
+    [Test]
+    procedure SendBody_TestAddressRemovesEveryRecipient;
+    [Test]
     [TestCase('first try', '0,False,1,False')]
     [TestCase('second try', '1,False,2,False')]
     [TestCase('third try', '2,False,3,False')]
@@ -89,7 +93,7 @@ end;
 /// Bağlantı var ve gönderim açık
 function SendTo(const APost: TMailPost): TMailOutcome;
 begin
-  Result := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER,
+  Result := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER, '',
     procedure
     begin
       // Bağlantı kuruldu
@@ -170,7 +174,7 @@ var
   LOutcome: TMailOutcome;
 begin
   LIsPosted := False;
-  LOutcome  := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER,
+  LOutcome  := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER, '',
     procedure
     begin
       raise Exception.Create('Error sending data: (12002) x');
@@ -195,7 +199,7 @@ var
   LOutcome: TMailOutcome;
 begin
   LIsPosted := False;
-  LOutcome  := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER,
+  LOutcome  := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER, '',
     procedure
     begin
       // Bağlantı kuruldu
@@ -242,7 +246,7 @@ var
   LPosted: string;
 begin
   LPosted  := '';
-  LOutcome := TBookingMailer.SendBody('{"to":["a@test.invalid"]}', C_TEST_KEY,
+  LOutcome := TBookingMailer.SendBody('{"to":["a@test.invalid"]}', C_TEST_KEY, '',
     procedure
     begin
       // Bağlantı kuruldu
@@ -259,6 +263,69 @@ begin
     end);
   Assert.AreEqual('{"to":["a@test.invalid"]}', LPosted);
   Assert.AreEqual(C_MAIL_SENT, LOutcome.Status);
+end;
+
+/// Deneme modunda gönderilen gövdeyi yakalar
+function PostedInTestMode(const ASend: TFunc<TMailProbe, TMailGate, TMailPost, TMailOutcome>): string;
+var
+  LPosted: string;
+begin
+  LPosted := '';
+  ASend(
+    procedure
+    begin
+      // Bağlantı kuruldu
+    end,
+    function: Boolean
+    begin
+      Result := True;
+    end,
+    function(const ABody: string; out AAnswer: string): Integer
+    begin
+      LPosted := ABody;
+      AAnswer := '{"data":{"succeeded":1,"failed":0,"failures":[]}}';
+      Result  := 200;
+    end);
+  Result := LPosted;
+end;
+
+/// Otelin adresi gövdenin hiçbir yerinde kalmaz.
+procedure TBookingMailerTests.Send_TestAddressReplacesTheHotel;
+var
+  LBody: TJSONValue;
+  LPosted: string;
+begin
+  LPosted := PostedInTestMode(
+    function(AProbe: TMailProbe; AGate: TMailGate; APost: TMailPost): TMailOutcome
+    begin
+      Result := TBookingMailer.Send(TestMail(1), C_TEST_KEY, C_TEST_SENDER, ' tester@test.invalid ', AProbe, AGate,
+        APost);
+    end);
+  Assert.IsFalse(LPosted.Contains('a@test.invalid'));
+  Assert.IsFalse(LPosted.Contains('b@test.invalid'));
+  LBody := TJSONObject.ParseJSONValue(LPosted);
+  try
+    Assert.AreEqual<Integer>(1, LBody.GetValue<TJSONArray>('to').Count);
+    Assert.AreEqual<string>('tester@test.invalid', LBody.GetValue<TJSONArray>('to').Items[0].Value);
+    Assert.AreEqual<string>('[TEST] Yeni Rezervasyon Bildirimi', LBody.GetValue<string>('subject'));
+    Assert.AreEqual<string>('1234567', LBody.GetValue<string>('template_id'));
+    Assert.AreEqual<string>('3', LBody.GetValue<string>('template_data.NewCount'));
+  finally
+    LBody.Free;
+  end;
+end;
+
+procedure TBookingMailerTests.SendBody_TestAddressRemovesEveryRecipient;
+var
+  LPosted: string;
+begin
+  LPosted := PostedInTestMode(
+    function(AProbe: TMailProbe; AGate: TMailGate; APost: TMailPost): TMailOutcome
+    begin
+      Result := TBookingMailer.SendBody('{"to":["a@test.invalid"],"cc":["c@test.invalid"],"bcc":["d@test.invalid"],'
+        + '"text_body":"x"}', C_TEST_KEY, 'tester@test.invalid', AProbe, AGate, APost);
+    end);
+  Assert.AreEqual<string>('{"text_body":"x","to":["tester@test.invalid"],"subject":"[TEST] "}', LPosted);
 end;
 
 procedure TBookingMailerTests.WriteResult_TriesAgain(AFailures: Integer; AIsWritten: Boolean; ATries: Integer;

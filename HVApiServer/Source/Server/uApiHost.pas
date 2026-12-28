@@ -231,8 +231,12 @@ begin
   if (LSettings.PortalUrl <> '') and (LSettings.PortalProxies = '') then
     TApiLog.Warn('portalUrl is set but portalProxies is empty; requests of the hotels count as internal');
   if (Trim(LSettings.MailApiKey) <> '') and not LSettings.HasBookingMail then
-    TApiLog.Warn('The mail key is set but mailTemplateNew or mailTemplateCancelled is empty; no reservation mail is '
-      + 'sent to the hotels');
+    TApiLog.Warn('The mail key is set but a template is empty or neither mailTestAddress nor mailToHotels is set; no '
+      + 'reservation mail is sent');
+  if Trim(LSettings.MailTestAddress) <> '' then
+    TApiLog.Warn('Hotel mails are in test mode: every mail goes to mailTestAddress only')
+  else if LSettings.MailToHotels then
+    TApiLog.Info('Hotel mails go to the real addresses of the hotels (mailToHotels)');
   StartServer;
   TApiLog.Info('Server started: ' + LSettings.BaseUrl);
   // Token'lar ve parolalar şifresiz HTTP üzerinden taşınmasın: üretimde BaseUrl https olmalı

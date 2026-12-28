@@ -578,13 +578,13 @@ object frmManagerSettings: TfrmManagerSettings
         Height = 30
         AutoSize = False
         Caption =
-          'SMTP2GO, mails to the hotels. No reservation mail is sent withou' +
-          't the key, the sender and both templates.'
+          'SMTP2GO. While a test address is set, every mail goes there. Wit' +
+          'hout it, mails go out only if real addresses are allowed.'
         WordWrap = True
       end
       object lblMailState: TLabel
         Left = 16
-        Top = 250
+        Top = 302
         Width = 428
         Height = 15
         AutoSize = False
@@ -654,6 +654,25 @@ object frmManagerSettings: TfrmManagerSettings
         Caption = 'Clear key'
         TabOrder = 2
         OnClick = btnClearMailKeyClick
+      end
+      object edtMailTestAddress: TLabeledEdit
+        Left = 16
+        Top = 258
+        Width = 208
+        Height = 23
+        EditLabel.Width = 66
+        EditLabel.Height = 15
+        EditLabel.Caption = 'Test address (gets every mail)'
+        TabOrder = 6
+        Text = ''
+      end
+      object chkMailToHotels: TCheckBox
+        Left = 236
+        Top = 261
+        Width = 208
+        Height = 17
+        Caption = 'Send to the real hotel addresses'
+        TabOrder = 7
       end
     end
     object tsPortal: TTabSheet

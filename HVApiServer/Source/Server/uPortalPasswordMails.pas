@@ -41,7 +41,7 @@ type
     destructor Destroy; override;
     class procedure Launch; static;
     class procedure Shutdown; static;
-    /// Ayarlar mail göndermeye yetiyor mu (anahtar ve portalUrl)
+    /// Ayarlar mail göndermeye yetiyor mu (anahtar, gönderen, portalUrl ve mailin gideceği yer)
     class function IsConfigured: Boolean; static;
     class procedure Enqueue(const AEmail: string; const ALanguage: string; const AIpAddress: string); static;
   end;
@@ -97,7 +97,7 @@ end;
 class function TPortalPasswordMails.IsConfigured: Boolean;
 begin
   Result := (Trim(TApiRuntime.Settings.MailApiKey) <> '') and (Trim(TApiRuntime.Settings.MailSender) <> '')
-    and (Trim(TApiRuntime.Settings.PortalUrl) <> '');
+    and (Trim(TApiRuntime.Settings.PortalUrl) <> '') and TApiRuntime.Settings.HasMailTarget;
 end;
 
 class procedure TPortalPasswordMails.Enqueue(const AEmail: string; const ALanguage: string; const AIpAddress: string);
@@ -212,7 +212,7 @@ begin
   LBody    := TPortalMail.RequestBody(LKey, TApiRuntime.Settings.MailFrom, LMailTo,
     TPortalMail.LinkOf(TApiRuntime.Settings.PortalUrl, LToken), TApiRuntime.Settings.CompanyName, ARequest.Language,
     C_LINK_MINUTES);
-  LOutcome := TBookingMailer.SendBody(LBody, LKey, TBookingMailer.Probe,
+  LOutcome := TBookingMailer.SendBody(LBody, LKey, TApiRuntime.Settings.MailTestAddress, TBookingMailer.Probe,
     function: Boolean
     begin
       Result := CanDeliver(AAccounts);

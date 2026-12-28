@@ -359,7 +359,7 @@ end;
 function TBookingJobs.DeliverMail(AConnection: TFDConnection; const AMail: TBookingMail): TMailOutcome;
 begin
   Result := TBookingMailer.Send(AMail, TApiRuntime.Settings.MailApiKey, TApiRuntime.Settings.MailFrom,
-    TBookingMailer.Probe,
+    TApiRuntime.Settings.MailTestAddress, TBookingMailer.Probe,
     function: Boolean
     begin
       Result := CanDeliver(AConnection, AMail);

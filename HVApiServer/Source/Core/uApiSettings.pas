@@ -58,6 +58,8 @@ type
     FMailSender: string;
     FMailTemplateCancelled: string;
     FMailTemplateNew: string;
+    FMailTestAddress: string;
+    FMailToHotels: Boolean;
     FPortalProxies: string;
     FPortalUrl: string;
     FRequireDesktopPasswordChange: Boolean;
@@ -67,6 +69,7 @@ type
     FRateLimitPerMinute: Integer;
     FAuthRateLimitPerMinute: Integer;
     FSaleMemoryEnabled: Boolean;
+    function IsLocalTestPortal: Boolean;
     procedure ReadFrom(AJson: TJSONObject);
     function ToJson: TJSONObject;
   public
@@ -93,7 +96,9 @@ type
     function RefreshLifetimeMinutes(AClientType: Integer): Integer;
     /// Otel maillerinin göndereni: MailSender yalnızca adresse başına firma adı eklenir ("Firma" <adres>).
     function MailFrom: string;
-    /// Teyit maili çıkabilir mi: anahtar, gönderen ve iki şablon tanımlı.
+    /// Mailin gideceği yer seçilmiş mi: deneme adresi ya da MailToHotels. Seçilmemişse hiçbir mail çıkmaz.
+    function HasMailTarget: Boolean;
+    /// Teyit maili çıkabilir mi: anahtar, gönderen, iki şablon ve gideceği yer tanımlı.
     function HasBookingMail: Boolean;
 
     property BaseUrl: string read FBaseUrl write FBaseUrl;
@@ -169,6 +174,12 @@ type
     /// maili çıkmaz. settings.json: "mailTemplateNew", "mailTemplateCancelled".
     property MailTemplateNew: string read FMailTemplateNew write FMailTemplateNew;
     property MailTemplateCancelled: string read FMailTemplateCancelled write FMailTemplateCancelled;
+    /// Deneme adresi: doluysa bütün mailler (teyit ve portal parolası) otelin adresine değil yalnızca buraya gider.
+    /// settings.json: "mailTestAddress".
+    property MailTestAddress: string read FMailTestAddress write FMailTestAddress;
+    /// True: mailler otellerin gerçek adreslerine gider; deneme adresiyle birlikte açılamaz. Varsayılan False.
+    /// settings.json: "mailToHotels".
+    property MailToHotels: Boolean read FMailToHotels write FMailToHotels;
     /// Kurulumun sahibi olan firma; otellere giden maillerde görünür. Boşsa ad yazılmaz. settings.json: "companyName".
     property CompanyName: string read FCompanyName write FCompanyName;
     /// Portalı internete açan vekil sunucuların IP adresleri (virgül ya da noktalı virgülle). Buradan gelen istek
@@ -179,7 +190,8 @@ type
     /// buradan gelince de güvenilir ama istek dışarıdan sayılmaz; yazılmazsa HVWeb'deki herkes tek IP görünür ve giriş
     /// sınırlarını birlikte tüketir. PortalProxies ile ortak adres olamaz. settings.json: "trustedProxies".
     property TrustedProxies: string read FTrustedProxies write FTrustedProxies;
-    /// Portalın dışarıdan adresi (https); parola bağlantısı maili buna göre yazılır. Boşsa mail çıkmaz.
+    /// Portalın dışarıdan adresi (https); parola bağlantısı maili buna göre yazılır. Boşsa mail çıkmaz. Deneme adresi
+    /// doluyken bu bilgisayarın adresi de (http://localhost:...) olabilir.
     /// settings.json: "portalUrl".
     property PortalUrl: string read FPortalUrl write FPortalUrl;
     /// True: parolasını değiştirmesi gereken kullanıcının masaüstü token'ı da yalnızca parola değiştirme ve çıkış
@@ -241,6 +253,7 @@ const
   C_AUTH_RATE_LIMIT_PER_MINUTE = 30;
   C_RATE_LIMIT_MAX            = 100000;
   C_HTTPS_PREFIX              = 'https://';
+  C_LOCALHOST_PREFIX          = 'http://localhost';
   C_CLIENT_WEB    = 2;
   C_CLIENT_MOBILE = 3;
 
@@ -324,6 +337,8 @@ begin
   FMailSender              := AJson.GetValue<string>('mailSender', FMailSender);
   FMailTemplateNew         := AJson.GetValue<string>('mailTemplateNew', FMailTemplateNew);
   FMailTemplateCancelled   := AJson.GetValue<string>('mailTemplateCancelled', FMailTemplateCancelled);
+  FMailTestAddress         := AJson.GetValue<string>('mailTestAddress', FMailTestAddress);
+  FMailToHotels            := AJson.GetValue<Boolean>('mailToHotels', FMailToHotels);
   FCompanyName             := AJson.GetValue<string>('companyName', FCompanyName);
   FPortalProxies           := AJson.GetValue<string>('portalProxies', FPortalProxies);
   FPortalUrl               := AJson.GetValue<string>('portalUrl', FPortalUrl);
@@ -383,6 +398,8 @@ begin
   Result.AddPair('mailSender', FMailSender);
   Result.AddPair('mailTemplateNew', FMailTemplateNew);
   Result.AddPair('mailTemplateCancelled', FMailTemplateCancelled);
+  Result.AddPair('mailTestAddress', FMailTestAddress);
+  Result.AddPair('mailToHotels', TJSONBool.Create(FMailToHotels));
   Result.AddPair('companyName', FCompanyName);
   Result.AddPair('portalProxies', FPortalProxies);
   Result.AddPair('portalUrl', FPortalUrl);
@@ -495,7 +512,15 @@ begin
 end;
 
 procedure TApiSettings.ValidateMail;
+var
+  LTest: string;
 begin
+  LTest := Trim(FMailTestAddress);
+  if (LTest <> '') and ((Pos('@', LTest) < 2) or (LTest.CountChar('@') <> 1)
+    or (LTest.IndexOfAny([' ', ',', ';', '<', '>', '"']) >= 0)) then
+    raise EApiSettings.Create('mailTestAddress must be a single e-mail address');
+  if (LTest <> '') and FMailToHotels then
+    raise EApiSettings.Create('mailToHotels cannot be on while a test address is set; clear one of them');
   if Trim(FMailApiKey) = '' then
     Exit;
   if Pos('@', Trim(FMailSender)) < 2 then
@@ -519,9 +544,19 @@ begin
       raise EApiSettings.CreateFmt('trustedProxies: "%s" is also in portalProxies; use separate addresses', [LProxy]);
   end;
   // Bağlantıdaki parça tek kullanımlık anahtarı taşır; şifresiz adresten verilmez. '#' ve '?' portalın kendisinindir.
-  if (Trim(FPortalUrl) <> '') and (not Trim(FPortalUrl).StartsWith(C_HTTPS_PREFIX, True)
+  if (Trim(FPortalUrl) <> '') and (not (Trim(FPortalUrl).StartsWith(C_HTTPS_PREFIX, True) or IsLocalTestPortal)
     or (Trim(FPortalUrl).IndexOfAny(['#', '?', ' ', '"', '<', '>']) >= 0)) then
     raise EApiSettings.Create('portalUrl must be a plain https:// address');
+end;
+
+/// Deneme sırasında portal geliştirme sunucusundan açılır; mail yalnızca deneme adresine gittiği için http yeterlidir.
+function TApiSettings.IsLocalTestPortal: Boolean;
+var
+  LUrl: string;
+begin
+  LUrl   := Trim(FPortalUrl);
+  Result := (Trim(FMailTestAddress) <> '') and (SameText(LUrl, C_LOCALHOST_PREFIX)
+    or LUrl.StartsWith(C_LOCALHOST_PREFIX + ':', True) or LUrl.StartsWith(C_LOCALHOST_PREFIX + '/', True));
 end;
 
 procedure TApiSettings.ValidateTranslation;
@@ -571,10 +606,15 @@ begin
     Result := Format('"%s" <%s>', [LName, Result]);
 end;
 
+function TApiSettings.HasMailTarget: Boolean;
+begin
+  Result := FMailToHotels or (Trim(FMailTestAddress) <> '');
+end;
+
 function TApiSettings.HasBookingMail: Boolean;
 begin
   Result := (Trim(FMailApiKey) <> '') and (Trim(FMailSender) <> '') and (Trim(FMailTemplateNew) <> '')
-    and (Trim(FMailTemplateCancelled) <> '');
+    and (Trim(FMailTemplateCancelled) <> '') and HasMailTarget;
 end;
 
 function TApiSettings.RefreshLifetimeMinutes(AClientType: Integer): Integer;

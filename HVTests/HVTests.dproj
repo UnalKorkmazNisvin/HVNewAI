@@ -168,6 +168,8 @@
         <DCCReference Include="..\HVApiServer\Source\Core\uApiConsts.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiClientAddress.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiCrypto.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Core\uApiDpapi.pas"/>
+        <DCCReference Include="..\HVApiServer\Source\Core\uApiSettings.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiPassword.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiPasswordPolicy.pas"/>
         <DCCReference Include="..\HVApiServer\Source\Core\uApiJwt.pas"/>
@@ -278,6 +280,7 @@
         <DCCReference Include="Source\Api\TestApiClientAddress.pas"/>
         <DCCReference Include="Source\Api\TestApiPasswordPolicy.pas"/>
         <DCCReference Include="Source\Api\TestApiLoginThrottle.pas"/>
+        <DCCReference Include="Source\Api\TestApiSettings.pas"/>
         <DCCReference Include="Source\Api\TestPortalMail.pas"/>
         <DCCReference Include="Source\Api\TestRealtimeTickets.pas"/>
         <DCCReference Include="Source\Api\TestEntityListJson.pas"/>

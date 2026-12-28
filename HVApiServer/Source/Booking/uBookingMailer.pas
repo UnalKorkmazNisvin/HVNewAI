@@ -52,17 +52,21 @@ type
     class function ReadAccepted(const AContent: string): TMailOutcome; static;
     class function ReadError(const AContent: string): string; static;
     class function IsReachable(const AProbe: TMailProbe; out AError: string): Boolean; static;
+    class function ToTestAddress(const ABody: string; const ATestAddress: string): string; static;
     class function PostMail(const ABody: string; const APost: TMailPost): TMailOutcome; static;
   public
     class function RequestBody(const AMail: TBookingMail; const AKey: string; const ASender: string): string; static;
     class function ReadOutcome(AStatusCode: Integer; const AContent: string): TMailOutcome; static;
     /// Sırayla: bağlantı denenir (olmazsa C_MAIL_FAILED), AGate sorulur (False ise C_MAIL_NOT_TRIED), mail gönderilir.
     /// Gönderim cevapsız kalırsa C_MAIL_UNKNOWN: hata metninden gövdenin gidip gitmediği anlaşılamaz.
+    /// ATestAddress: SendBody'deki gibi.
     class function Send(const AMail: TBookingMail; const AKey: string; const ASender: string;
-      const AProbe: TMailProbe; const AGate: TMailGate; const APost: TMailPost): TMailOutcome; static;
+      const ATestAddress: string; const AProbe: TMailProbe; const AGate: TMailGate;
+      const APost: TMailPost): TMailOutcome; static;
     /// Hazır gövdeyi aynı kurallarla gönderir (portalın parola maili, uPortalMail). AKey yalnızca hata metninden silinir.
-    class function SendBody(const ABody: string; const AKey: string; const AProbe: TMailProbe;
-      const AGate: TMailGate; const APost: TMailPost): TMailOutcome; static;
+    /// ATestAddress doluysa gövdedeki bütün alıcılar atılır, mail yalnızca oraya gider ve konusu [TEST] ile başlar.
+    class function SendBody(const ABody: string; const AKey: string; const ATestAddress: string;
+      const AProbe: TMailProbe; const AGate: TMailGate; const APost: TMailPost): TMailOutcome; static;
     /// Sonucu veritabanına yazar; olmazsa (ör. deadlock) AWait'ten sonra yeniden dener, sonuncunun hatası dışarı çıkar.
     /// AWrite ve AWait denemenin sırasını alır (0'dan). Sonraki denemelerde AIsWritten True ise önceki deneme
     /// yazmıştır.
@@ -108,6 +112,7 @@ const
   C_MAX_PROVIDER_ID    = 60;
   C_SUBJECT_CHANGED    = 'Yeni Rezervasyon Bildirimi';
   C_SUBJECT_CANCELLED  = 'Rezervasyon İptal Bildirimi';
+  C_SUBJECT_TEST       = '[TEST] ';
   C_PARTNER_NAME       = '%s yetkilisi';
   C_NO_RESULT          = 'The mail service gave no readable answer.';
   C_NOT_CONNECTED      = 'The mail service could not be reached. ';
@@ -251,22 +256,54 @@ begin
 end;
 
 class function TBookingMailer.Send(const AMail: TBookingMail; const AKey: string; const ASender: string;
-  const AProbe: TMailProbe; const AGate: TMailGate; const APost: TMailPost): TMailOutcome;
+  const ATestAddress: string; const AProbe: TMailProbe; const AGate: TMailGate;
+  const APost: TMailPost): TMailOutcome;
 begin
-  Result := SendBody(RequestBody(AMail, AKey, ASender), AKey, AProbe, AGate, APost);
+  Result := SendBody(RequestBody(AMail, AKey, ASender), AKey, ATestAddress, AProbe, AGate, APost);
 end;
 
-class function TBookingMailer.SendBody(const ABody: string; const AKey: string; const AProbe: TMailProbe;
-  const AGate: TMailGate; const APost: TMailPost): TMailOutcome;
+class function TBookingMailer.ToTestAddress(const ABody: string; const ATestAddress: string): string;
 var
+  LBody: TJSONObject;
+  LJson: TJSONValue;
+  LSubject: string;
+  LTo: TJSONArray;
+begin
+  LJson := TJSONObject.ParseJSONValue(ABody);
+  try
+    if not (LJson is TJSONObject) then
+      raise EArgumentException.Create('The mail body is not a JSON object.');
+    LBody    := TJSONObject(LJson);
+    LSubject := LBody.GetValue<string>('subject', '');
+    LBody.RemovePair('to').Free;
+    LBody.RemovePair('cc').Free;
+    LBody.RemovePair('bcc').Free;
+    LBody.RemovePair('subject').Free;
+    LTo := TJSONArray.Create;
+    LBody.AddPair('to', LTo);
+    LTo.Add(Trim(ATestAddress));
+    LBody.AddPair('subject', C_SUBJECT_TEST + LSubject);
+    Result := LBody.ToJSON;
+  finally
+    LJson.Free;
+  end;
+end;
+
+class function TBookingMailer.SendBody(const ABody: string; const AKey: string; const ATestAddress: string;
+  const AProbe: TMailProbe; const AGate: TMailGate; const APost: TMailPost): TMailOutcome;
+var
+  LBody: string;
   LError: string;
 begin
+  LBody := ABody;
+  if Trim(ATestAddress) <> '' then
+    LBody := ToTestAddress(ABody, ATestAddress);
   if not IsReachable(AProbe, LError) then
     Result := Outcome(C_MAIL_FAILED, C_NOT_CONNECTED + LError, True)
   else if not AGate() then
     Result := Outcome(C_MAIL_NOT_TRIED, '', False)
   else
-    Result := PostMail(ABody, APost);
+    Result := PostMail(LBody, APost);
   // Hata metni ekranda görünür; sağlayıcı anahtarı geri yazarsa oraya çıkmaz.
   if Trim(AKey) <> '' then
     Result.ErrorText := Result.ErrorText.Replace(Trim(AKey), '***');

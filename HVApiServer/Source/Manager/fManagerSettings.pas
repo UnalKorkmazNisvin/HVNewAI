@@ -82,6 +82,8 @@ type
     edtMailTemplateNew: TLabeledEdit;
     edtMailTemplateCancelled: TLabeledEdit;
     btnClearMailKey: TButton;
+    edtMailTestAddress: TLabeledEdit;
+    chkMailToHotels: TCheckBox;
     tsPortal: TTabSheet;
     lblPortalInfo: TLabel;
     edtPortalUrl: TLabeledEdit;
@@ -200,6 +202,8 @@ begin
   edtCompanyName.Text           := FSettings.CompanyName;
   edtMailTemplateNew.Text       := FSettings.MailTemplateNew;
   edtMailTemplateCancelled.Text := FSettings.MailTemplateCancelled;
+  edtMailTestAddress.Text       := FSettings.MailTestAddress;
+  chkMailToHotels.Checked       := FSettings.MailToHotels;
   edtPortalUrl.Text             := FSettings.PortalUrl;
   edtPortalProxies.Text         := FSettings.PortalProxies;
   edtTrustedProxies.Text        := FSettings.TrustedProxies;
@@ -270,6 +274,8 @@ begin
   FSettings.CompanyName           := Trim(edtCompanyName.Text);
   FSettings.MailTemplateNew       := Trim(edtMailTemplateNew.Text);
   FSettings.MailTemplateCancelled := Trim(edtMailTemplateCancelled.Text);
+  FSettings.MailTestAddress       := Trim(edtMailTestAddress.Text);
+  FSettings.MailToHotels          := chkMailToHotels.Checked;
   FSettings.PortalUrl             := Trim(edtPortalUrl.Text);
   FSettings.PortalProxies         := Trim(edtPortalProxies.Text);
   FSettings.TrustedProxies        := Trim(edtTrustedProxies.Text);
@@ -293,10 +299,14 @@ end;
 
 procedure TfrmManagerSettings.UpdateMailState;
 begin
-  if Trim(FSettings.MailApiKey) <> '' then
-    lblMailState.Caption := 'Mail key: set'
+  if Trim(FSettings.MailApiKey) = '' then
+    lblMailState.Caption := 'Mail key: not set (no mail is sent)'
+  else if Trim(FSettings.MailTestAddress) <> '' then
+    lblMailState.Caption := 'Mail key: set. Test mode: every mail goes to the test address'
+  else if FSettings.MailToHotels then
+    lblMailState.Caption := 'Mail key: set. Mails go to the hotels'
   else
-    lblMailState.Caption := 'Mail key: not set (no mail is sent to the hotels)';
+    lblMailState.Caption := 'Mail key: set, but no test address and not open to the hotels (no mail is sent)';
 end;
 
 procedure TfrmManagerSettings.UpdateAiState;
