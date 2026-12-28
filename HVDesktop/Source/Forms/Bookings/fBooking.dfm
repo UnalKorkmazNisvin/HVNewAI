@@ -102,153 +102,173 @@ object frmBooking: TfrmBooking
       OnClick = chkAllRoomsClick
     end
   end
-  object grdGeneral: TDrawGrid
+  object sbxBody: TScrollBox
     Left = 0
     Top = 43
     Width = 1120
-    Height = 216
-    Align = alTop
-    BorderStyle = bsNone
-    ColCount = 4
-    DefaultDrawing = False
-    DefaultRowHeight = 26
-    FixedCols = 0
-    Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
-    TabOrder = 1
-  end
-  object pgcDetails: TPageControl
-    Left = 0
-    Top = 259
-    Width = 1120
-    Height = 407
-    ActivePage = tabRooms
+    Height = 623
+    HorzScrollBar.Visible = False
     Align = alClient
-    TabOrder = 2
-    OnChange = pgcDetailsChange
-    object tabRooms: TTabSheet
-      Tag = 19238
-      Caption = 'Rooms'
-      object grdRooms: TDrawGrid
+    BorderStyle = bsNone
+    TabOrder = 1
+    object pnlBody: TPanel
+      Left = 0
+      Top = 0
+      Width = 1120
+      Height = 623
+      Align = alTop
+      BevelOuter = bvNone
+      ShowCaption = False
+      TabOrder = 0
+      object grdGeneral: TDrawGrid
         Left = 0
         Top = 0
-        Width = 1112
-        Height = 155
-        Align = alClient
+        Width = 1120
+        Height = 216
+        Align = alTop
         BorderStyle = bsNone
-        ColCount = 13
+        ColCount = 4
         DefaultDrawing = False
         DefaultRowHeight = 26
         FixedCols = 0
         Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
         TabOrder = 0
       end
-      object splRooms: TSplitter
-        Cursor = crVSplit
+      object pgcDetails: TPageControl
         Left = 0
-        Top = 155
-        Width = 1112
-        Height = 5
-        Align = alBottom
-        OnMoved = FormResize
-      end
-      object pnlRoom: TPanel
-        Left = 0
-        Top = 160
-        Width = 1112
-        Height = 215
-        Align = alBottom
-        BevelOuter = bvNone
-        ShowCaption = False
+        Top = 216
+        Width = 1120
+        Height = 407
+        ActivePage = tabRooms
+        Align = alClient
         TabOrder = 1
-        object grdNights: TDrawGrid
-          Left = 0
-          Top = 0
-          Width = 400
-          Height = 215
-          Align = alLeft
-          BorderStyle = bsNone
-          ColCount = 3
-          DefaultDrawing = False
-          DefaultRowHeight = 26
-          FixedCols = 0
-          Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
-          TabOrder = 0
+        OnChange = pgcDetailsChange
+        object tabRooms: TTabSheet
+          Tag = 19238
+          Caption = 'Rooms'
+          object grdRooms: TDrawGrid
+            Left = 0
+            Top = 0
+            Width = 1112
+            Height = 155
+            Align = alClient
+            BorderStyle = bsNone
+            ColCount = 13
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 0
+            Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+            TabOrder = 0
+          end
+          object splRooms: TSplitter
+            Cursor = crVSplit
+            Left = 0
+            Top = 155
+            Width = 1112
+            Height = 5
+            Align = alBottom
+            OnMoved = FormResize
+          end
+          object pnlRoom: TPanel
+            Left = 0
+            Top = 160
+            Width = 1112
+            Height = 215
+            Align = alBottom
+            BevelOuter = bvNone
+            ShowCaption = False
+            TabOrder = 1
+            object grdNights: TDrawGrid
+              Left = 0
+              Top = 0
+              Width = 400
+              Height = 215
+              Align = alLeft
+              BorderStyle = bsNone
+              ColCount = 3
+              DefaultDrawing = False
+              DefaultRowHeight = 26
+              FixedCols = 0
+              Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+              TabOrder = 0
+            end
+            object splNights: TSplitter
+              Left = 400
+              Top = 0
+              Width = 5
+              Height = 215
+              OnMoved = FormResize
+            end
+            object grdExtras: TDrawGrid
+              Left = 405
+              Top = 0
+              Width = 707
+              Height = 215
+              Align = alClient
+              BorderStyle = bsNone
+              ColCount = 3
+              DefaultDrawing = False
+              DefaultRowHeight = 26
+              FixedCols = 0
+              Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+              TabOrder = 1
+            end
+          end
         end
-        object splNights: TSplitter
-          Left = 400
-          Top = 0
-          Width = 5
-          Height = 215
-          OnMoved = FormResize
+        object tabGuests: TTabSheet
+          Tag = 19184
+          Caption = 'Guests'
+          object grdGuests: TDrawGrid
+            Left = 0
+            Top = 0
+            Width = 1112
+            Height = 375
+            Align = alClient
+            BorderStyle = bsNone
+            ColCount = 7
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 0
+            Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+            TabOrder = 0
+          end
         end
-        object grdExtras: TDrawGrid
-          Left = 405
-          Top = 0
-          Width = 707
-          Height = 215
-          Align = alClient
-          BorderStyle = bsNone
-          ColCount = 3
-          DefaultDrawing = False
-          DefaultRowHeight = 26
-          FixedCols = 0
-          Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
-          TabOrder = 1
+        object tabFlights: TTabSheet
+          Tag = 12260
+          Caption = 'Flights'
+          object grdFlights: TDrawGrid
+            Left = 0
+            Top = 0
+            Width = 1112
+            Height = 375
+            Align = alClient
+            BorderStyle = bsNone
+            ColCount = 9
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 0
+            Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+            TabOrder = 0
+          end
         end
-      end
-    end
-    object tabGuests: TTabSheet
-      Tag = 19184
-      Caption = 'Guests'
-      object grdGuests: TDrawGrid
-        Left = 0
-        Top = 0
-        Width = 1112
-        Height = 375
-        Align = alClient
-        BorderStyle = bsNone
-        ColCount = 7
-        DefaultDrawing = False
-        DefaultRowHeight = 26
-        FixedCols = 0
-        Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
-        TabOrder = 0
-      end
-    end
-    object tabFlights: TTabSheet
-      Tag = 12260
-      Caption = 'Flights'
-      object grdFlights: TDrawGrid
-        Left = 0
-        Top = 0
-        Width = 1112
-        Height = 375
-        Align = alClient
-        BorderStyle = bsNone
-        ColCount = 9
-        DefaultDrawing = False
-        DefaultRowHeight = 26
-        FixedCols = 0
-        Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
-        TabOrder = 0
-      end
-    end
-    object tabHistory: TTabSheet
-      Tag = 19073
-      Caption = 'History'
-      object grdHistory: TDrawGrid
-        Left = 0
-        Top = 0
-        Width = 1112
-        Height = 375
-        Align = alClient
-        BorderStyle = bsNone
-        ColCount = 6
-        DefaultDrawing = False
-        DefaultRowHeight = 26
-        FixedCols = 0
-        Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
-        TabOrder = 0
+        object tabHistory: TTabSheet
+          Tag = 19073
+          Caption = 'History'
+          object grdHistory: TDrawGrid
+            Left = 0
+            Top = 0
+            Width = 1112
+            Height = 375
+            Align = alClient
+            BorderStyle = bsNone
+            ColCount = 6
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 0
+            Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+            TabOrder = 0
+          end
+        end
       end
     end
   end
@@ -260,7 +280,7 @@ object frmBooking: TfrmBooking
     Align = alBottom
     BevelOuter = bvNone
     ShowCaption = False
-    TabOrder = 3
+    TabOrder = 2
     object lblInfo: TLabel
       Left = 12
       Top = 18

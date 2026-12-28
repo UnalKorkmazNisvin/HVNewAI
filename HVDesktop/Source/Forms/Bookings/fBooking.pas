@@ -23,6 +23,7 @@ type
   /// Kartta pasaport, telefon ve doğum tarihi yoktur.
   /// İşlemler (fBookingAction) seçili odaya, "All Rooms" işaretliyse rezervasyonun bütün odalarına uygulanır;
   /// kesinleştirme her zaman bütün odalarındır, no-show her zaman tek odanındır. İşlemden sonra kart yeniden okunur.
+  /// Alçak pencerede bilgiler ve sekmeler birlikte kayar; işlem düğmeleri ve alt düğmeler hep görünür.
   /// Update ve Copy giriş penceresini açar (fBookingEdit); kopyanın kartı bu kartın yerine gösterilir.
   TfrmBooking = class(TForm)
     pnlActions: TPanel;
@@ -34,6 +35,8 @@ type
     btnLock: TButton;
     btnUnlock: TButton;
     chkAllRooms: TCheckBox;
+    sbxBody: TScrollBox;
+    pnlBody: TPanel;
     grdGeneral: TDrawGrid;
     pgcDetails: TPageControl;
     tabRooms: TTabSheet;
@@ -95,6 +98,7 @@ type
     procedure ShowHistory(ARoot: TJSONObject);
     procedure ShowRoom;
     procedure ShowRooms;
+    procedure SizeBody;
     procedure SizeGrids;
     function Target(AKind: TBookingActionKind): TArray<TBookingTarget>;
     function TotalText(AType: Integer): string;
@@ -243,6 +247,10 @@ begin
   FChoices   := AChoices;
   TAppTheme.ApplyTo(Self);
   TLocalizer.Apply(Self);
+  sbxBody.StyleElements        := sbxBody.StyleElements - [seClient];
+  sbxBody.Color                := C_NAV_COLOR_CONTENT;
+  sbxBody.UseWheelForScrolling := True;
+  TNavPane.ColorPanel(pnlBody, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlActions, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRoom, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlFooter, C_NAV_COLOR_CONTENT);
@@ -329,12 +337,24 @@ begin
   SizeGrids;
 end;
 
+// Odalar sekmesinde seçili odanın geceleri ve tutarları da yer kaplar.
+procedure TfrmBooking.SizeBody;
+var
+  LFixed: Integer;
+begin
+  LFixed := grdGeneral.Height;
+  if pgcDetails.ActivePage = tabRooms then
+    Inc(LFixed, pnlRoom.Height + splRooms.Height);
+  TBookingUi.SizeBody(pnlBody, LFixed);
+end;
+
 procedure TfrmBooking.SizeGrids;
 var
   LGrid: TRecordGrid;
 begin
   TBookingUi.WrapRow(pnlActions, [btnConfirm, btnCancelBooking, btnReopen, btnNoShow, btnRecalculate, btnLock,
     btnUnlock, chkAllRooms]);
+  SizeBody;
   for LGrid in TArray<TRecordGrid>.Create(FGeneralGrid, FRoomsGrid, FNightsGrid, FExtrasGrid, FGuestsGrid,
     FFlightsGrid, FHistoryGrid) do
   begin

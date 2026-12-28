@@ -206,6 +206,29 @@
         <DCCReference Include="..\HVDesktop\Source\Core\uShortcuts.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uJsonHelper.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uNumberText.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uAppBanner.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uAppContext.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uAppTheme.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uClientSettings.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uFieldPanel.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uIconLibrary.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uNavPane.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uRecordGrid.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uStatePanel.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Forms\fMessage.pas">
+            <Form>frmMessage</Form>
+        </DCCReference>
+        <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\uBookingSection.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\uBookingUi.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\fBookingAction.pas">
+            <Form>frmBookingAction</Form>
+        </DCCReference>
+        <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\fBookingEdit.pas">
+            <Form>frmBookingEdit</Form>
+        </DCCReference>
+        <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\fBooking.pas">
+            <Form>frmBooking</Form>
+        </DCCReference>
         <DCCReference Include="..\HVDesktop\Source\Core\uViewState.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uRouteTree.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uLabelSets.pas"/>
@@ -246,6 +269,7 @@
         <DCCReference Include="Source\Desktop\TestViewState.pas"/>
         <DCCReference Include="Source\Desktop\TestRouteTree.pas"/>
         <DCCReference Include="Source\Desktop\TestNumberText.pas"/>
+        <DCCReference Include="Source\Desktop\TestBookingForms.pas"/>
         <DCCReference Include="Source\Desktop\TestLanguageDictionary.pas"/>
         <DCCReference Include="Source\Contracts\TestFormPagesContract.pas"/>
         <DCCReference Include="Source\Contracts\TestEntityDbContract.pas"/>

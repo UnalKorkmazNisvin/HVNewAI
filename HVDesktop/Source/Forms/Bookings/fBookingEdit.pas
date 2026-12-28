@@ -120,7 +120,6 @@ implementation
 {$R *.dfm}
 
 uses
-  Winapi.Windows,
   System.Math,
   fMessage,
   uApiClient,
@@ -148,9 +147,6 @@ const
   C_DIRECTION_ARRIVAL  = 1;
   C_DIRECTION_RETURN   = 2;
   C_NOTE_LENGTH        = 400;
-  C_BASE_PPI           = 96;
-  C_TAB_HEIGHT         = 34;    // sekme başlıkları ve kenarları
-  C_MIN_GRID_HEIGHT    = 108;   // başlık ve üç satır
   C_PART_CARD          = 'card';
   C_PART_GUESTS        = 'guests';
   C_FIELD_OPTION_DATE  = 'optionDate';
@@ -501,7 +497,6 @@ end;
 procedure TfrmBookingEdit.SizeBody;
 var
   LFields: TFieldPanel;
-  LNeed: Integer;
   LPass: Integer;
 begin
   if (FHeaderFields = nil) or (FSaveFields = nil) or (FFlightFields = nil) then
@@ -513,11 +508,8 @@ begin
     LFields := FFlightFields;
   // İkinci geçiş: kaydırma çubuğu belirince alanlar daralan yere yeniden dizilmiş olur.
   for LPass := 1 to 2 do
-  begin
-    LNeed := FHeaderFields.Height + FSaveFields.Height + LFields.Height + pnlRoomButtons.Height +
-      MulDiv(C_TAB_HEIGHT + C_MIN_GRID_HEIGHT, CurrentPPI, C_BASE_PPI);
-    pnlBody.Height := Max(sbxBody.ClientHeight, LNeed);
-  end;
+    TBookingUi.SizeBody(pnlBody, FHeaderFields.Height + FSaveFields.Height + LFields.Height +
+      pnlRoomButtons.Height);
 end;
 
 procedure TfrmBookingEdit.SizeGrids;

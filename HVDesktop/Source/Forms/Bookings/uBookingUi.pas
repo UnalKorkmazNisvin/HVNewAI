@@ -49,6 +49,9 @@ type
     /// Pencereyi ana pencerenin ekranındaki kullanılabilir alana sığdırır ve ana pencereye ortalar. İlk çağrı pencere
     /// gösterilmeden önce yapılır; OnShow içinde yalnızca boyu ve yeri düzeltir.
     class procedure FitForm(AForm: TForm); static;
+    /// Kaydırma kutusundaki gövdeyi boyutlandırır: içerik sığıyorsa gövde kutuyu doldurur, sığmıyorsa sekmedeki tabloya
+    /// en az üç satır kalacak kadar uzar ve kutu kayar. AFixedHeight, tablo dışındaki parçaların yüksekliğidir.
+    class procedure SizeBody(ABody: TPanel; AFixedHeight: Integer); static;
     /// Görünür denetimleri soldan sağa dizer; sığmayan alt satıra geçer ve panel uzar.
     class procedure WrapRow(APanel: TPanel; const AControls: TArray<TControl>); static;
   end;
@@ -79,6 +82,9 @@ const
   C_ROW_MARGIN = 12;
   C_ROW_GAP    = 6;
   C_ROW_TOP    = 7;
+
+  C_TAB_HEIGHT      = 34;    // sekme başlıkları ve kenarları
+  C_MIN_GRID_HEIGHT = 108;   // başlık ve üç satır
 
 class procedure TBookingUi.Run(const AWork: TFunc<string>; const ADone: TBookingDone);
 begin
@@ -219,6 +225,12 @@ begin
   AForm.Height := Min(AForm.Height, LArea.Height);
   AForm.Left   := Max(LArea.Left, Min(LCenter.X - AForm.Width div 2, LArea.Right - AForm.Width));
   AForm.Top    := Max(LArea.Top, Min(LCenter.Y - AForm.Height div 2, LArea.Bottom - AForm.Height));
+end;
+
+class procedure TBookingUi.SizeBody(ABody: TPanel; AFixedHeight: Integer);
+begin
+  ABody.Height := Max(ABody.Parent.ClientHeight,
+    AFixedHeight + MulDiv(C_TAB_HEIGHT + C_MIN_GRID_HEIGHT, ABody.CurrentPPI, C_BASE_PPI));
 end;
 
 class procedure TBookingUi.WrapRow(APanel: TPanel; const AControls: TArray<TControl>);
