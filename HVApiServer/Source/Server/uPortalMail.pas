@@ -10,9 +10,9 @@ type
     /// Anahtar adresin '#' sonrasındadır: sunucuya ve vekil loglarına gitmez, bağlantıyı açan mail tarayıcıları onu
     /// kullanamaz.
     class function LinkOf(const APortalUrl: string; const AToken: string): string; static;
-    /// ALanguage: 'TR' ise Türkçe, değilse İngilizce
+    /// ALanguage: 'TR' ise Türkçe, değilse İngilizce. ACompany konunun başına ve metnin sonuna yazılır; boş olabilir.
     class function RequestBody(const AKey: string; const ASender: string; const AMailTo: string;
-      const ALink: string; const ALanguage: string; ALifetimeMinutes: Integer): string; static;
+      const ALink: string; const ACompany: string; const ALanguage: string; ALifetimeMinutes: Integer): string; static;
   end;
 
 implementation
@@ -49,9 +49,10 @@ begin
 end;
 
 class function TPortalMail.RequestBody(const AKey: string; const ASender: string; const AMailTo: string;
-  const ALink: string; const ALanguage: string; ALifetimeMinutes: Integer): string;
+  const ALink: string; const ACompany: string; const ALanguage: string; ALifetimeMinutes: Integer): string;
 var
   LBody: TJSONObject;
+  LCompany: string;
   LHtml: string;
   LSubject: string;
   LText: string;
@@ -69,6 +70,15 @@ begin
     LText    := C_TEXT_EN;
     LHtml    := C_HTML_EN;
   end;
+  LText    := Format(LText, [ALink, ALifetimeMinutes]);
+  LHtml    := Format(LHtml, [TNetEncoding.HTML.Encode(ALink), ALifetimeMinutes]);
+  LCompany := Trim(ACompany);
+  if LCompany <> '' then
+  begin
+    LSubject := LCompany + ' - ' + LSubject;
+    LText    := LText + #13#10 + LCompany + #13#10;
+    LHtml    := LHtml + '<p>' + TNetEncoding.HTML.Encode(LCompany) + '</p>';
+  end;
   LBody := TJSONObject.Create;
   try
     LBody.AddPair('api_key', Trim(AKey));
@@ -77,8 +87,8 @@ begin
     LBody.AddPair('to', LTo);
     LTo.Add(AMailTo);
     LBody.AddPair('subject', LSubject);
-    LBody.AddPair('text_body', Format(LText, [ALink, ALifetimeMinutes]));
-    LBody.AddPair('html_body', Format(LHtml, [TNetEncoding.HTML.Encode(ALink), ALifetimeMinutes]));
+    LBody.AddPair('text_body', LText);
+    LBody.AddPair('html_body', LHtml);
     Result := LBody.ToJSON;
   finally
     LBody.Free;

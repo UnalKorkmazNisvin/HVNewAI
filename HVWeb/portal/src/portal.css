@@ -1,5 +1,7 @@
 /* Portalın kendi düzeni. Ortak sınıflar (card, grid, btn, record-panel ...) HVWeb'in app.css dosyasındadır; burada da
    sabit renk yazılmaz. */
+.brand-mark-custom { width: auto; max-width: min(320px, 60vw); object-fit: contain; }
+.portal-header .brand-mark-custom { max-width: 120px; }
 .portal { display: flex; flex-direction: column; height: 100%; }
 .portal-header { gap: var(--hv-space-s); }
 .portal-content { flex: 1; overflow: auto; padding: var(--hv-space-xl); }

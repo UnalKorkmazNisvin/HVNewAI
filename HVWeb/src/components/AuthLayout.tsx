@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
-import { BrandMark, BrandName, C_BRAND_TAGLINE } from './Brand';
+import { useContext, type ReactNode } from 'react';
+import { BrandContext, BrandMark, BrandName, C_BRAND_TAGLINE } from './Brand';
 
 /** Giriş ve parola değiştirme sayfaları: solda marka alanı (geniş ekranda), sağda form. */
 export function AuthLayout({ children }: { children: ReactNode }) {
+  const LCustom = useContext(BrandContext);
   return (
     <main className="auth-page">
       <section className="auth-hero" aria-hidden="true">
@@ -13,7 +14,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <div className="auth-hero-content">
           <BrandMark size={96} />
           <BrandName className="auth-hero-name" />
-          <p className="auth-hero-tagline">{C_BRAND_TAGLINE}</p>
+          {!LCustom && <p className="auth-hero-tagline">{C_BRAND_TAGLINE}</p>}
         </div>
       </section>
       <section className="auth-panel">
@@ -22,7 +23,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <BrandName className="auth-panel-name" />
         </div>
         {children}
-        <p className="auth-foot muted small">© {new Date().getFullYear()} Nisvin Software Technology</p>
+        <p className="auth-foot muted small">{LCustom ? LCustom.footer : `© ${new Date().getFullYear()} Nisvin Software Technology`}</p>
       </section>
     </main>
   );

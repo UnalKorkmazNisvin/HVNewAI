@@ -578,13 +578,13 @@ object frmManagerSettings: TfrmManagerSettings
         Height = 30
         AutoSize = False
         Caption =
-          'SMTP2GO, reservation mails to the hotels. No mail is sent withou' +
-          't the key, or while BookingConfirmationMail is 0.'
+          'SMTP2GO, mails to the hotels. No reservation mail is sent withou' +
+          't the key, the sender and both templates.'
         WordWrap = True
       end
       object lblMailState: TLabel
         Left = 16
-        Top = 172
+        Top = 250
         Width = 428
         Height = 15
         AutoSize = False
@@ -611,6 +611,39 @@ object frmManagerSettings: TfrmManagerSettings
         EditLabel.Height = 15
         EditLabel.Caption = 'Sender address'
         TabOrder = 1
+        Text = ''
+      end
+      object edtCompanyName: TLabeledEdit
+        Left = 16
+        Top = 162
+        Width = 428
+        Height = 23
+        EditLabel.Width = 79
+        EditLabel.Height = 15
+        EditLabel.Caption = 'Company name (shown in the mails)'
+        TabOrder = 3
+        Text = ''
+      end
+      object edtMailTemplateNew: TLabeledEdit
+        Left = 16
+        Top = 210
+        Width = 208
+        Height = 23
+        EditLabel.Width = 79
+        EditLabel.Height = 15
+        EditLabel.Caption = 'Template ID: new and changed'
+        TabOrder = 4
+        Text = ''
+      end
+      object edtMailTemplateCancelled: TLabeledEdit
+        Left = 236
+        Top = 210
+        Width = 208
+        Height = 23
+        EditLabel.Width = 79
+        EditLabel.Height = 15
+        EditLabel.Caption = 'Template ID: cancelled'
+        TabOrder = 5
         Text = ''
       end
       object btnClearMailKey: TButton

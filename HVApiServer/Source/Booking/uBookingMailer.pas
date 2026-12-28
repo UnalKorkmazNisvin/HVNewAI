@@ -16,6 +16,10 @@ type
     HotelName: string;
     /// ';' ile ayrılmış adresler
     Recipients: string;
+    /// Müşterinin ayarlarından: SMTP2GO şablonu ve şablona yazılabilen değerler
+    TemplateID: string;
+    CompanyName: string;
+    PortalUrl: string;
   end;
 
   /// Gönderimin sonucu ([booking].[FinishConfirmationMail])
@@ -37,8 +41,9 @@ type
   /// Gövdeyi sağlayıcıya gönderir ve HTTP kodunu döndürür. Testler sahtesini verir.
   TMailPost = reference to function(const ABody: string; out AContent: string): Integer;
 
-  /// Otele giden rezervasyon maili. Sağlayıcı SMTP2GO'dur; metin oradaki şablonlardadır (eski programın şablonları),
-  /// maile otelin adı ve oda sayısı yazılır, ayrıntı otel portalındadır. Sağlayıcı değişirse yalnızca bu unit değişir.
+  /// Otele giden rezervasyon maili. Sağlayıcı SMTP2GO'dur; metin müşterinin hesabındaki şablonlardadır (ayarlar).
+  /// Şablona otelin adı, oda sayısı, firma adı ve portalın adresi verilir; ayrıntı otel portalındadır.
+  /// Sağlayıcı değişirse yalnızca bu unit değişir.
   /// Anahtar istek gövdesindedir; gövde, alıcılar ve hata metni loglanmaz.
   /// Sonuç kesin değilse C_MAIL_UNKNOWN döner: mail gitmiş olabilir, kendiliğinden yinelenmez.
   TBookingMailer = class
@@ -101,8 +106,6 @@ const
   C_HTTP_UNAVAILABLE   = 503;
   C_MAX_ERROR          = 400;
   C_MAX_PROVIDER_ID    = 60;
-  C_TEMPLATE_CHANGED   = '0193537';
-  C_TEMPLATE_CANCELLED = '4725770';
   C_SUBJECT_CHANGED    = 'Yeni Rezervasyon Bildirimi';
   C_SUBJECT_CANCELLED  = 'Rezervasyon İptal Bildirimi';
   C_PARTNER_NAME       = '%s yetkilisi';
@@ -125,25 +128,18 @@ var
   LBody: TJSONObject;
   LData: TJSONObject;
   LSubject: string;
-  LTemplate: string;
   LTo: TJSONArray;
 begin
   if AMail.MailType = C_MAIL_CANCELLED then
-  begin
-    LSubject  := C_SUBJECT_CANCELLED;
-    LTemplate := C_TEMPLATE_CANCELLED;
-  end
+    LSubject := C_SUBJECT_CANCELLED
   else
-  begin
-    LSubject  := C_SUBJECT_CHANGED;
-    LTemplate := C_TEMPLATE_CHANGED;
-  end;
+    LSubject := C_SUBJECT_CHANGED;
   LBody := TJSONObject.Create;
   try
     LBody.AddPair('api_key', Trim(AKey));
     LBody.AddPair('sender', Trim(ASender));
     LBody.AddPair('subject', LSubject);
-    LBody.AddPair('template_id', LTemplate);
+    LBody.AddPair('template_id', Trim(AMail.TemplateID));
     LTo := TJSONArray.Create;
     LBody.AddPair('to', LTo);
     for LAddress in AMail.Recipients.Split([';']) do
@@ -155,6 +151,8 @@ begin
     LBody.AddPair('template_data', LData);
     LData.AddPair('PartnerName', Format(C_PARTNER_NAME, [AMail.HotelName]));
     LData.AddPair('NewCount', IntToStr(AMail.Requests));
+    LData.AddPair('CompanyName', Trim(AMail.CompanyName));
+    LData.AddPair('PortalUrl', Trim(AMail.PortalUrl));
     Result := LBody.ToJSON;
   finally
     LBody.Free;

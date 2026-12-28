@@ -161,8 +161,18 @@ iç ekranları içermez: kullanabileceği ortak dosyalar `portal/src/imports.tes
 önce dosyanın otele gitmesinde sakınca olmadığına bakılır. Metinler `portal/src/texts.ts`'tedir (CaptionID kullanılmaz).
 
 `npm run build:portal`, `dist-portal/` klasörünü HVWeb'den ayrı bir IIS sitesine kopyala. `web.config` (HTTPS, güvenlik
-başlıkları, yalnızca `auth/` ve `hotel/` yollarının API'ye iletilmesi) pakettedir; içindeki `API-SUNUCUSU` adresi yazılır
-ve API'nin `portalProxies` ile `portalUrl` ayarları doldurulur (HVApiServer/README.md, "Otel portalı"). Adresler `#/` ile başladığı için
+başlıkları, yalnızca `auth/` ve `hotel/` yollarının API'ye iletilmesi) pakettedir ve değiştirilmez.
+
+Her müşterinin sitesi ayrıdır, paket aynıdır. Müşteriye özgü her şey sitenin `customer/` klasöründedir; pakette yalnızca
+örneği (`customer.example/`) vardır. İlk kurulumda örnek `customer` adıyla kopyalanır ve doldurulur; sonraki
+güncellemelerde paket üzerine kopyalanır, `customer/` silinmez.
+
+- `rewritemaps.config`: API sunucusunun adresi. Bu dosya yoksa IIS siteyi açmaz.
+- `brand.json`: `name` (sayfa başlığı ve giriş sayfası), `logo` (aynı klasördeki svg, png, jpg ya da webp), `color`
+  (`#RRGGBB`; okunurluk için gerekirse koyulaştırılır, koyu temada açılır), `footer` (boşsa "© yıl ad"). Dosya yoksa ya da
+  `name` boşsa HappyVerse görünür. Değişiklik derleme istemez, sayfa yenilenince görünür.
+
+API'nin `portalProxies` ile `portalUrl` ayarları doldurulur (HVApiServer/README.md, "Otel portalı"). Adresler `#/` ile başladığı için
 yönlendirme kuralı gerekmez. API başka kökteyse `VITE_HV_API_BASE` ve `corsOrigins` aşağıdaki 3. maddedeki gibidir.
 
 ## Yayına alma

@@ -70,6 +70,9 @@ begin
   Result.Requests   := 3;
   Result.HotelName  := 'Işık "Beach" Otel';
   Result.Recipients := 'a@test.invalid;b@test.invalid';
+  Result.TemplateID  := ' 1234567 ';
+  Result.CompanyName := 'Test Travel';
+  Result.PortalUrl   := 'https://portal.test.invalid/';
 end;
 
 /// Verilen cevabı döndüren sahte gönderici
@@ -97,13 +100,13 @@ begin
     end, APost);
 end;
 
-procedure CheckBody(AMailType: Integer; const ATemplate: string; const ASubject: string);
+procedure CheckBody(AMailType: Integer; const ASubject: string);
 var
   LBody: TJSONValue;
 begin
   LBody := TJSONObject.ParseJSONValue(TBookingMailer.RequestBody(TestMail(AMailType), C_TEST_KEY, C_TEST_SENDER));
   try
-    Assert.AreEqual(ATemplate, LBody.GetValue<string>('template_id'));
+    Assert.AreEqual('1234567', LBody.GetValue<string>('template_id'));
     Assert.AreEqual(ASubject, LBody.GetValue<string>('subject'));
     Assert.AreEqual(C_TEST_KEY, LBody.GetValue<string>('api_key'));
     Assert.AreEqual(C_TEST_SENDER, LBody.GetValue<string>('sender'));
@@ -111,6 +114,8 @@ begin
     Assert.AreEqual('b@test.invalid', LBody.GetValue<TJSONArray>('to').Items[1].Value);
     Assert.AreEqual('Işık "Beach" Otel yetkilisi', LBody.GetValue<string>('template_data.PartnerName'));
     Assert.AreEqual('3', LBody.GetValue<string>('template_data.NewCount'));
+    Assert.AreEqual('Test Travel', LBody.GetValue<string>('template_data.CompanyName'));
+    Assert.AreEqual('https://portal.test.invalid/', LBody.GetValue<string>('template_data.PortalUrl'));
   finally
     LBody.Free;
   end;
@@ -118,12 +123,12 @@ end;
 
 procedure TBookingMailerTests.RequestBody_NewBookings;
 begin
-  CheckBody(1, '0193537', 'Yeni Rezervasyon Bildirimi');
+  CheckBody(1, 'Yeni Rezervasyon Bildirimi');
 end;
 
 procedure TBookingMailerTests.RequestBody_Cancellations;
 begin
-  CheckBody(C_MAIL_CANCELLED, '4725770', 'Rezervasyon İptal Bildirimi');
+  CheckBody(C_MAIL_CANCELLED, 'Rezervasyon İptal Bildirimi');
 end;
 
 procedure TBookingMailerTests.Send_Accepted;

@@ -54,7 +54,10 @@ type
     FAiKnowledgeFolder: string;
     FAiServerFallback: Boolean;
     FMailApiKey: string;
+    FCompanyName: string;
     FMailSender: string;
+    FMailTemplateCancelled: string;
+    FMailTemplateNew: string;
     FPortalProxies: string;
     FPortalUrl: string;
     FRequireDesktopPasswordChange: Boolean;
@@ -88,6 +91,10 @@ type
     function PepperBytes: TBytes;
     /// İstemci türüne göre refresh token ömrü (dakika). 1 desktop, 2 web, 3 mobil.
     function RefreshLifetimeMinutes(AClientType: Integer): Integer;
+    /// Otel maillerinin göndereni: MailSender yalnızca adresse başına firma adı eklenir ("Firma" <adres>).
+    function MailFrom: string;
+    /// Teyit maili çıkabilir mi: anahtar, gönderen ve iki şablon tanımlı.
+    function HasBookingMail: Boolean;
 
     property BaseUrl: string read FBaseUrl write FBaseUrl;
     property CorsEnabled: Boolean read FCorsEnabled write FCorsEnabled;
@@ -155,8 +162,15 @@ type
     /// SMTP2GO anahtarı (otele giden rezervasyon mailleri, uBookingMailer); dosyada DPAPI ile şifreli tutulur, loga ve
     /// istemciye gitmez. Boşsa hiçbir mail çıkmaz. settings.json: "mailApiKey".
     property MailApiKey: string read FMailApiKey write FMailApiKey;
-    /// Otel maillerinin gönderen adresi; SMTP2GO'da doğrulanmış olmalıdır. settings.json: "mailSender".
+    /// Otel maillerinin gönderen adresi; SMTP2GO'da doğrulanmış olmalıdır. Varsayılanı yoktur: her müşteri kendi
+    /// adresinden gönderir. settings.json: "mailSender".
     property MailSender: string read FMailSender write FMailSender;
+    /// SMTP2GO'daki teyit maili şablonlarının numaraları. Şablonlar müşterinin SMTP2GO hesabındadır; biri boşsa teyit
+    /// maili çıkmaz. settings.json: "mailTemplateNew", "mailTemplateCancelled".
+    property MailTemplateNew: string read FMailTemplateNew write FMailTemplateNew;
+    property MailTemplateCancelled: string read FMailTemplateCancelled write FMailTemplateCancelled;
+    /// Kurulumun sahibi olan firma; otellere giden maillerde görünür. Boşsa ad yazılmaz. settings.json: "companyName".
+    property CompanyName: string read FCompanyName write FCompanyName;
     /// Portalı internete açan vekil sunucuların IP adresleri (virgül ya da noktalı virgülle). Buradan gelen istek
     /// dışarıdan sayılır: yalnızca auth/... ve hotel/... yolları ve yalnızca otel girişi geçer; X-Forwarded-For'a
     /// yalnızca burada güvenilir. Personelin kullandığı bir vekil buraya yazılmaz. settings.json: "portalProxies".
@@ -227,7 +241,6 @@ const
   C_AUTH_RATE_LIMIT_PER_MINUTE = 30;
   C_RATE_LIMIT_MAX            = 100000;
   C_HTTPS_PREFIX              = 'https://';
-  C_MAIL_SENDER               = 'noreply@suntalya.com';
   C_CLIENT_WEB    = 2;
   C_CLIENT_MOBILE = 3;
 
@@ -258,7 +271,6 @@ begin
   FAiMaxToolRounds         := C_AI_MAX_TOOL_ROUNDS;
   FAiRequestsPerMinute     := C_AI_REQUESTS_PER_MINUTE;
   FAiServerFallback        := True;
-  FMailSender              := C_MAIL_SENDER;
   FRequireDesktopPasswordChange := False;
   FRequestLog              := True;
   FSlowRequestMs           := C_SLOW_REQUEST_MS;
@@ -310,6 +322,9 @@ begin
   FAiServerFallback        := AJson.GetValue<Boolean>('aiServerFallback', FAiServerFallback);
   FMailApiKey              := TApiDpapi.Unprotect(AJson.GetValue<string>('mailApiKey', ''));
   FMailSender              := AJson.GetValue<string>('mailSender', FMailSender);
+  FMailTemplateNew         := AJson.GetValue<string>('mailTemplateNew', FMailTemplateNew);
+  FMailTemplateCancelled   := AJson.GetValue<string>('mailTemplateCancelled', FMailTemplateCancelled);
+  FCompanyName             := AJson.GetValue<string>('companyName', FCompanyName);
   FPortalProxies           := AJson.GetValue<string>('portalProxies', FPortalProxies);
   FPortalUrl               := AJson.GetValue<string>('portalUrl', FPortalUrl);
   FTrustedProxies          := AJson.GetValue<string>('trustedProxies', FTrustedProxies);
@@ -366,6 +381,9 @@ begin
   Result.AddPair('aiServerFallback', TJSONBool.Create(FAiServerFallback));
   Result.AddPair('mailApiKey', TApiDpapi.Protect(FMailApiKey));
   Result.AddPair('mailSender', FMailSender);
+  Result.AddPair('mailTemplateNew', FMailTemplateNew);
+  Result.AddPair('mailTemplateCancelled', FMailTemplateCancelled);
+  Result.AddPair('companyName', FCompanyName);
   Result.AddPair('portalProxies', FPortalProxies);
   Result.AddPair('portalUrl', FPortalUrl);
   Result.AddPair('trustedProxies', FTrustedProxies);
@@ -534,6 +552,29 @@ begin
   if FPepper = '' then
     Exit(nil);
   Result := TEncoding.UTF8.GetBytes(FPepper);
+end;
+
+function TApiSettings.MailFrom: string;
+var
+  LChar: Char;
+  LName: string;
+begin
+  Result := Trim(FMailSender);
+  LName  := '';
+  for LChar in Trim(FCompanyName) do
+  begin
+    // Başlığı bozabilecek karakterler ada girmez.
+    if not CharInSet(LChar, ['"', '<', '>', '\', #0..#31]) then
+      LName := LName + LChar;
+  end;
+  if (LName <> '') and (Result <> '') and not Result.Contains('<') then
+    Result := Format('"%s" <%s>', [LName, Result]);
+end;
+
+function TApiSettings.HasBookingMail: Boolean;
+begin
+  Result := (Trim(FMailApiKey) <> '') and (Trim(FMailSender) <> '') and (Trim(FMailTemplateNew) <> '')
+    and (Trim(FMailTemplateCancelled) <> '');
 end;
 
 function TApiSettings.RefreshLifetimeMinutes(AClientType: Integer): Integer;

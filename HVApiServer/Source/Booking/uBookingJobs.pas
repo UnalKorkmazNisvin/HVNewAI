@@ -332,8 +332,8 @@ begin
   AMail := Default(TBookingMail);
   LProc := TApiStoredProc.New(AConnection, C_SCHEMA, C_PROC_MAIL);
   try
-    // Anahtar yoksa yordam mail almaz; bekleyen varsa 422 verir ve bir kez loglanır.
-    TApiStoredProc.Param(LProc, 'CanSend').Value := Ord(Trim(TApiRuntime.Settings.MailApiKey) <> '');
+    // Anahtar, gönderen ya da şablon yoksa yordam mail almaz; bekleyen varsa 422 verir ve bir kez loglanır.
+    TApiStoredProc.Param(LProc, 'CanSend').Value := Ord(TApiRuntime.Settings.HasBookingMail);
     LProc.Open;
     Result := not LProc.Eof;
     if Result then
@@ -344,6 +344,12 @@ begin
       AMail.Requests   := LProc.FieldByName('Requests').AsInteger;
       AMail.HotelName  := LProc.FieldByName('HotelName').AsString;
       AMail.Recipients := LProc.FieldByName('Recipients').AsString;
+      if AMail.MailType = C_MAIL_CANCELLED then
+        AMail.TemplateID := TApiRuntime.Settings.MailTemplateCancelled
+      else
+        AMail.TemplateID := TApiRuntime.Settings.MailTemplateNew;
+      AMail.CompanyName := TApiRuntime.Settings.CompanyName;
+      AMail.PortalUrl   := TApiRuntime.Settings.PortalUrl;
     end;
   finally
     LProc.Free;
@@ -352,7 +358,7 @@ end;
 
 function TBookingJobs.DeliverMail(AConnection: TFDConnection; const AMail: TBookingMail): TMailOutcome;
 begin
-  Result := TBookingMailer.Send(AMail, TApiRuntime.Settings.MailApiKey, TApiRuntime.Settings.MailSender,
+  Result := TBookingMailer.Send(AMail, TApiRuntime.Settings.MailApiKey, TApiRuntime.Settings.MailFrom,
     TBookingMailer.Probe,
     function: Boolean
     begin

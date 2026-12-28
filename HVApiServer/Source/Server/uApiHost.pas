@@ -230,6 +230,9 @@ begin
     TApiLog.Warn('Swagger is enabled on a server that serves the hotel portal; turn swaggerEnabled off in production');
   if (LSettings.PortalUrl <> '') and (LSettings.PortalProxies = '') then
     TApiLog.Warn('portalUrl is set but portalProxies is empty; requests of the hotels count as internal');
+  if (Trim(LSettings.MailApiKey) <> '') and not LSettings.HasBookingMail then
+    TApiLog.Warn('The mail key is set but mailTemplateNew or mailTemplateCancelled is empty; no reservation mail is '
+      + 'sent to the hotels');
   StartServer;
   TApiLog.Info('Server started: ' + LSettings.BaseUrl);
   // Token'lar ve parolalar şifresiz HTTP üzerinden taşınmasın: üretimde BaseUrl https olmalı

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { BrandContext } from '../../src/components/Brand';
 import { browserLanguage, C_TEXTS, type Language, type Texts } from './texts';
 
 const C_KEY_LANGUAGE = 'hv.portal.language';
@@ -18,11 +19,12 @@ function initialLanguage(): Language {
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(initialLanguage);
+  const LBrandName = useContext(BrandContext)?.name ?? 'HappyVerse';
 
   useEffect(() => {
     document.documentElement.lang = language.toLowerCase();
-    document.title = `${C_TEXTS[language].title} - HappyVerse`;
-  }, [language]);
+    document.title = `${C_TEXTS[language].title} - ${LBrandName}`;
+  }, [language, LBrandName]);
 
   const value = useMemo(
     () => ({

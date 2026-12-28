@@ -92,7 +92,14 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 - Adresin sınırını başkası doldurabilir ama oteli dışarıda bırakamaz: sınır yalnızca geçerli bağlantılarla sayılır, yani doluysa otelin posta kutusunda çalışan bağlantılar vardır. Kullanılan ve gidemeyen bağlantılar yer tutmaz. Ekran, eldeki bağlantıların da geçerli olduğunu yazar.
 - **Otellere duyuru parça parça yapılır.** Yaklaşık 1.230 adres vardır ve saatte 200 bağlantı çıkar; hepsine birden duyurulursa sınır dolar ve kalanlara mail gitmez (ekran bunu söylemez, log'da `no mail for this request` yazar). Saatte en çok 150 otele duyurun ya da o gün için `PortalPasswordMailPerHour` değerini SMTP2GO'nun saatlik sınırının altında kalarak yükseltin. Son bir saatte çıkan mail: `SELECT COUNT(*) FROM [auth].[PortalPasswordLinks] WHERE [CreatedAt] > DATEADD(HOUR, -1, SYSUTCDATETIME());`
 - Bir otel kullanıcısının e-posta adresi değişince açık oturumları kapanır (`[system].[CrudUsers]`, `Sql\007`); verilmiş access token en çok 15 dakika daha geçer. Adresi doğrudan `UPDATE` ile değiştiren `[auth].[RevokeUserTokens]` da çağırmalıdır.
-- Mailin çıkması için üçü birden gerekir: `PortalPasswordMail` = 1 (`[system].[SystemParameters]`, kurulumda 0; `BookingConfirmationMail`'den bağımsız), `mailApiKey` ve `portalUrl` ayarları. SMTP2GO'da tıklama izleme (click tracking) bu maillerde kapalı olmalıdır: bağlantıyı kendi adresiyle değiştirir.
+- Mailin çıkması için üçü birden gerekir: `PortalPasswordMail` = 1 (`[system].[SystemParameters]`, kurulumda 0; `BookingConfirmationMail`'den bağımsız), `mailApiKey`, `mailSender` ve `portalUrl` ayarları. SMTP2GO'da tıklama izleme (click tracking) bu maillerde kapalı olmalıdır: bağlantıyı kendi adresiyle değiştirir.
+
+**Müşteriye göre ayarlar:** her müşterinin kurulumu ayrıdır, derleme aynıdır. Müşteriye özgü olanlar:
+
+| Nerede | Ne |
+|---|---|
+| `settings.json` | `portalUrl`, `portalProxies`, `companyName`, `mailApiKey`, `mailSender`, `mailTemplateNew`, `mailTemplateCancelled`. Varsayılan gönderen adres ve şablon yoktur; boşsa mail çıkmaz |
+| Portal sitesinin `customer/` klasörü | `brand.json` (ad, logo, renk, alt satır), logo dosyası, `rewritemaps.config` (API sunucusunun adresi). Örneği `customer.example/`; ayrıntı HVWeb/README.md |
 
 **Kurulum:** `Sql\007` (yeniden), `Sql\134`, `Sql\135`, `Sql\136`, `Sql\137`, sonra servis ve `HVApiManager`. `136` ya da `137` çalışmamışsa servis başlamaz ve hangi script'in eksik olduğunu yazar.
 
@@ -126,14 +133,14 @@ Servis açıkken arka planda çalışır (`uBookingJobs`). Rezervasyon girişi k
 - **Otel maili:** dakikada bir, bekleyen teyit isteklerini otele bildirir (`TakeConfirmationMail`, `uBookingMailer`). Otel başına tek mail gider, iptaller ayrı maildir. Kurulumda kapalıdır; çıkması için dördü birden gerekir:
   1. `BookingEntryOpen` = 1,
   2. `BookingConfirmationMail` = 1 (`[system].[SystemParameters]`). Mailde yalnızca oda sayısı yazar, ayrıntı otel portalındadır: portal yeni veritabanını okumadan açılmaz,
-  3. yönetim uygulamasında **Ayarlar → Hotel mail**: SMTP2GO anahtarı (`mailApiKey`, dosyada DPAPI ile şifreli) ve gönderen adres (`mailSender`). Anahtar koda, SQL'e ve git'e yazılmaz,
+  3. yönetim uygulamasında **Ayarlar → Hotel mail**: SMTP2GO anahtarı (`mailApiKey`, dosyada DPAPI ile şifreli), gönderen adres (`mailSender`) ve iki şablonun numarası (`mailTemplateNew`, `mailTemplateCancelled`). Şablonlar müşterinin kendi SMTP2GO hesabındadır; `{{PartnerName}}`, `{{NewCount}}`, `{{CompanyName}}` ve `{{PortalUrl}}` değerlerini kullanabilir. Anahtar koda, SQL'e ve git'e yazılmaz,
   4. otel kartında rezervasyon maili (`[booking].[ImportHotelMailAddresses]` boş olanları portal kullanıcılarından bir kez doldurur; `;` ile birden çok adres yazılabilir).
 
   Dakikada en çok 5 (`BookingConfirmationMailPerMinute`), saatte en çok 100 mail çıkar (`BookingConfirmationMailPerHour`); ikisi de `[system].[SystemParameters]`'tadır ve servis yeniden başlatılmadan geçerli olur. Her mailden önce bağlantı denenir ve iki anahtar yeniden okunur: gönderim açıkken kapatılırsa sıradaki mail çıkmaz.
 
   Sağlayıcının almadığı mail 5, 15, 60, sonra 240 dakikada bir yeniden denenir. Sonucu okunamayan mail kendiliğinden yinelenmez; teyit listesinde görünür. Hata metni `[booking].[ConfirmationMails]` tablosundadır; log'da yalnızca mail ve otel numarası vardır.
 
-  Geçiş sırası: önce `Sql\134`'ün son hâli ve `Sql\135`, sonra `[booking].[ImportConfirmations]` `@Apply = 1`, en son giriş açılır. 134 import'tan sonra çalıştırılırsa özet formülü değiştiği için bildirilmiş odalar "değişti" görünür; import yinelenir. `HVApiManager` servisle birlikte kurulmalıdır: eski yönetim uygulaması ayarı kaydederse tanımadığı `mailApiKey`, `mailSender`, `portalProxies`, `portalUrl`, `trustedProxies` ve `requireDesktopPasswordChange` silinir.
+  Geçiş sırası: önce `Sql\134`'ün son hâli ve `Sql\135`, sonra `[booking].[ImportConfirmations]` `@Apply = 1`, en son giriş açılır. 134 import'tan sonra çalıştırılırsa özet formülü değiştiği için bildirilmiş odalar "değişti" görünür; import yinelenir. `HVApiManager` servisle birlikte kurulmalıdır: eski yönetim uygulaması ayarı kaydederse tanımadığı `mailApiKey`, `mailSender`, `mailTemplateNew`, `mailTemplateCancelled`, `companyName`, `portalProxies`, `portalUrl`, `trustedProxies` ve `requireDesktopPasswordChange` silinir.
 
 ## Güvenlik tasarımı
 

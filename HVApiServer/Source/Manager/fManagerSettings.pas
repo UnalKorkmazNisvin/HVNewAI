@@ -78,6 +78,9 @@ type
     lblMailState: TLabel;
     edtMailKey: TLabeledEdit;
     edtMailSender: TLabeledEdit;
+    edtCompanyName: TLabeledEdit;
+    edtMailTemplateNew: TLabeledEdit;
+    edtMailTemplateCancelled: TLabeledEdit;
     btnClearMailKey: TButton;
     btnSave: TButton;
     btnCancel: TButton;
@@ -189,6 +192,9 @@ begin
   chkAiFallback.Checked      := FSettings.AiServerFallback;
   edtMailKey.Text            := '';
   edtMailSender.Text         := FSettings.MailSender;
+  edtCompanyName.Text           := FSettings.CompanyName;
+  edtMailTemplateNew.Text       := FSettings.MailTemplateNew;
+  edtMailTemplateCancelled.Text := FSettings.MailTemplateCancelled;
   UpdateJwtState;
   UpdateTranslateState;
   UpdateAiState;
@@ -253,6 +259,9 @@ begin
   if Trim(edtMailKey.Text) <> '' then
     FSettings.MailApiKey := Trim(edtMailKey.Text);
   FSettings.MailSender := Trim(edtMailSender.Text);
+  FSettings.CompanyName           := Trim(edtCompanyName.Text);
+  FSettings.MailTemplateNew       := Trim(edtMailTemplateNew.Text);
+  FSettings.MailTemplateCancelled := Trim(edtMailTemplateCancelled.Text);
 end;
 
 procedure TfrmManagerSettings.UpdateJwtState;

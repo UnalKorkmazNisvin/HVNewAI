@@ -96,7 +96,8 @@ end;
 
 class function TPortalPasswordMails.IsConfigured: Boolean;
 begin
-  Result := (Trim(TApiRuntime.Settings.MailApiKey) <> '') and (Trim(TApiRuntime.Settings.PortalUrl) <> '');
+  Result := (Trim(TApiRuntime.Settings.MailApiKey) <> '') and (Trim(TApiRuntime.Settings.MailSender) <> '')
+    and (Trim(TApiRuntime.Settings.PortalUrl) <> '');
 end;
 
 class procedure TPortalPasswordMails.Enqueue(const AEmail: string; const ALanguage: string; const AIpAddress: string);
@@ -208,8 +209,9 @@ begin
     Exit;
   end;
   LKey     := TApiRuntime.Settings.MailApiKey;
-  LBody    := TPortalMail.RequestBody(LKey, TApiRuntime.Settings.MailSender, LMailTo,
-    TPortalMail.LinkOf(TApiRuntime.Settings.PortalUrl, LToken), ARequest.Language, C_LINK_MINUTES);
+  LBody    := TPortalMail.RequestBody(LKey, TApiRuntime.Settings.MailFrom, LMailTo,
+    TPortalMail.LinkOf(TApiRuntime.Settings.PortalUrl, LToken), TApiRuntime.Settings.CompanyName, ARequest.Language,
+    C_LINK_MINUTES);
   LOutcome := TBookingMailer.SendBody(LBody, LKey, TBookingMailer.Probe,
     function: Boolean
     begin

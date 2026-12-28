@@ -20,6 +20,8 @@ type
     [TestCase('english', 'EN,Set your hotel portal password')]
     [TestCase('unknown', 'DE,Set your hotel portal password')]
     procedure RequestBody_ByLanguage(const ALanguage: string; const ASubject: string);
+    [Test]
+    procedure RequestBody_WithCompany;
   end;
 
 implementation
@@ -42,7 +44,7 @@ var
   LBody: TJSONValue;
 begin
   LBody := TJSONObject.ParseJSONValue(TPortalMail.RequestBody('test-key', 'sender@test.invalid', 'a@test.invalid',
-    C_LINK, ALanguage, 60));
+    C_LINK, '', ALanguage, 60));
   try
     Assert.AreEqual<string>(ASubject, LBody.GetValue<string>('subject'));
     Assert.AreEqual<string>('test-key', LBody.GetValue<string>('api_key'));
@@ -51,6 +53,21 @@ begin
     Assert.IsTrue(LBody.GetValue<string>('text_body').Contains(C_LINK));
     Assert.IsTrue(LBody.GetValue<string>('text_body').Contains('60'));
     Assert.IsTrue(LBody.GetValue<string>('html_body').Contains('href="' + C_LINK + '"'));
+  finally
+    LBody.Free;
+  end;
+end;
+
+procedure TPortalMailTests.RequestBody_WithCompany;
+var
+  LBody: TJSONValue;
+begin
+  LBody := TJSONObject.ParseJSONValue(TPortalMail.RequestBody('test-key', 'sender@test.invalid', 'a@test.invalid',
+    C_LINK, 'A & B 100%', 'EN', 60));
+  try
+    Assert.AreEqual<string>('A & B 100% - Set your hotel portal password', LBody.GetValue<string>('subject'));
+    Assert.IsTrue(LBody.GetValue<string>('text_body').Contains('A & B 100%'));
+    Assert.IsTrue(LBody.GetValue<string>('html_body').Contains('<p>A &amp; B 100%</p>'));
   finally
     LBody.Free;
   end;
