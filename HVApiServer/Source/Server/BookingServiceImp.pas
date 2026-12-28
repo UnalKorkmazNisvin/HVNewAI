@@ -21,6 +21,8 @@ type
     function SetNoShow(Id: Integer; Body: TStream): TStream;
     function LockRooms(Id: Integer; Body: TStream): TStream;
     function UnlockRooms(Id: Integer; Body: TStream): TStream;
+    function SetConfirmationsSent(Body: TStream): TStream;
+    function SetConfirmationAnswer(Id: Integer; Body: TStream): TStream;
   end;
 
 implementation
@@ -77,6 +79,16 @@ end;
 function TBookingService.UnlockRooms(Id: Integer; Body: TStream): TStream;
 begin
   Result := TBookingRepository.SetLock(TBookingCaller.FromToken, Id, Body, False);
+end;
+
+function TBookingService.SetConfirmationsSent(Body: TStream): TStream;
+begin
+  Result := TBookingRepository.ConfirmationsSent(TBookingCaller.FromToken, Body);
+end;
+
+function TBookingService.SetConfirmationAnswer(Id: Integer; Body: TStream): TStream;
+begin
+  Result := TBookingRepository.ConfirmationAnswer(TBookingCaller.FromToken, Id, Body);
 end;
 
 initialization

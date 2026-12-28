@@ -48,6 +48,11 @@ type
     class function NoShow(const ACaller: TBookingCaller; ABookingID: Integer; ABody: TStream): TStream; static;
     class function SetLock(const ACaller: TBookingCaller; ABookingID: Integer; ABody: TStream;
       AIsLocked: Boolean): TStream; static;
+    /// Otele telefonla ya da portaldan bildirilen teyit istekleri; sunucu hiçbir şey göndermez.
+    class function ConfirmationsSent(const ACaller: TBookingCaller; ABody: TStream): TStream; static;
+    /// Otelin elle yazılan cevabı
+    class function ConfirmationAnswer(const ACaller: TBookingCaller; AConfirmationID: Integer;
+      ABody: TStream): TStream; static;
   end;
 
 const
@@ -87,9 +92,13 @@ const
   C_PROC_NO_SHOW      = 'SetNoShow';
   C_PROC_LOCK         = 'SetBookingLock';
   C_PROC_PREVIEW      = 'GetCancelPreview';
+  C_PROC_SENT         = 'SetConfirmationsSent';
+  C_PROC_ANSWER       = 'SetConfirmationAnswer';
   C_FIELD_DOCUMENT    = 'Document';
   C_JSON_ROOM_IDS     = 'bookingRoomIDs';
   C_JSON_IS_LOCKED    = 'isLocked';
+  C_JSON_CONFIRM_ID   = 'confirmationID';
+  C_JSON_CONFIRM_IDS  = 'confirmationIDs';
   C_JSON_LANGUAGE     = 'language';
   C_PARAM_PREFIX      = '@';
 
@@ -392,6 +401,42 @@ begin
   try
     LBody.AddPair(C_JSON_IS_LOCKED, TJSONBool.Create(AIsLocked));
     Result := Run(C_PROC_LOCK, ACaller, ABookingID, LBody, '', ['']);
+  finally
+    LBody.Free;
+  end;
+end;
+
+class function TBookingRepository.ConfirmationsSent(const ACaller: TBookingCaller; ABody: TStream): TStream;
+var
+  LBody: TJSONObject;
+  LIDs: string;
+begin
+  LBody := ParseRequest(ReadBody(ABody), [C_JSON_CONFIRM_IDS, 'channelID']);
+  try
+    try
+      LIDs := TBookingJson.IdList(LBody, C_JSON_CONFIRM_IDS);
+    except
+      on E: EBookingRequest do
+        raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST, E.Message);
+    end;
+    // Yordam virgüllü liste bekler; boş listeyi 400 ile kendisi reddeder.
+    LBody.RemovePair(C_JSON_CONFIRM_IDS).Free;
+    LBody.AddPair(C_JSON_CONFIRM_IDS, LIDs);
+    Result := Run(C_PROC_SENT, ACaller, 0, LBody, '', ['']);
+  finally
+    LBody.Free;
+  end;
+end;
+
+class function TBookingRepository.ConfirmationAnswer(const ACaller: TBookingCaller; AConfirmationID: Integer;
+  ABody: TStream): TStream;
+var
+  LBody: TJSONObject;
+begin
+  LBody := ParseRequest(ReadBody(ABody), ['rowVersion', 'isConfirmed', 'confirmationNo', 'reason']);
+  try
+    LBody.AddPair(C_JSON_CONFIRM_ID, TJSONNumber.Create(AConfirmationID));
+    Result := Run(C_PROC_ANSWER, ACaller, 0, LBody, '', ['']);
   finally
     LBody.Free;
   end;

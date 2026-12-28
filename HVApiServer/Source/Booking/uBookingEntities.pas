@@ -24,7 +24,7 @@ uses
 const
   C_SCHEMA = 'booking';
 
-  C_ENTITIES: array[0..2] of TEntityInfo = (
+  C_ENTITIES: array[0..4] of TEntityInfo = (
     // Satır başına bir oda (form 10292; Sql\131_booking_service.sql). En az bir seçici süzgeç zorunludur, yoksa 400.
     (Name: 'bookings'; Schema: C_SCHEMA; ListProc: 'GetBookingsList';
      ItemProc: ''; CrudProc: ''; KeyParam: 'BookingID'),
@@ -33,7 +33,13 @@ const
      ItemProc: ''; CrudProc: ''; KeyParam: 'BookingID'),
     // Ekranların seçim listeleri; @HotelID verilirse otelin odaları (Sql\132_booking_screens.sql).
     (Name: 'bookingchoices'; Schema: C_SCHEMA; ListProc: 'GetBookingChoicesList';
-     ItemProc: ''; CrudProc: ''; KeyParam: 'HotelID'));
+     ItemProc: ''; CrudProc: ''; KeyParam: 'HotelID'),
+    // Otel teyidinin iş listesi (form 10292; Sql\134_booking_confirmations.sql). Misafir bilgisi yoktur.
+    (Name: 'bookingconfirmations'; Schema: C_SCHEMA; ListProc: 'GetConfirmationsList';
+     ItemProc: ''; CrudProc: ''; KeyParam: 'HotelID'),
+    // Kartın teyit geçmişi; @BookingID süzgeciyle okunur.
+    (Name: 'bookingroomconfirmations'; Schema: C_SCHEMA; ListProc: 'GetBookingConfirmations';
+     ItemProc: ''; CrudProc: ''; KeyParam: 'BookingID'));
 
 class function TBookingEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

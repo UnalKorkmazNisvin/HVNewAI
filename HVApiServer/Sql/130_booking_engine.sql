@@ -42,6 +42,8 @@
               yinelenen istek de kayıt açmaz (IsExisting = 1, IsRepeated = 1): yanıtı alamayan istemci, voucher boş
               olsa da güvenle yineler. İçerik karşılaştırılmaz, ilk kayıt olduğu gibi kalır.
    Muhasebe : AccountingID > 0 olan tutarın odası değiştirilemez, iptal edilemez.
+   Otel teyidi: kayıt, iptal ve geri açma, otele bildirilecek farkı aynı transaction'da sıraya koyar
+              ([RequestConfirmations], 134). 134 kurulmadan giriş açılmamalıdır.
    Elle kilit: LockedBy dolu oda değiştirilemez, iptal edilemez, geri açılamaz, no-show yapılamaz; kilidi koyan dahil
               herkes önce kaldırmalıdır (131). Misafir adı, uçuş ve not değişebilir. Süresi dolan opsiyon kilitli
               olsa da bırakılır.
@@ -1774,6 +1776,8 @@ BEGIN
                    FROM   #SaveRooms AS R
                    WHERE  @IsForced = 1
                    AND    R.[State] NOT IN (0, 2)) AS C;
+
+            EXECUTE [booking].[RequestConfirmations] @BookingID, @UserId, @UserTerminal;
         END;
 
         IF @IsQuiet = 0
@@ -2052,6 +2056,8 @@ BEGIN
                @UserTerminal
         WHERE  @IsAll = 1;
 
+        EXECUTE [booking].[RequestConfirmations] @BookingID, @UserId, @UserTerminal;
+
         IF @IsQuiet = 0
         BEGIN
             SELECT B.[BookingID], B.[Status], CONVERT(bigint, B.[Version]) AS [RowVersion], 1 AS [RequestResult]
@@ -2303,6 +2309,8 @@ BEGIN
                SELECT NULL, 'Reopened', @Notes WHERE @Status = 3
                UNION ALL
                SELECT O.[BookingRoomID], 'Overbooked', @OverrideReason FROM #OpenRooms AS O WHERE @IsForced = 1) AS C;
+
+        EXECUTE [booking].[RequestConfirmations] @BookingID, @UserId, @UserTerminal;
 
         IF @IsQuiet = 0
         BEGIN
