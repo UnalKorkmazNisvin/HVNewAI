@@ -271,6 +271,7 @@ begin
   if not FChoices.IsEntryOpen then
     lblInfo.Caption := TLocalizer.Text('Bookings.ViewOnly',
       'Reservations are still entered in the old system. This screen is view only.');
+  TBookingUi.FitForm(Self);
   BuildGrids;
   FState := TStatePanel.CreateOver(pgcDetails, RetryCard);
   TShortcuts.Bind(Self, scRefresh, btnRefresh);
@@ -312,6 +313,7 @@ end;
 
 procedure TfrmBooking.FormShow(Sender: TObject);
 begin
+  // Pencere başka ölçekteki ekranda açıldıysa boyu değişmiştir.
   TBookingUi.FitForm(Self);
   SizeGrids;
   LoadCard;

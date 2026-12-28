@@ -46,7 +46,8 @@ type
     class function ChoicesFilter(AHotelID: Integer): string; static;
     /// AObject'in AName dizisindeki nesneler; dizi yoksa boş. Nesneler AObject'indir.
     class function Items(AObject: TJSONObject; const AName: string): TArray<TJSONObject>; static;
-    /// Pencereyi ana pencerenin ekranındaki kullanılabilir alana sığdırır ve ana pencereye ortalar.
+    /// Pencereyi ana pencerenin ekranındaki kullanılabilir alana sığdırır ve ana pencereye ortalar. İlk çağrı pencere
+    /// gösterilmeden önce yapılır; OnShow içinde yalnızca boyu ve yeri düzeltir.
     class procedure FitForm(AForm: TForm); static;
     /// Görünür denetimleri soldan sağa dizer; sığmayan alt satıra geçer ve panel uzar.
     class procedure WrapRow(APanel: TPanel; const AControls: TArray<TControl>); static;
@@ -211,11 +212,13 @@ begin
     LCenter := Application.MainForm.BoundsRect.CenterPoint;
   end;
   // poMainFormCenter, kenara dayalı ana pencerede formu ekrandan taşırır.
-  AForm.Position := poDesigned;
-  AForm.Width    := Min(AForm.Width, LArea.Width);
-  AForm.Height   := Min(AForm.Height, LArea.Height);
-  AForm.Left     := Max(LArea.Left, Min(LCenter.X - AForm.Width div 2, LArea.Right - AForm.Width));
-  AForm.Top      := Max(LArea.Top, Min(LCenter.Y - AForm.Height div 2, LArea.Bottom - AForm.Height));
+  // Position pencereyi yeniden yaratır; OnShow içinde yaratılırsa VCL EInvalidOperation verir.
+  if not (fsShowing in AForm.FormState) then
+    AForm.Position := poDesigned;
+  AForm.Width  := Min(AForm.Width, LArea.Width);
+  AForm.Height := Min(AForm.Height, LArea.Height);
+  AForm.Left   := Max(LArea.Left, Min(LCenter.X - AForm.Width div 2, LArea.Right - AForm.Width));
+  AForm.Top    := Max(LArea.Top, Min(LCenter.Y - AForm.Height div 2, LArea.Bottom - AForm.Height));
 end;
 
 class procedure TBookingUi.WrapRow(APanel: TPanel; const AControls: TArray<TControl>);
