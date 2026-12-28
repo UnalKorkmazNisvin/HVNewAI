@@ -237,6 +237,9 @@
         <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\fBookingAction.pas">
             <Form>frmBookingAction</Form>
         </DCCReference>
+        <DCCReference Include="..\HVDesktop\Source\Forms\fChangePassword.pas">
+            <Form>frmChangePassword</Form>
+        </DCCReference>
         <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\fBookingEdit.pas">
             <Form>frmBookingEdit</Form>
         </DCCReference>
@@ -293,6 +296,7 @@
         <DCCReference Include="Source\Desktop\TestLiveForms.pas"/>
         <DCCReference Include="Source\Desktop\TestBookingConfirmations.pas"/>
         <DCCReference Include="Source\Desktop\TestBookingForms.pas"/>
+        <DCCReference Include="Source\Desktop\TestChangePasswordForm.pas"/>
         <DCCReference Include="Source\Desktop\TestLanguageDictionary.pas"/>
         <DCCReference Include="Source\Contracts\TestFormPagesContract.pas"/>
         <DCCReference Include="Source\Contracts\TestEntityDbContract.pas"/>

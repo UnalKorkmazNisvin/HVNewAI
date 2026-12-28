@@ -6,23 +6,25 @@ const
   C_HEADER_FORWARDED = 'X-Forwarded-For';
 
 type
-  /// İsteği yapanın adresi. X-Forwarded-For'u herkes yazabilir; yalnızca bağlantı ayardaki "portalProxies"
-  /// adreslerinden geliyorsa dikkate alınır ve en sağdaki (bizim vekilin eklediği) yabancı adres kullanılır.
+  /// İsteği yapanın adresi. X-Forwarded-For'u herkes yazabilir; yalnızca bağlantı ayardaki "portalProxies" ya da
+  /// "trustedProxies" adreslerinden geliyorsa dikkate alınır ve en sağdaki (bizim vekilin eklediği) yabancı adres
+  /// kullanılır. "portalProxies" ayrıca isteği dışarıdan sayar, "trustedProxies" (HVWeb'in sitesi) saymaz.
   /// Configure istekler gelmeden önce bir kez çağrılır; sonra yalnızca okunur.
   TApiClientAddress = class
   strict private
+    class var FPortalProxies: TArray<string>;
     class var FProxies: TArray<string>;
     class function Clean(const AAddress: string): string; static;
     class function Contains(const AProxies: TArray<string>; const AAddress: string): Boolean; static;
   public
-    class procedure Configure(const AProxies: string); static;
+    class procedure Configure(const APortalProxies: string; const ATrustedProxies: string); static;
     /// Virgül ya da noktalı virgülle ayrılmış liste; boşlar atılır.
     class function Split(const AProxies: string): TArray<string>; static;
     /// IPv4 ya da IPv6 adresi mi (kapı numarası olmadan)
     class function IsAddress(const AAddress: string): Boolean; static;
     class function Resolve(const ARemoteIp: string; const AForwarded: string;
       const AProxies: TArray<string>): string; static;
-    /// Ayardaki listeyle Resolve
+    /// Ayardaki iki listeyle Resolve
     class function ClientIp(const ARemoteIp: string; const AForwarded: string): string; static;
     /// Bağlantı portalın dış adresinden mi geliyor
     class function IsExternal(const ARemoteIp: string): Boolean; static;
@@ -37,9 +39,10 @@ const
   C_MAPPED_IPV4 = '::ffff:';
   C_MAX_ADDRESS = 45;
 
-class procedure TApiClientAddress.Configure(const AProxies: string);
+class procedure TApiClientAddress.Configure(const APortalProxies: string; const ATrustedProxies: string);
 begin
-  FProxies := Split(AProxies);
+  FPortalProxies := Split(APortalProxies);
+  FProxies       := FPortalProxies + Split(ATrustedProxies);
 end;
 
 class function TApiClientAddress.Split(const AProxies: string): TArray<string>;
@@ -147,7 +150,7 @@ end;
 
 class function TApiClientAddress.IsExternal(const ARemoteIp: string): Boolean;
 begin
-  Result := Contains(FProxies, Clean(ARemoteIp));
+  Result := Contains(FPortalProxies, Clean(ARemoteIp));
 end;
 
 end.

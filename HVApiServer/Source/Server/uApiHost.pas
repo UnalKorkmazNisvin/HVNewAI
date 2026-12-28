@@ -207,7 +207,7 @@ begin
   // Bu noktadan sonra LSettings'in sahibi TApiRuntime'dır.
   TApiRuntime.Initialize(LSettings);
   TApiDatabase.Configure(LSettings);
-  TApiClientAddress.Configure(LSettings.PortalProxies);
+  TApiClientAddress.Configure(LSettings.PortalProxies, LSettings.TrustedProxies);
   // Yapay zekâ asistanı: anahtar yoksa kapalı kalır (ai/ask 501). Bilgi tabanı burada bir kez okunur.
   TAiAssistant.Initialize(LSettings);
   LIsDatabaseReady := False;

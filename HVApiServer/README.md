@@ -88,15 +88,19 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 
 - `POST auth/portal-link` `{"Email":"...","Language":"TR"}` → 204. Cevap adresin kayıtlı olup olmadığını belli etmez; adrese arka planda bakılır (`uPortalPasswordMails`). Mail kapalıysa her adreste 422.
 - `POST auth/portal-password` `{"Token":"...","NewPassword":"..."}` → 204; bağlantı kullanılmış ya da eskimişse 410, parola zayıfsa 400. Adresin açık oturumları ve öteki bağlantıları kapanır; verilmiş access token'lar süreleri dolana kadar (15 dakika) geçerlidir.
-- Bağlantı 60 dakika geçerli ve tek kullanımlıktır; veritabanında yalnızca SHA-256 özeti durur. Sınırlar: IP başına saatte 10 istek, adres başına saatte 3 mail, toplam saatte `PortalPasswordMailPerHour` (200) mail.
+- Bağlantı 60 dakika geçerli ve tek kullanımlıktır; veritabanında yalnızca SHA-256 özeti durur. Sınırlar: IP başına saatte 10 istek; adres başına aynı anda en çok 5 geçerli bağlantı, bunların en çok 2'si aynı IP'den; toplam saatte `PortalPasswordMailPerHour` (200) mail.
+- Adresin sınırını başkası doldurabilir ama oteli dışarıda bırakamaz: sınır yalnızca geçerli bağlantılarla sayılır, yani doluysa otelin posta kutusunda çalışan bağlantılar vardır. Kullanılan ve gidemeyen bağlantılar yer tutmaz. Ekran, eldeki bağlantıların da geçerli olduğunu yazar.
+- **Otellere duyuru parça parça yapılır.** Yaklaşık 1.230 adres vardır ve saatte 200 bağlantı çıkar; hepsine birden duyurulursa sınır dolar ve kalanlara mail gitmez (ekran bunu söylemez, log'da `no mail for this request` yazar). Saatte en çok 150 otele duyurun ya da o gün için `PortalPasswordMailPerHour` değerini SMTP2GO'nun saatlik sınırının altında kalarak yükseltin. Son bir saatte çıkan mail: `SELECT COUNT(*) FROM [auth].[PortalPasswordLinks] WHERE [CreatedAt] > DATEADD(HOUR, -1, SYSUTCDATETIME());`
+- Bir otel kullanıcısının e-posta adresi değişince açık oturumları kapanır (`[system].[CrudUsers]`, `Sql\007`); verilmiş access token en çok 15 dakika daha geçer. Adresi doğrudan `UPDATE` ile değiştiren `[auth].[RevokeUserTokens]` da çağırmalıdır.
 - Mailin çıkması için üçü birden gerekir: `PortalPasswordMail` = 1 (`[system].[SystemParameters]`, kurulumda 0; `BookingConfirmationMail`'den bağımsız), `mailApiKey` ve `portalUrl` ayarları. SMTP2GO'da tıklama izleme (click tracking) bu maillerde kapalı olmalıdır: bağlantıyı kendi adresiyle değiştirir.
 
-**Kurulum:** `Sql\134`, `Sql\135`, `Sql\136`, `Sql\137`, sonra servis ve `HVApiManager`. `136` ya da `137` çalışmamışsa servis başlamaz ve hangi script'in eksik olduğunu yazar.
+**Kurulum:** `Sql\007` (yeniden), `Sql\134`, `Sql\135`, `Sql\136`, `Sql\137`, sonra servis ve `HVApiManager`. `136` ya da `137` çalışmamışsa servis başlamaz ve hangi script'in eksik olduğunu yazar.
 
 **İnternete açma** (`HVWeb/portal/public/web.config` örneği):
 
 - API doğrudan açılmaz; portalın IIS sitesi yalnızca `hv/api/auth/` ve `hv/api/hotel/` yollarını API'ye iletir.
 - `portalProxies`: o sitenin API'ye bağlandığı IP adresleri. Buradan gelen istek dışarıdan sayılır: iç yollar ve swagger 403'tür, giriş yalnızca `"Portal": true` ile, token yalnızca otel kullanıcısınınsa geçer. `X-Forwarded-For`'a yalnızca bu adreslerden gelince güvenilir. Personelin de kullandığı bir vekil (HVWeb'in sitesi gibi) buraya yazılmaz: portal ayrı makinede ya da ayrı IP'de olur.
+- `trustedProxies`: personelin kullandığı vekilin IP adresi. HVWeb'in sitesi `hv/api/` isteklerini API'ye iletiyorsa (URL Rewrite / ARR) API bütün personeli o tek IP'den görür; 15 dakikada 30 hatalı giriş ya da dakikada `authRateLimitPerMinute` (30) giriş ve yenileme isteğinden sonra herkes 429 alır. Doğru kurulum: o sitenin API'ye bağlandığı IP `trustedProxies`'e yazılır, `portalProxies`'e yazılmaz (yazılırsa personel dışarıdan sayılıp 403 alır); aynı adres ikisinde birden olursa servis başlamaz. ARR `X-Forwarded-For` başlığını kendisi ekler. HVWeb API'ye tarayıcıdan doğrudan bağlanıyorsa (`VITE_HV_API_BASE`) liste boş kalır. Denetim: iki ayrı bilgisayardan girince istek log'unda iki ayrı IP görünmelidir. Aynı NAT arkasındaki ofis yine tek IP'dir; orada `authRateLimitPerMinute` yükseltilir.
 - `portalUrl`: portalın dışarıdan `https://` adresi; maildeki bağlantı buradan yazılır, isteğin `Host` başlığından değil.
 - Üretimde `swaggerEnabled` = false ve `baseUrl` https.
 - Portal ayrı adresten yayımlanıyorsa kaynağı `corsOrigins` listesine eklenir; aynı kökten yayımlamada gerekmez.
@@ -129,7 +133,7 @@ Servis açıkken arka planda çalışır (`uBookingJobs`). Rezervasyon girişi k
 
   Sağlayıcının almadığı mail 5, 15, 60, sonra 240 dakikada bir yeniden denenir. Sonucu okunamayan mail kendiliğinden yinelenmez; teyit listesinde görünür. Hata metni `[booking].[ConfirmationMails]` tablosundadır; log'da yalnızca mail ve otel numarası vardır.
 
-  Geçiş sırası: önce `Sql\134`'ün son hâli ve `Sql\135`, sonra `[booking].[ImportConfirmations]` `@Apply = 1`, en son giriş açılır. 134 import'tan sonra çalıştırılırsa özet formülü değiştiği için bildirilmiş odalar "değişti" görünür; import yinelenir. `HVApiManager` servisle birlikte kurulmalıdır: eski yönetim uygulaması ayarı kaydederse tanımadığı `mailApiKey`, `mailSender`, `portalProxies`, `portalUrl` ve `requireDesktopPasswordChange` silinir.
+  Geçiş sırası: önce `Sql\134`'ün son hâli ve `Sql\135`, sonra `[booking].[ImportConfirmations]` `@Apply = 1`, en son giriş açılır. 134 import'tan sonra çalıştırılırsa özet formülü değiştiği için bildirilmiş odalar "değişti" görünür; import yinelenir. `HVApiManager` servisle birlikte kurulmalıdır: eski yönetim uygulaması ayarı kaydederse tanımadığı `mailApiKey`, `mailSender`, `portalProxies`, `portalUrl`, `trustedProxies` ve `requireDesktopPasswordChange` silinir.
 
 ## Güvenlik tasarımı
 

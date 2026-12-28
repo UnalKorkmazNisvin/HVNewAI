@@ -21,7 +21,10 @@
      - Hesap adrestir (136 [PortalUsers].[EmailKey]). Aynı adresteki kullanıcılar tek parolayla girer ve otellerini birlikte
        görür; kayıtlara numarası en küçük etkin kullanıcı yazılır.
      - Bağlantı tek kullanımlıktır, süresi sunucudan gelir. Yenisi istenince eskisi geçersiz olmaz; biri kullanılınca hepsi
-       biter. Adres başına saatte 3, toplam saatte 'PortalPasswordMailPerHour' (200) bağlantı çıkar.
+       biter.
+     - Bir adresin en çok 5 geçerli bağlantısı olur; bunların en çok 2'si aynı IP'den istenmiştir. Sınırı başkası
+       doldurduysa otelin posta kutusunda zaten geçerli bağlantı vardır: kullanılmış, süresi dolmuş ve gidemeyen
+       bağlantılar sayılmaz. Toplamda saatte 'PortalPasswordMailPerHour' (200) bağlantı çıkar.
    ============================================================================ */
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -197,7 +200,8 @@ END
 GO
 
 /* Bağlantıyı mail gönderilmeden önce yazar. Sonuç boşsa mail gönderilmez: adres kayıtlı değildir, mail kapalıdır ya da
-   sınır aşılmıştır. Çağıran bunu istemciye söylemez. Gidemeyen mail (2) sınıra sayılmaz. */
+   sınır aşılmıştır. Çağıran bunu istemciye söylemez. Gidemeyen mail (2) sınıra sayılmaz. Adresin sınırı geçerli
+   bağlantılarla sayılır: sınır doluysa adresin sahibinde kullanabileceği bağlantılar vardır. */
 CREATE OR ALTER PROCEDURE [auth].[AddPortalPasswordLink]
 (
     @Email           nvarchar(240),
@@ -220,12 +224,16 @@ BEGIN
 
     INSERT INTO [auth].[PortalPasswordLinks] ([EmailKey], [TokenHash], [IpAddress], [CreatedAt], [ExpiresAt])
     SELECT @Key, @TokenHash, @IpAddress, @Now, DATEADD(MINUTE, @LifetimeMinutes, @Now)
-    FROM  (SELECT COUNT(*) AS [All], COUNT(IIF(L.[EmailKey] = @Key, 1, NULL)) AS [Own]
+    FROM  (SELECT COUNT(*) AS [All],
+                  COUNT(IIF(L.[EmailKey] = @Key AND L.[UsedAt] IS NULL AND L.[ExpiresAt] > @Now, 1, NULL)) AS [Own],
+                  COUNT(IIF(L.[EmailKey] = @Key AND L.[UsedAt] IS NULL AND L.[ExpiresAt] > @Now
+                            AND L.[IpAddress] = @IpAddress, 1, NULL)) AS [SameIp]
            FROM   [auth].[PortalPasswordLinks] AS L WITH (UPDLOCK, HOLDLOCK)
            WHERE  L.[CreatedAt] > DATEADD(HOUR, -1, @Now)
            AND    L.[MailStatus] <> 2) AS N
     WHERE  N.[All] < @PerHour
-    AND    N.[Own] < 3
+    AND    N.[Own] < 5
+    AND    N.[SameIp] < 2
     -- Tek ve düz bir adres olmalı: boşluk, ayraç ya da ASCII dışı harf içeren kayda mail gitmez (anahtar küçük harftir).
     AND    @Key LIKE N'_%@_%._%'
     AND    @Key NOT LIKE N'%[^a-z0-9@._+-]%'
@@ -257,7 +265,7 @@ BEGIN
     UPDATE [auth].[PortalPasswordLinks]
     SET    [MailStatus] = IIF(@MailStatus = 0, 2, @MailStatus), [ProviderID] = ISNULL(@ProviderID, ''),
            [ErrorText] = ISNULL(@ErrorText, N''),
-           [ExpiresAt] = IIF(@MailStatus IN (0, 2), SYSUTCDATETIME(), [ExpiresAt])
+           [ExpiresAt] = IIF(@MailStatus IN (0, 2), [CreatedAt], [ExpiresAt])
     WHERE  [LinkID] = @LinkID;
 END
 GO

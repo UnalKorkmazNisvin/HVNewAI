@@ -23,7 +23,8 @@ GO
 DECLARE @R TABLE ([No] int IDENTITY(1, 1), [Test] nvarchar(200), [Expected] nvarchar(200), [Actual] nvarchar(200));
 DECLARE @User int, @X nvarchar(200), @Link int;
 DECLARE @T1 char(64) = REPLICATE('1', 64), @T2 char(64) = REPLICATE('2', 64), @T3 char(64) = REPLICATE('3', 64),
-        @T4 char(64) = REPLICATE('4', 64), @T5 char(64) = REPLICATE('5', 64), @T6 char(64) = REPLICATE('6', 64);
+        @T4 char(64) = REPLICATE('4', 64), @T5 char(64) = REPLICATE('5', 64), @T6 char(64) = REPLICATE('6', 64),
+        @T7 char(64) = REPLICATE('7', 64), @T8 char(64) = REPLICATE('8', 64);
 
 BEGIN TRANSACTION;
 
@@ -59,16 +60,26 @@ INSERT INTO @R VALUES (N'Link: mailed to the plain address', N'1 info-t052@test.
 
 INSERT INTO #Link EXECUTE [auth].[AddPortalPasswordLink] N'info-t052@test.invalid', @T2, '10.0.0.1', 60;
 INSERT INTO #Link EXECUTE [auth].[AddPortalPasswordLink] N'info-t052@test.invalid', @T3, '10.0.0.1', 60;
-INSERT INTO #Link EXECUTE [auth].[AddPortalPasswordLink] N'info-t052@test.invalid', @T4, '10.0.0.1', 60;
 SET @X = (SELECT COUNT(*) FROM #Link);
-INSERT INTO @R VALUES (N'Link: at most three in an hour', N'3', @X);
+INSERT INTO @R VALUES (N'Link: at most two for one IP address', N'2', @X);
+INSERT INTO #Link EXECUTE [auth].[AddPortalPasswordLink] N'info-t052@test.invalid', @T3, '10.0.0.2', 60;
+INSERT INTO #Link EXECUTE [auth].[AddPortalPasswordLink] N'info-t052@test.invalid', @T4, '10.0.0.2', 60;
+INSERT INTO #Link EXECUTE [auth].[AddPortalPasswordLink] N'info-t052@test.invalid', @T7, '10.0.0.3', 60;
+INSERT INTO #Link EXECUTE [auth].[AddPortalPasswordLink] N'info-t052@test.invalid', @T8, '10.0.0.4', 60;
+SET @X = (SELECT COUNT(*) FROM #Link);
+INSERT INTO @R VALUES (N'Link: at most five valid ones for an address', N'5', @X);
+TRUNCATE TABLE #Key;
+INSERT INTO #Key EXECUTE [auth].[GetPortalPasswordLink] @T1;
+SET @X = (SELECT COUNT(*) FROM #Key);
+INSERT INTO @R VALUES (N'Link: the earlier ones stay valid when the limit is reached', N'1', @X);
+TRUNCATE TABLE #Key;
 
 SET @Link = (SELECT [LinkID] FROM [auth].[PortalPasswordLinks] WHERE [TokenHash] = @T3);
 EXECUTE [auth].[FinishPortalPasswordLink] @Link, 2, '', N'refused';
 INSERT INTO #Key EXECUTE [auth].[GetPortalPasswordLink] @T3;
 SET @X = (SELECT COUNT(*) FROM #Key);
 INSERT INTO @R VALUES (N'Link: a failed mail ends its link', N'0', @X);
-INSERT INTO #Link EXECUTE [auth].[AddPortalPasswordLink] N'info-t052@test.invalid', @T5, '10.0.0.1', 60;
+INSERT INTO #Link EXECUTE [auth].[AddPortalPasswordLink] N'info-t052@test.invalid', @T5, '10.0.0.5', 60;
 SET @X = (SELECT COUNT(*) FROM [auth].[PortalPasswordLinks] WHERE [TokenHash] = @T5);
 INSERT INTO @R VALUES (N'Link: a failed mail does not count', N'1', @X);
 
@@ -86,6 +97,9 @@ INSERT INTO @R VALUES (N'Use: once; the other links of the address end too', N'4
 SET @X = (SELECT STRING_AGG(CONVERT(nvarchar(10), T.[UsersID] - @User), N' ') FROM [auth].[RefreshToken] AS T
           WHERE T.[UsersID] > @User AND T.[RevokedAt] IS NULL);
 INSERT INTO @R VALUES (N'Use: closes the sessions of the hotel users only', N'1', @X);
+INSERT INTO #Link EXECUTE [auth].[AddPortalPasswordLink] N'info-t052@test.invalid', @T8, '10.0.0.1', 60;
+SET @X = (SELECT COUNT(*) FROM [auth].[PortalPasswordLinks] WHERE [TokenHash] = @T8);
+INSERT INTO @R VALUES (N'Link: used ones do not count', N'1', @X);
 
 TRUNCATE TABLE #Login;
 INSERT INTO #Login EXECUTE [auth].[GetPortalLogin] N'info-t052@test.invalid';
@@ -118,7 +132,7 @@ ROLLBACK TRANSACTION;
 SELECT IIF([Expected] = [Actual], N'OK', N'FAILED') AS [Result], [Test], [Expected], [Actual] FROM @R ORDER BY [No];
 DECLARE @Count int = (SELECT COUNT(*) FROM @R);
 DECLARE @Failed int = (SELECT COUNT(*) FROM @R WHERE ISNULL([Actual], N'(null)') <> [Expected]);
-IF @Failed > 0 OR @Count <> 13
+IF @Failed > 0 OR @Count <> 16
     RAISERROR(N'T052: %d of %d tests failed.', 16, 1, @Failed, @Count);
 ELSE
     PRINT CONCAT(N'T052: all ', @Count, N' tests passed.');

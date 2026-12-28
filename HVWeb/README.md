@@ -171,5 +171,7 @@ yönlendirme kuralı gerekmez. API başka kökteyse `VITE_HV_API_BASE` ve `corsO
 2. SPA olduğu için bilinmeyen yollar `index.html`'e yönlenmeli (IIS URL Rewrite kuralı).
 3. Web, API ile aynı kökten sunulmuyorsa `.env`'de `VITE_HV_API_BASE` tam adres olur ve sitenin kaynağı
    (ör. `https://web.ornek.com`) HVApiServer `settings.json` -> `corsOrigins` listesine eklenir.
-4. Yalnızca HTTPS. Refresh token şimdilik tarayıcı deposunda; kalıcı hedef sunucunun onu HttpOnly + Secure +
+4. Site API'ye giden istekleri kendisi iletiyorsa (IIS URL Rewrite / ARR) sitenin IP adresi HVApiServer `settings.json` ->
+   `trustedProxies` değerine yazılır; yazılmazsa bütün personel tek IP sayılır ve 429 alır. `portalProxies`'e yazılmaz.
+5. Yalnızca HTTPS. Refresh token şimdilik tarayıcı deposunda; kalıcı hedef sunucunun onu HttpOnly + Secure +
    SameSite=Strict çerezle vermesidir.

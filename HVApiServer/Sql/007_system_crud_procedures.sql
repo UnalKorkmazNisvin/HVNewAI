@@ -1008,6 +1008,8 @@ GO
    - Parola: @PasswordHash doluysa (API'nin ürettiği PBKDF2 değeri; düz parola buraya gelmez) kimlik kaydı
      auth.SaveCredential ile yazılır, kullanıcı ilk girişte parolasını değiştirmek zorunda kalır ve
      güncellemede açık oturumları kapatılır. @PasswordHash NULL ise parolaya dokunulmaz.
+   - E-posta adresi değişince kullanıcının açık oturumları kapatılır: otel portalında kimlik adrestir (136, 137), eski
+     adresin sahibinin oturumu yeni adresin otelleriyle sürmesin.
    - DELETE kullanıcıyı silinmiş işaretler (Active = 9) ve açık oturumlarını kapatır; kullanıcı kendini silemez.
    - Yeni numara [system].[UserID] sequence'inden alınır.
    Sonuç: ItemID, RequestResult = 1. */
@@ -1172,6 +1174,9 @@ BEGIN
         END
         ELSE IF @Request = 'UPDATE'
         BEGIN
+            DECLARE @OldEmail nvarchar(240) = (SELECT U.[EmailAddress] FROM [system].[Users] AS U WITH (UPDLOCK)
+                                               WHERE  U.[UsersID] = @UsersID);
+
             UPDATE [system].[Users]
             SET    [FirstName]       = @FirstName,
                    [LastName]        = @LastName,
@@ -1219,6 +1224,9 @@ BEGIN
 
             IF @@ROWCOUNT = 0
                 EXECUTE [system].[RaiseError] 404, 0, N'Record not found.';
+
+            IF TRIM(ISNULL(@OldEmail, N'')) <> TRIM(ISNULL(@EmailAddress, N''))
+                EXECUTE auth.RevokeUserTokens @UsersID = @UsersID;
         END
         ELSE
         BEGIN

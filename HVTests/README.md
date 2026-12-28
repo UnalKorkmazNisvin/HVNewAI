@@ -8,7 +8,7 @@ DUnitX konsol projesi (Delphi 13, Win64/Win32) ve SQL kabul testleri. Kapsam şi
 |---|---|
 | `HVTests.dpr / .dproj` | Test projesi. Üretim unit'leri `..\HVApiServer`, `..\HVDesktop`, `..\HVMcpServer` altından `in` yoluyla alınır; kopya yoktur. |
 | `Source\Api` | Sunucu: `uApiCrypto`, `uApiPassword`, `uApiJwt`, `uApiErrorMapper`; AI asistanı: `uAiClaude`, `uAiTools`, `uAiRateLimiter`, `uAiKnowledge`; FactSheet okuma: `uFactsheetPrompt`; MCP: `uMcpSqlGuard` |
-| `Source\Desktop` | İstemci: `uUserGrants`, `uLabelSets`, `uJsonHelper`, `uListLayouts`, `uShortcuts`, `uViewState`; Türkçe sözlük (`TestLanguageDictionary`); rezervasyon pencerelerinin açılışı ve küçük ekran yerleşimi (`TestBookingForms`, `Ui`: pencereler kısa süre görünür, oturumlu bir masaüstü ister; `--exclude:Ui` ile atlanır) |
+| `Source\Desktop` | İstemci: `uUserGrants`, `uLabelSets`, `uJsonHelper`, `uListLayouts`, `uShortcuts`, `uViewState`; Türkçe sözlük (`TestLanguageDictionary`); rezervasyon pencerelerinin açılışı ve küçük ekran yerleşimi (`TestBookingForms`, `Ui`: pencereler kısa süre görünür, oturumlu bir masaüstü ister; `--exclude:Ui` ile atlanır); girişteki parola değiştirme penceresi (`TestChangePasswordForm`, `Ui`) |
 | `Source\Contracts` | Katmanlar arası sözleşme: form kayıtlarının ekranı (`Details.screen`, `075`) ↔ `[system].[EntityFormID]`, ekran tanımlarının yordam → sunucu JSON'u → masaüstü yolu (`TestScreenDefsContract`), entity ↔ yordam imzaları (veritabanlı, `Integration`) |
 | `Sql` | T-SQL kabul testleri (`T001` … `T023`); salt okunur. Common: `T018`, `T020`, `T022`, `T023`; Workspace: `T021` |
 | `Factsheet` | FactSheet okumasının referans karşılaştırması (`compare.mjs`) ve belgeyle karşılaştırılmış satırlar (`references`) |

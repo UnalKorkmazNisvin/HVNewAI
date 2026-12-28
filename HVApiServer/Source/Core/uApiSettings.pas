@@ -40,6 +40,7 @@ type
     FTranslateEndpoint: string;
     FTranslateRegion: string;
     FTranslateKey: string;
+    FTrustedProxies: string;
     FTranslateTimeoutSeconds: Integer;
     FRealtimeEnabled: Boolean;
     FRealtimeMaxConnections: Integer;
@@ -160,6 +161,10 @@ type
     /// dışarıdan sayılır: yalnızca auth/... ve hotel/... yolları ve yalnızca otel girişi geçer; X-Forwarded-For'a
     /// yalnızca burada güvenilir. Personelin kullandığı bir vekil buraya yazılmaz. settings.json: "portalProxies".
     property PortalProxies: string read FPortalProxies write FPortalProxies;
+    /// Personelin kullandığı vekil sunucuların IP adresleri (HVWeb'in API'yi ileten IIS sitesi). X-Forwarded-For'a
+    /// buradan gelince de güvenilir ama istek dışarıdan sayılmaz; yazılmazsa HVWeb'deki herkes tek IP görünür ve giriş
+    /// sınırlarını birlikte tüketir. PortalProxies ile ortak adres olamaz. settings.json: "trustedProxies".
+    property TrustedProxies: string read FTrustedProxies write FTrustedProxies;
     /// Portalın dışarıdan adresi (https); parola bağlantısı maili buna göre yazılır. Boşsa mail çıkmaz.
     /// settings.json: "portalUrl".
     property PortalUrl: string read FPortalUrl write FPortalUrl;
@@ -307,6 +312,7 @@ begin
   FMailSender              := AJson.GetValue<string>('mailSender', FMailSender);
   FPortalProxies           := AJson.GetValue<string>('portalProxies', FPortalProxies);
   FPortalUrl               := AJson.GetValue<string>('portalUrl', FPortalUrl);
+  FTrustedProxies          := AJson.GetValue<string>('trustedProxies', FTrustedProxies);
   FRequireDesktopPasswordChange := AJson.GetValue<Boolean>('requireDesktopPasswordChange',
     FRequireDesktopPasswordChange);
   FRequestLog              := AJson.GetValue<Boolean>('requestLog', FRequestLog);
@@ -362,6 +368,7 @@ begin
   Result.AddPair('mailSender', FMailSender);
   Result.AddPair('portalProxies', FPortalProxies);
   Result.AddPair('portalUrl', FPortalUrl);
+  Result.AddPair('trustedProxies', FTrustedProxies);
   Result.AddPair('requireDesktopPasswordChange', TJSONBool.Create(FRequireDesktopPasswordChange));
   Result.AddPair('requestLog', TJSONBool.Create(FRequestLog));
   Result.AddPair('slowRequestMs', TJSONNumber.Create(FSlowRequestMs));
@@ -485,6 +492,13 @@ begin
   begin
     if not TApiClientAddress.IsAddress(LProxy) then
       raise EApiSettings.CreateFmt('portalProxies: "%s" is not an IP address', [LProxy]);
+  end;
+  for LProxy in TApiClientAddress.Split(FTrustedProxies) do
+  begin
+    if not TApiClientAddress.IsAddress(LProxy) then
+      raise EApiSettings.CreateFmt('trustedProxies: "%s" is not an IP address', [LProxy]);
+    if MatchStr(LProxy, TApiClientAddress.Split(FPortalProxies)) then
+      raise EApiSettings.CreateFmt('trustedProxies: "%s" is also in portalProxies; use separate addresses', [LProxy]);
   end;
   // Bağlantıdaki parça tek kullanımlık anahtarı taşır; şifresiz adresten verilmez. '#' ve '?' portalın kendisinindir.
   if (Trim(FPortalUrl) <> '') and (not Trim(FPortalUrl).StartsWith(C_HTTPS_PREFIX, True)

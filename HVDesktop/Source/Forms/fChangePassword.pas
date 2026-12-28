@@ -85,6 +85,8 @@ begin
   pnlInfo.Color          := C_COLOR_CRITICAL_BACKGROUND;
   lblInfo.Font.Color     := C_COLOR_TEXT_PRIMARY;
   lblSubtitle.Font.Color := C_COLOR_TEXT_SECONDARY;
+  // TActivityIndicator.Visible published değildir; .dfm içinde yazılamaz.
+  aiBusy.Visible         := False;
 end;
 
 procedure TfrmChangePassword.FormCloseQuery(Sender: TObject; var CanClose: Boolean);

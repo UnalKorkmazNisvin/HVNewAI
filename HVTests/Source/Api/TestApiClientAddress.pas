@@ -31,6 +31,14 @@ type
     [TestCase('too large', '10.0.0.256,False')]
     [TestCase('three parts', '10.0.5,False')]
     procedure IsAddress(const AAddress: string; AExpected: Boolean);
+    /// İki vekil listesi: ikisinde de istemcinin adresi okunur, yalnızca portalınki dışarıdan sayılır.
+    [Test]
+    [TestCase('portal', '10.0.0.5,1.2.3.4,True')]
+    [TestCase('staff web', '10.0.0.7,1.2.3.4,False')]
+    [TestCase('neither', '10.0.0.9,10.0.0.9,False')]
+    procedure Configure_KeepsListsApart(const ARemoteIp: string; const AExpected: string; AIsExternal: Boolean);
+    [TearDown]
+    procedure ClearLists;
   end;
 
 implementation
@@ -48,6 +56,19 @@ end;
 procedure TApiClientAddressTests.IsAddress(const AAddress: string; AExpected: Boolean);
 begin
   Assert.AreEqual<Boolean>(AExpected, TApiClientAddress.IsAddress(AAddress));
+end;
+
+procedure TApiClientAddressTests.Configure_KeepsListsApart(const ARemoteIp: string; const AExpected: string;
+  AIsExternal: Boolean);
+begin
+  TApiClientAddress.Configure('10.0.0.5', '10.0.0.7');
+  Assert.AreEqual<string>(AExpected, TApiClientAddress.ClientIp(ARemoteIp, '1.2.3.4'));
+  Assert.AreEqual<Boolean>(AIsExternal, TApiClientAddress.IsExternal(ARemoteIp));
+end;
+
+procedure TApiClientAddressTests.ClearLists;
+begin
+  TApiClientAddress.Configure('', '');
 end;
 
 initialization

@@ -135,6 +135,5 @@ object frmChangePassword: TfrmChangePassword
   object aiBusy: TActivityIndicator
     Left = 32
     Top = 396
-    Visible = False
   end
 end
