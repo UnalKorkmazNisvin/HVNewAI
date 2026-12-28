@@ -5,6 +5,10 @@ interface
 uses
   System.SysUtils;
 
+const
+  /// Kullanıcı grubu ([system].[UserGroupOf]): 1031 personel, 1032 otel, 1033 API kullanıcısı
+  C_CLAIM_USER_GROUP = 'ugroup';
+
 type
   TApiJwtClaims = record
     UsersID: Integer;
@@ -12,13 +16,14 @@ type
     FullName: string;
     UserType: Integer;
     LevelID: Integer;
+    UserGroup: Integer;
     SessionId: string;
     LifetimeSeconds: Integer;
   end;
 
   /// HS256 imzalı access token üretir. REST isteklerinde doğrulamayı TJwtMiddleware yapar; WebSocket
   /// bağlantısında (XData dışında) TryReadToken kullanılır.
-  /// Claim'ler: iss, sub (UsersID metin olarak), name, login, utype, level, sid, iat, exp, jti
+  /// Claim'ler: iss, sub (UsersID metin olarak), name, login, utype, level, ugroup, sid, iat, exp, jti
   TApiJwt = class
   public
     class function CreateToken(const AClaims: TApiJwtClaims; const ASecret: TBytes): string; static;
@@ -121,6 +126,7 @@ begin
     LPayload.AddPair('name', AClaims.FullName);
     LPayload.AddPair('utype', TJSONNumber.Create(AClaims.UserType));
     LPayload.AddPair('level', TJSONNumber.Create(AClaims.LevelID));
+    LPayload.AddPair(C_CLAIM_USER_GROUP, TJSONNumber.Create(AClaims.UserGroup));
     LPayload.AddPair('sid', AClaims.SessionId);
     LPayload.AddPair('iat', TJSONNumber.Create(LNow));
     LPayload.AddPair('exp', TJSONNumber.Create(LNow + AClaims.LifetimeSeconds));

@@ -68,7 +68,8 @@ type
   end;
 
   /// Kimlik doğrulama verisine erişim. Burada SQL metni yoktur; tüm sorgular
-  /// Sql\004_auth_procedures.sql dosyasındaki auth şeması yordamlarındadır. Bağlantının sahibi çağırandır.
+  /// Sql\004_auth_procedures.sql dosyasındaki auth şeması yordamlarındadır (portal: Sql\136). Bağlantının sahibi
+  /// çağırandır.
   /// Zaman karşılaştırmaları sunucu saatine bağımlı kalmasın diye SQL Server'da SYSUTCDATETIME() ile yapılır.
   TAuthRepository = class
   strict private
@@ -81,6 +82,10 @@ type
     constructor Create(AConnection: TFDConnection);
     function FindUserByLogin(const ALoginName: string): TAuthUser;
     function FindUserById(AUsersID: Integer): TAuthUser;
+    /// Bu e-posta adresindeki otel kullanıcıları; adres birden çok kullanıcıda olabilir. Personel dönmez.
+    function ListPortalUsers(const AEmail: string): TArray<TAuthUser>;
+    /// [system].[UserGroupOf]: 1031 personel, 1032 otel, 1033 API kullanıcısı
+    function UserGroup(AUsersID: Integer): Integer;
     procedure SaveCredential(AUsersID: Integer; const APasswordHash: string; AHashScheme: Integer);
     procedure RegisterFailure(AUsersID: Integer; AThreshold: Integer; ALockMinutes: Integer);
     procedure ResetFailures(AUsersID: Integer);
@@ -106,6 +111,8 @@ const
 
   C_PROC_USER_BY_LOGIN    = 'GetUserByLogin';
   C_PROC_USER_BY_ID       = 'GetUserByID';
+  C_PROC_PORTAL_USERS     = 'GetPortalUsers';
+  C_PROC_USER_GROUP       = 'GetUserGroup';
   C_PROC_SAVE_CREDENTIAL  = 'SaveCredential';
   C_PROC_REGISTER_FAILURE = 'RegisterLoginFailure';
   C_PROC_RESET_FAILURES   = 'ResetLoginFailures';
@@ -185,6 +192,41 @@ begin
     TApiStoredProc.Param(LProc, 'UsersID').Value := AUsersID;
     LProc.Open;
     Result := ReadUser(LProc);
+  finally
+    LProc.Free;
+  end;
+end;
+
+function TAuthRepository.ListPortalUsers(const AEmail: string): TArray<TAuthUser>;
+var
+  LProc: TFDStoredProc;
+begin
+  Result := nil;
+  LProc  := NewProc(C_PROC_PORTAL_USERS);
+  try
+    TApiStoredProc.Param(LProc, 'Email').Value := Copy(AEmail, 1, C_MAX_LOGIN_NAME);
+    LProc.Open;
+    while not LProc.Eof do
+    begin
+      Result := Result + [ReadUser(LProc)];
+      LProc.Next;
+    end;
+  finally
+    LProc.Free;
+  end;
+end;
+
+function TAuthRepository.UserGroup(AUsersID: Integer): Integer;
+var
+  LProc: TFDStoredProc;
+begin
+  Result := 0;
+  LProc  := NewProc(C_PROC_USER_GROUP);
+  try
+    TApiStoredProc.Param(LProc, 'UsersID').Value := AUsersID;
+    LProc.Open;
+    if not LProc.Eof then
+      Result := LProc.FieldByName('UserGroup').AsInteger;
   finally
     LProc.Free;
   end;

@@ -1,0 +1,29 @@
+/* Portalın kendi düzeni. Ortak sınıflar (card, grid, btn, record-panel ...) HVWeb'in app.css dosyasındadır; burada da
+   sabit renk yazılmaz. */
+.portal { display: flex; flex-direction: column; height: 100%; }
+.portal-header { gap: var(--hv-space-s); }
+.portal-content { flex: 1; overflow: auto; padding: var(--hv-space-xl); }
+.portal-alert { margin-bottom: var(--hv-space-m); }
+.portal-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-s) var(--hv-space-m); }
+.portal-date { width: auto; }
+.portal .inline-field span { white-space: nowrap; }
+.portal-languages { display: flex; }
+.portal-languages .btn { height: var(--hv-density-compact-control-height); padding: 0 var(--hv-space-s); color: var(--hv-color-text-secondary); }
+.portal-languages .btn[aria-pressed="true"] { color: var(--hv-color-accent-default); font-weight: var(--hv-font-weight-semibold); }
+.portal-link { padding: 0; font: inherit; color: var(--hv-color-accent-default); background: none; border: 0; cursor: pointer; }
+.portal-link:focus-visible { outline: 2px solid var(--hv-color-accent-default); outline-offset: 2px; }
+.portal-section { margin: var(--hv-space-s) 0 var(--hv-space-xs); font-size: var(--hv-font-size-body); font-weight: var(--hv-font-weight-semibold); }
+.portal-lines { list-style: none; margin: 0; padding: 0; }
+.portal-lines li { display: flex; justify-content: space-between; gap: var(--hv-space-m); padding: var(--hv-space-xs) 0; border-top: 1px solid var(--hv-color-border-default); }
+
+/* On bir sütun 1280 piksele sığsın. */
+@media (min-width: 641px) {
+  .portal .grid th, .portal .grid td { padding-inline: var(--hv-space-s); }
+}
+
+@media (max-width: 640px) {
+  .portal-content { padding: var(--hv-space-m); }
+  .portal .list-toolbar .search { width: 100%; }
+  .portal .list-toolbar .inline-field { flex: 1 1 140px; }
+  .portal .list-toolbar .portal-date { min-width: 0; }
+}

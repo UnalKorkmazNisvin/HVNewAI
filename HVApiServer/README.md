@@ -72,8 +72,16 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 | `POST bookings/confirmations/sent`, `POST bookings/confirmations/{Id}/answer` | Token | Otel teyidinin elle takibi: telefonla ya da portaldan bildirilen istekler ve otelin cevabı (`Sql\134`). İkisi de otele bir şey göndermez. İş listesi `v1/entities/bookingconfirmations/list`, kartın geçmişi `v1/entities/bookingroomconfirmations/list` |
 | `POST bookings/confirmations/mail-again` | Token | Maili gönderilemeyen ya da sonucu bilinmeyen istekleri yeniden sıraya koyar (`Sql\135`); maili `uBookingJobs` gönderir. `BookingConfirmationMail` 0 iken 422 |
 | `POST integration/bookings`, `GET` / `PUT integration/bookings/{Id}`, `GET .../cancel-preview`, `POST .../cancel` | API anahtarı | Entegratörün rezervasyonu; yalnızca anahtarın operatörünün kayıtları (başkasınınki 404). Aynı voucher ya da aynı `requestID` yinelenirse ilk kaydın sonucu döner (`isExisting`); `requestID` başka operatörün kaydındaysa 409. Yer yoksa istek (status 2) yazılır. Fiyat verilemez, alış bilgisi dönmez |
+| `GET hotel/me`, `POST hotel/confirmations/list`, `GET hotel/confirmations/{Id}`, `POST hotel/confirmations/answer` | Token (otel) | Otel portalı (`Sql\136`, `HVWeb/portal`): kullanıcının otelleri, teyit istekleri, ayrıntı ve cevap. Oteller her istekte token'daki kullanıcıdan bulunur; başka otelin isteği 404, personel 403. `BookingEntryOpen` = 0 iken cevap 422 |
 
 `ClientType`: 1 masaüstü, 2 web, 3 mobil. Access token `Authorization: Bearer <token>` başlığıyla gönderilir.
+
+## Otel portalı
+
+- Giriş `POST auth/login`, gövdede `"Portal": true`; `UserName` e-posta adresidir ve yalnızca otel kullanıcısı (grup 1032) girebilir. Adres birden çok otel kullanıcısındaysa parolası tutan kullanıcı girer ve yalnızca kendi otellerini görür.
+- Otel kullanıcısının token'ı yalnızca `auth/` ve `hotel/` yollarında geçer; öteki her yol 403'tür (`uApiPortalGuard`, token'daki `ugroup`).
+- Kurulum sırası: `Sql\134`, `Sql\135`, `Sql\136`, sonra servis. `[auth].[GetUserGroup]` her girişte çağrıldığı için `136` çalışmadan yeni servis kurulursa kimse giriş yapamaz.
+- Portal ayrı adresten yayımlanıyorsa kaynağı `corsOrigins` listesine eklenir.
 
 ## Rezervasyon görevleri
 

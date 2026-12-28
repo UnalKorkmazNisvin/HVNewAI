@@ -40,6 +40,11 @@ type
     class function RunForConfirmations(const AProc: string; const ACaller: TBookingCaller; ABody: TStream;
       const AFields: array of string): TStream; static;
     class procedure RequireId(ABookingID: Integer); static;
+    /// Otel portalının (uHotelPortalRepository) ortak yolu: gövdeyi çözer (dönen nesneyi çağıran serbest bırakır) ve
+    /// verilen [booking] yordamını çalıştırır.
+    class function ReadRequest(ABody: TStream; const AFields: array of string): TJSONObject; static;
+    class function Execute(const AProcName: string; const ACaller: TBookingCaller; ABody: TJSONObject;
+      const ASets: array of string): TStream; static;
     /// Tek satırda [Document] döndüren okuma yordamı (GetBooking, GetBookingGuests)
     class function ReadDocument(const AProcName: string; const ACaller: TBookingCaller; ABookingID: Integer;
       const ALanguage: string): TStream; static;
@@ -294,6 +299,17 @@ begin
     on E: EBookingRequest do
       raise EXDataHttpException.Create(C_HTTP_BAD_REQUEST, E.Message);
   end;
+end;
+
+class function TBookingRepository.ReadRequest(ABody: TStream; const AFields: array of string): TJSONObject;
+begin
+  Result := ParseRequest(ReadBody(ABody), AFields);
+end;
+
+class function TBookingRepository.Execute(const AProcName: string; const ACaller: TBookingCaller;
+  ABody: TJSONObject; const ASets: array of string): TStream;
+begin
+  Result := Run(AProcName, ACaller, 0, ABody, '', ASets);
 end;
 
 class function TBookingRepository.ReadDocument(const AProcName: string; const ACaller: TBookingCaller;

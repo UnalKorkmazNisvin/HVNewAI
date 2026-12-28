@@ -37,6 +37,7 @@ uses
   uApiCors,
   uApiDatabase,
   uApiErrorMapper,
+  uApiPortalGuard,
   uApiRequestLog,
   uApiRateLimit,
   uApiLog,
@@ -130,6 +131,8 @@ begin
       LSettings.AuthRateLimitPerMinute));
     if (LSettings.RateLimitPerMinute <= 0) and (LSettings.AuthRateLimitPerMinute <= 0) then
       TApiLog.Warn('Rate limiting is disabled (rateLimitPerMinute and authRateLimitPerMinute are 0)');
+    // Otel portalının kullanıcısı yalnızca auth/... ve hotel/... yollarını kullanır; iç uçlar ona kapalıdır.
+    LModule.AddMiddleware(TApiPortalGuardMiddleware.Create(LSettings.BaseUrl));
     // Anlık bildirimler (İ3): WebSocket el sıkışması aynı http.sys adresine gelir (GET realtime/ws). Middleware
     // yalnızca yükseltmeyi hazırlar; kimlik ve kaynak denetimi RealtimeServiceImp'tedir (AllowedOrigins boş).
     if LSettings.RealtimeEnabled then

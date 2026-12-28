@@ -1,3 +1,5 @@
+import { apiConfig } from '../api/config';
+
 // Token saklama.
 //  - Access token yalnızca bellekte durur (15 dk; sayfa yenilenince refresh ile yeniden alınır).
 //  - Refresh token "Beni hatırla" işaretliyse localStorage'da, değilse sessionStorage'da (sekme kapanınca silinir).
@@ -5,8 +7,10 @@
 // HttpOnly + Secure + SameSite=Strict çerezle vermesidir (AuthService'te ayrı bir web akışı); o zaman bu
 // birim yalnızca bellekteki access token'ı tutar.
 
-const C_KEY_REFRESH = 'hv.refreshToken';
-const C_KEY_USER = 'hv.lastUserName';
+// Portal HVWeb ile aynı kaynaktan sunulsa da oturumları karışmasın.
+const C_PREFIX = apiConfig.portal ? 'hv.portal.' : 'hv.';
+const C_KEY_REFRESH = `${C_PREFIX}refreshToken`;
+const C_KEY_USER = `${C_PREFIX}lastUserName`;
 
 let FAccessToken: string | null = null;
 

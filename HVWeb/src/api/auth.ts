@@ -42,6 +42,7 @@ export const authApi = {
         Password: APassword,
         ClientType: apiConfig.clientType,
         DeviceName: describeDevice(),
+        ...(apiConfig.portal ? { Portal: true } : {}),
       },
     });
   },

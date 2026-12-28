@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import { C_GLYPH_CHEVRON_DOWN, C_GLYPH_CHEVRON_UP } from '../lib/catalog';
-import { iconSvg, type IconName } from '../lib/icons';
+import type { IconName } from '../lib/icons';
+import { Glyph } from './Glyph';
+
+export { Glyph };
 
 /**
  * Yan menü öğesi (masaüstü TNavPane.AddItem). `to` verilirse sayfa bağlantısı, `onSelect` verilirse eylem,
@@ -33,11 +36,6 @@ interface NavPaneProps {
   expandAll?: boolean;
   header?: ReactNode;
   className?: string;
-}
-
-/** Gömülü SVG simge (src/lib/icons.ts); rengi yazı renginden alır. İçerik pakette sabittir, dışarıdan gelmez. */
-export function Glyph({ glyph }: { glyph: IconName }) {
-  return <span className="glyph" aria-hidden dangerouslySetInnerHTML={{ __html: iconSvg(glyph) }} />;
 }
 
 function containsText(AText: string, AFilter: string): boolean {

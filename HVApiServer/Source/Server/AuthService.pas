@@ -13,12 +13,15 @@ type
     FPassword: string;
     FClientType: Integer;
     FDeviceName: string;
+    FPortal: Boolean;
   public
     property UserName: string read FUserName write FUserName;
     property Password: string read FPassword write FPassword;
     /// 1 desktop, 2 web, 3 mobil
     property ClientType: Integer read FClientType write FClientType;
     property DeviceName: string read FDeviceName write FDeviceName;
+    /// True: otel portalı. UserName e-posta adresidir ve yalnızca otel kullanıcısı girebilir (Sql\136).
+    property Portal: Boolean read FPortal write FPortal;
   end;
 
   TRefreshRequest = class

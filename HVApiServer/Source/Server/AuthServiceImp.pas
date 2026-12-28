@@ -18,6 +18,9 @@ type
     function CurrentUsersID: Integer;
     function HashToken(const AToken: string): string;
     function VerifyPassword(const AUser: TAuthUser; const APassword: string): Boolean;
+    function CanVerify(const AUser: TAuthUser): Boolean;
+    function FindPortalUser(ARepository: TAuthRepository; const ARequest: TLoginRequest;
+      out AIsVerified: Boolean): TAuthUser;
     function IssueTokens(ARepository: TAuthRepository; const AUser: TAuthUser;
       const ASession: TAuthRefreshToken): TLoginResponse;
     procedure RecordAttempt(ARepository: TAuthRepository; const ARequest: TLoginRequest;
@@ -108,6 +111,49 @@ begin
   Result := TApiRuntime.Hasher.Verify(LCandidate, AUser.PasswordHash);
 end;
 
+function TAuthService.CanVerify(const AUser: TAuthUser): Boolean;
+begin
+  Result := AUser.Found and AUser.HasCredential and not AUser.IsLocked;
+end;
+
+// Portal girişi. Aynı e-posta birden çok otel kullanıcısında olabilir: parolası tutan ilk kullanıcı girer. Hiçbiri
+// tutmazsa denenenlerin hepsine başarısız giriş yazılır (dönen kullanıcınınkini RejectLogin yazar).
+function TAuthService.FindPortalUser(ARepository: TAuthRepository; const ARequest: TLoginRequest;
+  out AIsVerified: Boolean): TAuthUser;
+var
+  LIsTried: Boolean;
+  LUser: TAuthUser;
+  LUsers: TArray<TAuthUser>;
+begin
+  Result      := Default(TAuthUser);
+  AIsVerified := False;
+  LIsTried    := False;
+  LUsers      := ARepository.ListPortalUsers(Trim(ARequest.UserName));
+  for LUser in LUsers do
+  begin
+    if not Result.Found then
+      Result := LUser;
+    if not AIsVerified and CanVerify(LUser) then
+    begin
+      AIsVerified := VerifyPassword(LUser, ARequest.Password);
+      if AIsVerified or not LIsTried then
+        Result := LUser;
+      LIsTried := True;
+    end;
+  end;
+  // Adres yoksa ya da kilitliyse de aynı süre harcanır; sonuç kullanılmaz.
+  if not LIsTried then
+    TApiRuntime.Hasher.Verify(ARequest.Password, TApiRuntime.DummyHash);
+  if AIsVerified then
+    Exit;
+  for LUser in LUsers do
+  begin
+    if CanVerify(LUser) and (LUser.UsersID <> Result.UsersID) then
+      ARepository.RegisterFailure(LUser.UsersID, TApiRuntime.Settings.LockThreshold,
+        TApiRuntime.Settings.LockMinutes);
+  end;
+end;
+
 procedure TAuthService.RecordAttempt(ARepository: TAuthRepository; const ARequest: TLoginRequest;
   const AUser: TAuthUser; AOutcome: Integer);
 var
@@ -174,6 +220,7 @@ begin
   LClaims.FullName        := AUser.FullName;
   LClaims.UserType        := AUser.UserType;
   LClaims.LevelID         := AUser.LevelID;
+  LClaims.UserGroup       := ARepository.UserGroup(AUser.UsersID);
   LClaims.SessionId       := LToken.FamilyID;
   LClaims.LifetimeSeconds := LSettings.AccessTokenMinutes * 60;
 
@@ -209,14 +256,19 @@ begin
   try
     LRepository := TAuthRepository.Create(LConnection);
     try
-      LUser := LRepository.FindUserByLogin(Trim(ARequest.UserName));
-      if LUser.Found and LUser.HasCredential and not LUser.IsLocked then
-        LVerified := VerifyPassword(LUser, ARequest.Password)
+      if ARequest.Portal then
+        LUser := FindPortalUser(LRepository, ARequest, LVerified)
       else
       begin
-        // Kullanıcı yoksa ya da kilitliyse de aynı süre harcanır; sonuç kullanılmaz.
-        TApiRuntime.Hasher.Verify(ARequest.Password, TApiRuntime.DummyHash);
-        LVerified := False;
+        LUser := LRepository.FindUserByLogin(Trim(ARequest.UserName));
+        if CanVerify(LUser) then
+          LVerified := VerifyPassword(LUser, ARequest.Password)
+        else
+        begin
+          // Kullanıcı yoksa ya da kilitliyse de aynı süre harcanır; sonuç kullanılmaz.
+          TApiRuntime.Hasher.Verify(ARequest.Password, TApiRuntime.DummyHash);
+          LVerified := False;
+        end;
       end;
       if not LVerified then
         RejectLogin(LRepository, ARequest, LUser);

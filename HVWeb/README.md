@@ -23,6 +23,8 @@ Geliştirmede tarayıcı yalnızca Vite'a konuşur, `/hv/api` istekleri `HV_API_
 | `npm run dev` | Geliştirme sunucusu |
 | `npm test` | Birim testleri (Vitest) |
 | `npm run build` | Tip denetimi + `dist/` üretimi |
+| `npm run dev:portal` | Otel portalı geliştirme sunucusu (http://localhost:5174) |
+| `npm run build:portal` | Tip denetimi + otel portalının `dist-portal/` üretimi |
 | `npm run icons` | Kayıt ikonlarını `HVDesktop/Assets/HVIcons.hvpack`'ten `public/hv-icons`'a açar (dev ve build öncesi kendiliğinden çalışır; klasör git'e girmez) |
 | `npm run captions` | Masaüstü formlarındaki metin → CaptionID eşlemesini web (`src/lib/captionIds.ts`) ve mobil (`uMobileCaptionIds.pas`) için yeniden üretir; masaüstünde Tag değişince çalıştırılır |
 
@@ -151,6 +153,15 @@ const C_COLUMNS: ColumnDef[] = [{ key: 'Code', title: 'Kod' }, ...];
 ```
 
 Route'u `App.tsx`'e ekleyin. Genel liste yetmiyorsa kullanılır; menüye form kaydıyla bağlanması tercih edilir.
+
+## Otel portalı (`portal/`)
+
+Otellerin teyit verdiği ayrı uygulama (Türkçe ve İngilizce). HVWeb'in giriş, oturum, istek ve görünüm parçalarını kullanır,
+iç ekranları içermez: kullanabileceği ortak dosyalar `portal/src/imports.test.ts`'teki listeyle sınırlıdır, liste büyüyecekse
+önce dosyanın otele gitmesinde sakınca olmadığına bakılır. Metinler `portal/src/texts.ts`'tedir (CaptionID kullanılmaz).
+
+`npm run build:portal`, `dist-portal/` klasörünü HVWeb'den ayrı bir IIS sitesine kopyala. Adresler `#/` ile başladığı için
+yönlendirme kuralı gerekmez. API başka kökteyse `VITE_HV_API_BASE` ve `corsOrigins` aşağıdaki 3. maddedeki gibidir.
 
 ## Yayına alma
 
