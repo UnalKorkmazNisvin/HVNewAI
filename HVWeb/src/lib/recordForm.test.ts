@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EntityMetadata } from '../api/entities';
+import type { EntityMetadata, EntityParam } from '../api/entities';
 import type { ScreenDef } from './catalog';
 import { buildSaveBody, fieldLabel, formFields, groupFields, initialValues, saveParams, validate, type FieldSpec } from './recordForm';
 
@@ -82,6 +82,20 @@ describe('recordForm', () => {
     expect(validate(C_FIELDS, LValues)).toMatch(/Name \(EN\) is required/);
     expect(validate(C_FIELDS, { ...LValues, NameEN: 'Bus', ReferenceID: 'x' })).toMatch(/whole number/);
     expect(validate(C_FIELDS, { ...LValues, NameEN: 'Bus' })).toBe('');
+  });
+
+  it('refuses a number that can be read in two ways and keeps a saved one', () => {
+    const LFields: FieldSpec[] = [{ name: 'Price', label: 'Price', kind: 'decimal', readOnly: false, required: false }];
+    const LParams = [{ name: 'Price', type: 'decimal' }] as EntityParam[];
+    const priceOf = (AText: string) => buildSaveBody(LParams, LFields, { Price: AText }, null, {}, 'TR').Price;
+    const LSaved = initialValues(LFields, { Price: 1.125 }, {});
+    expect(LSaved.Price).toBe('1.1250');
+    expect(validate(LFields, LSaved)).toBe('');
+    expect(priceOf(LSaved.Price)).toBe(1.125);
+    expect(validate(LFields, { Price: '1.500' })).toBe('"1.500" can be read in two ways. Write 1500 or 1.5000.');
+    expect(validate(LFields, { Price: 'x' })).toBe('Price must be a number.');
+    expect(priceOf('1.234,50')).toBe(1234.5);
+    expect(priceOf('')).toBeNull();
   });
 
   it('save body keeps unshown fields of the record and sends language and row version', () => {

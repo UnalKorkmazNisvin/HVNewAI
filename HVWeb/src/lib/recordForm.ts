@@ -5,6 +5,7 @@
 // kaydın okunan bütün alanları geri gönderilir; formda gösterilmeyen alanlar (Details, TruvaID ...) da korunur.
 import type { EntityMetadata, EntityParam, EntityRow } from '../api/entities';
 import type { ScreenDef, ScreenLookup } from './catalog';
+import { entryText, numberError, parseNumber } from './numberText';
 
 export type FieldKind = 'text' | 'textarea' | 'int' | 'decimal' | 'date' | 'datetime' | 'bool' | 'status' | 'lookup' | 'icon';
 
@@ -121,6 +122,7 @@ function toInputValue(AKind: FieldKind | undefined, AValue: unknown): string {
   const LText = String(AValue);
   if (AKind === 'date') return LText.slice(0, 10);
   if (AKind === 'datetime') return LText.slice(0, 16);
+  if (AKind === 'decimal') return entryText(LText);
   return LText;
 }
 
@@ -163,7 +165,7 @@ function fromInputValue(AKind: FieldKind, AText: string): unknown {
     case 'icon':
       return LText === '' ? 0 : Number.parseInt(LText, 10);
     case 'decimal':
-      return LText === '' ? null : Number(LText.replace(',', '.'));
+      return parseNumber(LText);
     case 'bool':
       return LText === '1' ? 1 : 0;
     case 'date':
@@ -183,8 +185,8 @@ export function validate(AFields: FieldSpec[], AValues: FormValues): string {
     if ((LField.kind === 'int' || LField.kind === 'lookup') && LText !== '' && !/^-?\d+$/.test(LText)) {
       return `${LField.label} must be a whole number.`;
     }
-    if (LField.kind === 'decimal' && LText !== '' && Number.isNaN(Number(LText.replace(',', '.')))) {
-      return `${LField.label} must be a number.`;
+    if (LField.kind === 'decimal' && LText !== '' && parseNumber(LText) === null) {
+      return numberError(LText, `${LField.label} must be a number.`);
     }
   }
   return '';

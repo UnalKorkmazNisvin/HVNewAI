@@ -5,6 +5,7 @@
 // eksik) anahtarlar yazılır, gösterilmeyen anahtarlar (Points, Options ...) korunur. Seçim listeleri ekran
 // tanımındadır: <tablo> / Details.<anahtar> (Sql 086, 088).
 import { parseRoot } from './contactDetails';
+import { entryText, numberError, parseNumber } from './numberText';
 
 /** lookup: kayıt numarası; codes: kod dizisi; bool: 0 / 1; day: yılı olmayan gün 'GG-AA'. */
 export type DetailKind = 'lookup' | 'codes' | 'int' | 'decimal' | 'bool' | 'text' | 'day';
@@ -186,7 +187,7 @@ export function detailState(AConfig: DetailConfig, AJson: unknown): DetailState 
       if (F.kind === 'codes') return [F.key, joinCodes(LValue)];
       if (F.kind === 'bool') return [F.key, numberOf(LValue) !== 0 ? '1' : '0'];
       if (F.kind === 'text' || F.kind === 'day') return [F.key, textOf(LValue)];
-      return [F.key, String(numberOf(LValue))];
+      return [F.key, F.kind === 'decimal' ? entryText(String(numberOf(LValue))) : String(numberOf(LValue))];
     }),
   );
 }
@@ -196,7 +197,7 @@ export function validateDetails(AConfig: DetailConfig, AState: DetailState, ALab
   for (const F of detailFields(AConfig)) {
     const LText = (AState[F.key] ?? '').trim();
     if ((F.kind === 'int' || F.kind === 'lookup') && !/^\d*$/.test(LText)) return `${ALabel(F.label)} must be a whole number.`;
-    if (F.kind === 'decimal' && !/^\d*([.,]\d*)?$/.test(LText)) return `${ALabel(F.label)} must be a number.`;
+    if (F.kind === 'decimal' && LText !== '' && (parseNumber(LText) ?? -1) < 0) return numberError(LText, `${ALabel(F.label)} must be a number.`);
     if (F.kind === 'day' && normalizeDay(LText) === undefined) return `${ALabel(F.label)} must be a day and month (DD-MM).`;
   }
   return '';
@@ -225,7 +226,7 @@ export function detailJson(AConfig: DetailConfig, AJson: unknown, AState: Detail
       LNew = normalizeDay(LText) ?? '';
       LSame = normalizeDay(textOf(LValue)) === LNew;
     } else {
-      const LNumber = numberOf(LText.trim().replace(',', '.'));
+      const LNumber = F.kind === 'decimal' ? (parseNumber(LText) ?? 0) : numberOf(LText.trim());
       LNew = LNumber;
       // İşaretin anlamı değişmediyse kayıttaki değere dokunulmaz.
       LSame = F.kind === 'bool' ? (numberOf(LValue) !== 0) === (LNumber !== 0) : numberOf(LValue) === LNumber;

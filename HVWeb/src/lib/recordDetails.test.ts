@@ -37,6 +37,16 @@ describe('recordDetails', () => {
     expect(splitCodes(' de; ch,DE  *** ')).toEqual(['DE', 'CH', '***']);
   });
 
+  it('refuses a number that can be read in two ways and keeps a saved one', () => {
+    const LState = detailState(C_OPERATOR, JSON.stringify({ operationals: { infantAge: 1.125 } }));
+    expect(LState.infantAge).toBe('1.1250');
+    expect(validateDetails(C_OPERATOR, LState, same)).toBe('');
+    expect(JSON.parse(detailJson(C_OPERATOR, '', LState)).operationals.infantAge).toBe(1.125);
+    expect(validateDetails(C_OPERATOR, { ...LState, infantAge: '1.500' }, same)).toContain('Write 1500 or 1.5000');
+    expect(validateDetails(C_OPERATOR, { ...LState, infantAge: '-1' }, same)).toContain('must be a number');
+    expect(validateDetails(C_OPERATOR, { ...LState, infantAge: '' }, same)).toBe('');
+  });
+
   it('rejects text in number fields', () => {
     expect(validateDetails(C_OPERATOR, { ...detailState(C_OPERATOR, ''), infantAge: '1,99' }, same)).toBe('');
     expect(validateDetails(C_OPERATOR, { ...detailState(C_OPERATOR, ''), infantAge: '1.9.9' }, same)).toContain('Max Infant Age');

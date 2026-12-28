@@ -1,4 +1,5 @@
 import type { EntityRow, ListRequest } from '../../api/entities';
+import { numberError, parseNumber } from '../../lib/numberText';
 
 /**
  * Basamaklı tablo ekranları (masaüstü TfrmRouteSettings, TfrmRegionCombinations): her tabloda seçilen satır alttaki
@@ -130,9 +131,8 @@ export function parseCell(AKind: CellKind, AText: string): CellValue {
     return { ok: false, message: AKind === 'time' ? 'Enter the duration as HH:MM.' : 'Enter the time as HH:MM.' };
   }
   if (AKind === 'decimal') {
-    const LNormal = LText.replace(',', '.');
-    if (!/^\d+(\.\d+)?$/.test(LNormal)) return { ok: false, message: 'Enter a number (0 or more).' };
-    const LValue = Number(LNormal);
+    const LValue = parseNumber(LText);
+    if (LValue === null || LValue < 0) return { ok: false, message: numberError(LText, 'Enter a number (0 or more).') };
     return { ok: true, value: LValue, shown: String(LValue) };
   }
   return { ok: false, message: 'This column cannot be changed.' };

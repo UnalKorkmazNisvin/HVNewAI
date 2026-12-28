@@ -1,4 +1,5 @@
 import type { EntityRow, ListRequest } from '../../api/entities';
+import { entryText, isAmbiguousNumber, numberError, parseNumber } from '../../lib/numberText';
 
 /** Otel FactSheet'leri (form 10190; Sql 091; masaüstü TfrmHotelFactsheets). */
 export const C_ENTITY_FACTSHEETS = 'hotelfactsheets';
@@ -118,17 +119,13 @@ export function toForm(ARow: EntityRow, AFields: Readonly<Record<string, FieldKi
   const LForm: FormValues = {};
   for (const [LField, LKind] of Object.entries(AFields)) {
     const LText = text(ARow[LField]);
-    LForm[LField] = LKind === 'date' ? LText.slice(0, 10) : LKind === 'id' ? LText || '0' : LText;
+    LForm[LField] = LKind === 'date' ? LText.slice(0, 10) : LKind === 'id' ? LText || '0' : LKind === 'decimal' ? entryText(LText) : LText;
   }
   return LForm;
 }
 
 const C_INT = /^\d+$/;
-const C_DECIMAL = /^\d+(\.\d+)?$/;
 const C_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/** Virgüllü ondalık (12,5) da kabul edilir. */
-const decimalText = (AValue: string) => AValue.trim().replace(',', '.');
 
 /** Biçimi hatalı alanların adları. */
 export function invalidFields(AForm: FormValues, AFields: Readonly<Record<string, FieldKind>>): string[] {
@@ -137,10 +134,16 @@ export function invalidFields(AForm: FormValues, AFields: Readonly<Record<string
       const LText = (AForm[LField] ?? '').trim();
       if (LText === '') return false;
       if (LKind === 'int' || LKind === 'id') return !C_INT.test(LText);
-      if (LKind === 'decimal') return !C_DECIMAL.test(decimalText(LText));
+      if (LKind === 'decimal') return (parseNumber(LText) ?? -1) < 0;
       return LKind === 'time' && !C_TIME.test(LText);
     })
     .map(([LField]) => LField);
+}
+
+/** Hatalı alanların uyarısı: iki türlü okunabilen sayı varsa nasıl yazılacağı. */
+export function invalidMessage(AForm: FormValues, AInvalid: string[], AFields: Readonly<Record<string, FieldKind>>): string {
+  const LField = AInvalid.find((F) => AFields[F] === 'decimal' && isAmbiguousNumber(AForm[F] ?? ''));
+  return numberError(LField ? AForm[LField] : '', 'Check the marked fields.');
 }
 
 /** Kaydet gövdesi: boş sayı, saat ve tarih NULL gider (sunucu alanı boşaltır); Order boşsa sunucu sıra verir. */
@@ -152,7 +155,7 @@ export function toBody(AForm: FormValues, AFields: Readonly<Record<string, Field
     else if (LKind === 'id') LBody[LField] = Number(LText || 0);
     else if (LText === '') LBody[LField] = null;
     else if (LKind === 'int') LBody[LField] = Number(LText);
-    else if (LKind === 'decimal') LBody[LField] = Number(decimalText(LText));
+    else if (LKind === 'decimal') LBody[LField] = parseNumber(LText);
     else LBody[LField] = LText;
   }
   return LBody;

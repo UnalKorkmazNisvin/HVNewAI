@@ -15,6 +15,9 @@ describe('cascade cells', () => {
     expect(parseCell('integer', ' 12 ')).toEqual({ ok: true, value: 12, shown: '12' });
     expect(parseCell('integer', '-1').ok).toBe(false);
     expect(parseCell('decimal', '1,5')).toEqual({ ok: true, value: 1.5, shown: '1.5' });
+    expect(parseCell('decimal', '1.234,5')).toEqual({ ok: true, value: 1234.5, shown: '1234.5' });
+    expect(parseCell('decimal', '1.500')).toEqual({ ok: false, message: '"1.500" can be read in two ways. Write 1500 or 1.5000.' });
+    expect(parseCell('decimal', '-0.5').ok).toBe(false);
     expect(parseCell('decimal', 'x').ok).toBe(false);
     expect(parseCell('time', '2:30')).toEqual({ ok: true, value: '02:30', shown: '02:30' });
     expect(parseCell('text', 'a').ok).toBe(false);

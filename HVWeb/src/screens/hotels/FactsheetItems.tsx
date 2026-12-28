@@ -4,7 +4,7 @@ import { useCatalog } from '../../catalog/CatalogContext';
 import { Glyph } from '../../components/NavPane';
 import { C_GLYPH_ADD, C_GLYPH_DELETE, C_GLYPH_SAVE } from '../../lib/catalog';
 import { uiText } from '../../lib/uiTexts';
-import { C_ENTITY_ITEMS, C_FEE_TEXTS, C_ITEM_FIELDS, C_RESERVATION_TEXTS, C_SECTIONS, featuresOf, invalidFields, itemSummary, toBody, toForm, type Choice, type FormValues } from './factsheets';
+import { C_ENTITY_ITEMS, C_FEE_TEXTS, C_ITEM_FIELDS, C_RESERVATION_TEXTS, C_SECTIONS, featuresOf, invalidFields, invalidMessage, itemSummary, toBody, toForm, type Choice, type FormValues } from './factsheets';
 import { FormField } from './FormField';
 import { useFactsheetRows, type FactsheetTabProps } from './useFactsheetRows';
 
@@ -56,7 +56,7 @@ export function FactsheetItems({ factsheetId, features, listLanguage, canCreate,
   async function submit() {
     if (!form) return;
     if (form.FeatureID === '0' && form.ItemName.trim() === '') return setError('Select a standard feature or enter the name in the document.');
-    if (invalid.length > 0) return setError('Check the marked fields.');
+    if (invalid.length > 0) return setError(invalidMessage(form, invalid, C_ITEM_FIELDS));
     if (await save(editing, toBody(form, C_ITEM_FIELDS))) {
       if (editing) close();
       else open(null, Number(form.Section));

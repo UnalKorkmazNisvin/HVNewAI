@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { C_HEADER_FIELDS, C_ITEM_FIELDS, C_ROOM_FIELDS, applySeason, featuresOf, fileNameOf, initialRowKeys, invalidFields, isPdf, itemSummary, openProposal, parseChoices, parseFactsheets, proposalGroups, roomsDiffer, shortFileName, similarName, toBody, toForm, toggleRoom } from './factsheets';
+import { C_HEADER_FIELDS, C_ITEM_FIELDS, C_ROOM_FIELDS, applySeason, featuresOf, fileNameOf, initialRowKeys, invalidFields, invalidMessage, isPdf, itemSummary, openProposal, parseChoices, parseFactsheets, proposalGroups, roomsDiffer, shortFileName, similarName, toBody, toForm, toggleRoom } from './factsheets';
 
 const C_SEASONS = [
   { id: 1, name: 'S2027', section: 0, dateFrom: '2027-03-01', dateTo: '2027-10-31' },
@@ -19,6 +19,16 @@ describe('factsheets', () => {
     const LForm = { ...toForm({ Section: 4, FeatureID: 7, Area: 12.5, DateFrom: '2027-04-01T00:00:00' }, C_ITEM_FIELDS), DepthTo: '1,45', AgeFrom: '4' };
     expect(LForm).toMatchObject({ Section: '4', Area: '12.5', DateFrom: '2027-04-01', FeeType: '0', Quantity: '' });
     expect(toBody(LForm, C_ITEM_FIELDS)).toMatchObject({ Section: 4, Area: 12.5, DepthTo: 1.45, AgeFrom: 4, Quantity: null, TimeFrom: null, DateTo: null, Condition: '', Order: null });
+  });
+
+  it('refuses a number that can be read in two ways and keeps a saved one', () => {
+    const LForm = toForm({ Area: 1.125 }, C_ITEM_FIELDS);
+    expect(invalidFields(LForm, C_ITEM_FIELDS)).toEqual([]);
+    expect(toBody(LForm, C_ITEM_FIELDS).Area).toBe(1.125);
+    const LTyped = { ...LForm, Area: '1.500' };
+    expect(invalidFields(LTyped, C_ITEM_FIELDS)).toEqual(['Area']);
+    expect(invalidMessage(LTyped, ['Area'], C_ITEM_FIELDS)).toContain('Write 1500 or 1.5000');
+    expect(invalidMessage({ Quantity: '1.500' }, ['Quantity'], C_ITEM_FIELDS)).toBe('Check the marked fields.');
   });
 
   it('reports badly formatted fields', () => {

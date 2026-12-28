@@ -3,7 +3,7 @@ import type { EntityRow } from '../../api/entities';
 import { Glyph } from '../../components/NavPane';
 import { C_GLYPH_ADD, C_GLYPH_DELETE, C_GLYPH_SAVE } from '../../lib/catalog';
 import { log } from '../../lib/log';
-import { C_ENTITY_ROOMS, C_ROOM_FIELDS, C_VIEW_CHOICES, invalidFields, roomIdsOf, toBody, toForm, toggleRoom, type Choice, type FormValues } from './factsheets';
+import { C_ENTITY_ROOMS, C_ROOM_FIELDS, C_VIEW_CHOICES, invalidFields, invalidMessage, roomIdsOf, toBody, toForm, toggleRoom, type Choice, type FormValues } from './factsheets';
 import { FormField } from './FormField';
 import { useFactsheetRows, type FactsheetTabProps } from './useFactsheetRows';
 
@@ -61,7 +61,7 @@ export function FactsheetRooms({ factsheetId, views, listLanguage, canCreate, ca
   async function submit() {
     if (!form) return;
     if (form.RoomName.trim() === '') return setError('Enter the room name.');
-    if (invalid.length > 0) return setError('Check the marked fields.');
+    if (invalid.length > 0) return setError(invalidMessage(form, invalid, C_ROOM_FIELDS));
     if (await save(editing, toBody(form, C_ROOM_FIELDS))) {
       if (editing) close();
       else open(null);
