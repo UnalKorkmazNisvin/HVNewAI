@@ -12,6 +12,9 @@
                 GetConfirmationsList    iş listesi: reddedilen, süresi geçen ve gönderilmemiş istekler
                 GetBookingConfirmations kartın teyit geçmişi
                 ImportConfirmations     geçişte eskinin gönderim ve teyit durumunu alır
+                ApplyOldSends           eskiden okunan gönderimleri sınıflar (iç; [ImportConfirmations] ve T049)
+   Tetikleyici: TR_SystemParameters_BookingEntryOpen   130'un eski sürümü kuruluyken giriş açılamaz (422): o sürüm
+                istek üretmez, otellere değişiklik ve iptal sessizce bildirilmezdi
 
    Kurallar
      - Otele yalnızca kesin oda bildirilir (eski kural); istek, test ve opsiyon bildirilmez.
@@ -381,7 +384,8 @@ BEGIN
         SET    [Status] = IIF(@IsConfirmed = 1, 2, 3), [SentAt] = ISNULL(C.[SentAt], @Now),
                [SentChannelID] = ISNULL(C.[SentChannelID], 3), [DueAt] = ISNULL(C.[DueAt], D.[DueAt]),
                [AnsweredAt] = @Now, [AnswerChannelID] = 3,
-               [ConfirmationNo] = IIF(@IsConfirmed = 1, @ConfirmationNo, ''), [Reason] = @Reason, [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = @Now
+               [ConfirmationNo] = IIF(@IsConfirmed = 1, @ConfirmationNo, ''), [Reason] = @Reason,
+               [UpdatedBy] = @UserId, [UpdatedTerminal] = @UserTerminal, [UpdatedAt] = @Now
         FROM   [booking].[RoomConfirmations] AS C
                INNER JOIN [booking].[BookingRooms] AS R
                        ON R.[BookingRoomID] = C.[BookingRoomID]
@@ -510,11 +514,71 @@ BEGIN
 END
 GO
 
+/* Eskiden okunan gönderimleri isteğe çevirir ve bugünkü hâlle karşılaştırır. İç yordam: çağıranın transaction'ı içinde.
+   Çağıran şunları oluşturur ve ilkini doldurur (oda ve otel başına en çok bir bugünkü, bir geçmiş gönderim):
+     #OldSends ([BookingRoomID] int, [HotelID] int, [IsLast] bit, [RequestType] tinyint, [Status] tinyint,
+                [SentAt] datetime2(0), [AnsweredAt] datetime2(0))
+       [IsLast] 1: odanın eskideki bugünkü hâli gönderilmiş. 0: önceki bir hâli gönderilmiş, sonra oda değişmiş.
+     #OldSendNotes ([Note] varchar(30), [BookingID] int, [BookingRoomID] int, [HotelID] int, [SentAt] datetime2(0))
+       SentBefore           otel odanın eski hâlini biliyor: kesin odada değişiklik, iptal odada iptal sıraya girer
+       OldHotelNotCancelled oda gönderildikten sonra otel değişmiş; [HotelID] eski oteldir ve iptali ona bildirildiği
+                            görünmüyor. İstek üretilmez, elle denetlenir.
+   Son gönderimi iptal olan geçmiş satır alınmaz: otel odayı bilmiyor sayılır. */
+CREATE OR ALTER PROCEDURE [booking].[ApplyOldSends]
+(
+    @BookingID int = NULL      -- NULL: hepsi
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO #OldSendNotes ([Note], [BookingID], [BookingRoomID], [HotelID], [SentAt])
+    SELECT IIF(S.[HotelID] = R.[HotelID], 'SentBefore', 'OldHotelNotCancelled'), R.[BookingID], R.[BookingRoomID],
+           S.[HotelID], S.[SentAt]
+    FROM   #OldSends AS S
+           INNER JOIN [booking].[BookingRooms] AS R
+                   ON R.[BookingRoomID] = S.[BookingRoomID]
+    WHERE  S.[RequestType] <> 3
+    AND   (S.[HotelID] <> R.[HotelID] OR S.[IsLast] = 0)
+    AND    NOT EXISTS (SELECT 1 FROM #OldSends AS X
+                       WHERE  X.[BookingRoomID] = S.[BookingRoomID]
+                       AND    X.[HotelID] = S.[HotelID]
+                       AND    X.[IsLast] > S.[IsLast]);
+
+    -- Geçmiş gönderimin özeti bilinemez; sıfır yazılır ki bugünkü hâlinden farklı sayılsın.
+    INSERT INTO [booking].[RoomConfirmations] ([BookingID], [BookingRoomID], [HotelID], [RequestType], [Status],
+                                               [Fingerprint], [SendFrom], [SentAt], [SentChannelID], [DueAt],
+                                               [AnsweredAt], [AnswerChannelID], [CreatedTerminal], [UpdatedTerminal])
+    SELECT R.[BookingID], R.[BookingRoomID], R.[HotelID], S.[RequestType], S.[Status],
+           IIF(S.[IsLast] = 1, F.[Fingerprint], CONVERT(binary(32), 0x00)),
+           CONVERT(date, S.[SentAt] AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time'), S.[SentAt], 2, D.[DueAt],
+           IIF(S.[Status] = 1, NULL, IIF(S.[AnsweredAt] >= S.[SentAt], S.[AnsweredAt], S.[SentAt])),
+           IIF(S.[Status] = 1, NULL, 2), 'HVIMPORT', 'HVIMPORT'
+    FROM   #OldSends AS S
+           INNER JOIN [booking].[BookingRooms] AS R
+                   ON  R.[BookingRoomID] = S.[BookingRoomID]
+                   AND R.[HotelID] = S.[HotelID]
+           CROSS APPLY [booking].[ConfirmationDueAt](S.[SentAt], R.[ArrivalDate]) AS D
+           CROSS APPLY [booking].[ConfirmationFingerprint](R.[BookingRoomID]) AS F
+    WHERE  S.[IsLast] = 1
+    OR    (S.[RequestType] <> 3
+           AND NOT EXISTS (SELECT 1 FROM #OldSends AS X
+                           WHERE  X.[BookingRoomID] = S.[BookingRoomID]
+                           AND    X.[HotelID] = S.[HotelID]
+                           AND    X.[IsLast] = 1));
+
+    EXECUTE [booking].[RequestConfirmations] @BookingID = @BookingID, @UserTerminal = 'HVIMPORT';
+END
+GO
+
 /* Eskinin gönderim ve teyit durumu. Geçişte, son [ImportOldBookings]'ten sonra ve giriş açılmadan çalıştırılır; yoksa
    otellere bildikleri rezervasyonlar "yeni" diye gider. Çıkışı geçmemiş odaları alır. Yinelenebilir: önceki aktarımın
-   satırlarını silip yeniden yazar (giriş kapalıyken başka satır oluşmaz). Eski sisteme hiçbir şey yazmaz.
+   satırlarını silip yeniden yazar. Aktarımın yazmadığı ya da sonradan değişmiş tek satır bile varsa 422 ile durur ve
+   hiçbir şey silmez. Eski sisteme hiçbir şey yazmaz.
    Eskide gönderilmiş ama bugünkü hâlini otelin bilmediği (iptali gitmemiş, hiç gönderilmemiş kesin) odalar için sıraya
-   istek koyar. @Apply 0: deneme; aynı işi yapıp geri alır. Sonuç: istek türü ve durum başına oda sayısı. */
+   istek koyar. @Apply 0: deneme; aynı işi yapıp geri alır.
+   Sonuç 1: istek türü ve durum başına oda sayısı. Sonuç 2: tek tek bakılacak odalar ([ApplyOldSends] #OldSendNotes);
+   [QueuedType] sıraya konan istektir, OldHotelNotCancelled satırında yeni otelinkidir. */
 CREATE OR ALTER PROCEDURE [booking].[ImportConfirmations]
 (
     @Apply bit = 0
@@ -527,50 +591,95 @@ BEGIN
     DECLARE @Today date = CONVERT(date, SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time');
     DECLARE @Totals TABLE ([RequestType] tinyint NOT NULL, [Status] tinyint NOT NULL, [IsImported] bit NOT NULL,
                            [Rooms] int NOT NULL);
+    -- Tablo değişkeni ROLLBACK'ten etkilenmez.
+    DECLARE @Notes TABLE ([Note] varchar(30) NOT NULL, [BookingID] int NOT NULL, [BookingRoomID] int NOT NULL,
+                          [HotelID] int NOT NULL, [CurrentHotelID] int NOT NULL, [RoomStatus] tinyint NOT NULL,
+                          [SentAt] datetime2(0) NOT NULL, [QueuedType] tinyint NULL);
 
     IF EXISTS (SELECT 1 FROM [system].[SystemParameters] AS P
                WHERE P.[Code] = 'BookingEntryOpen' AND P.[IntValue] = 1)
         EXECUTE [system].[RaiseError] 422, 0,
             N'Bookings are entered here; the old confirmations cannot be imported anymore.';
 
+    CREATE TABLE #OldSends ([BookingRoomID] int NOT NULL, [HotelID] int NOT NULL, [IsLast] bit NOT NULL,
+                            [RequestType] tinyint NOT NULL, [Status] tinyint NOT NULL, [SentAt] datetime2(0) NOT NULL,
+                            [AnsweredAt] datetime2(0) NULL, PRIMARY KEY ([BookingRoomID], [HotelID], [IsLast]));
+    CREATE TABLE #OldSendNotes ([Note] varchar(30) NOT NULL, [BookingID] int NOT NULL, [BookingRoomID] int NOT NULL,
+                                [HotelID] int NOT NULL, [SentAt] datetime2(0) NOT NULL);
+
     BEGIN TRY
         BEGIN TRANSACTION;
 
+        -- Kilit, denetimle silme arasında satır yazılmasını önler.
+        IF EXISTS (SELECT 1 FROM [booking].[RoomConfirmations] AS C WITH (TABLOCKX, HOLDLOCK)
+                   WHERE C.[CreatedTerminal] <> 'HVIMPORT' OR C.[UpdatedTerminal] <> 'HVIMPORT')
+            EXECUTE [system].[RaiseError] 422, 0,
+                N'There are confirmations that were not written by the import; nothing was deleted.';
+
+        WITH [Versions] AS
+        (
+            SELECT H.[HotelsID], H.[HotelID], CONVERT(bit, 1) AS [IsLast], H.[WebStatus], H.[HotelConfirmed],
+                   H.[HotelSentDate], H.[HotelConfirmedTime], H.[ValidFrom]
+            FROM   [booking].[BookingRooms] AS R
+                   INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+                           ON H.[HotelsID] = R.[BookingRoomID]
+            WHERE  R.[Active] = 1
+            AND    R.[DepartureDate] >= @Today
+            AND    H.[IsActive] = 1
+            AND    H.[HotelSent] = 1
+            UNION ALL
+            SELECT V.[HotelsID], V.[HotelID], 0, V.[WebStatus], V.[HotelConfirmed], V.[HotelSentDate],
+                   V.[HotelConfirmedTime], V.[ValidFrom]
+            FROM   [booking].[BookingRooms] AS R
+                   INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
+                           ON H.[HotelsID] = R.[BookingRoomID]
+                   INNER JOIN [HAPPYBOOKS].[books].[HotelsHistory] AS V
+                           ON V.[HotelsID] = R.[BookingRoomID]
+            WHERE  R.[Active] = 1
+            AND    R.[DepartureDate] >= @Today
+            AND    H.[IsActive] = 1
+            AND    V.[IsActive] = 1
+            AND    V.[HotelSent] = 1
+        ), [Ordered] AS
+        (
+            SELECT V.[HotelsID], V.[HotelID], V.[IsLast], V.[WebStatus], V.[HotelConfirmed], V.[HotelSentDate],
+                   V.[HotelConfirmedTime],
+                   ROW_NUMBER() OVER (PARTITION BY V.[HotelsID], V.[HotelID], V.[IsLast]
+                                      ORDER BY V.[ValidFrom] DESC, V.[HotelSentDate] DESC) AS [No]
+            FROM   [Versions] AS V
+            WHERE  V.[HotelSentDate] >= '20200101'
+            AND    V.[HotelID] IS NOT NULL
+        )
+        INSERT INTO #OldSends ([BookingRoomID], [HotelID], [IsLast], [RequestType], [Status], [SentAt], [AnsweredAt])
+        SELECT O.[HotelsID], O.[HotelID], O.[IsLast], IIF(O.[WebStatus] IN (2, 3), O.[WebStatus], 1),
+               CASE WHEN O.[HotelConfirmed] = 1 THEN 2 WHEN O.[HotelConfirmed] IN (2, 3) THEN 3 ELSE 1 END,
+               O.[HotelSentDate] AT TIME ZONE 'Turkey Standard Time' AT TIME ZONE 'UTC',
+               O.[HotelConfirmedTime] AT TIME ZONE 'Turkey Standard Time' AT TIME ZONE 'UTC'
+        FROM   [Ordered] AS O
+        WHERE  O.[No] = 1;
+
         DELETE FROM [booking].[RoomConfirmations];
 
-        INSERT INTO [booking].[RoomConfirmations] ([BookingID], [BookingRoomID], [HotelID], [RequestType], [Status],
-                                                   [Fingerprint], [SendFrom], [SentAt], [SentChannelID], [DueAt],
-                                                   [AnsweredAt], [AnswerChannelID], [CreatedTerminal],
-                                                   [UpdatedTerminal])
-        SELECT R.[BookingID], R.[BookingRoomID], R.[HotelID], IIF(H.[WebStatus] IN (2, 3), H.[WebStatus], 1),
-               S.[Status], F.[Fingerprint], CONVERT(date, H.[HotelSentDate]), T.[SentAt], 2, D.[DueAt],
-               IIF(S.[Status] = 1, NULL, IIF(T.[AnsweredAt] >= T.[SentAt], T.[AnsweredAt], T.[SentAt])),
-               IIF(S.[Status] = 1, NULL, 2), 'HVIMPORT', 'HVIMPORT'
-        FROM   [booking].[BookingRooms] AS R
-               INNER JOIN [HAPPYBOOKS].[books].[Hotels] AS H
-                       ON  H.[HotelsID] = R.[BookingRoomID]
-                       AND H.[HotelID] = R.[HotelID]
-                       AND H.[IsActive] = 1
-               CROSS APPLY (SELECT CASE WHEN H.[HotelConfirmed] = 1 THEN 2 WHEN H.[HotelConfirmed] IN (2, 3) THEN 3
-                                        ELSE 1 END AS [Status]) AS S
-               CROSS APPLY (SELECT CONVERT(datetime2(0), H.[HotelSentDate] AT TIME ZONE 'Turkey Standard Time'
-                                           AT TIME ZONE 'UTC') AS [SentAt],
-                                   CONVERT(datetime2(0), H.[HotelConfirmedTime] AT TIME ZONE 'Turkey Standard Time'
-                                           AT TIME ZONE 'UTC') AS [AnsweredAt]) AS T
-               CROSS APPLY [booking].[ConfirmationDueAt](T.[SentAt], R.[ArrivalDate]) AS D
-               CROSS APPLY [booking].[ConfirmationFingerprint](R.[BookingRoomID]) AS F
-        WHERE  R.[Active] = 1
-        AND    R.[DepartureDate] >= @Today
-        AND    H.[HotelSent] = 1
-        AND    H.[HotelSentDate] >= '20200101';
-
-        EXECUTE [booking].[RequestConfirmations] @UserTerminal = 'HVIMPORT';
+        EXECUTE [booking].[ApplyOldSends];
 
         INSERT INTO @Totals ([RequestType], [Status], [IsImported], [Rooms])
         SELECT C.[RequestType], C.[Status], IIF(C.[SentAt] IS NULL, 0, 1), COUNT(*)
         FROM   [booking].[RoomConfirmations] AS C
         WHERE  C.[IsCurrent] = 1
         GROUP BY C.[RequestType], C.[Status], IIF(C.[SentAt] IS NULL, 0, 1);
+
+        INSERT INTO @Notes ([Note], [BookingID], [BookingRoomID], [HotelID], [CurrentHotelID], [RoomStatus], [SentAt],
+                            [QueuedType])
+        SELECT N.[Note], N.[BookingID], N.[BookingRoomID], N.[HotelID], R.[HotelID], R.[Status], N.[SentAt],
+               C.[RequestType]
+        FROM   #OldSendNotes AS N
+               INNER JOIN [booking].[BookingRooms] AS R
+                       ON R.[BookingRoomID] = N.[BookingRoomID]
+               LEFT JOIN [booking].[RoomConfirmations] AS C
+                      ON  C.[BookingRoomID] = R.[BookingRoomID]
+                      AND C.[HotelID] = R.[HotelID]
+                      AND C.[IsCurrent] = 1
+                      AND C.[Status] = 0;
 
         IF @Apply = 1
             COMMIT TRANSACTION;
@@ -580,11 +689,43 @@ BEGIN
         SELECT T.[RequestType], T.[Status], T.[IsImported], T.[Rooms], @Apply AS [IsApplied]
         FROM   @Totals AS T
         ORDER BY T.[RequestType], T.[Status];
+
+        SELECT N.[Note], N.[BookingID], N.[BookingRoomID], N.[RoomStatus], N.[HotelID], H.[HotelCode],
+               N.[CurrentHotelID], X.[HotelCode] AS [CurrentHotelCode], N.[SentAt], N.[QueuedType]
+        FROM   @Notes AS N
+               LEFT JOIN [common].[Hotels] AS H
+                      ON H.[HotelID] = N.[HotelID]
+               LEFT JOIN [common].[Hotels] AS X
+                      ON X.[HotelID] = N.[CurrentHotelID]
+        ORDER BY N.[Note], N.[BookingID], N.[BookingRoomID];
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-        EXECUTE [system].[ErrorLoger];
+        IF ERROR_NUMBER() NOT BETWEEN 50400 AND 50499
+            EXECUTE [system].[ErrorLoger];
         THROW;
     END CATCH
+END
+GO
+
+/* Giriş, isteği üretmeyen eski bir 130 kuruluyken açılamaz. Yalnızca 'BookingEntryOpen' 1 yapılırken bakar. */
+CREATE OR ALTER TRIGGER [system].[TR_SystemParameters_BookingEntryOpen]
+ON [system].[SystemParameters]
+AFTER INSERT, UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM inserted AS I WHERE I.[Code] = 'BookingEntryOpen' AND I.[IntValue] = 1)
+        RETURN;
+
+    IF (SELECT COUNT(DISTINCT D.[referencing_id])
+        FROM   sys.sql_expression_dependencies AS D
+        WHERE  D.[referencing_id] IN (OBJECT_ID(N'[booking].[SaveBooking]'), OBJECT_ID(N'[booking].[CancelBooking]'),
+                                      OBJECT_ID(N'[booking].[ReopenBooking]'))
+        AND    D.[referenced_schema_name] = N'booking'
+        AND    D.[referenced_entity_name] = N'RequestConfirmations') <> 3
+        EXECUTE [system].[RaiseError] 422, 0,
+            N'The booking entry cannot be opened: run script 130 again, it does not write the hotel requests.';
 END
 GO

@@ -9,6 +9,7 @@
      - Motor  : SaveBooking, CancelBooking ve ReopenBooking isteği üretir; voucher değişince teyit düşmez
      - Cevap  : teyit, ret, düzeltme; eski sürüm ve eski istek 409; ret nedeni zorunlu; yetki
      - Süre   : 24 saat, yakın girişte 4 saat; satış tarihi ilerideyse bekler
+     - Aktarım: eskinin geçmişteki gönderimi, oteli değişen oda, yabancı satır varken durma (eski tablolara dokunmaz)
      - Liste  : reddedilen, süresi geçen, gönderilmemiş; giriş kapalıyken boş
    ============================================================================ */
 SET NOCOUNT ON;
@@ -373,6 +374,82 @@ EXECUTE #Try N'Import: not when the entry is open', N'50422', N'EXECUTE [booking
 ROLLBACK TRANSACTION;
 GO
 
+BEGIN TRANSACTION;
+EXECUTE #Setup;
+UPDATE [system].[SystemParameters] SET [IntValue] = 0 WHERE [Code] = 'BookingEntryOpen';
+EXECUTE #Try N'Import: stops when there are rows it did not write', N'50422',
+        N'EXECUTE [booking].[RequestConfirmations] {b}, {s}, ''T049''~EXECUTE [booking].[ImportConfirmations]';
+ROLLBACK TRANSACTION;
+GO
+BEGIN TRANSACTION;
+EXECUTE #Setup;
+UPDATE [system].[SystemParameters] SET [IntValue] = 0 WHERE [Code] = 'BookingEntryOpen';
+EXECUTE #Try N'Import: stops when an imported row has changed', N'50422',
+        N'EXECUTE [booking].[RequestConfirmations] {b}, {s}, ''HVIMPORT''~UPDATE [booking].[RoomConfirmations]
+          SET [UpdatedTerminal] = ''T049'' WHERE [ConfirmationID] = {ca}~EXECUTE [booking].[ImportConfirmations]';
+ROLLBACK TRANSACTION;
+GO
+
+/* ---------- 3) Eski gönderimlerin sınıflanması. Gönderimler uydurmadır, eski tablolar okunmaz ve yazılmaz. ----------
+   [Sends]: oda harfi, otel (= odanın, x başka), hâli (L bugünkü, P geçmiş), tür, durum. */
+DECLARE @Cases TABLE ([No] int IDENTITY(1, 1), [Test] nvarchar(200), [Sends] nvarchar(200), [CancelA] bit,
+                      [State] nvarchar(200), [Notes] nvarchar(200));
+DECLARE @No int = 1, @Test nvarchar(200), @Sends nvarchar(200), @CancelA bit, @State nvarchar(200),
+        @Notes nvarchar(200), @X nvarchar(400), @B int;
+
+INSERT INTO @Cases ([Test], [Sends], [CancelA], [State], [Notes])
+VALUES (N'never sent', N'', 0, N'A10* B10*', N''),
+       (N'sent and confirmed', N'A=L12 B=L11', 0, N'A12* B11*', N''),
+       (N'sent before, still confirmed: a change', N'A=P11 B=L12', 0, N'A14 A20* B12*', N'A:SentBefore'),
+       (N'confirmed before, still confirmed: a change', N'A=P12 B=L12', 0, N'A12 A20* B12*', N'A:SentBefore'),
+       (N'sent before, cancelled now: a cancellation', N'A=P11 B=L12', 1, N'A14 A30* B12*', N'A:SentBefore'),
+       (N'sent now, cancelled now: a cancellation', N'A=L12 B=L12', 1, N'A12 A30* B12*', N''),
+       (N'the cancellation was sent', N'A=L31 B=L12', 1, N'A31* B12*', N''),
+       (N'the cancellation was sent before', N'A=P31 B=L12', 1, N'B12*', N''),
+       (N'the cancellation was sent before, open again: new', N'A=P31 B=L12', 0, N'A10* B12*', N''),
+       (N'sent before and now: only now counts', N'A=P11 A=L22 B=L12', 0, N'A22* B12*', N''),
+       (N'another hotel knows the room: only a warning', N'AxP11 A=L11 B=L12', 0, N'A11* B12*',
+        N'A:OldHotelNotCancelled'),
+       (N'another hotel, the new one was not told', N'AxP12 B=L12', 0, N'A10* B12*', N'A:OldHotelNotCancelled'),
+       (N'another hotel knows the cancellation', N'AxP31 A=L11 B=L12', 0, N'A11* B12*', N'');
+
+CREATE TABLE #OldSends ([BookingRoomID] int NOT NULL, [HotelID] int NOT NULL, [IsLast] bit NOT NULL,
+                        [RequestType] tinyint NOT NULL, [Status] tinyint NOT NULL, [SentAt] datetime2(0) NOT NULL,
+                        [AnsweredAt] datetime2(0) NULL, PRIMARY KEY ([BookingRoomID], [HotelID], [IsLast]));
+CREATE TABLE #OldSendNotes ([Note] varchar(30) NOT NULL, [BookingID] int NOT NULL, [BookingRoomID] int NOT NULL,
+                            [HotelID] int NOT NULL, [SentAt] datetime2(0) NOT NULL);
+
+WHILE @No <= (SELECT MAX([No]) FROM @Cases)   -- deneme sayısı kadar
+BEGIN
+    SELECT @Test = CONCAT(N'Import: ', [Test]), @Sends = [Sends], @CancelA = [CancelA], @State = [State],
+           @Notes = [Notes]
+    FROM   @Cases WHERE [No] = @No;
+    BEGIN TRANSACTION;
+    EXECUTE #Setup;
+    SET @B = (SELECT [BookingID] FROM #Ctx);
+    UPDATE R SET [Status] = 3 FROM [booking].[BookingRooms] AS R INNER JOIN #Ctx AS C ON C.[RoomA] = R.[BookingRoomID]
+    WHERE  @CancelA = 1;
+    INSERT INTO #OldSends ([BookingRoomID], [HotelID], [IsLast], [RequestType], [Status], [SentAt], [AnsweredAt])
+    SELECT IIF(S.[value] LIKE N'A%', C.[RoomA], C.[RoomB]),
+           IIF(SUBSTRING(S.[value], 2, 1) = N'x', C.[OtherHotelID], C.[HotelID]),
+           IIF(SUBSTRING(S.[value], 3, 1) = N'L', 1, 0), SUBSTRING(S.[value], 4, 1), SUBSTRING(S.[value], 5, 1),
+           '20260601 10:00', NULL
+    FROM   #Ctx AS C CROSS JOIN STRING_SPLIT(@Sends, N' ') AS S
+    WHERE  S.[value] <> N'';
+    EXECUTE [booking].[ApplyOldSends] @BookingID = @B;
+    SET @X = NULL;
+    EXECUTE #State @X OUTPUT;
+    EXECUTE #Check @Test, @State, @X;
+    SELECT @X = ISNULL(STRING_AGG(CONCAT(IIF(N.[BookingRoomID] = C.[RoomA], N'A:', N'B:'), N.[Note]), N' ')
+                       WITHIN GROUP (ORDER BY N.[BookingRoomID]), N'')
+    FROM   #OldSendNotes AS N CROSS JOIN #Ctx AS C;
+    SET @Test = CONCAT(@Test, N'; list');
+    EXECUTE #Check @Test, @Notes, @X;
+    ROLLBACK TRANSACTION;   -- #OldSends ve #OldSendNotes da boşalır
+    SET @No += 1;
+END;
+GO
+
 DECLARE @Results TABLE ([TestNo] int, [Test] nvarchar(200), [Expected] nvarchar(400), [Actual] nvarchar(400));
 DECLARE @Count int = CONVERT(int, SESSION_CONTEXT(N'T049'));
 DECLARE @Failed int;
@@ -388,7 +465,7 @@ FROM   @Results
 ORDER BY [TestNo];
 
 SET @Failed = (SELECT COUNT(*) FROM @Results WHERE [Expected] <> [Actual]);
-IF @Failed > 0 OR @Count <> 73
+IF @Failed > 0 OR @Count <> 101
     RAISERROR(N'T049: %d of %d tests failed.', 16, 1, @Failed, @Count);
 ELSE
     PRINT CONCAT(N'T049: all ', @Count, N' tests passed.');
