@@ -846,7 +846,8 @@ begin
   ShowConfirmNote;
 end;
 
-// Düğmelerin yanında teyitlerin neden okunamadığı, okunduysa seçili satırın notu yazar; sığmazsa ipucunda okunur.
+// Düğmelerin yanında teyitlerin neden okunamadığı, okunduysa seçili satırın notu yazar; üç satıra
+// sığmazsa ipucunda okunur.
 procedure TfrmBooking.ShowConfirmNote;
 var
   LError: string;

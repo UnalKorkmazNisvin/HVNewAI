@@ -74,7 +74,7 @@ object frmBookingConfirmations: TfrmBookingConfirmations
     Left = 0
     Top = 41
     Width = 1160
-    Height = 545
+    Height = 491
     Align = alClient
     BorderStyle = bsNone
     ColCount = 12
@@ -89,34 +89,35 @@ object frmBookingConfirmations: TfrmBookingConfirmations
   end
   object pnlFooter: TPanel
     Left = 0
-    Top = 586
+    Top = 532
     Width = 1160
-    Height = 54
+    Height = 108
     Align = alBottom
     BevelOuter = bvNone
     ShowCaption = False
     TabOrder = 3
     object lblCount: TLabel
       Left = 12
-      Top = 18
+      Top = 72
       Width = 150
       Height = 17
       AutoSize = False
     end
     object lblInfo: TLabel
-      Left = 170
-      Top = 18
-      Width = 660
-      Height = 17
+      Left = 12
+      Top = 6
+      Width = 1136
+      Height = 51
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
       ShowAccelChar = False
       ShowHint = True
+      WordWrap = True
     end
     object btnPrevious: TButton
       Left = 842
-      Top = 13
+      Top = 67
       Width = 34
       Height = 27
       Anchors = [akTop, akRight]
@@ -128,7 +129,7 @@ object frmBookingConfirmations: TfrmBookingConfirmations
     end
     object btnNext: TButton
       Left = 880
-      Top = 13
+      Top = 67
       Width = 34
       Height = 27
       Anchors = [akTop, akRight]
@@ -141,7 +142,7 @@ object frmBookingConfirmations: TfrmBookingConfirmations
     object btnRefresh: TButton
       Tag = 10241
       Left = 924
-      Top = 13
+      Top = 67
       Width = 108
       Height = 27
       Anchors = [akTop, akRight]
@@ -152,7 +153,7 @@ object frmBookingConfirmations: TfrmBookingConfirmations
     object btnClose: TButton
       Tag = 10186
       Left = 1040
-      Top = 13
+      Top = 67
       Width = 108
       Height = 27
       Anchors = [akTop, akRight]

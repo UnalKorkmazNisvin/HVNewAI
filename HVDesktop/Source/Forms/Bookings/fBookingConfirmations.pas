@@ -21,7 +21,7 @@ type
   /// Otel teyidinin iş listesi (Reservations ekranından açılır, yetkisi form 10292; Sql\134 GetConfirmationsList):
   /// otelin reddettiği, cevabı geciken ve bildirilmemiş istekler, girişi en yakın olan önce. Satır başına bir oda;
   /// misafir bilgisi yoktur. Satırlar ilk kolondan (ya da boşluk tuşuyla) işaretlenir; başlıktan hepsini işaretlemek
-  /// günü gelmemiş istekleri almaz. Seçili satırın notu (otelin nedeni ya da mailin neden gitmediği) altta da yazar.
+  /// günü gelmemiş istekleri almaz. Seçili satırın notu (otelin nedeni ya da mailin durumu) altta yazar.
   /// "Mark as Sent" işaretli ve bildirilmemiş isteklerin, "Hotel Answer" seçili satırındır (fBookingConfirm). "Mail
   /// Again", maili gönderilemeyen ya da sonucu bilinmeyen işaretli istekleri yeniden sıraya koyar (Sql\135); maili
   /// sunucu gönderir. Çift tıklamak (Enter) kartı açar. Rezervasyon girişi eski sistemdeyken liste boştur.
@@ -209,7 +209,7 @@ begin
     'Reservations are still entered in the old system. This screen is view only.');
 end;
 
-// Altta seçili satırın notu, yoksa ve giriş kapalıysa bunun nedeni yazar; sığmazsa ipucunda okunur.
+// Altta seçili satırın notu, yoksa ve giriş kapalıysa bunun nedeni yazar; üç satıra sığmazsa ipucunda okunur.
 procedure TfrmBookingConfirmations.ShowNote;
 var
   LIndex: Integer;

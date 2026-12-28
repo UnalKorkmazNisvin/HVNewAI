@@ -258,21 +258,22 @@ object frmBooking: TfrmBooking
             Left = 0
             Top = 0
             Width = 1112
-            Height = 41
+            Height = 65
             Align = alTop
             BevelOuter = bvNone
             ShowCaption = False
             TabOrder = 0
             object lblConfirm: TLabel
               Left = 374
-              Top = 12
+              Top = 7
               Width = 726
-              Height = 17
+              Height = 51
               Anchors = [akLeft, akTop, akRight]
               AutoSize = False
               EllipsisPosition = epEndEllipsis
               ShowAccelChar = False
               ShowHint = True
+              WordWrap = True
             end
             object btnConfirmSent: TButton
               Left = 12
@@ -295,9 +296,9 @@ object frmBooking: TfrmBooking
           end
           object grdConfirmations: TDrawGrid
             Left = 0
-            Top = 41
+            Top = 65
             Width = 1112
-            Height = 334
+            Height = 310
             Align = alClient
             BorderStyle = bsNone
             ColCount = 10

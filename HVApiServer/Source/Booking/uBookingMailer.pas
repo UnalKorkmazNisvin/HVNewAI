@@ -2,6 +2,9 @@
 
 interface
 
+uses
+  System.SysUtils;
+
 type
   /// Sıradaki otel maili ([booking].[TakeConfirmationMail])
   TBookingMail = record
@@ -55,6 +58,11 @@ type
     /// Hazır gövdeyi aynı kurallarla gönderir (portalın parola maili, uPortalMail). AKey yalnızca hata metninden silinir.
     class function SendBody(const ABody: string; const AKey: string; const AProbe: TMailProbe;
       const AGate: TMailGate; const APost: TMailPost): TMailOutcome; static;
+    /// Sonucu veritabanına yazar; olmazsa (ör. deadlock) AWait'ten sonra yeniden dener, sonuncunun hatası dışarı çıkar.
+    /// AWrite ve AWait denemenin sırasını alır (0'dan). Sonraki denemelerde AIsWritten True ise önceki deneme
+    /// yazmıştır.
+    class procedure WriteResult(const AWrite: TProc<Integer>; const AWait: TProc<Integer>;
+      const AIsWritten: TPredicate<Exception>); static;
     /// Gerçek bağlantı denemesi: sağlayıcının kök adresini okur; anahtar ve mail göndermez.
     class procedure Probe; static;
     /// Gerçek gönderim (HTTPS)
@@ -69,10 +77,12 @@ const
 
   C_MAIL_CANCELLED = 3;
 
+  /// WriteResult en çok bu kadar dener.
+  C_WRITE_TRIES = 3;
+
 implementation
 
 uses
-  System.SysUtils,
   System.Classes,
   System.JSON,
   System.Net.HttpClient,
@@ -82,7 +92,7 @@ const
   C_PROBE_URL          = 'https://api.smtp2go.com/';
   C_URL                = 'https://api.smtp2go.com/v3/email/send';
   C_CONTENT_TYPE       = 'application/json';
-  // Gövdenin gönderim süresi RTL'nin varsayılanıdır: THTTPClient.SendTimeout isteğe geçmez.
+  // C_ANSWER_TIMEOUT_MS gövdenin gönderimi için de geçerlidir: THTTPClient.SendTimeout isteğe geçmez.
   C_CONNECT_TIMEOUT_MS = 5000;
   C_ANSWER_TIMEOUT_MS  = 15000;
   C_HTTP_OK            = 200;
@@ -262,6 +272,35 @@ begin
   // Hata metni ekranda görünür; sağlayıcı anahtarı geri yazarsa oraya çıkmaz.
   if Trim(AKey) <> '' then
     Result.ErrorText := Result.ErrorText.Replace(Trim(AKey), '***');
+end;
+
+class procedure TBookingMailer.WriteResult(const AWrite: TProc<Integer>; const AWait: TProc<Integer>;
+  const AIsWritten: TPredicate<Exception>);
+var
+  LIsDone: Boolean;
+  LTry: Integer;
+begin
+  LIsDone := False;
+  LTry    := 0;
+  while not LIsDone do
+  begin
+    try
+      AWrite(LTry);
+      LIsDone := True;
+    except
+      on E: Exception do
+      begin
+        LIsDone := (LTry > 0) and AIsWritten(E);
+        if not LIsDone and (LTry >= C_WRITE_TRIES - 1) then
+          raise;
+      end;
+    end;
+    if not LIsDone then
+    begin
+      AWait(LTry);
+      Inc(LTry);
+    end;
+  end;
 end;
 
 class procedure TBookingMailer.Probe;

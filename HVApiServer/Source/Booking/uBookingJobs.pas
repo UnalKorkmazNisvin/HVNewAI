@@ -49,9 +49,12 @@ type
     procedure SendNextMail;
     function TakeMail(AConnection: TFDConnection; out AMail: TBookingMail): Boolean;
     function DeliverMail(AConnection: TFDConnection; const AMail: TBookingMail): TMailOutcome;
-    /// Gönderimden hemen önce: servis duruyorsa ya da mail bu arada kapatıldıysa gönderilmez, istekler sıraya döner.
+    /// Gönderimden hemen önce: servis duruyorsa, mail bu arada kapatıldıysa ya da veritabanı okunamıyorsa gönderilmez;
+    /// istekler sıraya döner.
     function CanDeliver(AConnection: TFDConnection; const AMail: TBookingMail): Boolean;
+    /// Sonuç yazılamazsa mail "bilinmiyor" kalırdı: birkaç kez, her seferinde yeni bağlantıyla denenir.
     procedure FinishMail(AConnection: TFDConnection; const AMail: TBookingMail; const AOutcome: TMailOutcome);
+    procedure WriteOutcome(AConnection: TFDConnection; const AMail: TBookingMail; const AOutcome: TMailOutcome);
     /// Sıradaki tura kadar bekleme; sırada mail varsa kısadır.
     function WaitTime: Cardinal;
     procedure StartAudit;
@@ -90,6 +93,8 @@ const
   // Sağlayıcıya ulaşılamıyorsa ara her seferinde uzar: 5, 10, ... 30 dakika.
   C_MAIL_DOWN_MS  = 5 * 60 * 1000;
   C_MAX_DOWNS     = 6;
+  // Mailin sonucu yazılamazsa denemeler arasında beklenen süre: 2, 4 saniye
+  C_WRITE_WAIT_MS = 2000;
   // Denetimin farkları tabloda tutulmaz; ilk C_MAX_LOGGED fark log'a yazılır.
   C_MAX_LOGGED    = 20;
   C_MAX_FAILURES  = 3;
@@ -363,18 +368,29 @@ begin
   Result := False;
   if Terminated then
     Exit;
-  LProc := TApiStoredProc.New(AConnection, C_SCHEMA, C_PROC_MAIL_ASK);
   try
-    TApiStoredProc.Param(LProc, 'MailID').Value := AMail.MailID;
-    LProc.Open;
-    Result := LProc.FieldByName('CanSend').AsInteger = 1;
-  finally
-    LProc.Free;
+    LProc := TApiStoredProc.New(AConnection, C_SCHEMA, C_PROC_MAIL_ASK);
+    try
+      TApiStoredProc.Param(LProc, 'MailID').Value := AMail.MailID;
+      LProc.Open;
+      Result := LProc.FieldByName('CanSend').AsInteger = 1;
+    finally
+      LProc.Free;
+    end;
+    if FSchedule.IsRecovered(C_PROC_MAIL_ASK) then
+      TApiLog.Info(Format('Booking jobs: %s works again.', [C_PROC_MAIL_ASK]));
+  except
+    // Dışarı çıksaydı hiç gönderilmemiş mail "bilinmiyor" olurdu.
+    on E: Exception do
+    begin
+      if not Terminated and FSchedule.IsNewError(C_PROC_MAIL_ASK, E.Message) then
+        TApiLog.Error(Format('Booking jobs: %s failed, the mail is not sent now: %s', [C_PROC_MAIL_ASK, E.Message]));
+    end;
   end;
 end;
 
 /// Hata metni alıcı adresi içerebilir; log'a değil [booking].[ConfirmationMails]'e yazılır.
-procedure TBookingJobs.FinishMail(AConnection: TFDConnection; const AMail: TBookingMail;
+procedure TBookingJobs.WriteOutcome(AConnection: TFDConnection; const AMail: TBookingMail;
   const AOutcome: TMailOutcome);
 var
   LProc: TFDStoredProc;
@@ -389,6 +405,39 @@ begin
   finally
     LProc.Free;
   end;
+end;
+
+procedure TBookingJobs.FinishMail(AConnection: TFDConnection; const AMail: TBookingMail;
+  const AOutcome: TMailOutcome);
+begin
+  TBookingMailer.WriteResult(
+    procedure(ATry: Integer)
+    var
+      LConnection: TFDConnection;
+    begin
+      if ATry = 0 then
+        WriteOutcome(AConnection, AMail, AOutcome)
+      else
+      begin
+        // İlk bağlantı kopmuş ya da servis dururken iptal edilmiş olabilir. Komut süresi kısa olan bağlantı kullanılır.
+        LConnection := TApiDatabase.NewConnection;
+        try
+          WriteOutcome(LConnection, AMail, AOutcome);
+        finally
+          LConnection.Free;
+        end;
+      end;
+    end,
+    procedure(ATry: Integer)
+    begin
+      // Servis duruyorsa beklenmez.
+      FStopEvent.WaitFor(Cardinal(C_WRITE_WAIT_MS * (ATry + 1)));
+    end,
+    function(AError: Exception): Boolean
+    begin
+      // 409: mail kapanmış; önceki deneme yazmış, yalnızca cevabı gelmemiştir.
+      Result := (AError is EFDDBEngineException) and (EFDDBEngineException(AError).ErrorCode = C_SQL_CONFLICT);
+    end);
   case AOutcome.Status of
     C_MAIL_NOT_TRIED:
       TApiLog.Info(Format('Booking mail: mail %d to hotel %d was taken back before it was sent.',

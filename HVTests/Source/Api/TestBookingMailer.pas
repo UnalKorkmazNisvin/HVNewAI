@@ -41,6 +41,13 @@ type
     procedure Send_HidesKeyInErrorText;
     [Test]
     procedure SendBody_PostsTheGivenBody;
+    [Test]
+    [TestCase('first try', '0,False,1,False')]
+    [TestCase('second try', '1,False,2,False')]
+    [TestCase('third try', '2,False,3,False')]
+    [TestCase('never', '9,False,3,True')]
+    [TestCase('answer was lost', '9,True,2,False')]
+    procedure WriteResult_TriesAgain(AFailures: Integer; AIsWritten: Boolean; ATries: Integer; AIsRaised: Boolean);
   end;
 
 implementation
@@ -247,6 +254,41 @@ begin
     end);
   Assert.AreEqual('{"to":["a@test.invalid"]}', LPosted);
   Assert.AreEqual(C_MAIL_SENT, LOutcome.Status);
+end;
+
+procedure TBookingMailerTests.WriteResult_TriesAgain(AFailures: Integer; AIsWritten: Boolean; ATries: Integer;
+  AIsRaised: Boolean);
+var
+  LIsRaised: Boolean;
+  LTries: Integer;
+  LWaits: Integer;
+begin
+  LIsRaised := False;
+  LTries    := 0;
+  LWaits    := 0;
+  try
+    TBookingMailer.WriteResult(
+      procedure(ATry: Integer)
+      begin
+        Inc(LTries);
+        if ATry < AFailures then
+          raise EInvalidOpException.Create('deadlock');
+      end,
+      procedure(ATry: Integer)
+      begin
+        Inc(LWaits);
+      end,
+      function(AError: Exception): Boolean
+      begin
+        Result := AIsWritten;
+      end);
+  except
+    on EInvalidOpException do
+      LIsRaised := True;
+  end;
+  Assert.AreEqual(ATries, LTries);
+  Assert.AreEqual(ATries - 1, LWaits);
+  Assert.AreEqual(AIsRaised, LIsRaised);
 end;
 
 initialization

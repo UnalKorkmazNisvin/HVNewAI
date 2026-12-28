@@ -203,7 +203,8 @@ begin
       'It is not known if the mail reached the hotel. Ask the hotel, then mark it as sent or mail again.')
   else if AMailState = C_MAIL_PARTIAL then
     Result := TLocalizer.Text('Bookings.MailPartial',
-      'The hotel was mailed, but an address on the hotel card was refused. Correct the card.')
+      'The hotel was mailed, but an address on the hotel card was refused. Correct the card. This mail is not ' +
+      'sent again: tell the corrected address yourself.')
   else
     Result := '';
   if (CanMailAgain(AMailState) or (AMailState = C_MAIL_PARTIAL)) and (AError <> '') then
