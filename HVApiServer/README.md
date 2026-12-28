@@ -1,4 +1,4 @@
-# HVApiServer
+﻿# HVApiServer
 
 HappyVerse'in yeni REST API sunucusu (TMS XData, Delphi 12). İki çalıştırılabilir dosyadan oluşur:
 
@@ -103,7 +103,14 @@ Taban adres varsayılan olarak `http://sunucu:2301/hv/api/`.
 
 **Parola kuralları (personel ve otel):** en az `minPasswordLength` karakter; ad, e-posta, sık kullanılan sözcükler ve ardışık diziler çıkarıldıktan sonra kalan kısım zayıfsa kabul edilmez (`uApiPasswordPolicy`). Aynı parola 15 dakikada 10 kez ya da tek IP'den 30 kez başarısız denenirse 429 (`uApiLoginThrottle`; servis yeniden başlayınca sıfırlanır).
 
-**Parolasını değiştirmesi gereken kullanıcı:** web ve mobil token'ı yalnızca parola değiştirme ve çıkış yollarında geçer (403 `PasswordChangeRequired`). HVDesktop'ın girişte parola değiştirme adımı olmadığı için `ClientType` 1 token'ı kısıtlanmaz.
+**Parolasını değiştirmesi gereken kullanıcı:** web ve mobil token'ı yalnızca parola değiştirme ve çıkış yollarında geçer (403 `PasswordChangeRequired`). HVDesktop bu kullanıcıya girişte parola değiştirme penceresini açar. Masaüstü token'ının (`ClientType` 1) sunucuda da kısıtlanması `requireDesktopPasswordChange` ayarına bağlıdır (varsayılan `false`), çünkü pencereyi tanımayan eski HVDesktop'ta kısıtlı kullanıcı giriş yapar ama hiçbir ekranı açamaz. Geçiş sırası:
+
+1. Servis ve `HVApiManager` ayar `false` iken kurulur. Eski HVDesktop aynen çalışır, parolası yenilenen personel kilitlenmez.
+2. Yeni HVDesktop bütün bilgisayarlara dağıtılır. Bayrağı dolu personel ilk girişte parolasını değiştirir.
+3. Log'da `signed in on the desktop with a password that has to be changed` satırı kimin hangi gün bayrakla girdiğini gösterir. Yeni sürümde de ilk girişte bir kez yazılır; aynı kullanıcı için yineleniyorsa o kişi eski sürümdedir ya da pencereden çıkmıştır.
+4. Eski sürüm kalmayınca `settings.json` içinde `requireDesktopPasswordChange` = `true` yapılır ve servis yeniden başlatılır. Eski sürümde kalan biri kilitlenirse HVWeb'den girip parolasını değiştirir ya da ayar `false`'a alınır.
+
+`ClientType` istemcinin beyanıdır: ayar `false` iken zorlamayı yalnızca HVDesktop yapar, doğrudan API çağıran bir istemci 1 yazarak kısıtı aşabilir. HVMobile'da parola değiştirme ekranı yoktur; kullanıcı önce masaüstünde ya da HVWeb'de değiştirir.
 
 ## Rezervasyon görevleri
 
@@ -122,7 +129,7 @@ Servis açıkken arka planda çalışır (`uBookingJobs`). Rezervasyon girişi k
 
   Sağlayıcının almadığı mail 5, 15, 60, sonra 240 dakikada bir yeniden denenir. Sonucu okunamayan mail kendiliğinden yinelenmez; teyit listesinde görünür. Hata metni `[booking].[ConfirmationMails]` tablosundadır; log'da yalnızca mail ve otel numarası vardır.
 
-  Geçiş sırası: önce `Sql\134`'ün son hâli ve `Sql\135`, sonra `[booking].[ImportConfirmations]` `@Apply = 1`, en son giriş açılır. 134 import'tan sonra çalıştırılırsa özet formülü değiştiği için bildirilmiş odalar "değişti" görünür; import yinelenir. `HVApiManager` servisle birlikte kurulmalıdır: eski yönetim uygulaması ayarı kaydederse tanımadığı `mailApiKey`, `mailSender`, `portalProxies` ve `portalUrl` silinir.
+  Geçiş sırası: önce `Sql\134`'ün son hâli ve `Sql\135`, sonra `[booking].[ImportConfirmations]` `@Apply = 1`, en son giriş açılır. 134 import'tan sonra çalıştırılırsa özet formülü değiştiği için bildirilmiş odalar "değişti" görünür; import yinelenir. `HVApiManager` servisle birlikte kurulmalıdır: eski yönetim uygulaması ayarı kaydederse tanımadığı `mailApiKey`, `mailSender`, `portalProxies`, `portalUrl` ve `requireDesktopPasswordChange` silinir.
 
 ## Güvenlik tasarımı
 

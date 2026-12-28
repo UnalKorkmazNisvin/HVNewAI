@@ -1,4 +1,4 @@
-# HVDesktop
+﻿# HVDesktop
 
 HappyVerse masaüstü istemcisi (Delphi 12, VCL). Şimdilik iki form içerir: oturum açma ve ana form.
 `HVApiServer` üzerindeki kimlik doğrulama uçlarını kullanır.
@@ -24,6 +24,10 @@ WinUI 3 temel alındı: Windows 11 VCL stili, Segoe UI Variable yazı tipi (Wind
   Üretimde sunucu adresi `https://` olmalıdır.
 - "Oturumu açık tut" işaretlenirse refresh token Windows DPAPI ile geçerli kullanıcıya özel şifrelenip
   `%AppData%\HappyVerse\Desktop\session.dat` dosyasına yazılır; sonraki açılışta giriş formu atlanır.
+- Sunucu parolanın değiştirilmesini istiyorsa (`MustChangePassword`) girişten hemen sonra parola değiştirme penceresi
+  (`fChangePassword`) açılır; saklanan oturum sürdürülürken de aynısı olur. Parola değişmeden ana form açılmaz, `Sign out`
+  giriş formuna döner. Değişince yeni parolayla kendiliğinden yeniden oturum açılır. Sunucu tarafı ve geçiş sırası:
+  `HVApiServer\README.md`, "Parolasını değiştirmesi gereken kullanıcı".
 - Access token süresi dolmak üzereyken ya da sunucu 401 döndüğünde istemci oturumu kendisi yeniler.
 - İstekler arka planda yapılır; arayüz donmaz.
 - Log: `%AppData%\HappyVerse\Desktop\Logs`. Parola ve token loglanmaz.

@@ -149,6 +149,7 @@ uses
   fFormEdit in 'Source\Forms\System\fFormEdit.pas' {frmFormEdit},
   fPermissions in 'Source\Forms\fPermissions.pas' {frmPermissions},
   fModuleMain in 'Source\Forms\fModuleMain.pas' {frmModuleMain},
+  fChangePassword in 'Source\Forms\fChangePassword.pas' {frmChangePassword},
   fLogin in 'Source\Forms\fLogin.pas' {frmLogin},
   fMain in 'Source\Forms\fMain.pas' {frmMain},
   Vcl.Themes,
@@ -173,7 +174,7 @@ begin
   TAppContext.Initialize;
   try
     // "Oturumu açık tut" seçildiyse saklanan oturum sürdürülür; yoksa giriş formu açılır.
-    if TAppContext.Client.ResumeSession or TfrmLogin.Execute(TAppContext.Client) then
+    if TfrmLogin.Open(TAppContext.Client) then
     begin
       Application.CreateForm(TfrmMain, frmMain);
   Application.Run;

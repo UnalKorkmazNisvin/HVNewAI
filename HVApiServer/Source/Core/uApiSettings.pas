@@ -56,6 +56,7 @@ type
     FMailSender: string;
     FPortalProxies: string;
     FPortalUrl: string;
+    FRequireDesktopPasswordChange: Boolean;
     FRequestLog: Boolean;
     FSlowRequestMs: Integer;
     FLogRetentionDays: Integer;
@@ -156,12 +157,17 @@ type
     /// Otel maillerinin gönderen adresi; SMTP2GO'da doğrulanmış olmalıdır. settings.json: "mailSender".
     property MailSender: string read FMailSender write FMailSender;
     /// Portalı internete açan vekil sunucuların IP adresleri (virgül ya da noktalı virgülle). Buradan gelen istek
-    /// dışarıdan sayılır: yalnızca auth/... ve hotel/... yolları ve yalnızca otel girişi geçer, X-Forwarded-For'a yalnızca
-    /// burada güvenilir. Personelin kullandığı bir vekil buraya yazılmaz. settings.json: "portalProxies".
+    /// dışarıdan sayılır: yalnızca auth/... ve hotel/... yolları ve yalnızca otel girişi geçer; X-Forwarded-For'a
+    /// yalnızca burada güvenilir. Personelin kullandığı bir vekil buraya yazılmaz. settings.json: "portalProxies".
     property PortalProxies: string read FPortalProxies write FPortalProxies;
     /// Portalın dışarıdan adresi (https); parola bağlantısı maili buna göre yazılır. Boşsa mail çıkmaz.
     /// settings.json: "portalUrl".
     property PortalUrl: string read FPortalUrl write FPortalUrl;
+    /// True: parolasını değiştirmesi gereken kullanıcının masaüstü token'ı da yalnızca parola değiştirme ve çıkış
+    /// yollarında geçer. Girişte parola değiştirme penceresi olmayan eski HVDesktop'lar kalmayınca açılır; önce
+    /// açılırsa o kullanıcı eski sürümde hiçbir ekranı açamaz. settings.json: "requireDesktopPasswordChange".
+    property RequireDesktopPasswordChange: Boolean read FRequireDesktopPasswordChange
+      write FRequireDesktopPasswordChange;
     /// True: her istek için bir log satırı (yöntem, yol, durum, süre, kullanıcı, IP, istek kimliği; uApiRequestLog).
     /// settings.json: "requestLog".
     property RequestLog: Boolean read FRequestLog write FRequestLog;
@@ -248,6 +254,7 @@ begin
   FAiRequestsPerMinute     := C_AI_REQUESTS_PER_MINUTE;
   FAiServerFallback        := True;
   FMailSender              := C_MAIL_SENDER;
+  FRequireDesktopPasswordChange := False;
   FRequestLog              := True;
   FSlowRequestMs           := C_SLOW_REQUEST_MS;
   FLogRetentionDays        := C_LOG_RETENTION_DAYS;
@@ -300,6 +307,8 @@ begin
   FMailSender              := AJson.GetValue<string>('mailSender', FMailSender);
   FPortalProxies           := AJson.GetValue<string>('portalProxies', FPortalProxies);
   FPortalUrl               := AJson.GetValue<string>('portalUrl', FPortalUrl);
+  FRequireDesktopPasswordChange := AJson.GetValue<Boolean>('requireDesktopPasswordChange',
+    FRequireDesktopPasswordChange);
   FRequestLog              := AJson.GetValue<Boolean>('requestLog', FRequestLog);
   FSlowRequestMs           := AJson.GetValue<Integer>('slowRequestMs', FSlowRequestMs);
   FLogRetentionDays        := AJson.GetValue<Integer>('logRetentionDays', FLogRetentionDays);
@@ -353,6 +362,7 @@ begin
   Result.AddPair('mailSender', FMailSender);
   Result.AddPair('portalProxies', FPortalProxies);
   Result.AddPair('portalUrl', FPortalUrl);
+  Result.AddPair('requireDesktopPasswordChange', TJSONBool.Create(FRequireDesktopPasswordChange));
   Result.AddPair('requestLog', TJSONBool.Create(FRequestLog));
   Result.AddPair('slowRequestMs', TJSONNumber.Create(FSlowRequestMs));
   Result.AddPair('logRetentionDays', TJSONNumber.Create(FLogRetentionDays));

@@ -215,8 +215,9 @@ begin
   LClaims.UserType        := AUser.UserType;
   LClaims.LevelID         := AUser.LevelID;
   LClaims.UserGroup       := AUserGroup;
-  // HVDesktop'ın girişte parola değiştirme adımı yoktur; token'ı kısıtlanırsa çalışamaz hâle gelir.
-  LClaims.MustChange      := AUser.MustChange and (ASession.ClientType <> C_CLIENT_DESKTOP);
+  // Eski HVDesktop'ın girişte parola değiştirme adımı yoktur; ayar kapalıyken masaüstü token'ı kısıtlanmaz.
+  LClaims.MustChange      := AUser.MustChange and ((ASession.ClientType <> C_CLIENT_DESKTOP)
+    or LSettings.RequireDesktopPasswordChange);
   LClaims.SessionId       := LToken.FamilyID;
   LClaims.LifetimeSeconds := LSettings.AccessTokenMinutes * 60;
 
@@ -266,6 +267,10 @@ begin
         LRepository.SaveCredential(LUser.UsersID, TApiRuntime.Hasher.Hash(ARequest.Password),
           C_SCHEME_PASSWORD, LUser.MustChange);
       RecordAttempt(LRepository, ARequest, LUser, C_ATTEMPT_SUCCESS);
+      if LUser.MustChange and (ARequest.ClientType = C_CLIENT_DESKTOP)
+        and not TApiRuntime.Settings.RequireDesktopPasswordChange then
+        TApiLog.Warn(Format('User %d signed in on the desktop with a password that has to be changed',
+          [LUser.UsersID]));
       Result := IssueTokens(LRepository, LUser, LGroup, NewSession(ARequest));
     finally
       LRepository.Free;

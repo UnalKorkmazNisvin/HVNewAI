@@ -48,8 +48,10 @@ type
     procedure ShowError(const AMessage: string);
     function ValidateInput: Boolean;
   public
-    /// Formu modal açar; oturum açıldıysa True döner.
-    class function Execute(AClient: THVApiClient): Boolean; static;
+    /// Formu modal açar; oturum açıldıysa True döner. ANotice açılışta uyarı satırında gösterilir.
+    class function Execute(AClient: THVApiClient; const ANotice: string = ''): Boolean; static;
+    /// Program açılışı: saklanan oturumu sürdürür, olmazsa giriş formunu açar.
+    class function Open(AClient: THVApiClient): Boolean; static;
   end;
 
 implementation
@@ -64,19 +66,32 @@ uses
   uAppContext,
   uAppTheme,
   uAppVersion,
-  uClientSettings;
+  uClientSettings,
+  fChangePassword;
 
-class function TfrmLogin.Execute(AClient: THVApiClient): Boolean;
+class function TfrmLogin.Execute(AClient: THVApiClient; const ANotice: string): Boolean;
 var
   LForm: TfrmLogin;
 begin
   LForm := TfrmLogin.Create(nil);
   try
     LForm.FClient := AClient;
+    if ANotice <> '' then
+      LForm.ShowError(ANotice);
     Result := LForm.ShowModal = mrOk;
   finally
     LForm.Free;
   end;
+end;
+
+class function TfrmLogin.Open(AClient: THVApiClient): Boolean;
+var
+  LNotice: string;
+begin
+  LNotice := '';
+  Result  := AClient.ResumeSession and TfrmChangePassword.Ensure(AClient, LNotice);
+  if not Result then
+    Result := Execute(AClient, LNotice);
 end;
 
 procedure TfrmLogin.FormCreate(Sender: TObject);
@@ -254,6 +269,7 @@ end;
 
 procedure TfrmLogin.LoginFinished(const AError: string);
 var
+  LNotice: string;
   LSettings: TClientSettings;
 begin
   SetBusy(False);
@@ -269,7 +285,15 @@ begin
   LSettings.LastUserName := FClient.Session.LoginName;
   LSettings.Remember     := chkRemember.Checked;
   LSettings.Save;
-  ModalResult := mrOk;
+  // Parolasını değiştirmesi gereken kullanıcı değiştirmeden ana forma geçemez.
+  if TfrmChangePassword.Ensure(FClient, LNotice) then
+    ModalResult := mrOk
+  else
+  begin
+    if LNotice <> '' then
+      ShowError(LNotice);
+    edtPassword.SetFocus;
+  end;
 end;
 
 end.
