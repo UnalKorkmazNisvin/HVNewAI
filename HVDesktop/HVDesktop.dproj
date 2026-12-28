@@ -398,6 +398,9 @@
         <DCCReference Include="Source\Forms\Bookings\fBookingConfirm.pas">
             <Form>frmBookingConfirm</Form>
         </DCCReference>
+        <DCCReference Include="Source\Forms\Bookings\fBookingConfirmations.pas">
+            <Form>frmBookingConfirmations</Form>
+        </DCCReference>
         <DCCReference Include="Source\Forms\Bookings\fBookingAction.pas">
             <Form>frmBookingAction</Form>
         </DCCReference>

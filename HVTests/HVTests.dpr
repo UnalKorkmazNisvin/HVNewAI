@@ -81,6 +81,7 @@ uses
   uBookingUi in '..\HVDesktop\Source\Forms\Bookings\uBookingUi.pas',
   uBookingConfirmations in '..\HVDesktop\Source\Forms\Bookings\uBookingConfirmations.pas',
   fBookingConfirm in '..\HVDesktop\Source\Forms\Bookings\fBookingConfirm.pas' {frmBookingConfirm},
+  fBookingConfirmations in '..\HVDesktop\Source\Forms\Bookings\fBookingConfirmations.pas' {frmBookingConfirmations},
   fBookingAction in '..\HVDesktop\Source\Forms\Bookings\fBookingAction.pas' {frmBookingAction},
   fBookingEdit in '..\HVDesktop\Source\Forms\Bookings\fBookingEdit.pas' {frmBookingEdit},
   fBooking in '..\HVDesktop\Source\Forms\Bookings\fBooking.pas' {frmBooking},

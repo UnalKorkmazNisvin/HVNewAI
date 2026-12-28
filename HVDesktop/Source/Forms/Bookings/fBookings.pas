@@ -29,12 +29,14 @@ type
   ///   - Reservation Monitor önümüzdeki bir haftanın girişleriyle açılır; satırlar ilk kolondan (ya da boşluk
   ///     tuşuyla) işaretlenir, başlığa tıklamak hepsini seçer. İşlem seçilen odalara uygulanır (fBookingAction).
   ///     Kesinleştirme rezervasyonun bütün odalarınadır. İşleme uymayan satır (ör. kilitlenecek iptal oda) atlanır.
+  /// Hotel Confirmation, otel teyitlerinin iş listesini açar (fBookingConfirmations).
   /// Kayıt girişi geçişe kadar eski sistemdedir ('BookingEntryOpen'): o zamana kadar bütün işlemler kapalıdır.
   /// Tag = FormID.
   TfrmBookings = class(TForm)
     pnlHeader: TPanel;
     lblTitle: TLabel;
     lblInfo: TLabel;
+    btnConfirmations: TButton;
     btnNew: TButton;
     btnOpen: TButton;
     btnRefresh: TButton;
@@ -53,6 +55,7 @@ type
     btnNext: TButton;
     tmrSearch: TTimer;
     procedure btnActionClick(Sender: TObject);
+    procedure btnConfirmationsClick(Sender: TObject);
     procedure btnNewClick(Sender: TObject);
     procedure btnNextClick(Sender: TObject);
     procedure btnOpenClick(Sender: TObject);
@@ -141,6 +144,7 @@ uses
   System.Types,
   fBooking,
   fBookingAction,
+  fBookingConfirmations,
   fBookingEdit,
   uApiClient,
   uAppContext,
@@ -312,6 +316,7 @@ begin
   btnLock.Caption          := TfrmBookingAction.TitleOf(baLock);
   btnUnlock.Caption        := TfrmBookingAction.TitleOf(baUnlock);
   pnlActions.Visible       := FIsMonitor and TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaUpdate);
+  btnConfirmations.Visible := TUserGrants.Can(C_FORM_BOOKINGS, gaRead);
   btnNew.Visible           := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaCreate);
   btnOpen.Visible          := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaRead);
   BuildFilter;
@@ -680,6 +685,7 @@ end;
 procedure TfrmBookings.UpdateButtons;
 begin
   btnRefresh.Enabled  := not Busy;
+  btnConfirmations.Enabled := not Busy and (Length(FChoices.Items) > 0);
   btnNew.Enabled      := not Busy and FChoices.IsEntryOpen;
   btnOpen.Enabled     := not Busy and (Length(FRows) > 0);
   btnPrevious.Enabled := not Busy and (FPage > C_FIRST_PAGE);
@@ -823,6 +829,15 @@ begin
   LKind := TBookingActionKind(TButton(Sender).Tag);
   if not Busy and TfrmBookingAction.Execute(LKind, Targets(LKind), FChoices) then
     LoadList;
+end;
+
+// Listeden açılan kartta rezervasyon da değişebilir.
+procedure TfrmBookings.btnConfirmationsClick(Sender: TObject);
+begin
+  if Busy then
+    Exit;
+  TfrmBookingConfirmations.Execute(FChoices);
+  LoadList;
 end;
 
 // Kaydedilen rezervasyonun kartı açılır; uyarıları ve fiyatı orada görülür.

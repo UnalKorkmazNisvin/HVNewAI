@@ -45,6 +45,8 @@ type
     [TestCase('Smallest', '700,460')]
     procedure Card_LeavesRoomForRooms(AWidth: Integer; AHeight: Integer);
     [Test]
+    procedure Confirmations_Opens;
+    [Test]
     procedure Edit_Opens;
   end;
 
@@ -54,6 +56,7 @@ uses
   Winapi.Windows,
   System.UITypes,
   fBooking,
+  fBookingConfirmations,
   fBookingEdit,
   uAppContext,
   uBookingTexts,
@@ -172,6 +175,13 @@ procedure TBookingFormsTests.Card_LeavesRoomForRooms(AWidth: Integer; AHeight: I
 begin
   OpenCard(AWidth, AHeight);
   Assert.IsTrue(FBodyScrolls, 'The card does not scroll');
+end;
+
+procedure TBookingFormsTests.Confirmations_Opens;
+begin
+  TfrmBookingConfirmations.Execute(Default(TBookingChoices));
+  Assert.AreEqual('', Trim(FErrors.Text));
+  Assert.AreEqual('TfrmBookingConfirmations', FSeen);
 end;
 
 procedure TBookingFormsTests.Edit_Opens;

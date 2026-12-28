@@ -18,6 +18,9 @@ const
   C_CONFIRM_BY_HAND   = 3;
 
 type
+  /// İş listesinin süzgeci (Sql\134 GetConfirmationsList @WorkType); bwToDo ilk üç türün hepsidir.
+  TBookingWork = (bwToDo, bwRejected, bwOverdue, bwNotSent, bwWaiting, bwLater);
+
   /// Kartın otel teyidi satırları (v1/entities/bookingroomconfirmations/list) ve teyit uçlarının gövdeleri. Odanın
   /// oteldeki yalnızca son isteği (IsCurrent) değiştirilebilir; eskiler geçmiştir.
   TBookingConfirmations = class
@@ -25,6 +28,11 @@ type
     class function RequestText(ARequestType: Integer): string; static;
     class function StatusText(AStatus: Integer): string; static;
     class function ChannelText(AChannelID: Integer): string; static;
+    /// Türün sunucudaki adı; bwToDo boştur.
+    class function WorkName(AWork: TBookingWork): string; static;
+    class function WorkText(AWork: TBookingWork): string; overload; static;
+    /// Sunucunun adından; bilinmeyen ad olduğu gibi kalır.
+    class function WorkText(const AName: string): string; overload; static;
     /// Gönderilme zamanı ve yolu; sırada bekleyip günü gelmemişse hangi günden sonra gönderileceği.
     class function SentText(ARow: TJSONObject; const AToday: string): string; static;
     class function IsCurrent(ARow: TJSONObject): Boolean; static;
@@ -56,6 +64,7 @@ const
   C_CAP_REJECTED     = 14869;   // Rejected
   C_CAP_MAIL         = 10660;   // E-Mail
   C_CAP_MANUAL       = 10018;   // Manual
+  C_CAP_WAITING      = 14866;   // Waiting
   C_REQUEST_NEW      = 1;
   C_REQUEST_CHANGE   = 2;
   C_REQUEST_CANCEL   = 3;
@@ -97,6 +106,44 @@ begin
     C_CONFIRM_BY_HAND:   Result := TLocalizer.Caption(C_CAP_MANUAL, 'Manual');
   else
     Result := '';
+  end;
+end;
+
+class function TBookingConfirmations.WorkName(AWork: TBookingWork): string;
+begin
+  case AWork of
+    bwRejected: Result := 'Rejected';
+    bwOverdue:  Result := 'Overdue';
+    bwNotSent:  Result := 'NotSent';
+    bwWaiting:  Result := 'Waiting';
+    bwLater:    Result := 'Later';
+  else
+    Result := '';
+  end;
+end;
+
+class function TBookingConfirmations.WorkText(AWork: TBookingWork): string;
+begin
+  case AWork of
+    bwRejected: Result := TLocalizer.Caption(C_CAP_REJECTED, 'Rejected');
+    bwOverdue:  Result := TLocalizer.Text('Bookings.Overdue', 'Overdue');
+    bwNotSent:  Result := TLocalizer.Caption(C_CAP_NOT_SENT, 'Not sent');
+    bwWaiting:  Result := TLocalizer.Caption(C_CAP_WAITING, 'Waiting');
+    bwLater:    Result := TLocalizer.Text('Bookings.SendLater', 'To Send Later');
+  else
+    Result := TLocalizer.Text('Bookings.ToDo', 'To Do');
+  end;
+end;
+
+class function TBookingConfirmations.WorkText(const AName: string): string;
+var
+  LWork: TBookingWork;
+begin
+  Result := AName;
+  for LWork := bwRejected to High(TBookingWork) do
+  begin
+    if WorkName(LWork) = AName then
+      Result := WorkText(LWork);
   end;
 end;
 

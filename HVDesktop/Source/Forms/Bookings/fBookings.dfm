@@ -39,12 +39,23 @@ object frmBookings: TfrmBookings
     object lblInfo: TLabel
       Left = 336
       Top = 20
-      Width = 544
+      Width = 374
       Height = 17
       Alignment = taRightJustify
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       EllipsisPosition = epEndEllipsis
+    end
+    object btnConfirmations: TButton
+      Tag = 10160
+      Left = 720
+      Top = 14
+      Width = 160
+      Height = 27
+      Anchors = [akTop, akRight]
+      Caption = 'Hotel Confirmation'
+      TabOrder = 3
+      OnClick = btnConfirmationsClick
     end
     object btnNew: TButton
       Tag = 10179

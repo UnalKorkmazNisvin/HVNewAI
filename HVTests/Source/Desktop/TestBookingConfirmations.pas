@@ -33,6 +33,8 @@ type
     procedure SentBody_HasIDsAndChannel;
     [Test]
     procedure AnswerBody_KeepsRowVersion;
+    [Test]
+    procedure WorkText_IsReadFromServerName;
   end;
 
 implementation
@@ -108,6 +110,17 @@ begin
   finally
     LBody.Free;
   end;
+end;
+
+procedure TBookingConfirmationsTests.WorkText_IsReadFromServerName;
+var
+  LWork: TBookingWork;
+begin
+  Assert.AreEqual('', TBookingConfirmations.WorkName(bwToDo));
+  for LWork := bwRejected to High(TBookingWork) do
+    Assert.AreEqual(TBookingConfirmations.WorkText(LWork),
+      TBookingConfirmations.WorkText(TBookingConfirmations.WorkName(LWork)));
+  Assert.AreEqual('Other', TBookingConfirmations.WorkText('Other'));
 end;
 
 initialization

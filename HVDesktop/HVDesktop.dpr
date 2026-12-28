@@ -102,6 +102,7 @@ uses
   fBooking in 'Source\Forms\Bookings\fBooking.pas' {frmBooking},
   uBookingConfirmations in 'Source\Forms\Bookings\uBookingConfirmations.pas',
   fBookingConfirm in 'Source\Forms\Bookings\fBookingConfirm.pas' {frmBookingConfirm},
+  fBookingConfirmations in 'Source\Forms\Bookings\fBookingConfirmations.pas' {frmBookingConfirmations},
   fBookingAction in 'Source\Forms\Bookings\fBookingAction.pas' {frmBookingAction},
   uBookingTexts in 'Source\Forms\Bookings\uBookingTexts.pas',
   uBookingDocument in 'Source\Forms\Bookings\uBookingDocument.pas',
