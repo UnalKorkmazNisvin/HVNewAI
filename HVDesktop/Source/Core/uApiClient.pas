@@ -127,6 +127,9 @@ type
     function SaveBooking(ABookingID: Integer; const ADocument: string): string;
     /// İptal, geri açma, no-show ve kilit: POST bookings/{Id}/{AAction}.
     function BookingAction(ABookingID: Integer; const AAction: string; const ABody: string): string;
+    /// Otel teyidi (Sql\134); ikisi de yalnızca kaydeder, otele bir şey göndermez. Gövdeler: uBookingConfirmations.
+    function MarkBookingConfirmationsSent(const ABody: string): string;
+    function AnswerBookingConfirmation(AConfirmationID: Integer; const ABody: string): string;
     /// Form listesini (başlık, ipucu, ikon; ham JSON) döndürür. Bkz. TLocalizer.LoadFormSet.
     function GetForms(const ALanguage: string): string;
     procedure UpdateCaption(const ABodyJson: string);
@@ -726,6 +729,16 @@ end;
 function THVApiClient.BookingAction(ABookingID: Integer; const AAction: string; const ABody: string): string;
 begin
   Result := SendAuthorized(C_METHOD_POST, Format('bookings/%d/%s', [ABookingID, AAction]), ABody);
+end;
+
+function THVApiClient.MarkBookingConfirmationsSent(const ABody: string): string;
+begin
+  Result := SendAuthorized(C_METHOD_POST, 'bookings/confirmations/sent', ABody);
+end;
+
+function THVApiClient.AnswerBookingConfirmation(AConfirmationID: Integer; const ABody: string): string;
+begin
+  Result := SendAuthorized(C_METHOD_POST, Format('bookings/confirmations/%d/answer', [AConfirmationID]), ABody);
 end;
 
 function THVApiClient.EntitySave(const AEntity: string; AId: Integer; const ADataJson: string): Integer;

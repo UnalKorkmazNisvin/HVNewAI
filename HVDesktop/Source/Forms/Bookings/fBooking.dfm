@@ -251,6 +251,62 @@ object frmBooking: TfrmBooking
             TabOrder = 0
           end
         end
+        object tabConfirmations: TTabSheet
+          Tag = 10160
+          Caption = 'Hotel Confirmation'
+          object pnlConfirm: TPanel
+            Left = 0
+            Top = 0
+            Width = 1112
+            Height = 41
+            Align = alTop
+            BevelOuter = bvNone
+            ShowCaption = False
+            TabOrder = 0
+            object lblConfirm: TLabel
+              Left = 374
+              Top = 12
+              Width = 726
+              Height = 17
+              Anchors = [akLeft, akTop, akRight]
+              AutoSize = False
+              EllipsisPosition = epEndEllipsis
+              ShowHint = True
+            end
+            object btnConfirmSent: TButton
+              Left = 12
+              Top = 7
+              Width = 190
+              Height = 27
+              Caption = 'Mark as Sent'
+              TabOrder = 0
+              OnClick = btnConfirmSentClick
+            end
+            object btnConfirmAnswer: TButton
+              Left = 208
+              Top = 7
+              Width = 160
+              Height = 27
+              Caption = 'Hotel Answer'
+              TabOrder = 1
+              OnClick = btnConfirmAnswerClick
+            end
+          end
+          object grdConfirmations: TDrawGrid
+            Left = 0
+            Top = 41
+            Width = 1112
+            Height = 334
+            Align = alClient
+            BorderStyle = bsNone
+            ColCount = 10
+            DefaultDrawing = False
+            DefaultRowHeight = 26
+            FixedCols = 0
+            Options = [goFixedHorzLine, goHorzLine, goRowSelect, goThumbTracking]
+            TabOrder = 1
+          end
+        end
         object tabHistory: TTabSheet
           Tag = 19073
           Caption = 'History'

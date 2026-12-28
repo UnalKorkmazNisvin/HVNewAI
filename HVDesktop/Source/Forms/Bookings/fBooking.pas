@@ -5,6 +5,7 @@ interface
 uses
   System.Classes,
   System.JSON,
+  System.UITypes,
   Vcl.ComCtrls,
   Vcl.Controls,
   Vcl.ExtCtrls,
@@ -19,7 +20,10 @@ uses
 
 type
   /// Rezervasyon kartı (form 10294; Sql\131 GetBooking, GetBookingChangesList). Üstte rezervasyonun bilgileri, altta
-  /// Rooms, Guests, Flights ve History sekmeleri. Odanın geceleri, tutarları, aksiyonları ve cezaları seçili odanındır.
+  /// Rooms, Guests, Flights, Hotel Confirmation ve History sekmeleri. Odanın geceleri, tutarları, aksiyonları ve
+  /// cezaları seçili odanındır.
+  /// Hotel Confirmation (Sql\134): otelden istenen teyitler ve cevapları; soluk satırlar geçmiştir. Buradan otele bir
+  /// şey gönderilmez, yalnızca kaydedilir (fBookingConfirm). Teyitler okunamazsa kartın geri kalanı yine açılır.
   /// Kartta pasaport, telefon ve doğum tarihi yoktur.
   /// İşlemler (fBookingAction) seçili odaya, "All Rooms" işaretliyse rezervasyonun bütün odalarına uygulanır;
   /// kesinleştirme her zaman bütün odalarındır, no-show her zaman tek odanındır. İşlemden sonra kart yeniden okunur.
@@ -50,6 +54,12 @@ type
     grdGuests: TDrawGrid;
     tabFlights: TTabSheet;
     grdFlights: TDrawGrid;
+    tabConfirmations: TTabSheet;
+    pnlConfirm: TPanel;
+    lblConfirm: TLabel;
+    btnConfirmSent: TButton;
+    btnConfirmAnswer: TButton;
+    grdConfirmations: TDrawGrid;
     tabHistory: TTabSheet;
     grdHistory: TDrawGrid;
     pnlFooter: TPanel;
@@ -59,6 +69,8 @@ type
     btnRefresh: TButton;
     btnClose: TButton;
     procedure btnActionClick(Sender: TObject);
+    procedure btnConfirmAnswerClick(Sender: TObject);
+    procedure btnConfirmSentClick(Sender: TObject);
     procedure btnCopyClick(Sender: TObject);
     procedure btnEditClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
@@ -74,6 +86,9 @@ type
     FCard: TJSONObject;
     FChanged: Boolean;
     FChoices: TBookingChoices;
+    FConfirmGrid: TRecordGrid;
+    /// Teyit listesinin yanıtı: "items" ya da okunamadıysa "error"; okunmadan önce nil.
+    FConfirmations: TJSONObject;
     FExtrasGrid: TRecordGrid;
     FFlightsGrid: TRecordGrid;
     FGeneralGrid: TRecordGrid;
@@ -84,6 +99,11 @@ type
     FState: TStatePanel;
     procedure AddExtra(var ARows: TArray<TRecordRow>; const ACells: TArray<string>);
     procedure BuildGrids;
+    procedure ConfirmColor(AID: Integer; ACol: Integer; var ABack: TColor; var AText: TColor);
+    procedure ConfirmSelected(Sender: TObject);
+    function ConfirmRoom(ARequest: TJSONObject): string;
+    function ConfirmTitle(ARequest: TJSONObject): string;
+    function CurrentRequest: TJSONObject;
     function CurrentRoom: TJSONObject;
     function FitsAction(ARoom: TJSONObject; AKind: TBookingActionKind): Boolean;
     procedure LoadCard;
@@ -91,6 +111,7 @@ type
     procedure RetryCard(Sender: TObject);
     procedure RoomSelected(Sender: TObject);
     procedure Setup(ABookingID: Integer; const AChoices: TBookingChoices);
+    procedure ShowConfirmations;
     procedure ShowExtras;
     procedure ShowFlights;
     procedure ShowGeneral;
@@ -103,6 +124,7 @@ type
     function Target(AKind: TBookingActionKind): TArray<TBookingTarget>;
     function TotalText(AType: Integer): string;
     procedure UpdateButtons;
+    function WaitingRequests: TArray<Integer>;
   public
     destructor Destroy; override;
     /// Kart modal açılır; rezervasyon değiştiyse True döner.
@@ -117,10 +139,12 @@ uses
   System.Generics.Collections,
   System.SysUtils,
   fBookingAction,
+  fBookingConfirm,
   fBookingEdit,
   uApiClient,
   uAppContext,
   uAppTheme,
+  uBookingConfirmations,
   uBookingUi,
   uJsonHelper,
   uLocalizer,
@@ -136,6 +160,9 @@ const
   C_GUEST_CHILD        = 2;
   C_PART_CARD          = 'card';
   C_PART_CHANGES       = 'changes';
+  C_PART_CONFIRMATIONS = 'confirmations';
+  C_PART_ITEMS         = 'items';
+  C_PART_ERROR         = 'error';
   C_FIELD_ROOMS        = 'rooms';
   C_FIELD_ROOM_ID      = 'bookingRoomID';
   C_FIELD_STATUS       = 'status';
@@ -154,6 +181,7 @@ const
   C_CAP_ADULT          = 12275;   // Adult
   C_CAP_AGE            = 12111;   // Age
   C_CAP_AMOUNT         = 12105;   // Amount
+  C_CAP_ANSWER         = 12528;   // Answer
   C_CAP_ARRIVAL        = 10153;   // Arrival
   C_CAP_ARRIVAL_DATE   = 10147;   // Arrival Date
   C_CAP_BOARD          = 10672;   // Board
@@ -164,6 +192,7 @@ const
   C_CAP_CONTRACT       = 11898;   // Contract #
   C_CAP_COUNTRY        = 10536;   // Country
   C_CAP_DATE           = 10741;   // Date
+  C_CAP_DEADLINE       = 11411;   // Deadline
   C_CAP_DEPARTURE      = 10154;   // Departure
   C_CAP_DEPARTURE_DATE = 10148;   // Departure Date
   C_CAP_DIRECT         = 12713;   // Direct Payment
@@ -191,6 +220,7 @@ const
   C_CAP_ROOM           = 10691;   // Room
   C_CAP_SALES_DATE     = 11081;   // Sales Date
   C_CAP_SELLING        = 12387;   // Selling
+  C_CAP_SENT           = 14896;   // Sent
   C_CAP_SERVICE        = 10684;   // Service Type
   C_CAP_SPECIAL        = 11107;   // Special
   C_CAP_STATUS         = 10306;   // Status
@@ -218,6 +248,27 @@ begin
     Result := Result + ' - ' + TJsonHelper.Str(ARow, ATo);
 end;
 
+// Teyitler kartın kendisi değildir: okunamazlarsa (ör. sunucu daha eski) nedeni sekmede yazar, kart yine açılır.
+function ConfirmationsJson(AClient: THVApiClient; const AFilterJson: string): string;
+var
+  LError: TJSONObject;
+begin
+  try
+    Result := AClient.EntityList(C_ENTITY_BOOKING_CONFIRMATIONS, AFilterJson);
+  except
+    on E: Exception do
+    begin
+      LError := TJSONObject.Create;
+      try
+        LError.AddPair(C_PART_ERROR, E.Message);
+        Result := LError.ToJSON;
+      finally
+        LError.Free;
+      end;
+    end;
+  end;
+end;
+
 { TfrmBooking }
 
 class function TfrmBooking.Execute(ABookingID: Integer; const AChoices: TBookingChoices): Boolean;
@@ -237,6 +288,7 @@ end;
 destructor TfrmBooking.Destroy;
 begin
   OnResize := nil;
+  FConfirmations.Free;
   FCard.Free;
   inherited;
 end;
@@ -253,6 +305,7 @@ begin
   TNavPane.ColorPanel(pnlBody, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlActions, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlRoom, C_NAV_COLOR_CONTENT);
+  TNavPane.ColorPanel(pnlConfirm, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlFooter, C_NAV_COLOR_CONTENT);
   Color                    := C_NAV_COLOR_CONTENT;
   Caption                  := Format('%s %d', [TLocalizer.Caption(C_CAP_RESERVATION, 'Reservation'), ABookingID]);
@@ -272,8 +325,13 @@ begin
   btnRecalculate.Caption   := TfrmBookingAction.TitleOf(baRecalculate);
   btnLock.Caption          := TfrmBookingAction.TitleOf(baLock);
   btnUnlock.Caption        := TfrmBookingAction.TitleOf(baUnlock);
+  btnConfirmSent.Caption   := TfrmBookingConfirm.SentCaption;
+  btnConfirmAnswer.Caption := TfrmBookingConfirm.AnswerCaption;
+  lblConfirm.Font.Color    := C_NAV_COLOR_SUBTLE;
   pnlActions.Visible       := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaUpdate);
   btnEdit.Visible          := pnlActions.Visible;
+  btnConfirmSent.Visible   := pnlActions.Visible;
+  btnConfirmAnswer.Visible := pnlActions.Visible;
   btnCopy.Visible          := TUserGrants.Can(C_FORM_BOOKING_ENTRY, gaCreate);
   pgcDetails.ActivePage    := tabRooms;
   if not FChoices.IsEntryOpen then
@@ -313,6 +371,14 @@ begin
     TLocalizer.Text('Bookings.TakeOff', 'Take Off'), TLocalizer.Caption(C_CAP_LANDING, 'Landing'),
     TLocalizer.Caption(C_CAP_GUESTS, 'Guests'), TLocalizer.Caption(C_CAP_STATUS, 'Status')],
     [100, 96, 100, 110, 110, 80, 80, 0, 90], []);
+  FConfirmGrid := TRecordGrid.CreateFor(grdConfirmations, [TLocalizer.Caption(C_CAP_HOTEL, 'Hotel'),
+    TLocalizer.Caption(C_CAP_ROOM, 'Room'), TLocalizer.Caption(C_CAP_TYPE, 'Type'),
+    TLocalizer.Caption(C_CAP_STATUS, 'Status'), TLocalizer.Caption(C_CAP_SENT, 'Sent'),
+    TLocalizer.Caption(C_CAP_DEADLINE, 'Deadline'), TLocalizer.Caption(C_CAP_ANSWER, 'Answer'),
+    TLocalizer.Text('Bookings.ConfirmationNo', 'Confirmation No'), TLocalizer.Caption(C_CAP_NOTES, 'Notes'),
+    TLocalizer.Caption(C_CAP_USER, 'User')], [130, 210, 90, 90, 170, 120, 120, 110, 0, 110], []);
+  FConfirmGrid.OnSelect    := ConfirmSelected;
+  FConfirmGrid.OnCellColor := ConfirmColor;
   FHistoryGrid := TRecordGrid.CreateFor(grdHistory, [TLocalizer.Caption(C_CAP_DATE, 'Date'),
     TLocalizer.Caption(C_CAP_USER, 'User'), TLocalizer.Caption(C_CAP_TYPE, 'Type'),
     TLocalizer.Text('Bookings.Changes', 'Changes'), TLocalizer.Caption(C_CAP_REASON, 'Modification Reason'),
@@ -337,14 +403,16 @@ begin
   SizeGrids;
 end;
 
-// Odalar sekmesinde seçili odanın geceleri ve tutarları da yer kaplar.
+// Odalar sekmesinde seçili odanın geceleri ve tutarları, teyit sekmesinde düğmeler de yer kaplar.
 procedure TfrmBooking.SizeBody;
 var
   LFixed: Integer;
 begin
   LFixed := grdGeneral.Height;
   if pgcDetails.ActivePage = tabRooms then
-    Inc(LFixed, pnlRoom.Height + splRooms.Height);
+    Inc(LFixed, pnlRoom.Height + splRooms.Height)
+  else if pgcDetails.ActivePage = tabConfirmations then
+    Inc(LFixed, pnlConfirm.Height);
   TBookingUi.SizeBody(pnlBody, LFixed);
 end;
 
@@ -356,7 +424,7 @@ begin
     btnUnlock, chkAllRooms]);
   SizeBody;
   for LGrid in TArray<TRecordGrid>.Create(FGeneralGrid, FRoomsGrid, FNightsGrid, FExtrasGrid, FGuestsGrid,
-    FFlightsGrid, FHistoryGrid) do
+    FFlightsGrid, FConfirmGrid, FHistoryGrid) do
   begin
     if LGrid <> nil then
       LGrid.SizeColumns;
@@ -371,7 +439,7 @@ begin
   CanClose := not FBusy;
 end;
 
-// Kart ve geçmişi tek seferde okunur.
+// Kart, geçmişi ve teyitleri tek seferde okunur.
 procedure TfrmBooking.LoadCard;
 var
   LBookingID: Integer;
@@ -392,8 +460,9 @@ begin
   TBookingUi.Run(
     function: string
     begin
-      Result := Format('{"%s":%s,"%s":%s}', [C_PART_CARD, LClient.GetBooking(LBookingID, LLanguage), C_PART_CHANGES,
-        LClient.EntityList(C_ENTITY_BOOKING_CHANGES, LFilterJson)]);
+      Result := Format('{"%s":%s,"%s":%s,"%s":%s}', [C_PART_CARD, LClient.GetBooking(LBookingID, LLanguage),
+        C_PART_CHANGES, LClient.EntityList(C_ENTITY_BOOKING_CHANGES, LFilterJson),
+        C_PART_CONFIRMATIONS, ConfirmationsJson(LClient, LFilterJson)]);
     end,
     procedure(const AResult: string; const AError: string; AState: TViewState)
     begin
@@ -405,6 +474,7 @@ procedure TfrmBooking.CardLoaded(const AResult: string; const AError: string; AS
 var
   LCard: TJSONValue;
   LChanges: TJSONValue;
+  LConfirmations: TJSONValue;
   LRoot: TJSONValue;
 begin
   FBusy := False;
@@ -416,16 +486,21 @@ begin
   end;
   LRoot := TJSONObject.ParseJSONValue(AResult);
   try
-    LCard    := nil;
-    LChanges := nil;
+    LCard          := nil;
+    LChanges       := nil;
+    LConfirmations := nil;
     if LRoot is TJSONObject then
     begin
-      LCard    := TJsonHelper.Find(TJSONObject(LRoot), C_PART_CARD);
-      LChanges := TJsonHelper.Find(TJSONObject(LRoot), C_PART_CHANGES);
+      LCard          := TJsonHelper.Find(TJSONObject(LRoot), C_PART_CARD);
+      LChanges       := TJsonHelper.Find(TJSONObject(LRoot), C_PART_CHANGES);
+      LConfirmations := TJsonHelper.Find(TJSONObject(LRoot), C_PART_CONFIRMATIONS);
     end;
     FreeAndNil(FCard);
+    FreeAndNil(FConfirmations);
     if LCard is TJSONObject then
       FCard := TJSONObject(LCard.Clone);
+    if LConfirmations is TJSONObject then
+      FConfirmations := TJSONObject(LConfirmations.Clone);
     if LChanges is TJSONObject then
       ShowHistory(TJSONObject(LChanges));
   finally
@@ -440,6 +515,7 @@ begin
     ShowRooms;
     ShowGuests;
     ShowFlights;
+    ShowConfirmations;
   end;
   UpdateButtons;
 end;
@@ -730,6 +806,111 @@ begin
   FFlightsGrid.SetRows(LRows, C_NO_ID);
 end;
 
+// İsteğin odası: "Standard Room  2026-05-01"; kartta yoksa numarası.
+function TfrmBooking.ConfirmRoom(ARequest: TJSONObject): string;
+var
+  LRoom: TJSONObject;
+begin
+  Result := Format('#%d', [TJsonHelper.Int(ARequest, 'BookingRoomID')]);
+  for LRoom in TBookingUi.Items(FCard, C_FIELD_ROOMS) do
+  begin
+    if TJsonHelper.Int(LRoom, C_FIELD_ROOM_ID) = TJsonHelper.Int(ARequest, 'BookingRoomID') then
+      Result := Trim(TJsonHelper.Str(LRoom, 'roomName') + '  ' + TJsonHelper.Str(LRoom, C_FIELD_ARRIVAL));
+  end;
+end;
+
+function TfrmBooking.ConfirmTitle(ARequest: TJSONObject): string;
+begin
+  Result := Format('%d  %s: %s', [FBookingID, TJsonHelper.Str(ARequest, 'HotelName'), ConfirmRoom(ARequest)]);
+end;
+
+procedure TfrmBooking.ShowConfirmations;
+var
+  LError: string;
+  LItem: TJSONObject;
+  LRows: TArray<TRecordRow>;
+  LToday: string;
+begin
+  LRows  := nil;
+  LError := '';
+  LToday := FormatDateTime('yyyy-mm-dd', Date);
+  for LItem in TBookingUi.Items(FConfirmations, C_PART_ITEMS) do
+    LRows := LRows + [TRecordRow.Create(TJsonHelper.Int(LItem, 'ConfirmationID'), [TJsonHelper.Str(LItem, 'HotelName'),
+      ConfirmRoom(LItem), TBookingConfirmations.RequestText(TJsonHelper.Int(LItem, 'RequestType')),
+      TBookingConfirmations.StatusText(TJsonHelper.Int(LItem, 'Status')),
+      TBookingConfirmations.SentText(LItem, LToday), TJsonHelper.LocalTimeText(TJsonHelper.Str(LItem, 'DueAt')),
+      TJsonHelper.LocalTimeText(TJsonHelper.Str(LItem, 'AnsweredAt')), TJsonHelper.Str(LItem, 'ConfirmationNo'),
+      TJsonHelper.Str(LItem, 'Reason'), TJsonHelper.Str(LItem, 'UpdatedByName')])];
+  FConfirmGrid.SetRows(LRows, FConfirmGrid.CurrentID);
+  if FConfirmations <> nil then
+    LError := TJsonHelper.Str(FConfirmations, C_PART_ERROR);
+  if LError <> '' then
+    LError := Format(TLocalizer.Text('Bookings.ConfirmationsFailed', 'The hotel confirmations could not be read: %s'),
+      [LError]);
+  lblConfirm.Caption := LError;
+  lblConfirm.Hint    := LError;
+end;
+
+// Yerine yenisi geçmiş istek soluk yazılır.
+procedure TfrmBooking.ConfirmColor(AID: Integer; ACol: Integer; var ABack: TColor; var AText: TColor);
+var
+  LRequest: TJSONObject;
+begin
+  LRequest := TBookingConfirmations.Find(TBookingUi.Items(FConfirmations, C_PART_ITEMS), AID);
+  if (LRequest <> nil) and not TBookingConfirmations.IsCurrent(LRequest) then
+    AText := C_NAV_COLOR_SUBTLE;
+end;
+
+procedure TfrmBooking.ConfirmSelected(Sender: TObject);
+begin
+  UpdateButtons;
+end;
+
+// Seçili istek; geçmiş satırıysa nil.
+function TfrmBooking.CurrentRequest: TJSONObject;
+begin
+  Result := TBookingConfirmations.Find(TBookingUi.Items(FConfirmations, C_PART_ITEMS), FConfirmGrid.CurrentID);
+  if (Result <> nil) and not TBookingConfirmations.IsCurrent(Result) then
+    Result := nil;
+end;
+
+// "All Rooms" işaretliyse seçili isteğin otelindeki bütün odalar.
+function TfrmBooking.WaitingRequests: TArray<Integer>;
+begin
+  Result := TBookingConfirmations.WaitingIDs(TBookingUi.Items(FConfirmations, C_PART_ITEMS), FConfirmGrid.CurrentID,
+    chkAllRooms.Checked);
+end;
+
+procedure TfrmBooking.btnConfirmSentClick(Sender: TObject);
+var
+  LRequest: TJSONObject;
+  LTitle: string;
+  LWaiting: TArray<Integer>;
+begin
+  LRequest := TBookingConfirmations.Find(TBookingUi.Items(FConfirmations, C_PART_ITEMS), FConfirmGrid.CurrentID);
+  if FBusy or (LRequest = nil) then
+    Exit;
+  LWaiting := WaitingRequests;
+  LTitle   := ConfirmTitle(LRequest);
+  if Length(LWaiting) > 1 then
+    LTitle := Format('%d  %s  (%s: %d)', [FBookingID, TJsonHelper.Str(LRequest, 'HotelName'),
+      TLocalizer.Caption(C_CAP_ROOM, 'Room'), Length(LWaiting)]);
+  if TfrmBookingConfirm.ExecuteSent(LWaiting, LTitle) then
+    LoadCard;
+end;
+
+procedure TfrmBooking.btnConfirmAnswerClick(Sender: TObject);
+var
+  LRequest: TJSONObject;
+begin
+  LRequest := CurrentRequest;
+  if FBusy or (LRequest = nil) then
+    Exit;
+  if TfrmBookingConfirm.ExecuteAnswer(TJsonHelper.Int(LRequest, 'ConfirmationID'),
+    StrToInt64Def(TJsonHelper.Str(LRequest, 'RowVersion'), 0), ConfirmTitle(LRequest)) then
+    LoadCard;
+end;
+
 procedure TfrmBooking.ShowHistory(ARoot: TJSONObject);
 var
   LItem: TJSONObject;
@@ -809,6 +990,8 @@ begin
   btnCopy.Enabled    := LCanChange and (FCard <> nil);
   btnRefresh.Enabled := not FBusy;
   btnClose.Enabled   := not FBusy;
+  btnConfirmSent.Enabled   := LCanChange and (Length(WaitingRequests) > 0);
+  btnConfirmAnswer.Enabled := LCanChange and (CurrentRequest <> nil);
 end;
 
 procedure TfrmBooking.chkAllRoomsClick(Sender: TObject);

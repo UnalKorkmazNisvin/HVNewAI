@@ -1,0 +1,116 @@
+﻿unit TestBookingConfirmations;
+
+interface
+
+uses
+  System.JSON,
+  DUnitX.TestFramework;
+
+type
+  /// Otel teyidi satırları ve gövdeleri (uBookingConfirmations).
+  [TestFixture]
+  TBookingConfirmationsTests = class
+  strict private
+    FRoot: TJSONObject;
+    function Rows: TArray<TJSONObject>;
+    class function IdText(const AIDs: TArray<Integer>): string; static;
+  public
+    [Setup]
+    procedure Setup;
+    [TearDown]
+    procedure TearDown;
+    [Test]
+    [TestCase('Row', '11,False,11')]
+    [TestCase('Whole hotel', '11,True,11 12')]
+    [TestCase('Whole hotel from a sent row', '14,True,11 12')]
+    [TestCase('Sent row', '14,False,')]
+    [TestCase('Old row', '10,False,')]
+    [TestCase('No row', '0,True,')]
+    procedure WaitingIDs_ReturnsUnsentCurrentRequests(AID: Integer; AWholeHotel: Boolean; const AExpected: string);
+    [Test]
+    procedure SentText_ShowsLaterSendDate;
+    [Test]
+    procedure SentBody_HasIDsAndChannel;
+    [Test]
+    procedure AnswerBody_KeepsRowVersion;
+  end;
+
+implementation
+
+uses
+  System.SysUtils,
+  uBookingConfirmations,
+  uBookingUi,
+  uJsonHelper;
+
+const
+  C_ROWS = '{"items":[' +
+    '{"ConfirmationID":10,"HotelID":1,"Status":4,"IsCurrent":false,"SendFrom":"2026-01-01"},' +
+    '{"ConfirmationID":11,"HotelID":1,"Status":0,"IsCurrent":true,"SendFrom":"2026-01-10"},' +
+    '{"ConfirmationID":12,"HotelID":1,"Status":0,"IsCurrent":true,"SendFrom":"2026-01-01"},' +
+    '{"ConfirmationID":13,"HotelID":2,"Status":0,"IsCurrent":true,"SendFrom":"2026-01-01"},' +
+    '{"ConfirmationID":14,"HotelID":1,"Status":1,"IsCurrent":true,"SendFrom":"2026-01-01"}]}';
+  C_BIG_VERSION = 9007199254740993;   // Double'a sığmayan sürüm
+
+procedure TBookingConfirmationsTests.Setup;
+begin
+  FRoot := TJSONObject.ParseJSONValue(C_ROWS) as TJSONObject;
+end;
+
+procedure TBookingConfirmationsTests.TearDown;
+begin
+  FreeAndNil(FRoot);
+end;
+
+function TBookingConfirmationsTests.Rows: TArray<TJSONObject>;
+begin
+  Result := TBookingUi.Items(FRoot, 'items');
+end;
+
+class function TBookingConfirmationsTests.IdText(const AIDs: TArray<Integer>): string;
+var
+  LID: Integer;
+begin
+  Result := '';
+  for LID in AIDs do
+    Result := Trim(Result + ' ' + IntToStr(LID));
+end;
+
+procedure TBookingConfirmationsTests.WaitingIDs_ReturnsUnsentCurrentRequests(AID: Integer; AWholeHotel: Boolean;
+  const AExpected: string);
+begin
+  Assert.AreEqual(AExpected, IdText(TBookingConfirmations.WaitingIDs(Rows, AID, AWholeHotel)));
+end;
+
+procedure TBookingConfirmationsTests.SentText_ShowsLaterSendDate;
+begin
+  Assert.Contains(TBookingConfirmations.SentText(TBookingConfirmations.Find(Rows, 11), '2026-01-05'), '2026-01-10');
+  Assert.AreEqual('', TBookingConfirmations.SentText(TBookingConfirmations.Find(Rows, 11), '2026-01-10'));
+  Assert.AreEqual('', TBookingConfirmations.SentText(TBookingConfirmations.Find(Rows, 12), '2026-01-05'));
+end;
+
+procedure TBookingConfirmationsTests.SentBody_HasIDsAndChannel;
+begin
+  Assert.AreEqual('{"confirmationIDs":[11,12],"channelID":2}',
+    TBookingConfirmations.SentBody([11, 12], C_CONFIRM_BY_PORTAL));
+end;
+
+procedure TBookingConfirmationsTests.AnswerBody_KeepsRowVersion;
+var
+  LBody: TJSONObject;
+begin
+  LBody := TJSONObject.ParseJSONValue(TBookingConfirmations.AnswerBody(C_BIG_VERSION, False, '', 'No "room"')) as
+    TJSONObject;
+  try
+    Assert.AreEqual('9007199254740993', TJsonHelper.Str(LBody, 'rowVersion'));
+    Assert.IsFalse(TJsonHelper.Bool(LBody, 'isConfirmed'));
+    Assert.AreEqual('No "room"', TJsonHelper.Str(LBody, 'reason'));
+  finally
+    LBody.Free;
+  end;
+end;
+
+initialization
+  TDUnitX.RegisterTestFixture(TBookingConfirmationsTests);
+
+end.

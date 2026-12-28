@@ -220,6 +220,10 @@
         </DCCReference>
         <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\uBookingSection.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\uBookingUi.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\uBookingConfirmations.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\fBookingConfirm.pas">
+            <Form>frmBookingConfirm</Form>
+        </DCCReference>
         <DCCReference Include="..\HVDesktop\Source\Forms\Bookings\fBookingAction.pas">
             <Form>frmBookingAction</Form>
         </DCCReference>
@@ -269,6 +273,7 @@
         <DCCReference Include="Source\Desktop\TestViewState.pas"/>
         <DCCReference Include="Source\Desktop\TestRouteTree.pas"/>
         <DCCReference Include="Source\Desktop\TestNumberText.pas"/>
+        <DCCReference Include="Source\Desktop\TestBookingConfirmations.pas"/>
         <DCCReference Include="Source\Desktop\TestBookingForms.pas"/>
         <DCCReference Include="Source\Desktop\TestLanguageDictionary.pas"/>
         <DCCReference Include="Source\Contracts\TestFormPagesContract.pas"/>

@@ -60,6 +60,7 @@ const
   C_ENTITY_BOOKINGS        = 'bookings';
   C_ENTITY_BOOKING_CHANGES = 'bookingchanges';
   C_ENTITY_BOOKING_CHOICES = 'bookingchoices';
+  C_ENTITY_BOOKING_CONFIRMATIONS = 'bookingroomconfirmations';
 
 implementation
 

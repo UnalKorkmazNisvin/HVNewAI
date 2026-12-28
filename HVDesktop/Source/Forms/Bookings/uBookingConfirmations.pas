@@ -1,0 +1,189 @@
+﻿unit uBookingConfirmations;
+
+interface
+
+uses
+  System.JSON;
+
+const
+  /// Otel teyidi isteğinin durumu (Sql\134 RoomConfirmations.Status)
+  C_CONFIRM_WAITING  = 0;
+  C_CONFIRM_SENT     = 1;
+  C_CONFIRM_ACCEPTED = 2;
+  C_CONFIRM_REJECTED = 3;
+  C_CONFIRM_OUTDATED = 4;
+
+  C_CONFIRM_BY_MAIL   = 1;
+  C_CONFIRM_BY_PORTAL = 2;
+  C_CONFIRM_BY_HAND   = 3;
+
+type
+  /// Kartın otel teyidi satırları (v1/entities/bookingroomconfirmations/list) ve teyit uçlarının gövdeleri. Odanın
+  /// oteldeki yalnızca son isteği (IsCurrent) değiştirilebilir; eskiler geçmiştir.
+  TBookingConfirmations = class
+  public
+    class function RequestText(ARequestType: Integer): string; static;
+    class function StatusText(AStatus: Integer): string; static;
+    class function ChannelText(AChannelID: Integer): string; static;
+    /// Gönderilme zamanı ve yolu; sırada bekleyip günü gelmemişse hangi günden sonra gönderileceği.
+    class function SentText(ARow: TJSONObject; const AToday: string): string; static;
+    class function IsCurrent(ARow: TJSONObject): Boolean; static;
+    /// ConfirmationID'li satır; yoksa nil.
+    class function Find(const ARows: TArray<TJSONObject>; AConfirmationID: Integer): TJSONObject; static;
+    /// "Gönderildi" yapılabilecek istekler: seçili satır, AWholeHotel ise aynı otelin sırada bekleyen bütün istekleri.
+    class function WaitingIDs(const ARows: TArray<TJSONObject>; AConfirmationID: Integer;
+      AWholeHotel: Boolean): TArray<Integer>; static;
+    /// POST bookings/confirmations/sent
+    class function SentBody(const AConfirmationIDs: TArray<Integer>; AChannelID: Integer): string; static;
+    /// POST bookings/confirmations/{Id}/answer
+    class function AnswerBody(ARowVersion: Int64; AIsConfirmed: Boolean; const AConfirmationNo: string;
+      const AReason: string): string; static;
+  end;
+
+implementation
+
+uses
+  System.SysUtils,
+  uJsonHelper,
+  uLocalizer;
+
+const
+  C_CAP_NEW          = 14904;   // New
+  C_CAP_MODIFICATION = 14905;   // Modification
+  C_CAP_NOT_SENT     = 14895;   // Not sent
+  C_CAP_SENT         = 14896;   // Sent
+  C_CAP_CONFIRMED    = 14897;   // Confirmed
+  C_CAP_REJECTED     = 14869;   // Rejected
+  C_CAP_MAIL         = 10660;   // E-Mail
+  C_CAP_MANUAL       = 10018;   // Manual
+  C_REQUEST_NEW      = 1;
+  C_REQUEST_CHANGE   = 2;
+  C_REQUEST_CANCEL   = 3;
+  C_FLAG_ON          = 1;
+  C_ISO_LENGTH       = 10;
+  C_FIELD_ID         = 'ConfirmationID';
+  C_FIELD_HOTEL_ID   = 'HotelID';
+  C_FIELD_STATUS     = 'Status';
+
+class function TBookingConfirmations.RequestText(ARequestType: Integer): string;
+begin
+  case ARequestType of
+    C_REQUEST_NEW:    Result := TLocalizer.Caption(C_CAP_NEW, 'New');
+    C_REQUEST_CHANGE: Result := TLocalizer.Caption(C_CAP_MODIFICATION, 'Modification');
+    C_REQUEST_CANCEL: Result := TLocalizer.Text('Bookings.RequestCancel', 'Cancellation');
+  else
+    Result := '';
+  end;
+end;
+
+class function TBookingConfirmations.StatusText(AStatus: Integer): string;
+begin
+  case AStatus of
+    C_CONFIRM_WAITING:  Result := TLocalizer.Caption(C_CAP_NOT_SENT, 'Not sent');
+    C_CONFIRM_SENT:     Result := TLocalizer.Caption(C_CAP_SENT, 'Sent');
+    C_CONFIRM_ACCEPTED: Result := TLocalizer.Caption(C_CAP_CONFIRMED, 'Confirmed');
+    C_CONFIRM_REJECTED: Result := TLocalizer.Caption(C_CAP_REJECTED, 'Rejected');
+    C_CONFIRM_OUTDATED: Result := TLocalizer.Text('Bookings.Outdated', 'Outdated');
+  else
+    Result := '';
+  end;
+end;
+
+class function TBookingConfirmations.ChannelText(AChannelID: Integer): string;
+begin
+  case AChannelID of
+    C_CONFIRM_BY_MAIL:   Result := TLocalizer.Caption(C_CAP_MAIL, 'E-Mail');
+    C_CONFIRM_BY_PORTAL: Result := TLocalizer.Text('Bookings.Portal', 'Portal');
+    C_CONFIRM_BY_HAND:   Result := TLocalizer.Caption(C_CAP_MANUAL, 'Manual');
+  else
+    Result := '';
+  end;
+end;
+
+class function TBookingConfirmations.SentText(ARow: TJSONObject; const AToday: string): string;
+var
+  LSendFrom: string;
+begin
+  LSendFrom := TJsonHelper.Str(ARow, 'SendFrom').Substring(0, C_ISO_LENGTH);
+  Result    := '';
+  if TJsonHelper.Str(ARow, 'SentAt') <> '' then
+    Result := Trim(TJsonHelper.LocalTimeText(TJsonHelper.Str(ARow, 'SentAt')) + '  ' +
+      ChannelText(TJsonHelper.Int(ARow, 'SentChannelID')))
+  else if (TJsonHelper.Int(ARow, C_FIELD_STATUS) = C_CONFIRM_WAITING) and (LSendFrom > AToday) then
+    Result := Format(TLocalizer.Text('Bookings.SendFrom', 'From %s'), [LSendFrom]);
+end;
+
+class function TBookingConfirmations.IsCurrent(ARow: TJSONObject): Boolean;
+begin
+  Result := (TJsonHelper.Int(ARow, 'IsCurrent') = C_FLAG_ON) or TJsonHelper.Bool(ARow, 'IsCurrent');
+end;
+
+class function TBookingConfirmations.Find(const ARows: TArray<TJSONObject>; AConfirmationID: Integer): TJSONObject;
+var
+  LRow: TJSONObject;
+begin
+  Result := nil;
+  for LRow in ARows do
+  begin
+    if TJsonHelper.Int(LRow, C_FIELD_ID) = AConfirmationID then
+      Result := LRow;
+  end;
+end;
+
+class function TBookingConfirmations.WaitingIDs(const ARows: TArray<TJSONObject>; AConfirmationID: Integer;
+  AWholeHotel: Boolean): TArray<Integer>;
+var
+  LIsAsked: Boolean;
+  LRow: TJSONObject;
+  LSelected: TJSONObject;
+begin
+  Result    := nil;
+  LSelected := Find(ARows, AConfirmationID);
+  if LSelected = nil then
+    Exit;
+  for LRow in ARows do
+  begin
+    LIsAsked := (LRow = LSelected) or (AWholeHotel and
+      (TJsonHelper.Int(LRow, C_FIELD_HOTEL_ID) = TJsonHelper.Int(LSelected, C_FIELD_HOTEL_ID)));
+    if LIsAsked and IsCurrent(LRow) and (TJsonHelper.Int(LRow, C_FIELD_STATUS) = C_CONFIRM_WAITING) then
+      Result := Result + [TJsonHelper.Int(LRow, C_FIELD_ID)];
+  end;
+end;
+
+class function TBookingConfirmations.SentBody(const AConfirmationIDs: TArray<Integer>; AChannelID: Integer): string;
+var
+  LBody: TJSONObject;
+  LID: Integer;
+  LIDs: TJSONArray;
+begin
+  LBody := TJSONObject.Create;
+  try
+    LIDs := TJSONArray.Create;
+    LBody.AddPair('confirmationIDs', LIDs);
+    for LID in AConfirmationIDs do
+      LIDs.Add(LID);
+    LBody.AddPair('channelID', TJSONNumber.Create(AChannelID));
+    Result := LBody.ToJSON;
+  finally
+    LBody.Free;
+  end;
+end;
+
+class function TBookingConfirmations.AnswerBody(ARowVersion: Int64; AIsConfirmed: Boolean;
+  const AConfirmationNo: string; const AReason: string): string;
+var
+  LBody: TJSONObject;
+begin
+  LBody := TJSONObject.Create;
+  try
+    LBody.AddPair('rowVersion', TJSONNumber.Create(ARowVersion));
+    LBody.AddPair('isConfirmed', TJSONBool.Create(AIsConfirmed));
+    LBody.AddPair('confirmationNo', AConfirmationNo);
+    LBody.AddPair('reason', AReason);
+    Result := LBody.ToJSON;
+  finally
+    LBody.Free;
+  end;
+end;
+
+end.

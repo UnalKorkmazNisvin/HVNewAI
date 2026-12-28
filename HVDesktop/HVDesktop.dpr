@@ -100,6 +100,8 @@ uses
   fHotelFactsheets in 'Source\Forms\Common\fHotelFactsheets.pas' {frmHotelFactsheets},
   fBookings in 'Source\Forms\Bookings\fBookings.pas' {frmBookings},
   fBooking in 'Source\Forms\Bookings\fBooking.pas' {frmBooking},
+  uBookingConfirmations in 'Source\Forms\Bookings\uBookingConfirmations.pas',
+  fBookingConfirm in 'Source\Forms\Bookings\fBookingConfirm.pas' {frmBookingConfirm},
   fBookingAction in 'Source\Forms\Bookings\fBookingAction.pas' {frmBookingAction},
   uBookingTexts in 'Source\Forms\Bookings\uBookingTexts.pas',
   uBookingDocument in 'Source\Forms\Bookings\uBookingDocument.pas',
