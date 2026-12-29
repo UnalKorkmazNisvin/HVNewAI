@@ -150,6 +150,7 @@
         <VerInfo_Locale>1033</VerInfo_Locale>
         <Manifest_File>$(BDS)\bin\default_app.manifest</Manifest_File>
         <DCC_UsePackage>rtl;$(DCC_UsePackage)</DCC_UsePackage>
+        <Icon_MainIcon>..\HVDesktop\Assets\HappyVerse.ico</Icon_MainIcon>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_1)'!=''">
         <DCC_Define>RELEASE;$(DCC_Define)</DCC_Define>
@@ -178,7 +179,6 @@
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_Locale>1033</VerInfo_Locale>
         <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
-        <Icon_MainIcon>..\HVDesktop\Assets\HappyVerse.ico</Icon_MainIcon>
         <UWP_DelphiLogo44>..\HVDesktop\Assets\hv-mark-48.png</UWP_DelphiLogo44>
         <UWP_DelphiLogo150>..\HVDesktop\Assets\hv-mark-128.png</UWP_DelphiLogo150>
     </PropertyGroup>
