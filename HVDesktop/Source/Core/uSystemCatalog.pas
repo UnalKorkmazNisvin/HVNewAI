@@ -38,14 +38,17 @@ type
     constructor Create(const ANameEN: string; AIsReady: Boolean; ACanOpen: Boolean);
   end;
 
+  /// Kartın görünürlüğü: her zaman; yalnızca kart aramasında; hiçbir zaman.
+  TCardShow = (csAlways, csSearch, csNever);
+
   /// Kartlı Dashboard'da bir formun yeri (TSystemCatalog.CardPlaces).
   ///   Index    formun, verilen listedeki sırası
-  ///   TextKey  grup başlığının TLocalizer.Text anahtarı; boşsa Title olduğu gibi yazılır
-  ///   Title    grup başlığı: TextKey doluysa İngilizcesi, değilse form kaydındaki ad; boşsa kart gruba bağlı değildir
+  ///   Title    grup başlığı (form kaydındaki ad); boşsa kart gruba bağlı değildir
+  ///   Show     kartın görünürlüğü
   TCardPlace = record
     Index: Integer;
-    TextKey: string;
     Title: string;
+    Show: TCardShow;
   end;
 
   /// Ürünün (HappyVerse for Travel) modül, form ve rapor kayıtlarının bellekteki kopyası.
@@ -72,14 +75,15 @@ type
     /// Form kartının simgesi: önce numarasına atanan (C_GLYPHS), yoksa İngilizce adına uyan (C_NAME_GLYPHS), o da
     /// yoksa ADefault. Web'de aynı kural: formCards.ts cardGlyphOf.
     class function FormGlyph(AFormID: Integer; const ANameEN: string; const ADefault: string): string; static;
-    /// Modülün kartlarının sırası ve grupları. AFormIDs modülün formlarıdır (menü sırasıyla), AGroups aynı sırada
-    /// her formun üstündeki başlık kaydının adı (yoksa boş). Her form sonuçta bir kez yer alır, formu olmayan grup
-    /// geçmez. Web'de aynı kural: formCards.ts groupCards.
-    ///   1. Kodda tanımlı gruplar (C_CARD_GROUPS; ör. Contracts > Hotel)
+    /// Modülün kartlarının sırası, grupları ve görünürlüğü. AFormIDs modülün formlarıdır (menü sırasıyla), AGroups
+    /// aynı sırada her formun üstündeki başlık kaydının adı (yoksa boş), ACanOpen kullanıcının formu açabilmesi.
+    /// Her form sonuçta bir kez yer alır; kartı görünmeyen form da (csNever) numarasıyla açılabilsin diye listededir.
+    /// Web'de aynı kural: formCards.ts groupCards.
+    ///   1. Kartları kodda tanımlı modül (C_CARDS; ör. Contracts > Hotel): o sıra, grupsuz
     ///   2. Birden çok başlığı olan modülde o başlıklar, kayıtların sırasıyla; başlıksız formlar en başta durur
     ///   3. Diğer modüllerde grup yoktur, menü sırası kalır
-    class function CardPlaces(AModuleID: Integer; const AFormIDs: TArray<Integer>;
-      const AGroups: TArray<string>): TArray<TCardPlace>; static;
+    class function CardPlaces(AModuleID: Integer; const AFormIDs: TArray<Integer>; const AGroups: TArray<string>;
+      const ACanOpen: TArray<Boolean>): TArray<TCardPlace>; static;
     /// Form, modülün izleme formu mu: İngilizce adında "Monitor" ya da "Dashboard" kelimesi geçer (ör. Contract
     /// Monitor). Alt modüle tıklanınca bu form doğrudan açılır (StartForm).
     class function IsOverviewName(const ANameEN: string): Boolean; static;
@@ -126,11 +130,17 @@ type
     Glyph: string;
   end;
 
-  TCardGroupRow = record
+  /// ckMain    kart; ckTab formlarının da açıldığı ana ekran
+  /// ckCard    kart
+  /// ckTab     ana ekranın sekmesi: kartı yalnızca aramada görünür; kullanıcı ana ekranların hiçbirini açamıyor ama
+  ///           bu formu açabiliyorsa her zaman
+  /// ckHidden  kendi ekranı yok, işi başka ekranın düğmesinden yapılır: kartı yok
+  TCardKind = (ckMain, ckCard, ckTab, ckHidden);
+
+  TCardRow = record
     ModuleID: Integer;
     FormID: Integer;
-    TextKey: string;
-    Title: string;
+    Kind: TCardKind;
   end;
 
 const
@@ -287,25 +297,25 @@ const
     (Pattern: '\b(products?|units?)\b'; Glyph: #$F158)
   );
 
-  // Kartlı Dashboard'un grupları: bir modülün satırları grup ve kart sırasındadır. Modülün burada olmayan formları son
-  // gruba, menüdeki sırayla eklenir. Burada satırı olmayan modülün grupları form kayıtlarındaki başlıklardır (CardPlaces).
-  // Web'deki karşılığı formCards.ts C_CARD_GROUPS; iki listenin aynı kaldığını formCards.test.ts denetler.
-  C_CARD_GROUPS: array[0..14] of TCardGroupRow = (
-    (ModuleID: 10135; FormID: 10240; TextKey: 'Module.GroupContract'; Title: 'Contract'),
-    (ModuleID: 10135; FormID: 10239; TextKey: 'Module.GroupContract'; Title: 'Contract'),
-    (ModuleID: 10135; FormID: 10241; TextKey: 'Module.GroupContract'; Title: 'Contract'),
-    (ModuleID: 10135; FormID: 10248; TextKey: 'Module.GroupContract'; Title: 'Contract'),
-    (ModuleID: 10135; FormID: 10242; TextKey: 'Module.GroupRates'; Title: 'Rates and allotments'),
-    (ModuleID: 10135; FormID: 10243; TextKey: 'Module.GroupRates'; Title: 'Rates and allotments'),
-    (ModuleID: 10135; FormID: 10244; TextKey: 'Module.GroupRates'; Title: 'Rates and allotments'),
-    (ModuleID: 10135; FormID: 10245; TextKey: 'Module.GroupRates'; Title: 'Rates and allotments'),
-    (ModuleID: 10135; FormID: 10247; TextKey: 'Module.GroupRates'; Title: 'Rates and allotments'),
-    (ModuleID: 10135; FormID: 10246; TextKey: 'Module.GroupTools'; Title: 'Tools'),
-    (ModuleID: 10135; FormID: 12269; TextKey: 'Module.GroupTools'; Title: 'Tools'),
-    (ModuleID: 10135; FormID: 12208; TextKey: 'Module.GroupTools'; Title: 'Tools'),
-    (ModuleID: 10135; FormID: 12209; TextKey: 'Module.GroupTools'; Title: 'Tools'),
-    (ModuleID: 10135; FormID: 10249; TextKey: 'Module.GroupTools'; Title: 'Tools'),
-    (ModuleID: 10135; FormID: 12107; TextKey: 'Module.GroupTools'; Title: 'Tools')
+  // Kartlı Dashboard'da kartları kodda tanımlı modüller; satırlar kart sırasındadır (kullanıcı isteği 29.12.2026: Otel
+  // modülünün kartları azaltıldı). Modülün burada olmayan formları sona, menüdeki sırayla eklenir ve görünür.
+  // Web'deki karşılığı formCards.ts C_CARDS; iki listenin aynı kaldığını formCards.test.ts denetler.
+  C_CARDS: array[0..14] of TCardRow = (
+    (ModuleID: 10135; FormID: 10240; Kind: ckMain),  // Contract Entry
+    (ModuleID: 10135; FormID: 10239; Kind: ckMain),  // Contract Monitor
+    (ModuleID: 10135; FormID: 10241; Kind: ckTab),  // Contract Rooms
+    (ModuleID: 10135; FormID: 10242; Kind: ckTab),  // Contract Periods
+    (ModuleID: 10135; FormID: 10243; Kind: ckTab),  // Contract Rates
+    (ModuleID: 10135; FormID: 10244; Kind: ckTab),  // Actions
+    (ModuleID: 10135; FormID: 10245; Kind: ckTab),  // Special Offers
+    (ModuleID: 10135; FormID: 10247; Kind: ckCard),  // Yield
+    (ModuleID: 10135; FormID: 10248; Kind: ckCard),  // Contract Reports
+    (ModuleID: 10135; FormID: 10249; Kind: ckCard),  // EDF & Giata Control
+    (ModuleID: 10135; FormID: 10246; Kind: ckHidden),  // Contract Copying
+    (ModuleID: 10135; FormID: 12269; Kind: ckHidden),  // Contract Imports
+    (ModuleID: 10135; FormID: 12208; Kind: ckHidden),  // Contract Revision
+    (ModuleID: 10135; FormID: 12209; Kind: ckHidden),  // Contract Recycle
+    (ModuleID: 10135; FormID: 12107; Kind: ckHidden)   // PreBooking Query
   );
 
 constructor TStartForm.Create(const ANameEN: string; AIsReady: Boolean; ACanOpen: Boolean);
@@ -439,38 +449,65 @@ begin
   end;
 end;
 
-class function TSystemCatalog.CardPlaces(AModuleID: Integer; const AFormIDs: TArray<Integer>;
-  const AGroups: TArray<string>): TArray<TCardPlace>;
+// Modülün kodda tanımlı kart satırları (C_CARDS)
+function CardRows(AModuleID: Integer): TArray<TCardRow>;
 var
-  LGroup: TCardGroupRow;
+  LRow: TCardRow;
+begin
+  Result := nil;
+  for LRow in C_CARDS do
+  begin
+    if LRow.ModuleID = AModuleID then
+      Result := Result + [LRow];
+  end;
+end;
+
+// Kartın görünürlüğü. AMainOpen: kullanıcı ana ekranlardan (ckMain) en az birini açabiliyor.
+function CardShow(AKind: TCardKind; ACanOpen: Boolean; AMainOpen: Boolean): TCardShow;
+begin
+  Result := csAlways;
+  if AKind = ckHidden then
+    Result := csNever
+  else if (AKind = ckTab) and (AMainOpen or not ACanOpen) then
+    Result := csSearch;
+end;
+
+class function TSystemCatalog.CardPlaces(AModuleID: Integer; const AFormIDs: TArray<Integer>;
+  const AGroups: TArray<string>; const ACanOpen: TArray<Boolean>): TArray<TCardPlace>;
+var
   LIndex: Integer;
+  LMainOpen: Boolean;
   LPlace: TCardPlace;
   LPlaced: TArray<Boolean>;
+  LRow: TCardRow;
+  LRows: TArray<TCardRow>;
 begin
+  LRows := CardRows(AModuleID);
+  if Length(LRows) = 0 then
+    Exit(PlacesByHeader(AGroups));
+  LMainOpen := False;
+  for LRow in LRows do
+  begin
+    for LIndex := 0 to High(AFormIDs) do
+      LMainOpen := LMainOpen or ((LRow.Kind = ckMain) and (AFormIDs[LIndex] = LRow.FormID) and ACanOpen[LIndex]);
+  end;
   Result := nil;
   LPlace := Default(TCardPlace);
   SetLength(LPlaced, Length(AFormIDs));
-  for LGroup in C_CARD_GROUPS do
+  for LRow in LRows do
   begin
-    if LGroup.ModuleID = AModuleID then
+    for LIndex := 0 to High(AFormIDs) do
     begin
-      LPlace.TextKey := LGroup.TextKey;
-      LPlace.Title   := LGroup.Title;
-      for LIndex := 0 to High(AFormIDs) do
+      if AFormIDs[LIndex] = LRow.FormID then
       begin
-        if (AFormIDs[LIndex] = LGroup.FormID) and not LPlaced[LIndex] then
-        begin
-          LPlace.Index    := LIndex;
-          LPlaced[LIndex] := True;
-          Result := Result + [LPlace];
-        end;
+        LPlace.Index    := LIndex;
+        LPlace.Show     := CardShow(LRow.Kind, ACanOpen[LIndex], LMainOpen);
+        LPlaced[LIndex] := True;
+        Result := Result + [LPlace];
       end;
     end;
   end;
-  // Kodda tanımlı grubu olmayan modül
-  if LPlace.TextKey = '' then
-    Exit(PlacesByHeader(AGroups));
-  // Listede olmayan formlar: LPlace modülün son grubunu taşır.
+  LPlace.Show := csAlways;
   for LIndex := 0 to High(AFormIDs) do
   begin
     if not LPlaced[LIndex] then

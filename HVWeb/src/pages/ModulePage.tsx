@@ -152,11 +152,11 @@ function EmptyState({ glyph, text }: { glyph: IconName; text: string }) {
 }
 
 /**
- * Dashboard: her form için kart (simge ve gruplar formCards.ts); genel listesi olan formlarda sıfırdan büyükse aktif
+ * Dashboard: formların kartları (hangileri, simge ve gruplar formCards.ts); genel listesi olan formlarda sıfırdan büyükse aktif
  * kayıt sayısı (entitycounts). Arama kartları süzer, kartı kalmayan grubun başlığı görünmez.
  */
 function Dashboard({ title, items, moduleId, search }: { title: string; items: ModuleItem[]; moduleId: number; search: string }) {
-  const { authorizedRequest, user } = useAuth();
+  const { authorizedRequest } = useAuth();
   const api = useMemo(() => entitiesApi(authorizedRequest), [authorizedRequest]);
   const [counts, setCounts] = useState<Map<string, string>>(new Map());
 
@@ -187,7 +187,7 @@ function Dashboard({ title, items, moduleId, search }: { title: string; items: M
   }, [api, entitiesKey]);
 
   // Önce gruplanır, sonra süzülür: arama tek grubun kartlarını bırakınca da grubun başlığı görünür.
-  const sections = groupCards(moduleId, items, user?.languageCode ?? '')
+  const sections = groupCards(moduleId, items, search !== '')
     .map((S) => ({ ...S, items: search ? S.items.filter((I) => containsText(I.title, search)) : S.items }))
     .filter((S) => S.items.length > 0);
 

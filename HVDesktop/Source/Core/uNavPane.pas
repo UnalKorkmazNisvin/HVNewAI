@@ -15,7 +15,8 @@ uses
   Vcl.Forms,
   Vcl.StdCtrls,
   Vcl.ExtCtrls,
-  uDesignTokens;
+  uDesignTokens,
+  uSystemCatalog;
 
 const
   // Renkler tasarım belirteçlerinden gelir (Design\tokens.json -> uDesignTokens; İ6). Değer değiştirmek için
@@ -168,6 +169,8 @@ type
     /// Kartın üstündeki grup başlığı; aynı gruptaki kartlar art arda gelir. Boşsa başlık yazılmaz.
     Group: string;
     Tag: Integer;
+    /// Kart her zaman mı, yalnızca aramada mı (Filter dolu) görünür; csNever: hiç görünmez.
+    Show: TCardShow;
     /// True: kart soluk çizilir, tıklanamaz (ör. kullanıcının yetkisi olmayan form).
     Disabled: Boolean;
   end;
@@ -187,7 +190,7 @@ type
   /// (varsa) sayı ya da yetkisiz kartta kilit. Kartlar genişliğe göre yan yana dizilir, sığmazsa tekerlekle kayar.
   /// Her grup (TNavCard.Group) başlığıyla yeni satırda başlar; grupsuz kartlar listenin başında olmalıdır.
   /// Filter: boş değilse yalnızca başlığında bu metin geçen kartlar görünür (arama); kartı kalmayan grubun başlığı da
-  /// görünmez.
+  /// görünmez. Kartın görünürlüğü TNavCard.Show'dadır.
   TNavCardView = class(TCustomControl)
   strict private
     FCards: TArray<TNavCard>;
@@ -197,6 +200,7 @@ type
     FScroll: Integer;
     function CardAt(AX: Integer; AY: Integer): Integer;
     function CardWidth: Integer;
+    function IsShown(const ACard: TNavCard): Boolean;
     function Columns: Integer;
     function MaxScroll: Integer;
     procedure PaintCard(const ASlot: TNavCardSlot);
@@ -909,6 +913,14 @@ begin
   Invalidate;
 end;
 
+function TNavCardView.IsShown(const ACard: TNavCard): Boolean;
+begin
+  if FFilter = '' then
+    Result := ACard.Show = csAlways
+  else
+    Result := (ACard.Show <> csNever) and ContainsText(ACard.Title, FFilter);
+end;
+
 function TNavCardView.Slots: TArray<TNavCardSlot>;
 var
   LColumn: Integer;
@@ -923,7 +935,7 @@ begin
   LTop    := -FScroll;
   for LIndex := 0 to High(FCards) do
   begin
-    if (FFilter = '') or ContainsText(FCards[LIndex].Title, FFilter) then
+    if IsShown(FCards[LIndex]) then
     begin
       LSlot       := Default(TNavCardSlot);
       LSlot.Index := LIndex;

@@ -72,10 +72,13 @@ Menü masaüstüyle aynı veriden kurulur; web'de elle menü öğesi eklenmez:
   Ekranda kaydedilmemiş değişiklik varsa (ekran `useReportUnsaved` ile bildirir) dönmeden önce sorulur. Üst şeritteki
   yol "ana modül > modül > form" biçimindedir (`mainModuleName`). Arama kutusu ana menüyü ve kartları süzer; sayfa
   değişince temizlenir.
-- Kartların simgeleri ve grupları `src/lib/formCards.ts` içindedir ve masaüstündeki `uSystemCatalog.pas` listeleriyle
+- Kartların listesi, simgeleri ve grupları `src/lib/formCards.ts` içindedir ve masaüstündeki `uSystemCatalog.pas` listeleriyle
   aynıdır; biri değişince diğeri de değişir (`formCards.test.ts` denetler). Simge form numarasından, yoksa İngilizce
-  addan bulunur. Grubu orada tanımlı modülde (Contracts > Hotel) listede olmayan form son gruba düşer. Diğer
-  modüllerde birden çok başlık kaydı (Order = 0) varsa kartlar o başlıklarla gruplanır, yoksa menü sırasındadır. Sayı yalnızca sıfırdan büyükse yazılır.
+  addan bulunur. Kartları orada tanımlı modülde (`C_CARDS`; Contracts > Hotel) sıra oradan gelir, grup yoktur: kontrat
+  ekranının sekmesi olan formlar (`tab`) yalnızca aramada ya da kullanıcı ana ekranları açamıyorsa, kendi ekranı
+  olmayanlar (`hidden`) hiç kart olmaz; adresleri çalışmaya devam eder. Listede olmayan form sonda görünür. Diğer
+  modüllerde birden çok başlık kaydı (Order = 0) varsa kartlar o başlıklarla gruplanır, yoksa menü sırasındadır. Sayı
+  yalnızca sıfırdan büyükse yazılır.
 - Yetkisi olmayan modül/form görünür ama tıklanamaz (`GET grants`, Read ve üstü açar).
 - Form, ekranını `v1/meta/screens` içindeki `pages` eşlemesinden bulur (`/module/<m>/form/<FormID>`); tanımın
   sütunları, tür süzgeci, seçim kutusu ve yan liste (Side: seçilen kayıt `FilterField` ile asıl listeyi süzer)

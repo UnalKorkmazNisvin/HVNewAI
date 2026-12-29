@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error Node tipleri projede kurulu değil
 import { readFileSync } from 'node:fs';
-import { C_CARD_GROUPS, C_FORM_GLYPHS, C_NAME_GLYPHS, cardCountText, cardGlyphOf, groupCards } from './formCards';
+import { C_CARDS, C_FORM_GLYPHS, C_NAME_GLYPHS, cardCountText, cardGlyphOf, groupCards } from './formCards';
 
 // Masaüstü kaynakları proje kökünün dışında olduğu için Vite üzerinden değil diskten okunur (testler HVWeb'de çalışır).
 const desktopCatalog: string = readFileSync('../HVDesktop/Source/Core/uSystemCatalog.pas', 'utf8');
-const desktopTexts: string = readFileSync('../HVDesktop/Assets/Lang/tr.json', 'utf8');
 
 // Masaüstü listesinin (uSystemCatalog.pas) satırları.
 function desktopRows(AExpression: RegExp): string[][] {
@@ -24,12 +23,10 @@ describe('masaüstü ile aynı listeler', () => {
     expect(C_NAME_GLYPHS.map((G) => [G.pattern, G.code])).toEqual(desktopRows(/\(Pattern: '([^']+)'; Glyph: #\$(\w+)\)/g));
   });
 
-  it('gruplar ve Türkçeleri', () => {
-    const LTexts = JSON.parse(desktopTexts.replace(/^\uFEFF/, '')) as Record<string, string>;
-    const LWeb = Object.entries(C_CARD_GROUPS).flatMap(([M, LGroups]) =>
-      LGroups.flatMap((G) => G.formIds.map((F) => [M, String(F), G.key, G.title])));
-    expect(LWeb).toEqual(desktopRows(/\(ModuleID: (\d+); FormID: (\d+); TextKey: '([^']+)'; Title: '([^']+)'\)/g));
-    for (const G of Object.values(C_CARD_GROUPS).flat()) expect(LTexts[G.key]).toBe(G.titleTR);
+  it('kodda tanımlı kartlar (sırası da)', () => {
+    const LWeb = Object.entries(C_CARDS).flatMap(([M, LRows]) => LRows.map((R) => [M, String(R.formId), R.kind]));
+    const LDesktop = desktopRows(/\(ModuleID: (\d+); FormID: (\d+); Kind: ck(\w+)\)/g);
+    expect(LWeb).toEqual(LDesktop.map(([M, F, K]) => [M, F, K.toLowerCase()]));
   });
 
   it('bir masaüstü simgesinin web karşılığı tektir', () => {
@@ -58,20 +55,38 @@ describe('cardGlyphOf', () => {
   });
 
   it('Otel modülünün bilinen formlarında simgeler birbirinden farklıdır', () => {
-    const LIds = C_CARD_GROUPS[10135].flatMap((G) => G.formIds);
+    const LIds = C_CARDS[10135].map((R) => R.formId);
     expect(new Set(LIds.map((F) => C_FORM_GLYPHS[F].icon)).size).toBe(LIds.length);
   });
 });
 
 describe('groupCards', () => {
-  const item = (formId: number, group = '') => ({ formId, group });
-  const summary = (AModuleId: number, AItems: ReturnType<typeof item>[], ALanguage = 'TR') =>
-    groupCards(AModuleId, AItems, ALanguage).map((S) => [S.title, S.items.map((I) => I.formId)]);
+  const item = (formId: number, group = '', enabled = true) => ({ formId, group, enabled });
+  const summary = (AModuleId: number, AItems: ReturnType<typeof item>[], ASearching = false) =>
+    groupCards(AModuleId, AItems, ASearching).map((S) => [S.title, S.items.map((I) => I.formId)]);
 
-  it('Otel: kodda tanımlı gruplar başlıklardan önceliklidir, bilinmeyen form son grupta, boş grup yok', () => {
-    const LItems = [item(10239, 'A'), item(10240, 'A'), item(99999, 'B'), item(10246, 'B')];
-    expect(summary(10135, LItems, 'tr')).toEqual([['Kontrat', [10240, 10239]], ['Araçlar', [10246, 99999]]]);
-    expect(summary(10135, LItems, 'EN')[0][0]).toBe('Contract');
+  describe('Otel (kodda tanımlı kartlar)', () => {
+    const LIds = [10239, 10240, 10241, 10242, 10243, 10244, 10245, 10246, 10247, 10248, 10249, 12107, 12208, 12209, 12269];
+    const LItems = (AClosed: number[] = []) => LIds.map((F) => item(F, F < 10243 ? 'A' : 'B', !AClosed.includes(F)));
+
+    it('beş kart, kayıtlardaki başlıklara rağmen grupsuz', () => {
+      expect(summary(10135, LItems())).toEqual([['', [10240, 10239, 10247, 10248, 10249]]]);
+    });
+    it('aramada sekmeler de gelir, kendi ekranı olmayanlar gelmez', () => {
+      expect(summary(10135, LItems(), true)).toEqual(
+        [['', [10240, 10239, 10241, 10242, 10243, 10244, 10245, 10247, 10248, 10249]]]);
+    });
+    it('ana ekranlara yetki yoksa yetkili sekmelerin kartı görünür', () => {
+      expect(summary(10135, LItems([10239, 10240, 10241, 10242, 10244, 10245]))).toEqual(
+        [['', [10240, 10239, 10243, 10247, 10248, 10249]]]);
+    });
+    it('ana ekranlardan biri açılıyorsa sekme kartı yok', () => {
+      expect(summary(10135, LItems([10240]))[0][1]).not.toContain(10243);
+      expect(summary(10135, LItems([10239]))[0][1]).not.toContain(10243);
+    });
+    it('listede olmayan form sonda görünür', () => {
+      expect(summary(10135, [item(99999, 'B'), item(10239, 'A')])).toEqual([['', [10239, 99999]]]);
+    });
   });
 
   it('çok başlıklı modül: başlıklar kayıt sırasıyla, başlıksız formlar başta', () => {

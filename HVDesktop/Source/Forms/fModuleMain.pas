@@ -15,7 +15,8 @@ uses
   fEntityEdit,
   uEntityDefs,
   uNavPane,
-  uRealtimeClient;
+  uRealtimeClient,
+  uSystemCatalog;
 
 type
   /// Modülün bir formu (Dashboard kartı).
@@ -61,11 +62,14 @@ type
     FFrame: TNavContentFrame;
     /// FItems içindeki her formun grup başlığı (kullanıcının dilinde); grubu olmayan modülde boş.
     FGroups: TArray<string>;
+    /// Modülün bütün formları, kart sırasıyla; kartı görünmeyen form da (FShows) numarasıyla açılabilir (Ctrl+K).
     FItems: TArray<TModuleItem>;
     FOnTitleChange: TNotifyEvent;
     FPagePath: TArray<string>;
     /// Ekranı henüz hazır olmayan form seçildiğinde gösterilen bilgi; ilk gerektiğinde oluşturulur.
     FPlaceholder: TLabel;
+    /// FItems içindeki her formun kartının görünürlüğü
+    FShows: TArray<TCardShow>;
     /// Anlık bildirim aboneliği (TRealtimeClient): Dashboard açıkken sayılar yeniden okunur.
     FSubscription: Integer;
     FTitle: string;
@@ -94,7 +98,8 @@ type
     class function CreateEmbedded(AParent: TWinControl; AModuleID: Integer; const ATitle: string;
       const AItems: TArray<TModuleItem>; AStartFormID: Integer = 0): TfrmModuleMain; static;
     destructor Destroy; override;
-    /// Arama: Dashboard'da yalnızca başlığı uyan kartlar kalır; boş metin hepsini gösterir.
+    /// Arama: Dashboard'da yalnızca başlığı uyan kartlar kalır; ekranın sekmesi olan formlar (csSearch) yalnızca
+    /// aramada görünür. Boş metin Dashboard'un kendi kartlarını gösterir.
     procedure ApplyFilter(const AText: string);
     /// Sunucudan yanıt bekleniyor; bu sırada form kapatılmamalıdır.
     function Busy: Boolean;
@@ -118,7 +123,6 @@ uses
   uJsonHelper,
   uLiveForms,
   uLocalizer,
-  uSystemCatalog,
   uUserGrants,
   fCalendar,
   fCaptionList,
@@ -253,9 +257,10 @@ begin
 end;
 
 // Kayıtlı Dashboard formunun açılabilen kendi ekranı yoksa kartı gösterilmez: o kayıt kartlı Dashboard'un kendisidir.
-// FItems kartların sırasındadır: gruplu modülde grup sırası, diğerlerinde menü sırası.
+// Kartların sırası, grubu ve görünürlüğü: TSystemCatalog.CardPlaces.
 procedure TfrmModuleMain.SetItems(AModuleID: Integer; const AItems: TArray<TModuleItem>);
 var
+  LCanOpen: TArray<Boolean>;
   LFormIDs: TArray<Integer>;
   LHeaders: TArray<string>;
   LItem: TModuleItem;
@@ -263,6 +268,7 @@ var
   LShown: TArray<TModuleItem>;
 begin
   LShown   := nil;
+  LCanOpen := nil;
   LFormIDs := nil;
   LHeaders := nil;
   for LItem in AItems do
@@ -270,19 +276,19 @@ begin
     if OwnDashboard(LItem) or not TSystemCatalog.IsDashboardName(LItem.NameEN) then
     begin
       LShown   := LShown + [LItem];
+      LCanOpen := LCanOpen + [TUserGrants.CanOpen(LItem.Def.FormID)];
       LFormIDs := LFormIDs + [LItem.Def.FormID];
       LHeaders := LHeaders + [LItem.Group];
     end;
   end;
   FItems  := nil;
   FGroups := nil;
-  for LPlace in TSystemCatalog.CardPlaces(AModuleID, LFormIDs, LHeaders) do
+  FShows  := nil;
+  for LPlace in TSystemCatalog.CardPlaces(AModuleID, LFormIDs, LHeaders, LCanOpen) do
   begin
-    FItems := FItems + [LShown[LPlace.Index]];
-    if LPlace.TextKey = '' then
-      FGroups := FGroups + [LPlace.Title]
-    else
-      FGroups := FGroups + [TLocalizer.Text(LPlace.TextKey, LPlace.Title)];
+    FItems  := FItems + [LShown[LPlace.Index]];
+    FGroups := FGroups + [LPlace.Title];
+    FShows  := FShows + [LPlace.Show];
   end;
 end;
 
@@ -364,6 +370,7 @@ begin
     LCards[LIndex].Group    := FGroups[LIndex];
     LCards[LIndex].Glyph    := ItemGlyph(FItems[LIndex]);
     LCards[LIndex].Tag      := FItems[LIndex].Def.FormID;
+    LCards[LIndex].Show     := FShows[LIndex];
     LCards[LIndex].Disabled := not TUserGrants.CanOpen(FItems[LIndex].Def.FormID);
   end;
   FCards.SetCards(LCards);

@@ -79,7 +79,7 @@ Modüllerin altında **Diğer İşlemler** grubu vardır:
 
 ### 3.3 Modül ekranı ve dashboard
 
-Modülün **Dashboard** sayfası modüldeki ekranları kartlar hâlinde gösterir; her kartta ekranın simgesi ve adı, kayıt varsa sağında sayısı yazar (kayıt yoksa sayı yazılmaz). Karta tıklamak ilgili ekranı açar. Kontratlar > Otel modülünde kartlar **Kontrat**, **Fiyat ve kontenjan** ve **Araçlar** başlıkları altındadır. Birden çok grubu olan diğer modüllerde (ör. Ortak Tanımlar: Coğrafi, Finansal…) kartlar form kayıtlarındaki grup başlıklarıyla ayrılır. Arama yapınca kartı kalmayan başlık gizlenir. Çalışma Alanı'nda sayılar size göredir (ör. size atanmış işler) ve yeni bildirim geldikçe güncellenir.
+Modülün **Dashboard** sayfası modüldeki ekranları kartlar hâlinde gösterir; her kartta ekranın simgesi ve adı, kayıt varsa sağında sayısı yazar (kayıt yoksa sayı yazılmaz). Karta tıklamak ilgili ekranı açar. Kontratlar > Otel modülünde yalnızca Kontrat Girişi, Kontrat Monitörü, Kontenjan Yönetimi, Kontrat Raporları ve EDF & Giata Control kartları görünür; Odalar, Periyotlar, Fiyatlar, Aksiyonlar ve Özel Fiyatlar kontrat ekranının sekmeleridir, kartları arama kutusuna adları yazılınca çıkar (Kontrat Girişi ve Kontrat Monitörü'ne yetkiniz yok ama bu sekmelerden birine varsa onun kartı hep görünür). Birden çok grubu olan modüllerde (ör. Ortak Tanımlar: Coğrafi, Finansal…) kartlar form kayıtlarındaki grup başlıklarıyla ayrılır. Arama yapınca kartı kalmayan başlık gizlenir. Çalışma Alanı'nda sayılar size göredir (ör. size atanmış işler) ve yeni bildirim geldikçe güncellenir.
 
 Modülün izleme ekranı varsa (adında Monitor ya da Dashboard geçen ekran, ör. Contract Monitor) ve açma yetkiniz varsa modül doğrudan bu ekranla (birden çoksa menüde önce gelenle), yoksa Dashboard sayfasıyla açılır; tek ekranlı modül o ekranla açılır.
 
@@ -87,7 +87,7 @@ Açık ekranın üstündeki **Geri (Back)** düğmesi modülün Dashboard sayfas
 
 ### 3.4 Yetkiler: neden bazı öğeler soluk?
 
-- Açma yetkiniz olmayan ekranlar menüde ve kartlarda **soluk** görünür ve tıklanmaz; kartın sağında kilit simgesi durur. Ekranlar gizlenmez; böylece hangi ekrana yetki istemeniz gerektiğini görebilirsiniz.
+- Açma yetkiniz olmayan ekranlar menüde ve kartlarda **soluk** görünür ve tıklanmaz; kartın sağında kilit simgesi durur. Yetkisiz ekranlar gizlenmez; böylece hangi ekrana yetki istemeniz gerektiğini görebilirsiniz (Kontratlar > Otel'de sekme olan ekranların kartları için 3.3'e bakın).
 - Bir ekranı açabildiğiniz hâlde düğmeler (Yeni, Kaydet, Sil) kapalıysa o ekranda yalnızca okuma yetkiniz vardır.
 - Henüz geliştirilmemiş ekranlar menüde görünür ama "This form is not available yet." (bu form henüz hazır değil) yazısıyla açılır.
 

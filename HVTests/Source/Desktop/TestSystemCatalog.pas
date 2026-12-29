@@ -41,7 +41,9 @@ type
     [Test]
     procedure FormGlyph_IdThenNameThenDefault;
     [Test]
-    procedure CardPlaces_GroupedModule;
+    procedure CardPlaces_Hotel_FiveCards;
+    [Test]
+    procedure CardPlaces_Hotel_TabCardWithoutMainGrant;
     [Test]
     procedure CardPlaces_NoneOrSingleHeader_KeepsOrder;
     [Test]
@@ -51,6 +53,8 @@ type
 implementation
 
 uses
+  System.SysUtils,
+  System.Generics.Collections,
   uSystemCatalog;
 
 procedure TSystemCatalogTests.IsOverviewName_WholeWordAnyCase(const ANameEN: string; AExpected: Boolean);
@@ -139,21 +143,52 @@ begin
   Assert.AreEqual<string>('x', TSystemCatalog.FormGlyph(1, 'Monitoring', 'x'));
 end;
 
-procedure TSystemCatalogTests.CardPlaces_GroupedModule;
+const
+  C_HOTEL_FORMS: array[0..15] of Integer = (99999, 10239, 10240, 10241, 10242, 10243, 10244, 10245, 10246, 10247, 10248,
+    10249, 12107, 12208, 12209, 12269);
+
+// Otel modülünün (10135) istenen görünürlükteki kartları, sırayla. AClosed: yetkisi olmayan formlar.
+function HotelCards(AShow: TCardShow; const AClosed: TArray<Integer>): string;
 var
-  LPlaces: TArray<TCardPlace>;
+  LCanOpen: TArray<Boolean>;
+  LFormID: Integer;
+  LForms: TArray<Integer>;
+  LGroups: TArray<string>;
+  LPlace: TCardPlace;
 begin
-  // Kodda tanımlı gruplar kayıtlardaki başlıklardan (A, B) önceliklidir. Grup sırası listeden gelir; listede olmayan form (99999) son gruba eklenir, formu olmayan grup geçmez.
-  LPlaces := TSystemCatalog.CardPlaces(10135, [10239, 10240, 99999, 10246], ['A', 'A', 'B', 'B']);
-  Assert.AreEqual<Integer>(4, Length(LPlaces));
-  Assert.AreEqual(1, LPlaces[0].Index);
-  Assert.AreEqual('Contract', LPlaces[0].Title);
-  Assert.AreEqual(0, LPlaces[1].Index);
-  Assert.AreEqual('Contract', LPlaces[1].Title);
-  Assert.AreEqual(3, LPlaces[2].Index);
-  Assert.AreEqual('Tools', LPlaces[2].Title);
-  Assert.AreEqual(2, LPlaces[3].Index);
-  Assert.AreEqual('Module.GroupTools', LPlaces[3].TextKey);
+  LCanOpen := nil;
+  LForms   := nil;
+  LGroups  := nil;
+  for LFormID in C_HOTEL_FORMS do
+  begin
+    LForms   := LForms + [LFormID];
+    LGroups  := LGroups + [IntToStr(LFormID mod 2)];   // kayıtlardaki başlıklar kullanılmaz
+    LCanOpen := LCanOpen + [TArray.IndexOf<Integer>(AClosed, LFormID) < 0];
+  end;
+  Result := '';
+  for LPlace in TSystemCatalog.CardPlaces(10135, LForms, LGroups, LCanOpen) do
+  begin
+    Assert.AreEqual('', LPlace.Title);
+    if LPlace.Show = AShow then
+      Result := Result + ' ' + IntToStr(LForms[LPlace.Index]);
+  end;
+end;
+
+procedure TSystemCatalogTests.CardPlaces_Hotel_FiveCards;
+begin
+  // Listede olmayan form (99999) sonda görünür; kartı olmayan formlar da listededir (Ctrl+K).
+  Assert.AreEqual(' 10240 10239 10247 10248 10249 99999', HotelCards(csAlways, nil));
+  Assert.AreEqual(' 10241 10242 10243 10244 10245', HotelCards(csSearch, nil));
+  Assert.AreEqual(' 10246 12269 12208 12209 12107', HotelCards(csNever, nil));
+end;
+
+procedure TSystemCatalogTests.CardPlaces_Hotel_TabCardWithoutMainGrant;
+begin
+  Assert.AreEqual(' 10240 10239 10243 10247 10248 10249 99999',
+    HotelCards(csAlways, [10239, 10240, 10241, 10242, 10244, 10245]));
+  // Ana ekranlardan birinin açılması yeter: sekmenin kartı görünmez.
+  Assert.AreEqual(' 10240 10239 10247 10248 10249 99999', HotelCards(csAlways, [10240]));
+  Assert.AreEqual(' 10240 10239 10247 10248 10249 99999', HotelCards(csAlways, [10239]));
 end;
 
 procedure TSystemCatalogTests.CardPlaces_NoneOrSingleHeader_KeepsOrder;
@@ -163,13 +198,13 @@ procedure TSystemCatalogTests.CardPlaces_NoneOrSingleHeader_KeepsOrder;
     LIndex: Integer;
     LPlaces: TArray<TCardPlace>;
   begin
-    LPlaces := TSystemCatalog.CardPlaces(10133, [30, 10240, 20], AGroups);
+    LPlaces := TSystemCatalog.CardPlaces(10133, [30, 10240, 20], AGroups, [True, False, True]);
     Assert.AreEqual<Integer>(3, Length(LPlaces));
     for LIndex := 0 to High(LPlaces) do
     begin
       Assert.AreEqual(LIndex, LPlaces[LIndex].Index);
-      Assert.AreEqual('', LPlaces[LIndex].TextKey);
       Assert.AreEqual('', LPlaces[LIndex].Title);
+      Assert.IsTrue(LPlaces[LIndex].Show = csAlways);
     end;
   end;
 
@@ -177,8 +212,8 @@ begin
   CheckFlat(['', '', '']);
   CheckFlat(['Tek', 'Tek', 'Tek']);
   CheckFlat(['', 'Tek', 'Tek']);
-  Assert.AreEqual<Integer>(0, Length(TSystemCatalog.CardPlaces(10133, nil, nil)));
-  Assert.AreEqual<Integer>(0, Length(TSystemCatalog.CardPlaces(10135, nil, nil)));
+  Assert.AreEqual<Integer>(0, Length(TSystemCatalog.CardPlaces(10133, nil, nil, nil)));
+  Assert.AreEqual<Integer>(0, Length(TSystemCatalog.CardPlaces(10135, nil, nil, nil)));
 end;
 
 procedure TSystemCatalogTests.CardPlaces_ManyHeaders_GroupsByHeader;
@@ -189,7 +224,8 @@ var
   LPlaces: TArray<TCardPlace>;
 begin
   // Başlıksız formlar (ilk başlıktan önceki 1 ve grubu kapatan 5) kaybolmaz, grupların önünde durur.
-  LPlaces := TSystemCatalog.CardPlaces(10133, [1, 2, 3, 4, 5], ['', 'Coğrafi', 'Coğrafi', 'Finansal', '']);
+  LPlaces := TSystemCatalog.CardPlaces(10133, [1, 2, 3, 4, 5], ['', 'Coğrafi', 'Coğrafi', 'Finansal', ''],
+    [True, True, True, True, True]);
   Assert.AreEqual<Integer>(5, Length(LPlaces));
   for LIndex := 0 to High(LPlaces) do
     Assert.AreEqual(C_EXPECTED[LIndex], LPlaces[LIndex].Index);
@@ -197,7 +233,6 @@ begin
   Assert.AreEqual('Coğrafi', LPlaces[2].Title);
   Assert.AreEqual('Coğrafi', LPlaces[3].Title);
   Assert.AreEqual('Finansal', LPlaces[4].Title);
-  Assert.AreEqual('', LPlaces[4].TextKey);
 end;
 
 initialization

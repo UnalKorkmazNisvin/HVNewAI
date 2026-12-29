@@ -1,5 +1,5 @@
 // Kartlı Dashboard'un kart simgeleri ve grupları. Listeler masaüstündekilerle (HVDesktop/Source/Core/uSystemCatalog.pas:
-// C_GLYPHS, C_NAME_GLYPHS, C_CARD_GROUPS) aynıdır; aynı form iki istemcide aynı simgeyi ve grubu alır. Aynı kaldıklarını
+// C_GLYPHS, C_NAME_GLYPHS, C_CARDS) aynıdır; aynı form iki istemcide aynı simgeyi ve grubu alır. Aynı kaldıklarını
 // formCards.test.ts denetler. code: masaüstündeki Segoe Fluent Icons kodu, icon: Fluent System Icons karşılığı.
 
 import type { IconName } from './icons';
@@ -163,22 +163,43 @@ export function cardGlyphOf(AFormId: number, ANameEN: string, AEntity: string, A
   );
 }
 
-export interface CardGroup {
-  /** Masaüstündeki TLocalizer.Text anahtarı. */
-  key: string;
-  title: string;
-  /** Türkçesi (masaüstü Assets/Lang/tr.json ile aynı): caption kaydı gerektirmez. */
-  titleTR: string;
-  formIds: readonly number[];
+/**
+ * Kartın türü (masaüstü TCardKind):
+ *  main    kart; tab formlarının da açıldığı ana ekran
+ *  card    kart
+ *  tab     ana ekranın sekmesi: kartı yalnızca aramada görünür; kullanıcı ana ekranların hiçbirini açamıyor ama bu formu
+ *          açabiliyorsa her zaman
+ *  hidden  kendi ekranı yok, işi başka ekranın düğmesinden yapılır: kartı yok
+ */
+export type CardKind = 'main' | 'card' | 'tab' | 'hidden';
+
+export interface CardRow {
+  formId: number;
+  kind: CardKind;
 }
 
-/** Modül numarası → kodda tanımlı grupları. Burada olmayan modülün grupları form kayıtlarındaki başlıklardır (groupCards). */
-export const C_CARD_GROUPS: Readonly<Record<number, readonly CardGroup[]>> = {
+/**
+ * Modül numarası → kodda tanımlı kartları, kart sırasıyla (kullanıcı isteği 29.12.2026: Otel modülünün kartları
+ * azaltıldı). Modülün burada olmayan formları sona, menüdeki sırayla eklenir ve görünür.
+ */
+export const C_CARDS: Readonly<Record<number, readonly CardRow[]>> = {
   // Contracts > Hotel
   10135: [
-    { key: 'Module.GroupContract', title: 'Contract', titleTR: 'Kontrat', formIds: [10240, 10239, 10241, 10248] },
-    { key: 'Module.GroupRates', title: 'Rates and allotments', titleTR: 'Fiyat ve kontenjan', formIds: [10242, 10243, 10244, 10245, 10247] },
-    { key: 'Module.GroupTools', title: 'Tools', titleTR: 'Araçlar', formIds: [10246, 12269, 12208, 12209, 10249, 12107] },
+    { formId: 10240, kind: 'main' }, // Contract Entry
+    { formId: 10239, kind: 'main' }, // Contract Monitor
+    { formId: 10241, kind: 'tab' }, // Contract Rooms
+    { formId: 10242, kind: 'tab' }, // Contract Periods
+    { formId: 10243, kind: 'tab' }, // Contract Rates
+    { formId: 10244, kind: 'tab' }, // Actions
+    { formId: 10245, kind: 'tab' }, // Special Offers
+    { formId: 10247, kind: 'card' }, // Yield
+    { formId: 10248, kind: 'card' }, // Contract Reports
+    { formId: 10249, kind: 'card' }, // EDF & Giata Control
+    { formId: 10246, kind: 'hidden' }, // Contract Copying
+    { formId: 12269, kind: 'hidden' }, // Contract Imports
+    { formId: 12208, kind: 'hidden' }, // Contract Revision
+    { formId: 12209, kind: 'hidden' }, // Contract Recycle
+    { formId: 12107, kind: 'hidden' }, // PreBooking Query
   ],
 };
 
@@ -189,30 +210,29 @@ export interface CardSection<T> {
 }
 
 /**
- * Kartların grupları (masaüstü TSystemCatalog.CardPlaces ile aynı kural). AItems modülün bütün kartlarıdır, menü
- * sırasıyla (süzme sonra yapılır); formu olmayan grup sonuçta geçmez.
- *  1. Kodda tanımlı gruplar (C_CARD_GROUPS); burada olmayan form son gruba eklenir.
+ * Görünecek kartlar ve grupları (masaüstü TSystemCatalog.CardPlaces ile aynı kural). AItems modülün bütün kartlarıdır,
+ * menü sırasıyla; ada göre süzme sonra yapılır. ASearching: arama kutusu dolu ('tab' kartları da gelir).
+ *  1. Kartları kodda tanımlı modül (C_CARDS; ör. Contracts > Hotel): o sıra, grupsuz.
  *  2. Birden çok başlığı (group) olan modülde o başlıklar, kayıtların sırasıyla; başlıksız formlar en başta durur.
  *  3. Diğer modüllerde grup yoktur, menü sırası kalır.
  */
-export function groupCards<T extends { formId: number; group: string }>(AModuleId: number, AItems: readonly T[], ALanguage: string): CardSection<T>[] {
-  const LGroups = C_CARD_GROUPS[AModuleId];
-  if (!LGroups) {
-    const LNames = [...new Set(AItems.map((I) => I.group).filter(Boolean))];
-    const LSections = LNames.length > 1
-      ? ['', ...LNames].map((N) => ({ title: N, items: AItems.filter((I) => I.group === N) }))
-      : [{ title: '', items: [...AItems] }];
-    return LSections.filter((S) => S.items.length > 0);
-  }
-  const LKnown = new Set(LGroups.flatMap((G) => G.formIds));
-  const LOthers = AItems.filter((I) => !LKnown.has(I.formId));
-  return LGroups.map((G, LIndex) => ({
-    title: ALanguage.toUpperCase() === 'TR' ? G.titleTR : G.title,
-    items: [
-      ...G.formIds.flatMap((F) => AItems.filter((I) => I.formId === F)),
-      ...(LIndex === LGroups.length - 1 ? LOthers : []),
-    ],
-  })).filter((S) => S.items.length > 0);
+export function groupCards<T extends { formId: number; group: string; enabled: boolean }>(
+  AModuleId: number, AItems: readonly T[], ASearching: boolean,
+): CardSection<T>[] {
+  const LRows = C_CARDS[AModuleId];
+  const LNames = [...new Set(AItems.map((I) => I.group).filter(Boolean))];
+  let LSections: CardSection<T>[] = [{ title: '', items: [...AItems] }];
+  if (LRows) LSections = [{ title: '', items: definedCards(LRows, AItems, ASearching) }];
+  else if (LNames.length > 1) LSections = ['', ...LNames].map((N) => ({ title: N, items: AItems.filter((I) => I.group === N) }));
+  return LSections.filter((S) => S.items.length > 0);
+}
+
+function definedCards<T extends { formId: number; enabled: boolean }>(ARows: readonly CardRow[], AItems: readonly T[], ASearching: boolean): T[] {
+  const LCards = ARows.flatMap((R) => AItems.filter((I) => I.formId === R.formId).map((I) => ({ item: I, kind: R.kind })));
+  const LMainOpen = LCards.some((C) => C.kind === 'main' && C.item.enabled);
+  const LShown = LCards.filter((C) =>
+    C.kind !== 'hidden' && (C.kind !== 'tab' || ASearching || (C.item.enabled && !LMainOpen)));
+  return [...LShown.map((C) => C.item), ...AItems.filter((I) => !ARows.some((R) => R.formId === I.formId))];
 }
 
 /** Karttaki sayı: yalnızca sıfırdan büyükse yazılır. */
