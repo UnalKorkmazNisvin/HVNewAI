@@ -17,6 +17,9 @@ const C_LEVEL_STANDARD = 1;
 
 const C_KEY_ADDRESS = 'commonaddress';
 const C_KEY_CONTACTS = 'contactnames';
+const C_KEY_EMAIL = 'email';
+const C_KEY_EINVOICE = 'eInvoice';
+/** Eski kayıtların bir kısmında e-fatura adresi küçük harfli anahtarda durur. */
 const C_KEY_EINVOICE_OLD = 'einvoice';
 
 export interface AddressField {
@@ -42,7 +45,7 @@ export const C_ADDRESS_FIELDS: AddressField[] = [
   { id: 'taxoffice', label: 'Tax office', group: '', key: 'taxoffice' },
   { id: 'taxno', label: 'Tax no', group: '', key: 'taxno' },
   { id: 'accounting', label: 'Accounting e-mail', group: 'email', key: 'accounting' },
-  { id: 'einvoice', label: 'E-invoice PK mail', group: 'email', key: 'eInvoice' },
+  { id: 'einvoice', label: 'E-invoice PK mail', group: C_KEY_EMAIL, key: C_KEY_EINVOICE },
   { id: 'notes', label: 'Notes', group: '', key: 'notes' },
 ];
 
@@ -100,6 +103,9 @@ function textOf(AObject: unknown, AKey: string): string {
   return LValue == null || typeof LValue === 'object' ? '' : String(LValue);
 }
 
+/** E-fatura adresi: yeni anahtar boşsa eskisindeki; yalnızca yenisi okunsaydı kayıtta eski adres silinirdi. */
+const eInvoiceOf = (AEmail: unknown) => textOf(AEmail, C_KEY_EINVOICE).trim() || textOf(AEmail, C_KEY_EINVOICE_OLD).trim();
+
 export function parseRoot(AJson: unknown): JsonObject {
   if (typeof AJson !== 'string' || AJson.trim() === '') return {};
   try {
@@ -141,6 +147,7 @@ export function contactState(AJson: unknown, ATitles: ContactTitle[]): ContactSt
   const LAddress = isObject(LRoot[C_KEY_ADDRESS]) ? LRoot[C_KEY_ADDRESS] : {};
   const address: Record<string, string> = {};
   for (const F of C_ADDRESS_FIELDS) address[F.id] = textOf(F.group ? LAddress[F.group] : LAddress, F.key);
+  address.einvoice = eInvoiceOf(LAddress[C_KEY_EMAIL]);
   const LIds = ATitles.filter((T) => T.standard).map((T) => T.id);
   for (const LItem of contacts(LRoot)) {
     const LId = Number.parseInt(textOf(LItem, 'title'), 10) || 0;
@@ -174,9 +181,12 @@ function setText(AObject: JsonObject, AKey: string, AText: string) {
 export function contactJson(AOriginal: unknown, AState: ContactState): string {
   const LRoot = parseRoot(AOriginal);
   const LAddress = child(LRoot, C_KEY_ADDRESS);
+  const LEmail = child(LAddress, C_KEY_EMAIL);
+  const LOldInvoice = eInvoiceOf(LEmail);
+  const LInvoice = (AState.address.einvoice ?? '').trim();
   for (const F of C_ADDRESS_FIELDS) setText(F.group ? child(LAddress, F.group) : LAddress, F.key, (AState.address[F.id] ?? '').trim());
-  const LEmail = child(LAddress, 'email');
-  if (C_KEY_EINVOICE_OLD in LEmail) setText(LEmail, C_KEY_EINVOICE_OLD, (AState.address.einvoice ?? '').trim());
+  // Eski anahtar yalnızca adres formda değiştirildiyse güncellenir.
+  if (C_KEY_EINVOICE_OLD in LEmail && LInvoice !== LOldInvoice) setText(LEmail, C_KEY_EINVOICE_OLD, LInvoice);
   if (!Array.isArray(LRoot[C_KEY_CONTACTS])) LRoot[C_KEY_CONTACTS] = [];
   const LArray = LRoot[C_KEY_CONTACTS] as unknown[];
   AState.rows.forEach((R, I) => {

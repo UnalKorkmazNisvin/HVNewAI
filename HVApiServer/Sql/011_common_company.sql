@@ -233,7 +233,8 @@ BEGIN
 
             -- İletişim detayları (Commons JSON'ı) esastır: aynı bilgiyi taşıyan kolonlar JSON'dan yazılır.
             -- JSON'da bulunmayan anahtarın kolonu gönderilen değerle kalır; metinler kolon uzunluğuna kesilir.
-            -- E-fatura adresi eski kayıtlarda küçük harfli anahtarla (einvoice) da durur.
+            -- E-fatura adresi eski kayıtlarda küçük harfli anahtarda (einvoice) durur: yenisi boşsa o yazılır,
+            -- ikisi de boşsa kolon boşalır.
             IF ISJSON(@Commons) = 1
                 SELECT @PostalAddress =
                            ISNULL(LEFT(JSON_VALUE(@Commons, '$.commonaddress.address'), 300), @PostalAddress),
@@ -244,8 +245,10 @@ BEGIN
                        @Email =
                            ISNULL(LEFT(JSON_VALUE(@Commons, '$.commonaddress.email.main'), 120), @Email),
                        @EInvEmail =
-                           ISNULL(LEFT(ISNULL(JSON_VALUE(@Commons, '$.commonaddress.email.eInvoice'),
-                                              JSON_VALUE(@Commons, '$.commonaddress.email.einvoice')), 120),
+                           ISNULL(LEFT(COALESCE(NULLIF(JSON_VALUE(@Commons, '$.commonaddress.email.eInvoice'), ''),
+                                                NULLIF(JSON_VALUE(@Commons, '$.commonaddress.email.einvoice'), ''),
+                                                JSON_VALUE(@Commons, '$.commonaddress.email.eInvoice'),
+                                                JSON_VALUE(@Commons, '$.commonaddress.email.einvoice')), 120),
                                   @EInvEmail),
                        @Phone =
                            ISNULL(LEFT(JSON_VALUE(@Commons, '$.commonaddress.phone.main'), 60), @Phone),

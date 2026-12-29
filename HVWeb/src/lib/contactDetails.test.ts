@@ -39,6 +39,20 @@ describe('contactDetails', () => {
     expect(LRoot.contactnames[2]).toMatchObject({ title: '11', order: 1, name: 'Anna' });
   });
 
+  it.each([
+    ['shows and keeps the old key when the new one is empty', { eInvoice: '', einvoice: 'old@b.de' }, undefined, 'old@b.de', { eInvoice: 'old@b.de', einvoice: 'old@b.de' }],
+    ['prefers the new key and leaves a different old one', { eInvoice: 'new@b.de', einvoice: 'old@b.de' }, undefined, 'new@b.de', { eInvoice: 'new@b.de', einvoice: 'old@b.de' }],
+    ['clears both keys when the user empties the field', { eInvoice: '', einvoice: 'old@b.de' }, '', 'old@b.de', { eInvoice: '', einvoice: '' }],
+    ['does not add the old key', { eInvoice: 'new@b.de' }, 'x@b.de', 'new@b.de', { eInvoice: 'x@b.de' }],
+  ])('e-invoice address: %s', (_, AEmail, ATyped, AShown, ASaved) => {
+    const LJson = JSON.stringify({ commonaddress: { email: AEmail } });
+    const LState = contactState(LJson, C_TITLES);
+    expect(LState.address.einvoice).toBe(AShown);
+    if (ATyped !== undefined) LState.address.einvoice = ATyped;
+    const { eInvoice, einvoice } = JSON.parse(contactJson(LJson, LState)).commonaddress.email;
+    expect({ eInvoice, einvoice }).toEqual(ASaved);
+  });
+
   it('starts empty for a new record', () => {
     const LState = contactState('', C_TITLES);
     expect(LState.rows).toHaveLength(2);
@@ -48,8 +62,8 @@ describe('contactDetails', () => {
   it('maps contact fields to the card columns the server writes', () => {
     const LState = contactState(C_JSON, C_TITLES);
     LState.address.taxno = ' 123 ';
-    expect(mirrorValues('operators', LState)).toEqual({ TaxCode: '123', TaxName: '', EInvMail: '' });
-    expect(mirrorValues('Compania', LState)).toMatchObject({ PostalAddress: 'ZIEGELSTRASSE 8', Email: 'a@b.de', EInvoiceEmail: '' });
+    expect(mirrorValues('operators', LState)).toEqual({ TaxCode: '123', TaxName: '', EInvMail: 'x@y' });
+    expect(mirrorValues('Compania', LState)).toMatchObject({ PostalAddress: 'ZIEGELSTRASSE 8', Email: 'a@b.de', EInvoiceEmail: 'x@y' });
     expect(mirrorValues('rooms', LState)).toEqual({});
   });
 });

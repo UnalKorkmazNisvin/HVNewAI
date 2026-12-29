@@ -229,7 +229,7 @@ BEGIN
 %(upd)s,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [%(key)s] = @%(key)s
             AND    [Active] = 1;
         END
@@ -239,7 +239,7 @@ BEGIN
             SET    [Active]          = 9,
                    [UpdatedBy]       = @UserId,
                    [UpdatedTerminal] = @UserTerminal,
-                   [UpdatedAt]       = GETDATE()
+                   [UpdatedAt]       = SYSUTCDATETIME()
             WHERE  [%(key)s] = @%(key)s
             AND    [Active] = 1;
         END;

@@ -164,9 +164,9 @@ const
   C_KEY_PHONE    = 'phone';
   C_KEY_OTHER    = 'other';
   C_KEY_ORDER    = 'order';
-  // Eski kayıtların bir kısmında e-fatura adresi küçük harfli anahtarla da durur; varsa o da güncellenir.
+  C_KEY_EINVOICE     = 'eInvoice';
+  // Eski kayıtların bir kısmında e-fatura adresi küçük harfli anahtarda durur (bkz. EInvoiceOf).
   C_KEY_EINVOICE_OLD = 'einvoice';
-  C_CONTROL_EINVOICE = 'edtEInvoiceEmail';
 
   C_ADDRESS_FIELDS: array[0..16] of TAddressField = (
     (Control: 'edtAddress'; Group: ''; Key: 'address'),
@@ -183,7 +183,7 @@ const
     (Control: 'edtTaxOffice'; Group: ''; Key: 'taxoffice'),
     (Control: 'edtTaxNo'; Group: ''; Key: 'taxno'),
     (Control: 'edtAccountingEmail'; Group: 'email'; Key: 'accounting'),
-    (Control: C_CONTROL_EINVOICE; Group: 'email'; Key: 'eInvoice'),
+    (Control: 'edtEInvoiceEmail'; Group: C_KEY_EMAIL; Key: C_KEY_EINVOICE),
     (Control: 'edtReservationEmail'; Group: 'email'; Key: 'reservation'),
     (Control: 'edtNotes'; Group: ''; Key: 'notes'));
 
@@ -222,6 +222,15 @@ begin
   if (LValue <> nil) and not (LValue is TJSONObject) and not (LValue is TJSONArray) and
     not (LValue is TJSONNull) then
     Result := LValue.Value;
+end;
+
+// E-fatura adresi: yeni anahtar boşsa eski anahtardaki. Yalnızca yenisi okunsaydı kutu boş görünür, kayıtta da eski
+// adres silinirdi.
+function EInvoiceOf(AEmail: TJSONObject): string;
+begin
+  Result := Trim(TextOf(AEmail, C_KEY_EINVOICE));
+  if Result = '' then
+    Result := Trim(TextOf(AEmail, C_KEY_EINVOICE_OLD));
 end;
 
 // Anahtara metin yazar. Değer aynıysa dokunulmaz (sayı olarak duran değer sayı kalır, anahtarın yeri değişmez).
@@ -473,6 +482,7 @@ begin
       LSource := ChildObject(LAddress, LField.Group);
     (FindComponent(LField.Control) as TEdit).Text := TextOf(LSource, LField.Key);
   end;
+  edtEInvoiceEmail.Text := EInvoiceOf(ChildObject(LAddress, C_KEY_EMAIL));
   // Satırlar: önce her kartta gösterilen ünvanlar, ardından kayıtta dolu olan diğer ünvanlar.
   FRowTitles := nil;
   LNames     := nil;
@@ -528,13 +538,16 @@ end;
 procedure TfrmContactDetails.Read;
 var
   LAddress: TJSONObject;
+  LEInvoice: string;
   LEmail: TJSONObject;
   LField: TAddressField;
   LIndex: Integer;
   LItem: TJSONObject;
   LTarget: TJSONObject;
 begin
-  LAddress := ChildObject(FRoot, C_KEY_ADDRESS);
+  LAddress  := ChildObject(FRoot, C_KEY_ADDRESS);
+  LEmail    := ChildObject(LAddress, C_KEY_EMAIL);
+  LEInvoice := EInvoiceOf(LEmail);
   for LField in C_ADDRESS_FIELDS do
   begin
     LTarget := LAddress;
@@ -542,9 +555,9 @@ begin
       LTarget := ChildObject(LAddress, LField.Group);
     SetText(LTarget, LField.Key, Trim((FindComponent(LField.Control) as TEdit).Text));
   end;
-  LEmail := ChildObject(LAddress, C_KEY_EMAIL);
-  if LEmail.GetValue(C_KEY_EINVOICE_OLD) <> nil then
-    SetText(LEmail, C_KEY_EINVOICE_OLD, Trim((FindComponent(C_CONTROL_EINVOICE) as TEdit).Text));
+  // Eski anahtar yalnızca adres formda değiştirildiyse güncellenir.
+  if (LEmail.GetValue(C_KEY_EINVOICE_OLD) <> nil) and (Trim(edtEInvoiceEmail.Text) <> LEInvoice) then
+    SetText(LEmail, C_KEY_EINVOICE_OLD, Trim(edtEInvoiceEmail.Text));
   for LIndex := 0 to High(FRowTitles) do
   begin
     LItem := FindContact(FRowTitles[LIndex]);

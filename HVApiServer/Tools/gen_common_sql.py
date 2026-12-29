@@ -25,7 +25,8 @@ import sys
 
 MIRROR_HEAD = (
     "\n            -- İletişim detayları (Commons JSON'ı) esastır: aynı bilgiyi taşıyan kolonlar JSON'dan yazılır.\n"
-    "            -- E-fatura adresi eski kayıtlarda küçük harfli anahtarla (einvoice) da durur.\n"
+    "            -- E-fatura adresi eski kayıtlarda küçük harfli anahtarda (einvoice) durur: yenisi boşsa o yazılır,\n"
+    "            -- ikisi de boşsa kolon boşalır.\n"
     "            IF ISJSON(@Commons) = 1\n                SELECT\n")
 
 
@@ -118,8 +119,10 @@ def build(sp):
         'defaults': ',\n'.join('                   @%s = ISNULL(@%s, %s)' % (n.ljust(w), n, d)
                                for n, ty, d in cols if d is not None and n != code),
         'mirror_block': '' if not sp['mirror'] else MIRROR_HEAD + ',\n'.join("                       @%s =\n                           ISNULL(LEFT(%s, %d), @%s)" % (
-            c, ("ISNULL(JSON_VALUE(@Commons, '$.commonaddress.email.eInvoice'),\n"
-                "                                              JSON_VALUE(@Commons, '$.commonaddress.email.einvoice'))"
+            c, ("COALESCE(NULLIF(JSON_VALUE(@Commons, '$.commonaddress.email.eInvoice'), ''),\n"
+                "                                                NULLIF(JSON_VALUE(@Commons, '$.commonaddress.email.einvoice'), ''),\n"
+                "                                                JSON_VALUE(@Commons, '$.commonaddress.email.eInvoice'),\n"
+                "                                                JSON_VALUE(@Commons, '$.commonaddress.email.einvoice'))"
                 if k == 'email.eInvoice' else "JSON_VALUE(@Commons, '$.commonaddress.%s')" % k), ln, c)
             for c, k, ln in sp['mirror']) + ';\n',
         'ins_cols': '                (' + wrap(['[%s]' % key, '[%s]' % name, '[%s]' % hint] + ['[%s]' % n for n in names] +

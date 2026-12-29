@@ -277,7 +277,8 @@ BEGIN
                    @IconID           = ISNULL(@IconID, 0);
 
             -- İletişim detayları (Commons JSON'ı) esastır: aynı bilgiyi taşıyan kolonlar JSON'dan yazılır.
-            -- E-fatura adresi eski kayıtlarda küçük harfli anahtarla (einvoice) da durur.
+            -- E-fatura adresi eski kayıtlarda küçük harfli anahtarda (einvoice) durur: yenisi boşsa o yazılır,
+            -- ikisi de boşsa kolon boşalır.
             IF ISJSON(@Commons) = 1
                 SELECT
                        @TaxCode =
@@ -285,8 +286,10 @@ BEGIN
                        @TaxName =
                            ISNULL(LEFT(JSON_VALUE(@Commons, '$.commonaddress.taxoffice'), 80), @TaxName),
                        @EInvMail =
-                           ISNULL(LEFT(ISNULL(JSON_VALUE(@Commons, '$.commonaddress.email.eInvoice'),
-                                              JSON_VALUE(@Commons, '$.commonaddress.email.einvoice')), 80), @EInvMail);
+                           ISNULL(LEFT(COALESCE(NULLIF(JSON_VALUE(@Commons, '$.commonaddress.email.eInvoice'), ''),
+                                                NULLIF(JSON_VALUE(@Commons, '$.commonaddress.email.einvoice'), ''),
+                                                JSON_VALUE(@Commons, '$.commonaddress.email.eInvoice'),
+                                                JSON_VALUE(@Commons, '$.commonaddress.email.einvoice')), 80), @EInvMail);
         END;
 
         BEGIN TRANSACTION;
