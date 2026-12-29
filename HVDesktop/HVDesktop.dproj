@@ -236,6 +236,7 @@
         <DCCReference Include="Source\Core\uStatePanel.pas"/>
         <DCCReference Include="Source\Core\uFieldPanel.pas"/>
         <DCCReference Include="Source\Core\uLiveForms.pas"/>
+        <DCCReference Include="Source\Core\uGridCellEdit.pas"/>
         <DCCReference Include="Source\Core\uRecordGrid.pas"/>
         <DCCReference Include="Source\Forms\fCommandPalette.pas">
             <Form>frmCommandPalette</Form>
@@ -417,6 +418,61 @@
         </DCCReference>
         <DCCReference Include="Source\Forms\Contracts\fContractYield.pas">
             <Form>frmContractYield</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractYieldNote.pas">
+            <Form>frmContractYieldNote</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractAllotment.pas">
+            <Form>frmContractAllotment</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractCopy.pas">
+            <Form>frmContractCopy</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractRevision.pas">
+            <Form>frmContractRevision</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fDeletedContracts.pas">
+            <Form>frmDeletedContracts</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\uContractTexts.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\uContractMarkets.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\uContractPrint.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\fContractPrint.pas">
+            <Form>frmContractPrint</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractReports.pas">
+            <Form>frmContractReports</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractPriceQuery.pas">
+            <Form>frmContractPriceQuery</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractRow.pas">
+            <Form>frmContractRow</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractRoom.pas">
+            <Form>frmContractRoom</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\uContractRows.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\fContractAverageRates.pas">
+            <Form>frmContractAverageRates</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractFile.pas">
+            <Form>frmContractFile</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\uContractFileLayout.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\uContractFileReader.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\uContractFileXls.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\fContractRateHistory.pas">
+            <Form>frmContractRateHistory</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\uContractPrices.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\uContractTickPanel.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\fContractAction.pas">
+            <Form>frmContractAction</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\uContractSharePanel.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\fContractEdit.pas">
+            <Form>frmContractEdit</Form>
         </DCCReference>
         <DCCReference Include="Source\Forms\Workspace\fChannelEdit.pas">
             <Form>frmChannelEdit</Form>
