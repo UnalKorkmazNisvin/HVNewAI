@@ -157,6 +157,9 @@ available on the web yet" gösterir. Her ekran `src/screens/<ad>/` altında: saf
   odaları (kişi kombinasyonları ve operatör paylarıyla), fiyatları (oda x dönem, kombinasyon x dönem),
   aksiyonları (oda, operatör, ödeme ve birleşmeyenlerle), paylaşımları, iptal koşulları. 10242 Contract Periods,
   10241 Contract Rooms, 10243 Contract Rates, 10244 Actions 10245 Special Offers ve 10247 Yield aynı ekranı kendi sekmesiyle açar. Yield sekmesi seçilen ayın oda x gün kontenjanını (kalan, satılan, release, minimum konaklama, stop sale), günün geçmişini ve kontenjan işlemlerini gösterir. Kontrat girişi eski sistemde olduğu sürece ekran yalnızca görüntüler.
+- **EDF & Giata Control** (`edfcontracts`; 10249; Sql 146; masaüstü TfrmEdfControl): iki sayfa. EDF Hotels, aktarılan
+  kontratı olan otelleri EDF listesiyle karşılaştırır (listede olmayan kırmızı) ve işaretlenenleri ekler. XML Control,
+  seçilen kontratın kontrat, minimum konaklama ve kontenjan XML'ini gösterir; belge sunucuda hazırlanır, kaydedilmez.
 - **Anlık bildirim** (`src/realtime/`): oturum açılınca `realtime/ticket` ile bilet alınır ve
   `realtime/ws?ticket=` WebSocket'ine bağlanılır (30 sn ping, kopunca 2-5-10-30-60 sn ile yeniden). Bağlantı yoksa
   ekranlar 30-60 sn'de bir kendiliğinden yeniler. Sunucu Origin başlığını `corsOrigins` ile denetler: üretimde web

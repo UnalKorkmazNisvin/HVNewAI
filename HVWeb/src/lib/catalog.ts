@@ -275,7 +275,7 @@ export function parseScreenDefs(AJson: unknown): ScreenDefs {
 const C_CUSTOM_SCREEN_ENTITIES = new Set([
   'usersgrants', 'captions', 'channels', 'notifications', 'notificationsettings',
   'mappshotel', 'mappsroom', 'mappsboard', 'routeregions', 'regions', 'excursiondetails',
-  'pickuptimes', 'guidehotels', 'stops', 'cocktails', 'hotelfactsheets', 'contracts',
+  'pickuptimes', 'guidehotels', 'stops', 'cocktails', 'hotelfactsheets', 'contracts', 'edfcontracts',
 ]);
 
 export type FormScreen =

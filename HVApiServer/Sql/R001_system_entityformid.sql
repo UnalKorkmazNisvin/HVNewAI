@@ -101,6 +101,8 @@ BEGIN
                      ('Contracts', 7, 10247),               -- aynı ekran, Yield sekmesiyle (Sql\107)
                      ('ContractShares', 0, 10240),
                      ('Defaults', 0, 12293),                -- Operation Defaults (Sql\058)
+                     ('EdfContracts', 0, 10249),            -- EDF & Giata Control (Sql\146)
+                     ('EdfHotels', 0, 10249),
                      ('Events', 0, 10230),
                      ('Events', 1, 10212),
                      ('Events', 2, 10213),

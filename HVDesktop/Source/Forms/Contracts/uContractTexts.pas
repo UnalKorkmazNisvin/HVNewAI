@@ -26,6 +26,8 @@ type
     GroupCode: string;
   end;
 
+  TJsonRowProc = reference to procedure(ARow: TJSONObject);
+
 const
   /// Eski sistemde birlikte işaretlenen operatörler (Sql\093 JointOperators).
   C_JOINT_GROUP = '#JOINT';
@@ -61,12 +63,15 @@ function NumberText(ARow: TJSONObject; const AField: string): string;
 /// her aralık kendi satırında (sLineBreak): "05.06 - 06.06", "10.06 - 13.06". Dönem listede yoksa boş.
 function PeriodDatesText(APeriods: TObjectList<TJSONObject>; APeriodID: Integer): string;
 function PriceText(ARow: TJSONObject; const AField: string): string;
+/// Liste yanıtının (entities ucu) satırlarını ADo'ya verir; bütün satırların sayısını (sayfa değil) döndürür.
+function ReadItems(const AJson: string; const ADo: TJsonRowProc): Integer;
 /// "7 kal 6 öde" satırları ([{"Stay":7,"Pay":6}]): "7/6, 14/12".
 function StayPayText(ARow: TJSONObject): string;
 
 implementation
 
 uses
+  System.Math,
   System.SysUtils,
   uJsonHelper;
 
@@ -160,6 +165,35 @@ begin
   if (ALeft <> '') and (ARight <> '') then
     Result := Result + ASeparator;
   Result := Result + ARight;
+end;
+
+function ReadItems(const AJson: string; const ADo: TJsonRowProc): Integer;
+var
+  LItem: TJSONValue;
+  LItems: TJSONValue;
+  LRoot: TJSONValue;
+begin
+  Result := 0;
+  LRoot  := TJSONObject.ParseJSONValue(AJson);
+  try
+    LItems := nil;
+    if LRoot is TJSONObject then
+    begin
+      LItems := TJsonHelper.Find(TJSONObject(LRoot), 'items');
+      Result := TJsonHelper.Int(TJSONObject(LRoot), 'total');
+    end;
+    if LItems is TJSONArray then
+    begin
+      for LItem in TJSONArray(LItems) do
+      begin
+        if LItem is TJSONObject then
+          ADo(TJSONObject(LItem));
+      end;
+      Result := Max(Result, TJSONArray(LItems).Count);
+    end;
+  finally
+    LRoot.Free;
+  end;
 end;
 
 function LocalDateText(const AIsoDate: string): string;

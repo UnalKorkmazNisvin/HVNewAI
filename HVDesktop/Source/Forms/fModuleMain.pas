@@ -142,6 +142,7 @@ uses
   fCocktails,
   fHotelFactsheets,
   fContracts,
+  fEdfControl,
   fBookings;
 
 const
@@ -397,6 +398,7 @@ begin
     ((FChild is TfrmCocktails) and TfrmCocktails(FChild).Busy) or
     ((FChild is TfrmHotelFactsheets) and TfrmHotelFactsheets(FChild).Busy) or
     ((FChild is TfrmContracts) and TfrmContracts(FChild).Busy) or
+    ((FChild is TfrmEdfControl) and TfrmEdfControl(FChild).Busy) or
     ((FChild is TfrmBookings) and TfrmBookings(FChild).Busy) or
     ((FChild is TfrmCalendar) and TfrmCalendar(FChild).Busy);
 end;
@@ -509,6 +511,9 @@ begin
   else if TfrmHotelFactsheets.Supports(LItem.Def.Name) then
     // FactSheet (hotelfactsheets; 10190): otelin belgeleri, olanakları ve belgedeki odalar
     FChild := TfrmHotelFactsheets.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
+  else if TfrmEdfControl.Supports(LItem.Def.Name) then
+    // EDF & Giata Control (edfcontracts; 10249): EDF otelleri ve kontratların XML'i
+    FChild := TfrmEdfControl.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
   else if TfrmContracts.Supports(LItem.Def.Name) then
     // Otel kontratları (contracts; 10239 Contract Monitor, 10240 Contract Entry, 10242 Contract Periods, 10241 Contract
     // Rooms, 10243 Contract Rates, 10244 Actions, 10245 Special Offers, 10247 Yield): liste ve seçili kontratın

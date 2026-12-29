@@ -27,7 +27,7 @@ const
 
   // Otel kontratları (Sql\093_contract_contracts.sql; form 10240, okumada 10239 da yeter). Alt tablolar @ContractID
   // süzgeciyle okunur. Kontrat girişi eski sistemdeyken (SystemParameters 'ContractEntryOpen' = 0) kayıt 422 döner.
-  C_ENTITIES: array[0..28] of TEntityInfo = (
+  C_ENTITIES: array[0..30] of TEntityInfo = (
     // Liste @View 1 ile seçim listelerini verir; CREATE ilk fiyatı ve varsayılan paylaşımları da ekler.
     (Name: 'contracts'; Schema: C_SCHEMA; ListProc: 'GetContractsList';
      ItemProc: 'GetContractsItem'; CrudProc: 'CrudContracts'; KeyParam: 'ContractID'),
@@ -107,7 +107,13 @@ const
     // Yield notları (form 10247; Sql\124_contract_yield_notes.sql). RoomIDs ve OperatorIDs @ContractID kontratının
     // seçimidir; notun başka kontratlardaki satırlarına dokunulmaz.
     (Name: 'yieldnotes'; Schema: C_SCHEMA; ListProc: 'GetYieldNotesList';
-     ItemProc: ''; CrudProc: 'CrudYieldNotes'; KeyParam: 'YieldNoteID'));
+     ItemProc: ''; CrudProc: 'CrudYieldNotes'; KeyParam: 'YieldNoteID'),
+    // EDF & Giata Control (form 10249; Sql\146_contract_edf.sql): kontratların fiyatları (@View 1 seçim listeleri) ve
+    // seçili fiyatın operatör için EDF XML'i (@Document: 1 kontrat, 2 min konaklama, 3 kontenjan).
+    (Name: 'edfcontracts'; Schema: C_SCHEMA; ListProc: 'GetEdfContractsList';
+     ItemProc: ''; CrudProc: ''; KeyParam: 'RevisionID'),
+    (Name: 'edfdocuments'; Schema: C_SCHEMA; ListProc: 'GetEdfDocumentsList';
+     ItemProc: ''; CrudProc: ''; KeyParam: 'RevisionID'));
 
 class function TContractEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

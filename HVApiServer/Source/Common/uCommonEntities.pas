@@ -29,7 +29,7 @@ uses
 const
   C_SCHEMA = 'common';
 
-  C_ENTITIES: array[0..17] of TEntityInfo = (
+  C_ENTITIES: array[0..18] of TEntityInfo = (
     // Şirket / cari kartları (Sql\011_common_company.sql). Liste ve tek kayıt Read yetkisi ister.
     (Name: 'company'; Schema: C_SCHEMA; ListProc: 'GetCompanyList'; ItemProc: 'GetCompanyItem';
      CrudProc: 'CrudCompany'; KeyParam: 'CompanyID'),
@@ -88,7 +88,11 @@ const
     (Name: 'hotelfactsheetproposals'; Schema: C_SCHEMA; ListProc: 'GetHotelFactsheetProposalsList'; ItemProc: '';
      CrudProc: 'CrudHotelFactsheetProposals'; KeyParam: 'ProposalID'),
     (Name: 'hotelfactsheetproposalrows'; Schema: C_SCHEMA; ListProc: 'GetHotelFactsheetProposalRowsList'; ItemProc: '';
-     CrudProc: ''; KeyParam: ''));
+     CrudProc: ''; KeyParam: ''),
+    // EDF listesindeki oteller (form 10249; Sql\146). @View 1: EDF'ye aktarılan kontratı olan oteller; CREATE,
+    // @HotelIDs otellerini listeye ekler.
+    (Name: 'edfhotels'; Schema: C_SCHEMA; ListProc: 'GetEdfHotelsList'; ItemProc: '';
+     CrudProc: 'CrudEdfHotels'; KeyParam: 'RecordID'));
 
 class function TCommonEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

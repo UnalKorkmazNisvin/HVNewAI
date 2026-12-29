@@ -122,6 +122,7 @@ uses
   uContractPrint in 'Source\Forms\Contracts\uContractPrint.pas',
   fContractPrint in 'Source\Forms\Contracts\fContractPrint.pas' {frmContractPrint},
   fContractReports in 'Source\Forms\Contracts\fContractReports.pas' {frmContractReports},
+  fEdfControl in 'Source\Forms\Contracts\fEdfControl.pas' {frmEdfControl},
   fContractPriceQuery in 'Source\Forms\Contracts\fContractPriceQuery.pas' {frmContractPriceQuery},
   fContractRow in 'Source\Forms\Contracts\fContractRow.pas' {frmContractRow},
   fContractRoom in 'Source\Forms\Contracts\fContractRoom.pas' {frmContractRoom},

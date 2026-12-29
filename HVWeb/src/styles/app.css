@@ -728,3 +728,11 @@ select.factsheets-select { max-width: 280px; }
 .contracts-yield .stops-swatch.full, .contracts-yield .stops-cell.full { color: var(--hv-color-status-caution); background: var(--hv-color-status-caution-background); }
 .contracts-yield .stops-cell.open { background: transparent; }
 .contracts-prices-head { padding-bottom: var(--hv-space-s); }
+
+/* EDF & Giata Control */
+.edf, .edf-page:not([hidden]) { display: flex; flex-direction: column; gap: var(--hv-space-m); min-width: 0; }
+.edf-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: var(--hv-space-m); align-items: start; }
+.edf-split > section { min-width: 0; height: 72vh; }
+.edf-missing, tr.edf-missing td { color: var(--hv-color-status-critical); }
+.edf-document .panel-tabs { align-items: center; padding: 0 var(--hv-space-s); }
+.edf-xml { box-sizing: border-box; width: 100%; flex: 1; padding: var(--hv-space-s); border: 0; resize: none; color: inherit; background: transparent; font-family: Consolas, monospace; font-size: var(--hv-font-size-caption); }

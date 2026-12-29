@@ -64,11 +64,13 @@ type
     FTickCount: Integer;
     function CanLeave: Boolean;
     function CurrentRow: TTickRow;
+    function GetOnCellColor: TRecordColorEvent;
     procedure FieldChanged(Sender: TObject);
     procedure GridKeyPress(Sender: TObject; var Key: Char);
     procedure GridMouseUp(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; AX, AY: Integer);
     function IsOpen(ARow: TTickRow): Boolean;
     procedure RowSelected(Sender: TObject);
+    procedure SetOnCellColor(const AValue: TRecordColorEvent);
     procedure ShowFields;
     procedure ShowGrid;
     procedure Toggle(ARow: TTickRow; ATick: Integer);
@@ -94,6 +96,8 @@ type
     procedure FitForm(AForm: TForm);
     property ClearsGroup: Boolean read FClearsGroup write FClearsGroup;
     property Fields: TArray<TTickField> read FDefs;
+    /// Satırın renkleri (TRecordGrid.OnCellColor); satır numarası TTickRow.ID'dir.
+    property OnCellColor: TRecordColorEvent read GetOnCellColor write SetOnCellColor;
     property Rows: TObjectList<TTickRow> read FRows;
   end;
 
@@ -258,6 +262,16 @@ begin
     if (LRow.ID = FRowGrid.CurrentID) and not LRow.IsHidden then
       Result := LRow;
   end;
+end;
+
+function TContractTickPanel.GetOnCellColor: TRecordColorEvent;
+begin
+  Result := FRowGrid.OnCellColor;
+end;
+
+procedure TContractTickPanel.SetOnCellColor(const AValue: TRecordColorEvent);
+begin
+  FRowGrid.OnCellColor := AValue;
 end;
 
 function TContractTickPanel.IsOpen(ARow: TTickRow): Boolean;
