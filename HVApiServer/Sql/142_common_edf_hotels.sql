@@ -2,6 +2,7 @@
    HappyVerse - EDF otelleri: [common].[GetEDFHotels], [common].[SaveEDFHotels] (29.12.2026)
    Kaldırılan [tscommon] şemasını okuyan iki eski yordam 29.12.2026'da canlıda elle düzeltildi ([common] ve [contract]
    tablolarına yönlendirildi). Bu script o tanımları depoya alır; gövdeler canlıdakiyle aynıdır, davranış değişmez.
+   [GetEDFHotels] tanımı 144'tedir.
    Önkoşul: [common].[Hotels], [common].[EDFHotels] (tablonun kendisi bu script'lerde tanımlı değildir), 093,
    [system].[ErrorLoger]. Tekrar çalıştırılabilir.
    ============================================================================ */
@@ -11,72 +12,8 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 GO
 
-/* @Parameters (JSON): Request = VTOHPLHotels (belirli operatörlere aktarılan sözleşmesi olan oteller) ya da
-   EDFHotels (kayıtlı EDF otelleri). Hata olursa sonuç dönmez, hata günlüğe de yazılmaz. */
-CREATE OR ALTER PROCEDURE [common].[GetEDFHotels]
-  (
-    @Parameters  [varchar] (800)
-  )
-WITH EXECUTE AS CALLER
-AS
-BEGIN
-  SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED
-  SET NOCOUNT ON
-  BEGIN TRY
-------------
-    DECLARE @ParametersID [int] = 0
-    DECLARE @Type [int] = 0
-    DECLARE @CompanyID [int] = 0
-    DECLARE @AirportID [int] = 0
-    DECLARE @Code  [varchar] (10) = ''
-    DECLARE @Language  [varchar] (3) = 'EN'
-    DECLARE @Request  [varchar] (40) = ''
-	  IF  ISJSON(@Parameters) <> 1
-	  BEGIN
-	    SELECT  @Parameters  = '{"Request":"ParametersItem"}'
-	  END
-	  SELECT 
-	         @Request         = ISNULL([Request],    'ParametersItem')
-	         FROM OPENJSON(@Parameters, N'$') WITH ([Request] [varchar](80)) 
-      IF @Request = 'VTOHPLHotels'  
-      BEGIN
-        SELECT   DISTINCT
-	            CH.[HotelID]
-             ,CH.[HotelCode]
-			       ,ISNULL((SELECT [name] FROM OPENJSON(CH.[HotelName], N'$.names') WITH ([name] [nvarchar] (80), [code]  [varchar] (3)) WHERE [code] = 'EN'), '') AS [HotelName]
-			       ,CH.[GiataCode]
-             ,CH.[TruvaID]
-             FROM [common].[Hotels] CH
-        LEFT OUTER JOIN [contract].[Contracts] CC   ON CC.[HotelID] = CH.[HotelID]
-        LEFT OUTER JOIN [contract].[ContractShares] CS ON CS.[ContractID] = CC.[ContractID] AND CS.[Active] = 1
-        WHERE    CH.[Active]     = 1
-        AND      CH.[Status]       = 1
-        AND      CH.[Category]     = 1
-        AND      CH.[HotelID]     >= 1
-        AND      CC.[Active]     = 1
-        AND   ( (CC.[OperatorID]  IN (1127, 1126, 1144, 1125, 1085) AND CC.[IsExporting] = 1 ) OR (CC.[OperatorID] NOT IN (1127, 1126, 1144, 1125, 1085) AND (CS.[OperatorID] IN (1127, 1126, 1144, 1125, 1085) AND CS.[IsExporting] = 1 )))
-        ORDER BY [HotelName], [HotelCode], [HotelID]  
-      END ELSE IF @Request = 'EDFHotels'  --HPLVTO
-      BEGIN
-        SELECT   DISTINCT
-	           [HotelID],
-             [HotelCode],
-			       [HotelName],
-			       [GiataCode],
-             [TruvaID],
-             [UserID],
-             [UserTerminal],
-             [UserDate]
-        FROM [common].[EDFHotels] 
-        WHERE  [IsActive]     = 1
-        ORDER BY [HotelName], [HotelCode], [HotelID]  
-    END
-    
-  END TRY
-  BEGIN CATCH
-  END CATCH
-END
-GO
+/* [common].[GetEDFHotels]: tanımı 144_legacy_list_error_log.sql dosyasındadır. Aynı nesne iki numaralı script'te tanımlanamaz
+   (TestSqlScriptsContract); yordam 144'te değiştiği için tanım oraya taşındı (29.12.2026). */
 
 /* @Parameters (JSON): Request = SaveEDFHotels, Hotels = TruvaID dizisi, UserID, UserTerminal. Kayıtlı olmayan oteller
    [common].[EDFHotels]'e eklenir. Sonuç: ItemID (son TruvaID), RequestResult (1); hatada ikisi de -1. */
@@ -198,5 +135,5 @@ BEGIN
 END
 GO
 
-PRINT N'142: [common].[GetEDFHotels] ve [common].[SaveEDFHotels] tanımlandı.';
+PRINT N'142: [common].[SaveEDFHotels] tanımlandı.';
 GO
