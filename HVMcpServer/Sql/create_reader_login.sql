@@ -29,7 +29,9 @@ GRANT SELECT, VIEW DEFINITION ON SCHEMA::[core]   TO [hv_mcp_reader];
 GRANT VIEW DEFINITION ON SCHEMA::[common] TO [hv_mcp_reader];
 
 -- Eski tscommon şeması: yalnızca tanım görme (eski yordamlardan alanların anlamını çıkarmak için; veri okunmaz).
-GRANT VIEW DEFINITION ON SCHEMA::[tscommon] TO [hv_mcp_reader];
+-- 139_drop_legacy_ts_schemas.sql çalıştıysa şema yoktur.
+IF SCHEMA_ID(N'tscommon') IS NOT NULL
+    GRANT VIEW DEFINITION ON SCHEMA::[tscommon] TO [hv_mcp_reader];
 
 -- common şemasında veri okuma: kişi tablosundaki parola ve token kolonları hariç.
 GRANT SELECT ON SCHEMA::[common] TO [hv_mcp_reader];
