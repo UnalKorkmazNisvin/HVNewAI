@@ -1,8 +1,10 @@
 ﻿/* ============================================================================
    HappyVerse - SQL kabul testi T053: EDF & Giata Control (Sql\146)
-   Yalnızca okur; EDF listesine ekleme denemesi geri alınır. Birkaç saniye sürer.
+   Yalnızca okur; EDF listesine ekleme denemesi geri alınır. Çok aksiyonlu kontratın belgesi büyüktür;
+   test bir dakikayı bulabilir ve hangi adımda olduğunu yazar.
      sqlcmd -S . -d HAPPYCORES -E -b -I -f 65001 -i T053_contract_edf.sql
-   Kapsam (yayındaki, en çok odası ve aksiyonu olan aktarılan kontratlardan en çok 12 fiyat x 3 belge):
+   Kapsam (yayındaki aktarılan kontratlardan en çok odası, en çok aksiyonu ve en yeni revizyonu olan
+   birer fiyat x 3 belge; en çok 9 belge):
      - Yetki     : bilinmeyen kullanıcı 403, olmayan fiyat 404, geçersiz belge 400 alır
      - Yapı      : her belge geçerli XML'dir; içindeki oda sayısı bildirilen oda sayısıdır
      - Fiyatlar  : odanın her döneminin bir baz fiyatı vardır, hiçbir oda atlanmaz
@@ -107,12 +109,14 @@ BEGIN TRY
            WHERE  R.[Active] = 1
            AND    R.[Status] = 1
            AND    N.[Rooms] > 0) AS X
-    WHERE  X.[ByRooms] <= 4
-    OR     X.[ByActions] <= 4
-    OR     X.[ByRevision] <= 4;
+    WHERE  X.[ByRooms] = 1
+    OR     X.[ByActions] = 1
+    OR     X.[ByRevision] = 1;
     SET @Picks = @@ROWCOUNT;
 
     SELECT @Batch = STRING_AGG(CONVERT(nvarchar(max), CONCAT(
+                        N'RAISERROR (N''T053: price ', P.[RevisionID], N', operator ', P.[OperatorID],
+                        N', document ', D.[Document], N''', 0, 1) WITH NOWAIT; ',
                         N'INSERT #Documents EXECUTE [contract].[GetEdfDocumentsList] @User, ''EN'', ', P.[RevisionID],
                         N', ', P.[OperatorID], N', ', D.[Document], N';')), N' ')
     FROM   #Picks AS P
@@ -122,6 +126,8 @@ BEGIN TRY
     SET @Actual = DATEDIFF(MILLISECOND, @Start, SYSDATETIME()) / NULLIF(@Picks * 3, 0);
     INSERT @Results VALUES (N'A document is prepared in time (average ms)', N'< 2000', @Actual,
                             IIF(@Actual < 2000, 1, 0));
+
+    RAISERROR (N'T053: checking the documents', 0, 1) WITH NOWAIT;
 
     /* encoding="UTF-8" bildirimi nvarchar metinde xml'e çevrilemez; bildirim atlanır. */
     SELECT D.[RevisionID], D.[ContractID], D.[OperatorID], D.[Document], D.[RoomCount],

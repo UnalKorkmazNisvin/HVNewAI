@@ -612,19 +612,28 @@ BEGIN
         CREATE TABLE #Days ([No] int NOT NULL, [StayDate] date NOT NULL, [MinStay] int NOT NULL,
                             [ReleaseDays] int NOT NULL, [IsStopped] int NOT NULL, PRIMARY KEY ([No], [StayDate]));
 
+        /* Kontenjanın anahtarı otel, operatör, gün, kontrat, oda sırasındadır; oda başına okumak otelin bütün günlerini
+           her oda için yeniden tarar. Kontratın satırları bu yüzden bir kez okunur, odalara sonra dağıtılır. */
+        CREATE TABLE #Stays ([RoomID] int NOT NULL, [OperatorID] int NOT NULL, [StayDate] date NOT NULL,
+                             [MinStay] int NOT NULL, [ReleaseDays] int NOT NULL, [IsStopped] int NOT NULL,
+                             PRIMARY KEY ([RoomID], [OperatorID], [StayDate]));
+
+        INSERT INTO #Stays ([RoomID], [OperatorID], [StayDate], [MinStay], [ReleaseDays], [IsStopped])
+        SELECT A.[RoomID], A.[OperatorID], A.[StayDate], A.[MinStay], A.[ReleaseDays], A.[IsStopped]
+        FROM   [contract].[Allotments] AS A
+        WHERE  A.[HotelID] = @HotelID
+        AND    A.[OperatorID] IN (0, @OperatorID)
+        AND    A.[ContractID] = @ContractID;
+
         -- Operatörün satırı yoksa bütün kontratınki (operatör 0).
         INSERT INTO #Days ([No], [StayDate], [MinStay], [ReleaseDays], [IsStopped])
-        SELECT R.[No], A.[StayDate], A.[MinStay], A.[ReleaseDays], A.[IsStopped]
+        SELECT R.[No], S.[StayDate], S.[MinStay], S.[ReleaseDays], S.[IsStopped]
         FROM   #Rooms AS R
-               CROSS APPLY (SELECT IIF(EXISTS (SELECT 1 FROM [contract].[Allotments] AS X
-                                               WHERE X.[HotelID] = @HotelID AND X.[OperatorID] = @OperatorID
-                                               AND   X.[ContractID] = @ContractID AND X.[RoomID] = R.[RoomID]),
-                                       @OperatorID, 0) AS [OperatorID]) AS O
-               INNER JOIN [contract].[Allotments] AS A
-                       ON  A.[HotelID] = @HotelID
-                       AND A.[OperatorID] = O.[OperatorID]
-                       AND A.[ContractID] = @ContractID
-                       AND A.[RoomID] = R.[RoomID];
+               INNER JOIN #Stays AS S
+                       ON S.[RoomID] = R.[RoomID]
+        WHERE  S.[OperatorID] = @OperatorID
+        OR     NOT EXISTS (SELECT 1 FROM #Stays AS X
+                           WHERE X.[RoomID] = R.[RoomID] AND X.[OperatorID] = @OperatorID);
 
         CREATE TABLE #Ranges ([No] int NOT NULL, [Kind] tinyint NOT NULL, [Value] int NOT NULL,
                               [DateFrom] date NOT NULL, [DateTo] date NOT NULL);
