@@ -46,6 +46,7 @@ import {
   validateDetails,
   type DetailState,
 } from '../lib/recordDetails';
+import { useReportUnsaved } from './Unsaved';
 import { Glyph } from './NavPane';
 import { log } from '../lib/log';
 import { uiText } from '../lib/uiTexts';
@@ -217,6 +218,7 @@ export function RecordPanel({ def, formId, title, recordId, defaults, onClose, o
   }, [loading, values, textsEdited, contactEdited, detailsEdited, fields, item, defaults]);
   const reportDirty = dock?.onDirty;
   useEffect(() => reportDirty?.(dirty), [reportDirty, dirty]);
+  useReportUnsaved(dirty);
 
   const leave = dock?.onLeave ?? onClose;
 

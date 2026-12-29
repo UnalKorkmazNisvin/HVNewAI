@@ -32,13 +32,11 @@ interface NavPaneProps {
   filter?: string;
   /** Açık olması gereken grup anahtarları (seçili sayfanın grubu). */
   activeGroups?: string[];
-  /** Gruplar açık başlasın (modül menüsü). */
-  expandAll?: boolean;
   header?: ReactNode;
   className?: string;
 }
 
-function containsText(AText: string, AFilter: string): boolean {
+export function containsText(AText: string, AFilter: string): boolean {
   return AText.toLocaleLowerCase('tr').includes(AFilter.toLocaleLowerCase('tr'));
 }
 
@@ -46,16 +44,8 @@ function leaves(AItems: NavPaneItem[]): NavPaneItem[] {
   return AItems.flatMap((I) => (I.children ? leaves(I.children) : [I]));
 }
 
-export function NavPane({ label, items, footer = [], compact, filter = '', activeGroups = [], expandAll = false, header, className }: NavPaneProps) {
-  const [expanded, setExpanded] = useState<Set<string>>(
-    () => new Set(expandAll ? items.filter((I) => I.children).map((I) => I.key) : activeGroups),
-  );
-  const groupsKey = expandAll ? items.filter((I) => I.children).map((I) => I.key).join('|') : '';
-
-  // Modül değişince (yeni gruplar) hepsi yeniden açılır.
-  useEffect(() => {
-    if (groupsKey) setExpanded(new Set(groupsKey.split('|')));
-  }, [groupsKey]);
+export function NavPane({ label, items, footer = [], compact, filter = '', activeGroups = [], header, className }: NavPaneProps) {
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(activeGroups));
   const activeKey = activeGroups.join('|');
 
   // Seçili sayfanın grubu açılır (bağlantıyla doğrudan gelindiğinde).

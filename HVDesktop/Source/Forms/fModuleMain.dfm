@@ -14,41 +14,38 @@ object frmModuleMain: TfrmModuleMain
   Position = poMainFormCenter
   OnCloseQuery = FormCloseQuery
   TextHeight = 17
-  object pnlNav: TPanel
+  object pnlTop: TPanel
     Left = 0
     Top = 0
-    Width = 280
-    Height = 720
-    Align = alLeft
+    Width = 1280
+    Height = 44
+    Align = alTop
     BevelOuter = bvNone
     TabOrder = 0
-    object lblModule: TLabel
-      Left = 20
-      Top = 18
-      Width = 244
-      Height = 25
-      AutoSize = False
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clWindowText
-      Font.Height = -19
-      Font.Name = 'Segoe UI Semibold'
-      Font.Style = []
-      ParentFont = False
+    Visible = False
+    object btnBack: TButton
+      Left = 12
+      Top = 6
+      Width = 100
+      Height = 32
+      Caption = 'Back'
+      TabOrder = 0
+      OnClick = btnBackClick
     end
   end
   object pnlBody: TPanel
-    Left = 280
-    Top = 0
-    Width = 1000
-    Height = 720
+    Left = 0
+    Top = 44
+    Width = 1280
+    Height = 676
     Align = alClient
     BevelOuter = bvNone
     TabOrder = 1
     object pnlHost: TPanel
       Left = 0
       Top = 0
-      Width = 1000
-      Height = 720
+      Width = 1280
+      Height = 676
       Align = alClient
       BevelOuter = bvNone
       TabOrder = 0
@@ -57,8 +54,8 @@ object frmModuleMain: TfrmModuleMain
     object pnlDashboard: TPanel
       Left = 0
       Top = 0
-      Width = 1000
-      Height = 720
+      Width = 1280
+      Height = 676
       Align = alClient
       BevelOuter = bvNone
       TabOrder = 1

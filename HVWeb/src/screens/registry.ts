@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { FormScreen } from '../lib/catalog';
 import type { CustomScreenProps } from './types';
 import { CaptionsScreen } from './captions/CaptionsScreen';
 import { PermissionsScreen } from './permissions/PermissionsScreen';
@@ -36,4 +37,9 @@ const C_SCREENS: Record<string, ComponentType<CustomScreenProps>> = {
 
 export function customScreenOf(AEntity: string): ComponentType<CustomScreenProps> | undefined {
   return C_SCREENS[AEntity.toLowerCase()];
+}
+
+/** Formun ekranı web'de açılabiliyor mu: genel liste ya da web'e taşınmış özel ekran. */
+export function isScreenReady(AScreen: FormScreen): boolean {
+  return AScreen.kind === 'list' || (AScreen.kind === 'custom' && customScreenOf(AScreen.page.entity) !== undefined);
 }

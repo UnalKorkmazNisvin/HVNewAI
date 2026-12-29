@@ -18,6 +18,8 @@ export interface SystemRow {
   order: number;
   iconId: number;
   name: string;
+  /** İngilizce ad: kullanıcının dilinden bağımsız kurallar için (isOverviewName). */
+  nameEN: string;
 }
 
 function num(AValue: unknown): number {
@@ -40,6 +42,7 @@ export function parseSystemRows(AItems: Array<Record<string, unknown>>): SystemR
       order: num(R.Order),
       iconId: num(R.IconID),
       name: str(R.NameUser) || str(R.NameEN),
+      nameEN: str(R.NameEN),
     }));
 }
 
@@ -349,16 +352,55 @@ export function buildModuleNav(ARows: SystemRow[], AGrants: Grants): NavNode[] {
 export interface ModuleItem {
   formId: number;
   title: string;
-  /** Yan menüde altında duracağı grup başlığı; boşsa doğrudan menüde. */
+  /** İngilizce ad: dilden bağımsız kurallar için (kart simgesi). */
+  nameEN: string;
+  /** Formun üstündeki başlık kaydının adı (kullanıcının dilinde); yoksa boş. Kart grupları: formCards.ts groupCards. */
   group: string;
   enabled: boolean;
   screen: FormScreen;
+  /** Modülün izleme formu (Monitor / Dashboard): modül bu formla açılır (startFormOf). */
+  isOverview: boolean;
+  /** Modülün "Dashboard" kaydı (isDashboardName). */
+  isDashboard: boolean;
+}
+
+/** İngilizce adında "Monitor" ya da "Dashboard" kelimesi geçen form (masaüstü TSystemCatalog.IsOverviewName). */
+export function isOverviewName(ANameEN: string): boolean {
+  return /\b(monitor|dashboard)\b/i.test(ANameEN);
 }
 
 /**
- * Modülün yan menüsü (masaüstü TfrmMain.ModuleItems): Order = 0 olan ve ardından Order > 0 kayıt gelen form
- * başlıktır, sonraki formlar altına girer. Başlık formun kendi ekranı varsa grubun ilk öğesi olur.
- * Altı boş başlık (Order = 0) kendi başına sayfadır ve önceki grubu kapatır.
+ * Modülün "Dashboard" kaydı mı (İngilizce adı tam olarak Dashboard). Kendi ekranı yoksa bu kayıt, modülün kartlı
+ * Dashboard sayfasının kendisidir (masaüstü TSystemCatalog.IsDashboardName).
+ */
+export function isDashboardName(ANameEN: string): boolean {
+  return ANameEN.trim().toLowerCase() === 'dashboard';
+}
+
+/**
+ * Modül açılırken gösterilecek form; undefined: kartlı Dashboard (masaüstü TSystemCatalog.StartForm ile aynı kural).
+ *  1. Yetkisi olan ilk izleme formu. Ekranı bu istemcide hazır olmayan (AIsReady) Monitor atlanır; ekranı olmayan
+ *     Dashboard kaydı atlanmaz, kartlı Dashboard'u açar.
+ *  2. İzleme formu yoksa tek formlu modülün o formu (yetki varsa).
+ */
+export function startFormOf(AItems: ModuleItem[], AIsReady: (AScreen: FormScreen) => boolean): ModuleItem | undefined {
+  const LOverview = AItems.find((I) => I.isOverview && I.enabled && (I.isDashboard || AIsReady(I.screen)));
+  if (LOverview) return AIsReady(LOverview.screen) ? LOverview : undefined;
+  return AItems.length === 1 && AItems[0].enabled ? AItems[0] : undefined;
+}
+
+/**
+ * Dashboard kartlarının formları. Kayıtlı Dashboard formunun açılabilen kendi ekranı yoksa kartı gösterilmez: o kayıt
+ * kartlı Dashboard'un kendisidir.
+ */
+export function visibleItemsOf(AItems: ModuleItem[], AIsReady: (AScreen: FormScreen) => boolean): ModuleItem[] {
+  return AItems.filter((I) => !I.isDashboard || (I.enabled && AIsReady(I.screen)));
+}
+
+/**
+ * Modülün formları (masaüstü TfrmMain.ModuleItems): Order = 0 olan ve ardından Order > 0 kayıt gelen form
+ * başlıktır; yalnızca kendi ekranı varsa eklenir. Başlığın adı, sonraki başlığa kadar gelen formların grubudur; altı boş
+ * Order = 0 kaydı kendi başına sayfadır ve önceki grubu kapatır.
  */
 export function buildModuleItems(ARows: SystemRow[], AGrants: Grants, AScreens: ScreenDefs | null, AModuleId: number): ModuleItem[] {
   const LForms = rowsOf(ARows, C_SYSTEM_TYPE_FORMS, AModuleId);
@@ -367,21 +409,29 @@ export function buildModuleItems(ARows: SystemRow[], AGrants: Grants, AScreens: 
   LForms.forEach((LForm, LIndex) => {
     const LIsHeader = LForm.order === 0 && LIndex < LForms.length - 1 && LForms[LIndex + 1].order > 0;
     const LScreen = resolveFormScreen(AScreens, LForm.systemId);
-    if (LIsHeader) {
-      LGroup = LForm.name;
-      if (LScreen.kind === 'none') return;
-    } else if (LForm.order === 0) {
-      LGroup = '';
-    }
+    if (LIsHeader) LGroup = LForm.name;
+    else if (LForm.order === 0) LGroup = '';
+    if (LIsHeader && LScreen.kind === 'none') return;
     LResult.push({
       formId: LForm.systemId,
       title: LForm.name,
+      nameEN: LForm.nameEN,
       group: LGroup,
       enabled: canOpen(AGrants, LForm.systemId),
       screen: LScreen,
+      isOverview: isOverviewName(LForm.nameEN),
+      isDashboard: isDashboardName(LForm.nameEN),
     });
   });
   return LResult;
+}
+
+/** Alt modülün ana modülünün adı (yol metninin başı, ör. Contracts > Hotel); yoksa boş (masaüstü TSystemCatalog.MainModuleName). */
+export function mainModuleName(ARows: SystemRow[], AModuleId: number): string {
+  const LModules = rowsOf(ARows, C_SYSTEM_TYPE_MODULES);
+  const LModule = LModules.find((R) => R.systemId === AModuleId);
+  if (!LModule || isMainModule(LModule)) return '';
+  return LModules.find((R) => R.systemId === LModule.moduleId)?.name ?? '';
 }
 
 export function moduleName(ARows: SystemRow[], AModuleId: number): string {
@@ -390,7 +440,7 @@ export function moduleName(ARows: SystemRow[], AModuleId: number): string {
 
 // ---------------------------------------------------------------------------------------------
 // Simgeler: masaüstü uSystemCatalog.C_GLYPHS ve uNavPane sabitlerinin Fluent System Icons karşılıkları
-// (yorumdaki kod masaüstündeki Segoe Fluent Icons kodudur).
+// (yorumdaki kod masaüstündeki Segoe Fluent Icons kodudur). Form kartlarının simgeleri: formCards.ts.
 
 export const C_GLYPH_HOME: IconName = 'home'; // E80F
 export const C_GLYPH_REFRESH: IconName = 'arrowSync'; // E8EE
@@ -403,6 +453,7 @@ export const C_GLYPH_MENU: IconName = 'navigation'; // E700
 export const C_GLYPH_SEARCH: IconName = 'search'; // E721
 export const C_GLYPH_CHEVRON_DOWN: IconName = 'chevronDown'; // E70D
 export const C_GLYPH_CHEVRON_UP: IconName = 'chevronUp'; // E70E
+export const C_GLYPH_BACK: IconName = 'arrowLeft'; // E72B
 export const C_GLYPH_LOCK: IconName = 'lockClosed'; // E72E
 export const C_GLYPH_PERMISSIONS: IconName = 'shieldKeyhole'; // E8D7
 export const C_GLYPH_ADD: IconName = 'add';
@@ -434,11 +485,6 @@ const C_GLYPHS: Record<number, IconName> = {
   10140: 'globe', // Contracts > Online (E909)
   10146: 'globe', // Operations > Online Services
   10151: 'globe', // Back Office > Online Transactions
-  11302: 'box', // System Definitions > Products (ED43)
-  11303: 'grid', // System Definitions > Modules (E8A9)
-  11304: 'form', // System Definitions > Forms (E737)
-  11305: 'print', // System Definitions > Reports (E749)
-  10473: 'personBoard', // System Definitions > Profiles (E8D4)
 };
 
 export function glyphOf(ASystemId: number, ADefault: IconName): IconName {

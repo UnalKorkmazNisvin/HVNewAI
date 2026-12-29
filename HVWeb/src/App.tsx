@@ -48,6 +48,7 @@ export function App() {
           >
             <Route path="/" element={<HomePage />} />
             <Route path="/module/:moduleId" element={<ModulePage />} />
+            <Route path="/module/:moduleId/dashboard" element={<ModulePage dashboard />} />
             <Route path="/module/:moduleId/form/:formId" element={<ModulePage />} />
             <Route path="/session" element={<SessionPage />} />
             <Route path="/operations" element={<OperationsPage />} />

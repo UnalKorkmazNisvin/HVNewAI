@@ -54,6 +54,7 @@ const
   C_GLYPH_MENU         = #$E700;
   C_GLYPH_SEARCH       = #$E721;
   C_GLYPH_CHAT         = #$E8BD;   // üst şeritteki mesaj göstergesi (Segoe "Message")
+  C_GLYPH_LOCK         = #$E72E;   // yetkisi olmayan formun kartı
   C_GLYPH_BELL         = #$EA8F;   // üst şeritteki bildirim göstergesi (Segoe "Ringer")
 
   C_NAV_NO_ITEM = -1;
@@ -161,25 +162,48 @@ type
 
   TNavCard = record
     Title: string;
+    /// Kartın sağındaki sayı; boşsa yazılmaz.
     Value: string;
     Glyph: string;
+    /// Kartın üstündeki grup başlığı; aynı gruptaki kartlar art arda gelir. Boşsa başlık yazılmaz.
+    Group: string;
     Tag: Integer;
+    /// True: kart soluk çizilir, tıklanamaz (ör. kullanıcının yetkisi olmayan form).
+    Disabled: Boolean;
   end;
 
   TNavCardEvent = procedure(Sender: TObject; ATag: Integer) of object;
 
-  /// Dashboard kartları: beyaz, ince kenarlıklı, yuvarlatılmış köşeli kutular; solda simge, üstte
-  /// başlık, altta büyük değer. Kartlar genişliğe göre yan yana dizilir, sığmazsa tekerlekle kayar.
+  /// Görünen bir kartın yeri (TNavCardView.Slots).
+  ///   Index    kartın SetCards ile verilen listedeki sırası
+  ///   Heading  kart grubunun ilk görünen kartıysa grup başlığının yeri; değilse boş dikdörtgen
+  TNavCardSlot = record
+    Index: Integer;
+    Bounds: TRect;
+    Heading: TRect;
+  end;
+
+  /// Dashboard kartları: beyaz, ince kenarlıklı, yuvarlatılmış köşeli kutular; solda simge, ortada başlık, sağda
+  /// (varsa) sayı ya da yetkisiz kartta kilit. Kartlar genişliğe göre yan yana dizilir, sığmazsa tekerlekle kayar.
+  /// Her grup (TNavCard.Group) başlığıyla yeni satırda başlar; grupsuz kartlar listenin başında olmalıdır.
+  /// Filter: boş değilse yalnızca başlığında bu metin geçen kartlar görünür (arama); kartı kalmayan grubun başlığı da
+  /// görünmez.
   TNavCardView = class(TCustomControl)
   strict private
     FCards: TArray<TNavCard>;
+    FFilter: string;
     FHot: Integer;
     FOnCardClick: TNavCardEvent;
     FScroll: Integer;
     function CardAt(AX: Integer; AY: Integer): Integer;
-    function CardRect(AIndex: Integer): TRect;
+    function CardWidth: Integer;
     function Columns: Integer;
+    function MaxScroll: Integer;
+    procedure PaintCard(const ASlot: TNavCardSlot);
+    procedure PaintHeading(const AText: string; const ABounds: TRect);
+    procedure PaintText(const AText: string; const ABounds: TRect; AFlags: Cardinal);
     function ScalePx(AValue: Integer): Integer;
+    procedure SetFilter(const AValue: string);
     procedure CMMouseLeave(var AMessage: TMessage); message CM_MOUSELEAVE;
     procedure WMEraseBkgnd(var AMessage: TWMEraseBkgnd); message WM_ERASEBKGND;
   protected
@@ -189,13 +213,17 @@ type
     function DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean; override;
   public
     constructor Create(AOwner: TComponent); override;
+    procedure Resize; override;
     procedure SetCards(const ACards: TArray<TNavCard>);
+    /// Süzgece uyan kartların yerleri (kaydırma düşülmüş), soldan sağa ve yukarıdan aşağıya.
+    function Slots: TArray<TNavCardSlot>;
     /// Kartın değerini değiştirir (ör. sayılar sunucudan geldiğinde).
     procedure SetValue(AIndex: Integer; const AValue: string);
+    property Filter: string read FFilter write SetFilter;
     property OnCardClick: TNavCardEvent read FOnCardClick write FOnCardClick;
   end;
 
-  /// Üst şerit: solda menü (hamburger) düğmesi, yanında "uygulama > sayfa" yolu, ortada arama kutusu,
+  /// Üst şerit: solda menü (hamburger) düğmesi, yanında yol (ör. "HappyVerse > Home"), ortada arama kutusu,
   /// sağda oturum açan kullanıcı (ikon + ad; tıklanınca OnUserClick).
   /// Formun en üstüne Align = alTop ile ya da formun özel başlık çubuğuna (TTitleBarPanel) yerleştirilir.
   ///   OnMenuClick  menü düğmesine tıklandı (yan menü daraltılır ya da genişletilir)
@@ -205,7 +233,6 @@ type
   /// alttaki başlık çubuğuna bırakır (pencere oradan sürüklenir, çift tıklamayla büyür).
   TNavHeader = class(TCustomControl)
   strict private
-    FAppName: string;
     /// Göstergeler (kullanıcı alanının solunda): simge ve okunmamış sayısı. Bkz. SetBadge.
     FBadgeCount: array[TNavHeaderBadge] of Integer;
     FBadgeHint: array[TNavHeaderBadge] of string;
@@ -220,7 +247,7 @@ type
     FOnMenuClick: TNotifyEvent;
     FOnSearch: TNotifyEvent;
     FOnUserClick: TNotifyEvent;
-    FPageTitle: string;
+    FPath: TArray<string>;
     FTitleBarMode: Boolean;
     FUserHint: string;
     FUserIconID: Integer;
@@ -233,6 +260,7 @@ type
     function GetSearchHint: string;
     function GetSearchText: string;
     function MenuRect: TRect;
+    procedure PaintPath(ALimit: Integer);
     procedure PlaceEdit;
     function ScalePx(AValue: Integer): Integer;
     function SearchRect: TRect;
@@ -250,7 +278,9 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     procedure ClearSearch;
-    procedure SetTitles(const AAppName: string; const APageTitle: string);
+    /// Yol metninin basamakları; sonuncusu (açık sayfa) kalın yazılır.
+    ///   FHeader.SetPath(['Contracts', 'Hotel', 'Contract Entry']);
+    procedure SetPath(const APath: TArray<string>);
     /// Sağda gösterilen kullanıcı: AIconID ikon kütüphanesindeki sıra (0 = ikon yok, kişi simgesi çizilir);
     /// AHint fare üzerindeyken çıkan ipucu. AName boşsa alan gizlenir.
     procedure SetUser(const AName: string; AIconID: Integer; const AHint: string);
@@ -315,15 +345,21 @@ const
   C_PANE_PADDING     = 4;
   C_WHEEL_STEP       = 40;
 
-  C_CARD_WIDTH       = 250;
-  C_CARD_HEIGHT      = 92;
+  C_CARD_WIDTH       = 270;  // en az; kartlar satırı dolduracak kadar genişler
+  C_CARD_HEIGHT      = 56;
   C_CARD_GAP         = 12;
   C_CARD_RADIUS      = 8;
   C_CARD_PADDING     = 16;
   C_CARD_GLYPH_SIZE  = 22;
   C_CARD_TITLE_SIZE  = 14;
-  C_CARD_VALUE_SIZE  = 24;
-  C_CARD_TEXT_LEFT   = 56;
+  C_CARD_VALUE_SIZE  = 16;
+  C_CARD_LOCK_SIZE   = 14;
+  C_CARD_TEXT_LEFT   = 52;
+  C_CARD_VALUE_GAP   = 8;    // başlık ile sağdaki sayı arası
+  C_CARD_GROUP_SIZE  = 14;
+  C_CARD_GROUP_LINE  = 12;   // grup adı ile sağındaki çizgi arası
+  C_CARD_GROUP_HEIGHT = 30;  // grup başlığının satırı
+  C_CARD_GROUP_GAP   = 12;   // önceki grubun kartlarıyla başlık arası (kart aralığına eklenir)
 
   C_HEADER_MENU_INSET = 4;
   C_HEADER_MENU_SIZE  = 40;
@@ -857,73 +893,180 @@ begin
   Result := Max(1, (ClientWidth + ScalePx(C_CARD_GAP)) div (ScalePx(C_CARD_WIDTH) + ScalePx(C_CARD_GAP)));
 end;
 
-function TNavCardView.CardRect(AIndex: Integer): TRect;
+// Kartlar satırı doldurur; sağ kenarları grup başlığının çizgisiyle hizalıdır.
+function TNavCardView.CardWidth: Integer;
+begin
+  Result := (ClientWidth - (Columns - 1) * ScalePx(C_CARD_GAP)) div Columns;
+end;
+
+procedure TNavCardView.SetFilter(const AValue: string);
+begin
+  if FFilter = AValue then
+    Exit;
+  FFilter := AValue;
+  FHot    := C_NAV_NO_ITEM;
+  FScroll := 0;
+  Invalidate;
+end;
+
+function TNavCardView.Slots: TArray<TNavCardSlot>;
 var
-  LLeft: Integer;
+  LColumn: Integer;
+  LGroup: string;
+  LIndex: Integer;
+  LSlot: TNavCardSlot;
   LTop: Integer;
 begin
-  LLeft  := (AIndex mod Columns) * (ScalePx(C_CARD_WIDTH) + ScalePx(C_CARD_GAP));
-  LTop   := (AIndex div Columns) * (ScalePx(C_CARD_HEIGHT) + ScalePx(C_CARD_GAP)) - FScroll;
-  Result := Rect(LLeft, LTop, LLeft + ScalePx(C_CARD_WIDTH), LTop + ScalePx(C_CARD_HEIGHT));
+  Result  := nil;
+  LGroup  := '';
+  LColumn := 0;
+  LTop    := -FScroll;
+  for LIndex := 0 to High(FCards) do
+  begin
+    if (FFilter = '') or ContainsText(FCards[LIndex].Title, FFilter) then
+    begin
+      LSlot       := Default(TNavCardSlot);
+      LSlot.Index := LIndex;
+      if FCards[LIndex].Group <> LGroup then
+      begin
+        // Yeni grup: önceki grubun son satırının altına geçilir.
+        if Length(Result) > 0 then
+          LTop := Result[High(Result)].Bounds.Bottom + ScalePx(C_CARD_GAP) + ScalePx(C_CARD_GROUP_GAP);
+        LGroup  := FCards[LIndex].Group;
+        LColumn := 0;
+        LSlot.Heading := Rect(0, LTop, ClientWidth, LTop + ScalePx(C_CARD_GROUP_HEIGHT));
+        LTop := LSlot.Heading.Bottom;
+      end
+      else if LColumn = Columns then
+      begin
+        LColumn := 0;
+        LTop    := LTop + ScalePx(C_CARD_HEIGHT) + ScalePx(C_CARD_GAP);
+      end;
+      LSlot.Bounds := Bounds(LColumn * (CardWidth + ScalePx(C_CARD_GAP)), LTop, CardWidth, ScalePx(C_CARD_HEIGHT));
+      Inc(LColumn);
+      Result := Result + [LSlot];
+    end;
+  end;
+end;
+
+function TNavCardView.MaxScroll: Integer;
+var
+  LSlots: TArray<TNavCardSlot>;
+begin
+  Result := 0;
+  LSlots := Slots;
+  if Length(LSlots) > 0 then
+    Result := Max(0, LSlots[High(LSlots)].Bounds.Bottom + FScroll - ClientHeight);
 end;
 
 function TNavCardView.CardAt(AX: Integer; AY: Integer): Integer;
 var
-  LIndex: Integer;
+  LSlot: TNavCardSlot;
 begin
   Result := C_NAV_NO_ITEM;
-  for LIndex := 0 to High(FCards) do
+  for LSlot in Slots do
   begin
-    if (Result = C_NAV_NO_ITEM) and CardRect(LIndex).Contains(Point(AX, AY)) then
-      Result := LIndex;
+    if not FCards[LSlot.Index].Disabled and LSlot.Bounds.Contains(Point(AX, AY)) then
+      Result := LSlot.Index;
+  end;
+end;
+
+procedure TNavCardView.Resize;
+begin
+  inherited;
+  // Alan büyüdüyse kaydırma, son satırın altında boşluk bırakmayacak kadar geri alınır.
+  if FScroll > 0 then
+    FScroll := Min(FScroll, MaxScroll);
+  Invalidate;
+end;
+
+procedure TNavCardView.PaintText(const AText: string; const ABounds: TRect; AFlags: Cardinal);
+var
+  LBounds: TRect;
+begin
+  LBounds := ABounds;
+  DrawText(Canvas.Handle, PChar(AText), Length(AText), LBounds,
+    DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX or AFlags);
+end;
+
+procedure TNavCardView.PaintCard(const ASlot: TNavCardSlot);
+var
+  LBounds: TRect;
+  LCard: TNavCard;
+  LText: TRect;
+begin
+  LCard   := FCards[ASlot.Index];
+  LBounds := ASlot.Bounds;
+  Canvas.Brush.Style := bsSolid;
+  Canvas.Brush.Color := C_NAV_COLOR_CARD;
+  if ASlot.Index = FHot then
+    Canvas.Pen.Color := C_NAV_COLOR_ACCENT
+  else
+    Canvas.Pen.Color := C_NAV_COLOR_BORDER;
+  Canvas.RoundRect(LBounds.Left, LBounds.Top, LBounds.Right, LBounds.Bottom, ScalePx(C_CARD_RADIUS),
+    ScalePx(C_CARD_RADIUS));
+  Canvas.Brush.Style := bsClear;
+  LText := Rect(LBounds.Left + ScalePx(C_CARD_PADDING), LBounds.Top, LBounds.Right - ScalePx(C_CARD_PADDING),
+    LBounds.Bottom);
+  Canvas.Font.Name   := TNavPane.IconFontName;
+  Canvas.Font.Height := -ScalePx(C_CARD_GLYPH_SIZE);
+  Canvas.Font.Color  := IfThen(LCard.Disabled, C_NAV_COLOR_DISABLED, C_NAV_COLOR_ACCENT);
+  PaintText(LCard.Glyph, LText, DT_LEFT);
+  if LCard.Disabled then
+  begin
+    Canvas.Font.Height := -ScalePx(C_CARD_LOCK_SIZE);
+    PaintText(C_GLYPH_LOCK, LText, DT_RIGHT);
+    LText.Right := LText.Right - ScalePx(C_CARD_LOCK_SIZE) - ScalePx(C_CARD_VALUE_GAP);
+  end;
+  Canvas.Font.Name := Font.Name;
+  if not LCard.Disabled and (LCard.Value <> '') then
+  begin
+    Canvas.Font.Height := -ScalePx(C_CARD_VALUE_SIZE);
+    Canvas.Font.Style  := [fsBold];
+    Canvas.Font.Color  := C_NAV_COLOR_SUBTLE;
+    PaintText(LCard.Value, LText, DT_RIGHT);
+    LText.Right := LText.Right - Canvas.TextWidth(LCard.Value) - ScalePx(C_CARD_VALUE_GAP);
+    Canvas.Font.Style  := [];
+  end;
+  Canvas.Font.Height := -ScalePx(C_CARD_TITLE_SIZE);
+  Canvas.Font.Color  := IfThen(LCard.Disabled, C_NAV_COLOR_DISABLED, C_NAV_COLOR_TEXT);
+  LText.Left := LBounds.Left + ScalePx(C_CARD_TEXT_LEFT);
+  PaintText(LCard.Title, LText, DT_LEFT);
+end;
+
+// Grup başlığı: ad ve sağında satırın sonuna kadar ince çizgi.
+procedure TNavCardView.PaintHeading(const AText: string; const ABounds: TRect);
+var
+  LLeft: Integer;
+begin
+  Canvas.Brush.Style := bsClear;
+  Canvas.Font.Name   := Font.Name;
+  Canvas.Font.Height := -ScalePx(C_CARD_GROUP_SIZE);
+  Canvas.Font.Style  := [fsBold];
+  Canvas.Font.Color  := C_NAV_COLOR_TEXT;
+  PaintText(AText, ABounds, DT_LEFT);
+  LLeft := ABounds.Left + Canvas.TextWidth(AText) + ScalePx(C_CARD_GROUP_LINE);
+  Canvas.Font.Style := [];
+  if LLeft < ABounds.Right then
+  begin
+    Canvas.Pen.Color := C_NAV_COLOR_BORDER;
+    Canvas.MoveTo(LLeft, ABounds.CenterPoint.Y);
+    Canvas.LineTo(ABounds.Right, ABounds.CenterPoint.Y);
   end;
 end;
 
 procedure TNavCardView.Paint;
 var
-  LCard: TRect;
-  LIndex: Integer;
-  LRadius: Integer;
-  LText: TRect;
+  LSlot: TNavCardSlot;
 begin
   Canvas.Brush.Style := bsSolid;
   Canvas.Brush.Color := C_NAV_COLOR_CONTENT;
   Canvas.FillRect(ClientRect);
-  LRadius := ScalePx(C_CARD_RADIUS);
-  for LIndex := 0 to High(FCards) do
+  for LSlot in Slots do
   begin
-    LCard := CardRect(LIndex);
-    Canvas.Brush.Style := bsSolid;
-    Canvas.Brush.Color := C_NAV_COLOR_CARD;
-    if LIndex = FHot then
-      Canvas.Pen.Color := C_NAV_COLOR_ACCENT
-    else
-      Canvas.Pen.Color := C_NAV_COLOR_BORDER;
-    Canvas.RoundRect(LCard.Left, LCard.Top, LCard.Right, LCard.Bottom, LRadius, LRadius);
-    Canvas.Brush.Style := bsClear;
-    if FCards[LIndex].Glyph <> '' then
-    begin
-      Canvas.Font.Name   := TNavPane.IconFontName;
-      Canvas.Font.Height := -ScalePx(C_CARD_GLYPH_SIZE);
-      Canvas.Font.Color  := C_NAV_COLOR_ACCENT;
-      LText := Rect(LCard.Left + ScalePx(C_CARD_PADDING), LCard.Top, LCard.Right, LCard.Bottom);
-      DrawText(Canvas.Handle, PChar(FCards[LIndex].Glyph), Length(FCards[LIndex].Glyph), LText,
-        DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX);
-    end;
-    Canvas.Font.Name   := Font.Name;
-    Canvas.Font.Height := -ScalePx(C_CARD_TITLE_SIZE);
-    Canvas.Font.Color  := C_NAV_COLOR_SUBTLE;
-    LText := Rect(LCard.Left + ScalePx(C_CARD_TEXT_LEFT), LCard.Top + ScalePx(C_CARD_PADDING),
-      LCard.Right - ScalePx(C_CARD_PADDING),
-      LCard.Top + ScalePx(C_CARD_PADDING) + ScalePx(C_CARD_TITLE_SIZE) + ScalePx(6));
-    DrawText(Canvas.Handle, PChar(FCards[LIndex].Title), Length(FCards[LIndex].Title), LText,
-      DT_SINGLELINE or DT_END_ELLIPSIS or DT_NOPREFIX);
-    Canvas.Font.Height := -ScalePx(C_CARD_VALUE_SIZE);
-    Canvas.Font.Color  := C_NAV_COLOR_TEXT;
-    LText := Rect(LCard.Left + ScalePx(C_CARD_TEXT_LEFT), LText.Bottom + ScalePx(2),
-      LCard.Right - ScalePx(C_CARD_PADDING), LCard.Bottom - ScalePx(8));
-    DrawText(Canvas.Handle, PChar(FCards[LIndex].Value), Length(FCards[LIndex].Value), LText,
-      DT_SINGLELINE or DT_END_ELLIPSIS or DT_NOPREFIX);
+    if not LSlot.Heading.IsEmpty then
+      PaintHeading(FCards[LSlot.Index].Group, LSlot.Heading);
+    PaintCard(LSlot);
   end;
 end;
 
@@ -970,16 +1113,11 @@ begin
 end;
 
 function TNavCardView.DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean;
-var
-  LMax: Integer;
-  LRows: Integer;
 begin
-  LRows := (Length(FCards) + Columns - 1) div Columns;
-  LMax  := Max(0, LRows * (ScalePx(C_CARD_HEIGHT) + ScalePx(C_CARD_GAP)) - ClientHeight);
   if WheelDelta > 0 then
     FScroll := Max(0, FScroll - ScalePx(C_WHEEL_STEP))
   else
-    FScroll := Min(LMax, FScroll + ScalePx(C_WHEEL_STEP));
+    FScroll := Min(MaxScroll, FScroll + ScalePx(C_WHEEL_STEP));
   Invalidate;
   Result := True;
 end;
@@ -1034,10 +1172,9 @@ begin
     FEdit.Text := '';
 end;
 
-procedure TNavHeader.SetTitles(const AAppName: string; const APageTitle: string);
+procedure TNavHeader.SetPath(const APath: TArray<string>);
 begin
-  FAppName   := AAppName;
-  FPageTitle := APageTitle;
+  FPath := Copy(APath);
   Invalidate;
 end;
 
@@ -1198,6 +1335,41 @@ begin
   Invalidate;
 end;
 
+// Yol: basamaklar arasında ok, sonuncusu kalın. Sığmayan basamak üç noktayla kesilir.
+procedure TNavHeader.PaintPath(ALimit: Integer);
+var
+  LGlyph: string;
+  LIndex: Integer;
+  LText: TRect;
+begin
+  LGlyph := C_GLYPH_CHEVRON_RIGHT;
+  LText  := Rect(ScalePx(C_HEADER_TEXT_LEFT), 0, ALimit, ClientHeight);
+  for LIndex := 0 to High(FPath) do
+  begin
+    if (LIndex > 0) and (LText.Left < ALimit) then
+    begin
+      Canvas.Font.Name   := TNavPane.IconFontName;
+      Canvas.Font.Height := -ScalePx(C_CHEVRON_SIZE);
+      Canvas.Font.Color  := C_NAV_COLOR_SUBTLE;
+      DrawText(Canvas.Handle, PChar(LGlyph), Length(LGlyph), LText, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX);
+      LText.Left := LText.Left + ScalePx(C_CHEVRON_SIZE) + ScalePx(C_HEADER_GAP);
+    end;
+    Canvas.Font.Name   := Font.Name;
+    Canvas.Font.Height := -ScalePx(C_TEXT_SIZE);
+    Canvas.Font.Color  := C_NAV_COLOR_SUBTLE;
+    if LIndex = High(FPath) then
+    begin
+      Canvas.Font.Style := [fsBold];
+      Canvas.Font.Color := C_NAV_COLOR_TEXT;
+    end;
+    if LText.Left < ALimit then
+      DrawText(Canvas.Handle, PChar(FPath[LIndex]), Length(FPath[LIndex]), LText,
+        DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX);
+    LText.Left := LText.Left + Canvas.TextWidth(FPath[LIndex]) + ScalePx(C_HEADER_GAP);
+  end;
+  Canvas.Font.Style := [];
+end;
+
 procedure TNavHeader.Paint;
 var
   LBadges: array[TNavHeaderBadge] of TRect;
@@ -1258,29 +1430,7 @@ begin
     DrawText(Canvas.Handle, PChar(LGlyph), Length(LGlyph), LText,
       DT_SINGLELINE or DT_VCENTER or DT_CENTER or DT_NOPREFIX);
   end;
-  // Yol: uygulama > sayfa
-  LText := Rect(ScalePx(C_HEADER_TEXT_LEFT), 0, LLimit, ClientHeight);
-  Canvas.Font.Name   := Font.Name;
-  Canvas.Font.Height := -ScalePx(C_TEXT_SIZE);
-  Canvas.Font.Color  := C_NAV_COLOR_SUBTLE;
-  DrawText(Canvas.Handle, PChar(FAppName), Length(FAppName), LText,
-    DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX);
-  LText.Left := LText.Left + Canvas.TextWidth(FAppName) + ScalePx(C_HEADER_GAP);
-  if (FPageTitle <> '') and (LText.Left < LLimit) then
-  begin
-    Canvas.Font.Name   := TNavPane.IconFontName;
-    Canvas.Font.Height := -ScalePx(C_CHEVRON_SIZE);
-    LGlyph := C_GLYPH_CHEVRON_RIGHT;
-    DrawText(Canvas.Handle, PChar(LGlyph), Length(LGlyph), LText, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX);
-    LText.Left := LText.Left + ScalePx(C_CHEVRON_SIZE) + ScalePx(C_HEADER_GAP);
-    Canvas.Font.Name   := Font.Name;
-    Canvas.Font.Height := -ScalePx(C_TEXT_SIZE);
-    Canvas.Font.Style  := [fsBold];
-    Canvas.Font.Color  := C_NAV_COLOR_TEXT;
-    DrawText(Canvas.Handle, PChar(FPageTitle), Length(FPageTitle), LText,
-      DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX);
-    Canvas.Font.Style := [];
-  end;
+  PaintPath(LLimit);
   // Göstergeler: simge; okunmamış varsa sağ üst köşesinde vurgu renginde sayı
   for LKind := Low(TNavHeaderBadge) to High(TNavHeaderBadge) do
   begin

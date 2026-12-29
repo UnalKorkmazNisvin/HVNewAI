@@ -4,6 +4,7 @@ import { useCatalog } from '../../catalog/CatalogContext';
 import { ApiError } from '../../api/http';
 import { entitiesApi, type EntityRow } from '../../api/entities';
 import { can, C_GLYPH_ADD, C_GLYPH_DELETE, C_GLYPH_REFRESH, C_GLYPH_SAVE, type ScreenLookup } from '../../lib/catalog';
+import { useReportUnsaved } from '../../components/Unsaved';
 import { Glyph } from '../../components/NavPane';
 import { LookupSelect } from '../../components/LookupSelect';
 import { log } from '../../lib/log';
@@ -74,6 +75,7 @@ export function HotelFactsheetsScreen({ formId, listLanguage }: CustomScreenProp
   const [form, setForm] = useState<FormValues>(() => toForm({}, C_HEADER_FIELDS));
   const [dirty, setDirty] = useState(false);
   const [childDirty, setChildDirty] = useState(false);
+  useReportUnsaved(dirty || childDirty);
   const [tab, setTab] = useState<TabId>('items');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);

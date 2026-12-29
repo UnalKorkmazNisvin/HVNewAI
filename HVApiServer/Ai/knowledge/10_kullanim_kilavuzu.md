@@ -61,8 +61,8 @@ Başlık çubuğunun sağındaki **adınıza ve simgenize** tıklayın. Profil p
 Pencerenin en üstündeki şeritte soldan sağa şunlar bulunur:
 
 - **Menü düğmesi:** yan menüyü daraltır ya da genişletir.
-- **Yol:** bulunduğunuz yer, ör. "HappyVerse > Çalışma Alanı > İşlerim".
-- **Arama kutusu:** yazdıkça yan menüyü süzer; aradığınız ekranı adıyla bulmanın en hızlı yoludur. Bir modül açıkken o modülün menüsünü de süzer.
+- **Yol:** bulunduğunuz yer, ör. "Kontratlar > Otel > Kontrat Girişi". Ana modülü olmayan sayfalarda ürün adıyla başlar, ör. "HappyVerse > Ana Sayfa".
+- **Arama kutusu:** yazdıkça yan menüyü süzer; aradığınız ekranı adıyla bulmanın en hızlı yoludur. Bir modülün Dashboard sayfası açıkken kartları da süzer. Başka sayfaya geçince temizlenir.
 - **Mesaj göstergesi:** okunmamış mesaj sayınızı gösterir (99 üstü "99+"). Tıklayınca okunmamış mesajı olan konuşma ekranı açılır.
 - **Bildirim zili:** okunmamış bildirim sayısı. Tıklayınca Bildirim Merkezi açılır. Bildirim Merkezi'ni açma yetkiniz yoksa zil görünmez.
 - **Kullanıcı alanı:** adınız ve simgeniz; tıklayınca profiliniz açılır (2.2).
@@ -79,15 +79,17 @@ Modüllerin altında **Diğer İşlemler** grubu vardır:
 
 ### 3.3 Modül ekranı ve dashboard
 
-Bir modül açıldığında solda modülün kendi menüsü, sağda seçilen sayfa görünür. Menünün en üstündeki **Dashboard** sayfası modüldeki ekranları kartlar hâlinde gösterir; kartlarda kayıt sayıları yazar. Karta tıklamak ilgili ekranı açar. Çalışma Alanı'nda sayılar size göredir (ör. size atanmış işler) ve yeni bildirim geldikçe güncellenir.
+Modülün **Dashboard** sayfası modüldeki ekranları kartlar hâlinde gösterir; her kartta ekranın simgesi ve adı, kayıt varsa sağında sayısı yazar (kayıt yoksa sayı yazılmaz). Karta tıklamak ilgili ekranı açar. Kontratlar > Otel modülünde kartlar **Kontrat**, **Fiyat ve kontenjan** ve **Araçlar** başlıkları altındadır. Birden çok grubu olan diğer modüllerde (ör. Ortak Tanımlar: Coğrafi, Finansal…) kartlar form kayıtlarındaki grup başlıklarıyla ayrılır. Arama yapınca kartı kalmayan başlık gizlenir. Çalışma Alanı'nda sayılar size göredir (ör. size atanmış işler) ve yeni bildirim geldikçe güncellenir.
 
-Menüdeki gruplar açılıp kapanır. Modül adının solundaki menü simgesi modül menüsünü daraltır / genişletir.
+Modülün izleme ekranı varsa (adında Monitor ya da Dashboard geçen ekran, ör. Contract Monitor) ve açma yetkiniz varsa modül doğrudan bu ekranla (birden çoksa menüde önce gelenle), yoksa Dashboard sayfasıyla açılır; tek ekranlı modül o ekranla açılır.
+
+Açık ekranın üstündeki **Geri (Back)** düğmesi modülün Dashboard sayfasına döner; diğer ekranlara oradaki kartlardan geçilir. Tanım listelerinde ve FactSheet ekranında kaydedilmemiş değişiklik varsa dönmeden önce sorulur.
 
 ### 3.4 Yetkiler: neden bazı öğeler soluk?
 
-- Açma yetkiniz olmayan ekranlar menüde **soluk** görünür ve tıklanmaz. Ekranlar gizlenmez; böylece hangi ekrana yetki istemeniz gerektiğini görebilirsiniz.
+- Açma yetkiniz olmayan ekranlar menüde ve kartlarda **soluk** görünür ve tıklanmaz; kartın sağında kilit simgesi durur. Ekranlar gizlenmez; böylece hangi ekrana yetki istemeniz gerektiğini görebilirsiniz.
 - Bir ekranı açabildiğiniz hâlde düğmeler (Yeni, Kaydet, Sil) kapalıysa o ekranda yalnızca okuma yetkiniz vardır.
-- Henüz geliştirilmemiş ekranlar menüde görünür ama "This form is not available yet." (bu form henüz hazır değil) yazısıyla açılır; dashboard kartında sayı yerine "-" yazar.
+- Henüz geliştirilmemiş ekranlar menüde görünür ama "This form is not available yet." (bu form henüz hazır değil) yazısıyla açılır.
 
 Yetki seviyeleri büyükten küçüğe: **Admin, Supervisor, Delete (silme), Update (güncelleme), Create (ekleme), Read (okuma).** Üst seviye alttakileri kapsar. Yetkiler sistem yöneticisi tarafından profil ya da kullanıcı bazında verilir (bkz. 6.1).
 

@@ -160,7 +160,7 @@ body {
 .badge-neutral { color: var(--hv-color-text-secondary); background: var(--hv-color-surface-muted); }
 
 /* Kabuk: masaüstü TfrmMain düzeni (TNavPane + TNavHeader). Ölçüler masaüstüyle aynı: menü 220px (daraltılmış 48px),
-   öğe 40px, üst şerit 48px, modül menüsü 280px. */
+   öğe 40px, üst şerit 48px. */
 .app { display: flex; height: 100%; overflow: hidden; }
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .content { flex: 1; overflow: auto; padding: var(--hv-space-xl); }
@@ -206,23 +206,27 @@ body {
 .header-user { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .header-alert { margin: var(--hv-space-s) var(--hv-space-l) 0; }
 
-/* Modül sayfası: modül menüsü + içerik (masaüstü TfrmModuleMain) */
+/* Modül sayfası: tam genişlikte kartlar ya da geri düğmesi + formun ekranı (masaüstü TfrmModuleMain). */
 .content:has(> .module) { padding: 0; overflow: hidden; }
-.module { display: flex; height: 100%; }
-.nav-pane-module { width: 280px; min-width: 280px; background: var(--hv-color-surface-content); }
-.module-title { display: flex; align-items: center; height: 48px; padding: 0 var(--hv-space-l); font-size: var(--hv-font-size-subtitle); font-weight: var(--hv-font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.module-content { flex: 1; min-width: 0; overflow: auto; padding: var(--hv-space-xl); }
+.module { display: flex; flex-direction: column; height: 100%; }
+.module-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-m); min-height: 48px; padding: 0 var(--hv-space-l); border-bottom: 1px solid var(--hv-color-border-default); }
+.module-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-s); margin: var(--hv-space-xs) 0; }
+.module-content { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: var(--hv-space-xl); }
 .screen-tools { display: flex; gap: var(--hv-space-l); margin-bottom: var(--hv-space-m); }
 
 /* Kartlar (Dashboard ve Home; masaüstü TNavCardView) */
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--hv-space-m); margin-top: var(--hv-space-l); }
-.dash-card { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--hv-space-m); row-gap: var(--hv-space-xs); align-items: center; min-height: 72px; padding: var(--hv-space-l); color: var(--hv-color-text-primary); text-decoration: none; background: var(--hv-color-surface-card); border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-overlay); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--hv-space-m); margin-top: var(--hv-space-l); }
+.card-section-title { display: flex; align-items: center; gap: var(--hv-space-m); margin: var(--hv-space-xl) 0 0; font-size: 14px; font-weight: var(--hv-font-weight-semibold); color: var(--hv-color-text-primary); }
+.card-section-title::after { content: ""; flex: 1; height: 1px; background: var(--hv-color-border-default); }
+.card-section-title + .cards { margin-top: var(--hv-space-s); }
+.dash-card { display: flex; align-items: center; gap: var(--hv-space-m); min-height: 56px; box-sizing: border-box; padding: var(--hv-space-s) var(--hv-space-l); color: var(--hv-color-text-primary); text-decoration: none; background: var(--hv-color-surface-card); border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-overlay); }
 .dash-card:hover { background: var(--hv-color-surface-hover); }
-.dash-card .glyph { grid-row: span 2; width: 24px; min-width: 24px; height: 24px; color: var(--hv-color-accent-default); }
-.dash-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dash-card-value { font-size: var(--hv-font-size-subtitle); font-weight: var(--hv-font-weight-semibold); }
+.dash-card .glyph { width: 24px; min-width: 24px; height: 24px; color: var(--hv-color-accent-default); }
+.dash-card-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-card-value { font-size: 16px; font-weight: var(--hv-font-weight-semibold); color: var(--hv-color-text-secondary); }
 .dash-card-disabled, .dash-card-disabled:hover { color: var(--hv-color-text-disabled); background: var(--hv-color-surface-muted); cursor: default; }
 .dash-card-disabled .glyph { color: var(--hv-color-text-disabled); }
+.dash-card-lock .glyph { width: 16px; min-width: 16px; height: 16px; }
 .home-section { margin-top: var(--hv-space-xl); }
 .home-section .subtitle { margin-bottom: 0; }
 
@@ -236,7 +240,7 @@ body {
 
 .drawer-scrim { display: none; }
 
-/* Dar ekran: ana menü üstte açılan çekmece; modül menüsü içeriğin üstünde yatay şerit olur. */
+/* Dar ekran: ana menü üstte açılan çekmece; modül sayfası bütün olarak kayar. */
 @media (max-width: 768px) {
   .nav-pane-main { position: fixed; z-index: 20; inset: 0 auto 0 0; width: 260px; min-width: 260px; transform: translateX(-100%); transition: transform 0.15s ease; }
   .drawer-open .nav-pane-main { transform: none; }
@@ -246,8 +250,7 @@ body {
   .header-search { width: 40vw; }
   .header-user { display: none; }
   .content:has(> .module) { overflow: auto; }
-  .module { flex-direction: column; height: auto; }
-  .nav-pane-module { width: 100%; min-width: 0; height: auto; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--hv-color-border-default); }
+  .module { height: auto; }
   .module-content { padding: var(--hv-space-l); overflow: visible; }
 }
 

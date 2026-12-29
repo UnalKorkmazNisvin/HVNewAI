@@ -18,94 +18,90 @@ uses
   uRealtimeClient;
 
 type
-  /// Modülün yan menüsündeki bir alt kırılım.
+  /// Modülün bir formu (Dashboard kartı).
   ///   Def.Name       sunucudaki tablo adı ('commons', 'users', 'usersgrants', ...)
   ///   Def.TypeValue  alt tanımın türü (0: tablonun tamamı)
-  ///   Def.Title      yan menüde ve sayfa başlığında görünen ad
+  ///   Def.Title      kartta ve sayfa başlığında görünen ad
   ///   EditClass      kayıtların giriş formu; kendi ekranı olanlarda (usersgrants, captions) nil
-  ///   Group          yan menüde altında duracağı grup (ör. Commons: Operationals); boşsa doğrudan menüde
+  ///   NameEN         formun İngilizce adı: izleme formunu (Monitor / Dashboard) tanımak için (TSystemCatalog.StartForm)
+  ///   Group          formun üstündeki başlık kaydının adı (kullanıcının dilinde); yoksa boş (TSystemCatalog.CardPlaces)
   TModuleItem = record
     Def: TEntityDef;
     EditClass: TfrmEntityEditClass;
+    NameEN: string;
     Group: string;
   end;
 
-  /// Bir modülün ana formu. Tüm modüller bu düzende açılır (WinUI NavigationView görünümü):
-  ///   - solda modülün yan menüsü (TNavPane): en üstte Dashboard, altında modülün alt kırılımları,
-  ///   - sağda seçilen sayfa: Dashboard (modülün özeti) ya da alt kırılımın ekranı.
-  /// Alt kırılımın ekranı sağ tarafa gömülür: tanım tablolarında ortak liste (TfrmEntityList),
+  /// Bir modülün ana formu. Tüm modüller bu düzende açılır:
+  ///   - Dashboard: alt kırılımların kartları (modülün özeti),
+  ///   - alt kırılımın ekranı: üstte Dashboard'a dönen geri düğmesi, altında tam genişlikte ekran.
+  /// Modülün yan menüsü ve form listesi yoktur; formlara kartlardan gidilir (kullanıcı isteği 29.12.2026).
+  /// Alt kırılımın ekranı sayfa alanına gömülür: tanım tablolarında ortak liste (TfrmEntityList),
   /// yetkilerde yetki ekranı (TfrmPermissions). Kayıt formları bu ekranlardan açılır.
-  /// Dashboard, alt kırılımları kayıt sayılarıyla kart olarak gösterir; karta tıklamak o sayfayı açar.
+  /// Modül, izleme formu (ör. Contract Monitor) varsa onunla, yoksa Dashboard ile açılır (TSystemCatalog.StartForm).
+  /// Dashboard, alt kırılımları kart olarak gösterir; karta tıklamak o sayfayı açar. Kartların sırası ve grupları
+  /// TSystemCatalog.CardPlaces'tedir; sayı yalnızca sıfırdan büyükse yazılır (kullanıcı isteği 29.12.2026).
   /// Form bağımsız açılmaz: ana formun içerik alanına gömülür (CreateEmbedded). Arama metni ana formun
-  /// üst şeridinden gelir (ApplyFilter); sayfa değiştikçe OnTitleChange ile yol metni (PageTitle) bildirilir.
+  /// üst şeridinden gelir (ApplyFilter); sayfa değiştikçe OnTitleChange ile yol (PagePath) bildirilir.
   /// Modüle özgü göstergeler ileride Dashboard sayfasına eklenir.
   TfrmModuleMain = class(TForm)
-    pnlNav: TPanel;
-    lblModule: TLabel;
+    pnlTop: TPanel;
+    btnBack: TButton;
     pnlBody: TPanel;
     pnlDashboard: TPanel;
     lblDashTitle: TLabel;
     lblDashInfo: TLabel;
     pnlHost: TPanel;
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+    procedure btnBackClick(Sender: TObject);
   strict private
     FBusy: Boolean;
     FCards: TNavCardView;
     FChild: TForm;
-    FCurrent: Integer;
     FFrame: TNavContentFrame;
+    /// FItems içindeki her formun grup başlığı (kullanıcının dilinde); grubu olmayan modülde boş.
+    FGroups: TArray<string>;
     FItems: TArray<TModuleItem>;
-    /// Yan menüyü daraltan / genişleten düğme (menü simgesi); modül adının solundadır.
-    FMenuButton: TLabel;
-    FNav: TNavPane;
-    /// Yan menünün geniş hâldeki genişliği (daraltılıp açılırken geri yüklenir).
-    FNavWidth: Integer;
     FOnTitleChange: TNotifyEvent;
-    FPageTitle: string;
+    FPagePath: TArray<string>;
     /// Ekranı henüz hazır olmayan form seçildiğinde gösterilen bilgi; ilk gerektiğinde oluşturulur.
     FPlaceholder: TLabel;
     /// Anlık bildirim aboneliği (TRealtimeClient): Dashboard açıkken sayılar yeniden okunur.
     FSubscription: Integer;
     FTitle: string;
     procedure BuildCards;
-    procedure BuildNav;
     procedure BuildShell;
     procedure CardClick(Sender: TObject; ATag: Integer);
-    function CurrentTag: Integer;
     function IndexOfForm(AFormID: Integer): Integer;
     function ChildBusy: Boolean;
     procedure CountsLoaded(const AJsonByEntity: TArray<string>; const AEntities: TArray<string>;
       const AError: string);
     function ItemGlyph(const AItem: TModuleItem): string;
     procedure LoadCounts;
-    procedure NavSelect(Sender: TObject; AIndex: Integer; ATag: Integer);
     procedure RealtimeEvent(const AEvent: TRealtimeEvent);
-    procedure SetPageTitle(const APage: string);
-    procedure Setup(const ATitle: string; const AItems: TArray<TModuleItem>);
+    procedure SetPagePath(const APath: TArray<string>);
+    procedure Setup(AModuleID: Integer; const ATitle: string; const AItems: TArray<TModuleItem>;
+      AStartFormID: Integer);
+    procedure SetItems(AModuleID: Integer; const AItems: TArray<TModuleItem>);
+    function StartFormID(const AItems: TArray<TModuleItem>; AStartFormID: Integer): Integer;
     procedure ShowDashboard;
     procedure ShowItem(AIndex: Integer);
     procedure ShowPlaceholder(AVisible: Boolean);
-    procedure BuildMenuButton;
-    procedure MenuButtonClick(Sender: TObject);
-    procedure NavRestore(Sender: TObject);
-    procedure SetNavCompact(ACompact: Boolean);
   public
-    /// Modülün ana formunu AParent içine gömer. AItems yan menüdeki alt kırılımlardır (sırasıyla).
+    /// Modülün ana formunu AParent içine gömer. AItems modülün formlarıdır (sırasıyla).
     /// Formun sahibi AParent'tır; çağıran, başka sayfaya geçerken formu Free eder (önce Busy'ye bakar).
-    class function CreateEmbedded(AParent: TWinControl; const ATitle: string;
-      const AItems: TArray<TModuleItem>): TfrmModuleMain; static;
+    /// AStartFormID: ilk açılacak form (ör. başlık çubuğundaki mesaj göstergesi); 0 ise modülün kendi açılış sayfası.
+    class function CreateEmbedded(AParent: TWinControl; AModuleID: Integer; const ATitle: string;
+      const AItems: TArray<TModuleItem>; AStartFormID: Integer = 0): TfrmModuleMain; static;
     destructor Destroy; override;
-    /// Arama: yan menüde yalnızca başlığı uyan alt kırılımlar kalır; boş metin menüyü eski hâline getirir.
+    /// Arama: Dashboard'da yalnızca başlığı uyan kartlar kalır; boş metin hepsini gösterir.
     procedure ApplyFilter(const AText: string);
     /// Sunucudan yanıt bekleniyor; bu sırada form kapatılmamalıdır.
     function Busy: Boolean;
     /// Açık ekrandan ayrılmadan önce sorulur (Busy False iken): kaydedilmemiş değişiklik varsa onay ister.
     function CanLeave: Boolean;
-    /// Modüldeki AFormID formunun ekranını açar (ör. başlık çubuğundaki mesaj göstergesi). Form modülde
-    /// yoksa, yetki yoksa ya da açık ekran yanıt bekliyorsa bir şey yapmaz.
-    procedure OpenForm(AFormID: Integer);
-    /// Yol metni: "Modül" ya da "Modül / Sayfa".
-    property PageTitle: string read FPageTitle;
+    /// Yolun modüldeki basamakları: modülün adı ve (form açıksa) formun adı.
+    property PagePath: TArray<string> read FPagePath;
     property OnTitleChange: TNotifyEvent read FOnTitleChange write FOnTitleChange;
   end;
 
@@ -145,7 +141,6 @@ uses
   fBookings;
 
 const
-  C_INDEX_DASHBOARD = -1;
   C_ENTITY_GRANTS   = 'usersgrants';
   C_ENTITY_USERS    = 'users';
   C_ENTITY_CAPTIONS = 'captions';   // Library: Captions (1003), Messages (1005)
@@ -155,36 +150,24 @@ const
   C_ENTITY_EVENTS   = 'events';     // Workspace ajanda ekranları: takvim (TfrmCalendar; liste görünümü içinde)
   C_ENTITY_COUNTS   = 'entitycounts';   // sunucu: tablonun türlere göre aktif kayıt sayıları
 
-  // Yan menü öğesinin ve dashboard kartının Tag değeri form numarasıdır ([system].[System] SystemID =
-  // Def.FormID; yetkiler de bu numarayladır - kullanıcı kararı 02.12.2026). 0: Dashboard.
-  C_NAV_TAG_DASHBOARD = 0;
-  C_NO_ITEM           = -1;
-  // Grup öğeleri sayfa açmaz; Tag değerleri hiçbir sayfaya denk gelmez.
-  C_NAV_TAG_GROUP   = -1;
+  // Dashboard kartının Tag değeri form numarasıdır ([system].[System] SystemID = Def.FormID; yetkiler de bu
+  // numarayladır - kullanıcı kararı 02.12.2026).
+  C_NO_ITEM         = -1;
   C_BASE_PPI        = 96;
-  C_NAV_TOP         = 60;
   C_CARDS_LEFT      = 32;
   C_CARDS_TOP       = 124;
   C_CARDS_MARGIN    = 24;
-  C_COUNT_PENDING   = '...';
-  // Yan menüyü daraltma düğmesi (96 DPI)
-  C_MENU_LEFT       = 8;
-  C_MENU_TOP        = 14;
-  C_MENU_SIZE       = 32;
-  C_MENU_GLYPH_SIZE = 16;
-  C_MENU_GAP        = 4;
-  C_TITLE_RIGHT     = 16;
-  C_COUNT_NONE      = '-';    // ekranı henüz hazır olmayan formun kartı
+  C_BACK_ARROW      = #$2190'  ';
 
-class function TfrmModuleMain.CreateEmbedded(AParent: TWinControl; const ATitle: string;
-  const AItems: TArray<TModuleItem>): TfrmModuleMain;
+class function TfrmModuleMain.CreateEmbedded(AParent: TWinControl; AModuleID: Integer; const ATitle: string;
+  const AItems: TArray<TModuleItem>; AStartFormID: Integer): TfrmModuleMain;
 begin
   Result := TfrmModuleMain.Create(AParent);
   try
     Result.BorderStyle := bsNone;
     Result.Parent      := AParent;
     Result.Align       := alClient;
-    Result.Setup(ATitle, AItems);
+    Result.Setup(AModuleID, ATitle, AItems, AStartFormID);
     Result.Visible := True;
   except
     Result.Free;
@@ -200,7 +183,7 @@ begin
   FFrame.Align  := alClient;
   pnlDashboard.Parent := FFrame;
   pnlHost.Parent      := FFrame;
-  TNavPane.ColorPanel(pnlNav, C_NAV_COLOR_PANE);
+  TNavPane.ColorPanel(pnlTop, C_NAV_COLOR_PANE);
   TNavPane.ColorPanel(pnlBody, C_NAV_COLOR_PANE);
   TNavPane.ColorPanel(pnlDashboard, C_NAV_COLOR_CONTENT);
   TNavPane.ColorPanel(pnlHost, C_NAV_COLOR_CONTENT);
@@ -208,53 +191,15 @@ end;
 
 procedure TfrmModuleMain.ApplyFilter(const AText: string);
 begin
-  // Arama sonuçları adlarıyla görünsün diye daraltılmış menü genişletilir.
-  if (AText <> '') and FNav.Compact then
-    SetNavCompact(False);
-  FNav.Filter := AText;
+  FCards.Filter := AText;
 end;
 
-// Yan menüyü daraltma düğmesi: modül adının soluna menü simgesi konur, ad sağa kaydırılır.
-procedure TfrmModuleMain.BuildMenuButton;
+// Geri: modülün kartlı Dashboard'u. Ekran sunucudan yanıt bekliyorsa ya da kaydedilmemiş değişiklikten
+// vazgeçilmediyse ekranda kalınır.
+procedure TfrmModuleMain.btnBackClick(Sender: TObject);
 begin
-  FNavWidth               := pnlNav.Width;
-  FMenuButton             := TLabel.Create(Self);
-  FMenuButton.Parent      := pnlNav;
-  FMenuButton.AutoSize    := False;
-  FMenuButton.SetBounds(MulDiv(C_MENU_LEFT, CurrentPPI, C_BASE_PPI), MulDiv(C_MENU_TOP, CurrentPPI, C_BASE_PPI),
-    MulDiv(C_MENU_SIZE, CurrentPPI, C_BASE_PPI), MulDiv(C_MENU_SIZE, CurrentPPI, C_BASE_PPI));
-  FMenuButton.Alignment   := taCenter;
-  FMenuButton.Layout      := tlCenter;
-  FMenuButton.Font.Name   := TNavPane.IconFontName;
-  FMenuButton.Font.Height := -MulDiv(C_MENU_GLYPH_SIZE, CurrentPPI, C_BASE_PPI);
-  FMenuButton.Font.Color  := C_NAV_COLOR_TEXT;
-  FMenuButton.Caption     := C_GLYPH_MENU;
-  FMenuButton.Cursor      := crHandPoint;
-  FMenuButton.OnClick     := MenuButtonClick;
-  lblModule.Left  := FMenuButton.Left + FMenuButton.Width + MulDiv(C_MENU_GAP, CurrentPPI, C_BASE_PPI);
-  lblModule.Width := pnlNav.ClientWidth - lblModule.Left - MulDiv(C_TITLE_RIGHT, CurrentPPI, C_BASE_PPI);
-end;
-
-procedure TfrmModuleMain.MenuButtonClick(Sender: TObject);
-begin
-  SetNavCompact(not FNav.Compact);
-end;
-
-// Daraltılmış menüde açılır bir gruba tıklandı: menü genişler.
-procedure TfrmModuleMain.NavRestore(Sender: TObject);
-begin
-  SetNavCompact(False);
-end;
-
-// Yan menüyü daraltır (yalnızca simgeler) ya da genişletir; ana formdaki menüyle aynı davranış.
-procedure TfrmModuleMain.SetNavCompact(ACompact: Boolean);
-begin
-  FNav.Compact      := ACompact;
-  lblModule.Visible := not ACompact;
-  if ACompact then
-    pnlNav.Width := MulDiv(C_NAV_COMPACT_WIDTH, CurrentPPI, C_BASE_PPI)
-  else
-    pnlNav.Width := FNavWidth;
+  if not ChildBusy and CanLeave then
+    ShowDashboard;
 end;
 
 function TfrmModuleMain.Busy: Boolean;
@@ -270,32 +215,92 @@ begin
     Result := not (FChild is TfrmHotelFactsheets) or TfrmHotelFactsheets(FChild).ConfirmLeave;
 end;
 
-// Yol metnini günceller ve ana forma bildirir. APage boşsa modülün kendisi (Dashboard) gösterilir.
-procedure TfrmModuleMain.SetPageTitle(const APage: string);
+// Yolu günceller ve ana forma bildirir.
+procedure TfrmModuleMain.SetPagePath(const APath: TArray<string>);
 begin
-  if APage = '' then
-    FPageTitle := FTitle
-  else
-    FPageTitle := FTitle + ' / ' + APage;
+  FPagePath := APath;
   if Assigned(FOnTitleChange) then
     FOnTitleChange(Self);
 end;
 
-procedure TfrmModuleMain.Setup(const ATitle: string; const AItems: TArray<TModuleItem>);
+// Modül açılırken gösterilecek formun numarası; 0: kartlı Dashboard. İstenen form (AStartFormID > 0) yoksa kural
+// TSystemCatalog.StartForm'dadır. Yetkisiz form hiçbir durumda seçilmez.
+function TfrmModuleMain.StartFormID(const AItems: TArray<TModuleItem>; AStartFormID: Integer): Integer;
+var
+  LForms: TArray<TStartForm>;
+  LIndex: Integer;
+begin
+  Result := AStartFormID;
+  if AStartFormID <= 0 then
+  begin
+    SetLength(LForms, Length(AItems));
+    for LIndex := 0 to High(AItems) do
+      LForms[LIndex] := TStartForm.Create(AItems[LIndex].NameEN, AItems[LIndex].Def.Name <> '',
+        TUserGrants.CanOpen(AItems[LIndex].Def.FormID));
+    LIndex := TSystemCatalog.StartForm(LForms);
+    if LIndex <> C_START_DASHBOARD then
+      Result := AItems[LIndex].Def.FormID;
+  end;
+  if not TUserGrants.CanOpen(Result) then
+    Result := 0;
+end;
+
+// Kayıtlı Dashboard formunun açılabilen kendi ekranı var mı?
+function OwnDashboard(const AItem: TModuleItem): Boolean;
+begin
+  Result := TSystemCatalog.IsDashboardName(AItem.NameEN) and (AItem.Def.Name <> '') and
+    TUserGrants.CanOpen(AItem.Def.FormID);
+end;
+
+// Kayıtlı Dashboard formunun açılabilen kendi ekranı yoksa kartı gösterilmez: o kayıt kartlı Dashboard'un kendisidir.
+// FItems kartların sırasındadır: gruplu modülde grup sırası, diğerlerinde menü sırası.
+procedure TfrmModuleMain.SetItems(AModuleID: Integer; const AItems: TArray<TModuleItem>);
+var
+  LFormIDs: TArray<Integer>;
+  LHeaders: TArray<string>;
+  LItem: TModuleItem;
+  LPlace: TCardPlace;
+  LShown: TArray<TModuleItem>;
+begin
+  LShown   := nil;
+  LFormIDs := nil;
+  LHeaders := nil;
+  for LItem in AItems do
+  begin
+    if OwnDashboard(LItem) or not TSystemCatalog.IsDashboardName(LItem.NameEN) then
+    begin
+      LShown   := LShown + [LItem];
+      LFormIDs := LFormIDs + [LItem.Def.FormID];
+      LHeaders := LHeaders + [LItem.Group];
+    end;
+  end;
+  FItems  := nil;
+  FGroups := nil;
+  for LPlace in TSystemCatalog.CardPlaces(AModuleID, LFormIDs, LHeaders) do
+  begin
+    FItems := FItems + [LShown[LPlace.Index]];
+    if LPlace.TextKey = '' then
+      FGroups := FGroups + [LPlace.Title]
+    else
+      FGroups := FGroups + [TLocalizer.Text(LPlace.TextKey, LPlace.Title)];
+  end;
+end;
+
+procedure TfrmModuleMain.Setup(AModuleID: Integer; const ATitle: string; const AItems: TArray<TModuleItem>;
+  AStartFormID: Integer);
 var
   LSelf: TfrmModuleMain;
+  LStart: Integer;
 begin
-  FItems            := AItems;
-  FCurrent          := C_INDEX_DASHBOARD;
-  FTitle            := ATitle;
-  Caption           := ATitle;
-  lblModule.Caption := ATitle;
+  SetItems(AModuleID, AItems);
+  FTitle  := ATitle;
+  Caption := ATitle;
   TAppTheme.ApplyTo(Self);
   BuildShell;
   lblDashTitle.Font.Color := C_NAV_COLOR_TEXT;
   lblDashInfo.Font.Color  := C_NAV_COLOR_SUBTLE;
   lblDashTitle.Caption    := ATitle;
-  BuildNav;
+  btnBack.Caption         := C_BACK_ARROW + TLocalizer.Text('Module.Back', 'Back');
   BuildCards;
   LSelf := Self;
   FSubscription := TRealtimeClient.Subscribe(
@@ -303,11 +308,12 @@ begin
     begin
       LSelf.RealtimeEvent(AEvent);
     end);
-  ShowDashboard;
-  // Tek sayfalı modül (ör. alt türü olmayan tablo) doğrudan o sayfayla açılır.
-  if Length(FItems) = 1 then
-    ShowItem(0)
-  else if Length(FItems) = 0 then
+  LStart := IndexOfForm(StartFormID(AItems, AStartFormID));
+  if LStart = C_NO_ITEM then
+    ShowDashboard
+  else
+    ShowItem(LStart);
+  if Length(FItems) = 0 then
     // Sayfası henüz tanımlanmamış modül boş açılır (kullanıcı kararı 02.12.2026).
     lblDashInfo.Caption := TLocalizer.Text('Module.Empty', 'No forms have been defined for this module yet.');
 end;
@@ -328,53 +334,12 @@ begin
     Result := C_GLYPH_SETTINGS
   else
     Result := C_GLYPH_PAGE;
-  // Form kaydına simge atanmışsa (TSystemCatalog.Glyph) o kullanılır.
-  Result := TSystemCatalog.Glyph(AItem.Def.FormID, Result);
+  // Form kaydının numarasına ya da İngilizce adına simge atanmışsa o kullanılır.
+  Result := TSystemCatalog.FormGlyph(AItem.Def.FormID, AItem.NameEN, Result);
 end;
 
-// Yan menü: Dashboard ve alt kırılımlar. Grubu olan kırılımlar, açılıp kapanan grup öğesinin altına
-// eklenir (iki basamaklı menü); gruplar ilk kırılımlarının sırasıyla görünür.
-procedure TfrmModuleMain.BuildNav;
-var
-  LGroups: TDictionary<string, Integer>;
-  LIndex: Integer;
-  LItem: Integer;
-  LParent: Integer;
-  LTop: Integer;
-begin
-  LTop        := MulDiv(C_NAV_TOP, CurrentPPI, C_BASE_PPI);
-  FNav        := TNavPane.Create(Self);
-  FNav.Parent := pnlNav;
-  FNav.SetBounds(0, LTop, pnlNav.ClientWidth, pnlNav.ClientHeight - LTop);
-  FNav.Anchors  := [akLeft, akTop, akRight, akBottom];
-  FNav.OnSelect  := NavSelect;
-  FNav.OnRestore := NavRestore;
-  BuildMenuButton;
-  FNav.AddItem(TLocalizer.Text('Module.Dashboard', 'Dashboard'), C_GLYPH_HOME, 0);
-  LGroups := TDictionary<string, Integer>.Create;
-  try
-    for LIndex := 0 to High(FItems) do
-    begin
-      LParent := C_NAV_NO_ITEM;
-      if FItems[LIndex].Group <> '' then
-      begin
-        if not LGroups.TryGetValue(LowerCase(FItems[LIndex].Group), LParent) then
-        begin
-          LParent := FNav.AddItem(FItems[LIndex].Group, C_GLYPH_LIST, C_NAV_TAG_GROUP, C_NAV_NO_ITEM, True);
-          LGroups.Add(LowerCase(FItems[LIndex].Group), LParent);
-        end;
-      end;
-      LItem := FNav.AddItem(FItems[LIndex].Def.Title, ItemGlyph(FItems[LIndex]), FItems[LIndex].Def.FormID,
-        LParent);
-      // Açma yetkisi olmayan form menüde kalır ama tıklanamaz (kullanıcı kararı 02.12.2026).
-      FNav.SetItemEnabled(LItem, TUserGrants.CanOpen(FItems[LIndex].Def.FormID));
-    end;
-  finally
-    LGroups.Free;
-  end;
-end;
-
-// Dashboard kartları: her alt kırılım için başlık ve kayıt sayısı. Kartın Tag değeri FItems sırasıdır.
+// Dashboard kartları: her alt kırılım için simge ve başlık; kayıt sayıları sonradan gelir (CountsLoaded). Açma
+// yetkisi olmayan formun kartı soluktur, tıklanamaz (kullanıcı kararı 02.12.2026).
 procedure TfrmModuleMain.BuildCards;
 var
   LCards: TArray<TNavCard>;
@@ -395,13 +360,11 @@ begin
   SetLength(LCards, Length(FItems));
   for LIndex := 0 to High(FItems) do
   begin
-    LCards[LIndex].Title := FItems[LIndex].Def.Title;
-    if FItems[LIndex].Def.Name = '' then
-      LCards[LIndex].Value := C_COUNT_NONE
-    else
-      LCards[LIndex].Value := C_COUNT_PENDING;
-    LCards[LIndex].Glyph := ItemGlyph(FItems[LIndex]);
-    LCards[LIndex].Tag   := FItems[LIndex].Def.FormID;
+    LCards[LIndex].Title    := FItems[LIndex].Def.Title;
+    LCards[LIndex].Group    := FGroups[LIndex];
+    LCards[LIndex].Glyph    := ItemGlyph(FItems[LIndex]);
+    LCards[LIndex].Tag      := FItems[LIndex].Def.FormID;
+    LCards[LIndex].Disabled := not TUserGrants.CanOpen(FItems[LIndex].Def.FormID);
   end;
   FCards.SetCards(LCards);
 end;
@@ -436,36 +399,10 @@ begin
   CanClose := not Busy;
 end;
 
-procedure TfrmModuleMain.NavSelect(Sender: TObject; AIndex: Integer; ATag: Integer);
-begin
-  if ChildBusy or not CanLeave then
-    // Geçiş yapılamadı; seçim eski sayfada kalır.
-    FNav.SelectTag(CurrentTag)
-  else if ATag = C_NAV_TAG_DASHBOARD then
-    ShowDashboard
-  else
-    ShowItem(IndexOfForm(ATag));
-end;
-
-procedure TfrmModuleMain.OpenForm(AFormID: Integer);
-begin
-  if not ChildBusy and CanLeave then
-    ShowItem(IndexOfForm(AFormID));
-end;
-
 procedure TfrmModuleMain.CardClick(Sender: TObject; ATag: Integer);
 begin
   if not ChildBusy and CanLeave then
     ShowItem(IndexOfForm(ATag));
-end;
-
-// Açık sayfanın menüdeki Tag değeri: form numarası; Dashboard açıksa C_NAV_TAG_DASHBOARD.
-function TfrmModuleMain.CurrentTag: Integer;
-begin
-  if (FCurrent >= 0) and (FCurrent <= High(FItems)) then
-    Result := FItems[FCurrent].Def.FormID
-  else
-    Result := C_NAV_TAG_DASHBOARD;
 end;
 
 // Form numarasının FItems içindeki sırası; yoksa C_NO_ITEM.
@@ -485,11 +422,10 @@ end;
 procedure TfrmModuleMain.ShowDashboard;
 begin
   FreeAndNil(FChild);
-  FCurrent             := C_INDEX_DASHBOARD;
+  pnlTop.Visible       := False;
   pnlHost.Visible      := False;
   pnlDashboard.Visible := True;
-  FNav.SelectTag(C_NAV_TAG_DASHBOARD);
-  SetPageTitle('');
+  SetPagePath([FTitle]);
   LoadCounts;
 end;
 
@@ -508,7 +444,7 @@ begin
     LoadCounts;
 end;
 
-// Alt kırılımın ekranını sağ tarafa gömer.
+// Alt kırılımın ekranını sayfa alanına gömer; üstünde geri düğmesi görünür.
 procedure TfrmModuleMain.ShowItem(AIndex: Integer);
 var
   LItem: TModuleItem;
@@ -520,7 +456,7 @@ begin
     Exit;
   LItem := FItems[AIndex];
   FreeAndNil(FChild);
-  FCurrent             := AIndex;
+  pnlTop.Visible       := True;
   pnlDashboard.Visible := False;
   pnlHost.Visible      := True;
   if SameText(LItem.Def.Name, C_ENTITY_GRANTS) then
@@ -580,8 +516,7 @@ begin
   else if LItem.EditClass <> nil then
     FChild := TfrmEntityList.CreateEmbedded(pnlHost, LItem.Def, LItem.EditClass);
   ShowPlaceholder(LItem.Def.Name = '');
-  FNav.SelectTag(LItem.Def.FormID);
-  SetPageTitle(LItem.Def.Title);
+  SetPagePath([FTitle, LItem.Def.Title]);
 end;
 
 // Form kaydı var ama istemcide ekranı henüz yok (Def.Name boş): sayfa alanında bilgi yazısı gösterilir.
@@ -701,18 +636,17 @@ begin
     end;
     for LIndex := 0 to High(FItems) do
     begin
-      if FItems[LIndex].Def.Name = '' then
-        LText := C_COUNT_NONE
-      else if not LCounts.TryGetValue(LowerCase(FItems[LIndex].Def.Name) + ':' +
-        IntToStr(FItems[LIndex].Def.TypeValue), LText) then
-        LText := '0';
+      // Kaydı olmayan ya da sayısı bilinmeyen formun kartında sayı yazılmaz.
+      if not LCounts.TryGetValue(LowerCase(FItems[LIndex].Def.Name) + ':' +
+        IntToStr(FItems[LIndex].Def.TypeValue), LText) or (StrToIntDef(LText, 0) <= 0) then
+        LText := '';
       FCards.SetValue(LIndex, LText);
     end;
   finally
     LCounts.Free;
   end;
   lblDashInfo.Caption := TLocalizer.Text('Module.DashboardHint',
-    'Record counts by definition. Select a card to open it.');
+    'Select a card to open it.');
 end;
 
 end.

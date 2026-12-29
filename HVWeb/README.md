@@ -62,7 +62,20 @@ src/styles/app.css         yalnızca --hv-* belirteçleri (Design/build/tokens.c
 
 Menü masaüstüyle aynı veriden kurulur; web'de elle menü öğesi eklenmez:
 - Modüller ve formlar `[system].[System]` (Product 10118), sıra sunucunun sırasıdır. Ana modül grup, alt modül
-  sayfadır (`/module/<SystemID>`). Modül sayfasında Order = 0 olan form başlıktır, sonraki formlar altına girer.
+  sayfadır (`/module/<SystemID>`). Order = 0 olan ve ardından Order > 0 gelen form başlıktır; yalnızca kendi ekranı varsa kartı olur.
+- Alt modüle tıklanınca (`/module/<m>`) menü sırasındaki ilk izleme formu doğrudan açılır: İngilizce adında "Monitor" ya
+  da "Dashboard" geçen, kullanıcının açabildiği ve ekranı web'de hazır form (`startFormOf`; masaüstü
+  `TSystemCatalog.StartForm`). Adı tam olarak "Dashboard" olan kaydın kendi ekranı yoksa atlanmaz: kartlı Dashboard'un
+  kendisidir ve ayrıca kart olmaz (`visibleItemsOf`). İzleme formu yoksa tek formlu modülde o form, diğerlerinde
+  Dashboard kartları (`/module/<m>/dashboard`) açılır.
+- Modül sayfasında yan menü yoktur: formlara kartlardan gidilir, formun üstündeki Back düğmesi kartlara döner.
+  Ekranda kaydedilmemiş değişiklik varsa (ekran `useReportUnsaved` ile bildirir) dönmeden önce sorulur. Üst şeritteki
+  yol "ana modül > modül > form" biçimindedir (`mainModuleName`). Arama kutusu ana menüyü ve kartları süzer; sayfa
+  değişince temizlenir.
+- Kartların simgeleri ve grupları `src/lib/formCards.ts` içindedir ve masaüstündeki `uSystemCatalog.pas` listeleriyle
+  aynıdır; biri değişince diğeri de değişir (`formCards.test.ts` denetler). Simge form numarasından, yoksa İngilizce
+  addan bulunur. Grubu orada tanımlı modülde (Contracts > Hotel) listede olmayan form son gruba düşer. Diğer
+  modüllerde birden çok başlık kaydı (Order = 0) varsa kartlar o başlıklarla gruplanır, yoksa menü sırasındadır. Sayı yalnızca sıfırdan büyükse yazılır.
 - Yetkisi olmayan modül/form görünür ama tıklanamaz (`GET grants`, Read ve üstü açar).
 - Form, ekranını `v1/meta/screens` içindeki `pages` eşlemesinden bulur (`/module/<m>/form/<FormID>`); tanımın
   sütunları, tür süzgeci, seçim kutusu ve yan liste (Side: seçilen kayıt `FilterField` ile asıl listeyi süzer)

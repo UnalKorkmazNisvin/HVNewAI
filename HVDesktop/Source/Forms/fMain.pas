@@ -77,6 +77,8 @@ type
     FNavPage: Integer;
     /// İçerik alanına gömülü modül ana formu (Definitions altındaki gruplar); açık değilse nil.
     FModule: TfrmModuleMain;
+    /// Açık modülün yol metnindeki ilk basamak: ana modülün adı; ana modülü yoksa ürün adı.
+    FModuleRoot: string;
     /// Üst şerit (menü düğmesi, yol, arama) ve içerik çerçevesi; çalışma anında oluşturulur.
     FHeader: TNavHeader;
     FFrame: TNavContentFrame;
@@ -117,12 +119,12 @@ type
     procedure ShowFontIcons;
     procedure ShowAssistant;
     procedure AddNavModules;
-    function FormItem(const AForm: TSystemRow; const AGroup: string): TModuleItem;
+    function FormItem(const AForm: TSystemRow): TModuleItem;
     procedure LoadCatalog;
     function ModuleEnabled(AModuleID: Integer): Boolean;
     function ModuleFormID(AModuleID: Integer): Integer;
     function ModuleItems(AModuleID: Integer): TArray<TModuleItem>;
-    procedure OpenModule(AModuleID: Integer; const ATitle: string);
+    procedure OpenModule(AModuleID: Integer; const ATitle: string; AStartFormID: Integer = 0);
     procedure BuildNav;
     procedure BuildShell;
     procedure BuildTitleBar;
@@ -392,11 +394,18 @@ begin
   Result := (FModule = nil) or FModule.CanLeave;
 end;
 
-// Modülde sayfa değişti: üst şeritteki yol güncellenir.
+// Modülde sayfa değişti: üst şeritteki yol güncellenir. Önceki sayfada yazılan arama temizlenir; aramanın
+// genişlettiği yan menü yeniden daralır.
 procedure TfrmMain.ModuleTitleChange(Sender: TObject);
 begin
-  if FModule <> nil then
-    FHeader.SetTitles(Caption, FModule.PageTitle);
+  if FModule = nil then
+    Exit;
+  FHeader.SetPath([FModuleRoot] + FModule.PagePath);
+  if FHeader.SearchText <> '' then
+  begin
+    FHeader.ClearSearch;
+    SetNavCompact(True);
+  end;
 end;
 
 // APage = nil: sayfa panellerinin hepsi gizlenir (içerik alanı gömülü modüle kalır).
@@ -411,7 +420,7 @@ begin
   if FAssistant <> nil then
     FAssistant.Visible := APage = FAssistant;
   if FHeader <> nil then
-    FHeader.SetTitles(Caption, ATitle);
+    FHeader.SetPath([Caption, ATitle]);
 end;
 
 // Simge yazı tipindeki simgeleri kodlarıyla gösteren sayfa: menü öğelerine simge seçmek içindir.
@@ -803,10 +812,10 @@ begin
   end;
 end;
 
-// Form kaydının modül menüsündeki öğesi. Açılacak ekran form numarasından bulunur (TFormPages);
+// Form kaydının modüldeki öğesi (Dashboard kartı). Açılacak ekran form numarasından bulunur (TFormPages);
 // [system].[EntityForms] tablosu kullanılmaz. Ekranı olmayan form menüde görünür ama "henüz hazır değil"
 // bilgisiyle açılır (Def.Name boş). Def.FormID form kaydının numarasıdır: başlık ve yetki ondandır.
-function TfrmMain.FormItem(const AForm: TSystemRow; const AGroup: string): TModuleItem;
+function TfrmMain.FormItem(const AForm: TSystemRow): TModuleItem;
 var
   LDef: TEntityDef;
   LKnown: Boolean;
@@ -814,6 +823,7 @@ var
 begin
   Result.Def       := Default(TEntityDef);
   Result.EditClass := nil;
+  Result.Group     := '';
   if TFormPages.TryFind(AForm.SystemID, LPage) then
   begin
     // Kendi ekranı olanlar genel liste yerine o ekranda açılır: yetkiler (usersgrants ->
@@ -851,20 +861,20 @@ begin
   end;
   Result.Def.FormID := AForm.SystemID;
   Result.Def.Title  := AForm.Name;
-  Result.Group      := AGroup;
+  Result.NameEN     := AForm.NameEN;
 end;
 
-// Bir modülün yan menüsü: modüle bağlı aktif form kayıtları (Type 1013, Module = AModuleID), standart sırayla.
-//   - Order = 0 olan ve ardından Order > 0 kayıt gelen form başlıktır: menüde grup olur, sonraki formlar
-//     altına girer. Başlık formun kendisi de bir ekran açıyorsa (ör. Tour Operators -> operators) grubun
-//     ilk öğesi olarak eklenir.
-//   - Diğer formlar sayfadır.
+// Bir modülün formları: modüle bağlı aktif form kayıtları (Type 1013, Module = AModuleID), standart sırayla.
+// Order = 0 olan ve ardından Order > 0 kayıt gelen form başlıktır; yalnızca kendisi de bir ekran açıyorsa
+// (ör. Tour Operators -> operators) eklenir. Diğer formlar sayfadır. Başlığın adı, sonraki başlığa kadar gelen
+// formların grubudur (TModuleItem.Group); altı boş Order = 0 kaydı kendi başına sayfadır ve önceki grubu kapatır.
 function TfrmMain.ModuleItems(AModuleID: Integer): TArray<TModuleItem>;
 var
   LForms: TArray<TSystemRow>;
   LGroup: string;
   LIndex: Integer;
   LIsHeader: Boolean;
+  LItem: TModuleItem;
   LPage: TFormPage;
 begin
   Result := nil;
@@ -874,17 +884,14 @@ begin
   begin
     LIsHeader := (LForms[LIndex].Order = 0) and (LIndex < High(LForms)) and (LForms[LIndex + 1].Order > 0);
     if LIsHeader then
+      LGroup := LForms[LIndex].Name
+    else if LForms[LIndex].Order = 0 then
+      LGroup := '';
+    if not LIsHeader or TFormPages.TryFind(LForms[LIndex].SystemID, LPage) then
     begin
-      LGroup := LForms[LIndex].Name;
-      if TFormPages.TryFind(LForms[LIndex].SystemID, LPage) then
-        Result := Result + [FormItem(LForms[LIndex], LGroup)];
-    end
-    else
-    begin
-      // Altı boş başlık (Order = 0) kendi başına sayfadır ve önceki grubu kapatır.
-      if LForms[LIndex].Order = 0 then
-        LGroup := '';
-      Result := Result + [FormItem(LForms[LIndex], LGroup)];
+      LItem       := FormItem(LForms[LIndex]);
+      LItem.Group := LGroup;
+      Result      := Result + [LItem];
     end;
   end;
 end;
@@ -1179,7 +1186,7 @@ begin
   SetNavCompact(False);
 end;
 
-// Arama: yan menüde yalnızca başlığı uyan sayfalar ve modüller kalır.
+// Arama: yan menüde yalnızca başlığı uyan sayfalar ve modüller, açık modülün Dashboard'unda da uyan kartlar kalır.
 procedure TfrmMain.HeaderSearch(Sender: TObject);
 var
   LText: string;
@@ -1191,7 +1198,6 @@ begin
       SetNavCompact(False);
   end;
   FNav.Filter := LText;
-  // Arama açık modülün alt kırılımlarını da süzer.
   if FModule <> nil then
     FModule.ApplyFilter(LText);
 end;
@@ -1244,17 +1250,22 @@ begin
   end;
 end;
 
-// Modülün ana formunu (dashboard + yan menüde sayfalar) ana formun içerik alanında açar.
-// AModuleID: seçilen menü öğesinin Tag değeri = modül numarası. Modülün yan menüsü bellekteki form
+// Modülün ana formunu (dashboard + formlar) ana formun içerik alanında açar. Modülün Monitor / Dashboard formu varsa
+// doğrudan o gösterilir; AStartFormID > 0 ise o form (TSystemCatalog.StartForm).
+// AModuleID: seçilen menü öğesinin Tag değeri = modül numarası. Modülün kartları bellekteki form
 // kayıtlarından kurulur (sunucuya sorulmaz). Formu tanımlanmamış modül de açılır (boş dashboard).
-procedure TfrmMain.OpenModule(AModuleID: Integer; const ATitle: string);
+procedure TfrmMain.OpenModule(AModuleID: Integer; const ATitle: string; AStartFormID: Integer);
 begin
   ShowPage(nil, ATitle);
-  FModule := TfrmModuleMain.CreateEmbedded(FFrame, ATitle, ModuleItems(AModuleID));
+  FModuleRoot := TSystemCatalog.MainModuleName(TSystemCatalog.Rows(C_SYSTEM_TYPE_MODULES), AModuleID);
+  if FModuleRoot = '' then
+    FModuleRoot := Caption;
+  FModule := TfrmModuleMain.CreateEmbedded(FFrame, AModuleID, ATitle, ModuleItems(AModuleID), AStartFormID);
   // Tag = FormID: açılan ana form, modülün Order = 0 form kaydıdır.
   FModule.Tag := ModuleFormID(AModuleID);
   FModule.OnTitleChange := ModuleTitleChange;
-  FModule.ApplyFilter(Trim(FHeader.SearchText));
+  // İlk sayfa olay bağlanmadan açıldı; yol metni burada yazılır.
+  ModuleTitleChange(FModule);
 end;
 
 { Mesajlaşma: anlık bağlantı ve başlık çubuğundaki gösterge }
@@ -1500,8 +1511,7 @@ begin
     FNavPage := LModuleID;
     FNav.SelectTag(LModuleID);
     SetNavCompact(True);
-    OpenModule(LModuleID, LModule.Name);
-    FModule.OpenForm(AFormID);
+    OpenModule(LModuleID, LModule.Name, AFormID);
   end;
 end;
 

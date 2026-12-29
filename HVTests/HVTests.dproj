@@ -255,6 +255,7 @@
         <DCCReference Include="..\HVDesktop\Source\Core\uRouteTree.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uLabelSets.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uUserGrants.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uSystemCatalog.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uFormPages.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uEntityDefs.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uEntityLookups.pas"/>
@@ -290,6 +291,7 @@
         <DCCReference Include="Source\Api\TestEntityBinding.pas"/>
         <DCCReference Include="Source\Api\TestAuthFlow.pas"/>
         <DCCReference Include="Source\Desktop\TestUserGrants.pas"/>
+        <DCCReference Include="Source\Desktop\TestSystemCatalog.pas"/>
         <DCCReference Include="Source\Desktop\TestLabelSets.pas"/>
         <DCCReference Include="Source\Desktop\TestJsonHelper.pas"/>
         <DCCReference Include="Source\Desktop\TestDesignTokens.pas"/>

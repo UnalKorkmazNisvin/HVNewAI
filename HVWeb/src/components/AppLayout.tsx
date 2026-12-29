@@ -30,8 +30,8 @@ const C_KEY_OTHER = 'other';
 
 /**
  * Masaüstü TfrmMain düzeni: solda yan menü (modüller, Other operations, altta Sign out), sağda üst şerit
- * (menü düğmesi, yol metni, arama, kullanıcı) ve içerik. Modül açılınca ana menü daralır, modülün kendi
- * menüsü içerik alanının solunda durur (ModulePage). Dar ekranda menü üstte açılan çekmecedir.
+ * (menü düğmesi, yol metni, arama, kullanıcı) ve içerik. Modül açılınca ana menü daralır; arama yazılınca
+ * genişler ve süzülür, açık modülün kartlarını da süzer (ModulePage). Dar ekranda menü üstte açılan çekmecedir.
  */
 export function AppLayout() {
   const { user, logout } = useAuth();
@@ -48,7 +48,7 @@ export function AppLayout() {
   const [search, setSearch] = useState('');
   const [title, setTitle] = useState('');
 
-  const compact = inModule ? !moduleExpanded : userCompact;
+  const compact = inModule ? !moduleExpanded && search.trim() === '' : userCompact;
 
   // Sayfa değişince çekmece kapanır, modül içinde menü yeniden daralır, arama temizlenir.
   useEffect(() => {
@@ -57,7 +57,7 @@ export function AppLayout() {
   }, [location.pathname]);
   useEffect(() => {
     setSearch('');
-  }, [moduleMatch?.params.moduleId]);
+  }, [inModule ? location.pathname : '']);
 
   function toggleMenu() {
     if (window.matchMedia('(max-width: 768px)').matches) {
@@ -123,7 +123,7 @@ export function AppLayout() {
         items={items}
         footer={footer}
         compact={compact && !drawerOpen}
-        filter={inModule ? '' : search}
+        filter={search}
         activeGroups={activeGroups}
         className="nav-pane-main"
         header={
