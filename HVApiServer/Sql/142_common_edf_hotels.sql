@@ -3,7 +3,7 @@
    Kaldırılan [tscommon] şemasını okuyan iki eski yordam 29.12.2026'da canlıda elle düzeltildi ([common] ve [contract]
    tablolarına yönlendirildi). Bu script o tanımları depoya alır; gövdeler canlıdakiyle aynıdır, davranış değişmez.
    [GetEDFHotels] tanımı 144'tedir.
-   Önkoşul: [common].[Hotels], [common].[EDFHotels] (tablonun kendisi bu script'lerde tanımlı değildir), 093,
+   Önkoşul: [common].[Hotels], [common].[EDFHotels] (tablonun tanımı 145'tedir), 093,
    [system].[ErrorLoger]. Tekrar çalıştırılabilir.
    ============================================================================ */
 SET ANSI_NULLS ON;
