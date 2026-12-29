@@ -1,7 +1,7 @@
 ﻿/* ============================================================================
    HappyVerse - [common].[EDFHotels] tablosu: EDF'ye aktarılan oteller (29.12.2026)
-   Tablo canlıda eskiden beri vardır, ama depoda tanımı yoktu; bu script canlıdaki yapıyı depoya alır. Tablo varsa hiçbir
-   şey değişmez, yoksa boş olarak kurulur (canlıdaki kayıtlar script'te yoktur).
+   Tablo canlıda 29.12.2026'da bu script'ten önce oluşturuldu, depoda tanımı yoktu; bu script canlıdaki yapıyı depoya
+   alır. Tablo varsa hiçbir şey değişmez, yoksa boş olarak kurulur (canlıdaki kayıtlar script'te yoktur).
    Yazan yordam: [common].[SaveEDFHotels] (142); okuyan yordam: [common].[GetEDFHotels] (144).
    Canlıdan farkı: dosya grubu verilmez (canlıda HAPPYCORES_USERDATA), DEFAULT kısıtlarının adlarını sunucu verir.
    Tekrar çalıştırılabilir.
