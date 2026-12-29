@@ -443,6 +443,12 @@
         <DCCReference Include="Source\Forms\Contracts\fEdfControl.pas">
             <Form>frmEdfControl</Form>
         </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractReportCenter.pas">
+            <Form>frmContractReportCenter</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\fContractPick.pas">
+            <Form>frmContractPick</Form>
+        </DCCReference>
         <DCCReference Include="Source\Forms\Contracts\fContractPriceQuery.pas">
             <Form>frmContractPriceQuery</Form>
         </DCCReference>

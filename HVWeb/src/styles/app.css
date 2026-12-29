@@ -736,3 +736,31 @@ select.factsheets-select { max-width: 280px; }
 .edf-missing, tr.edf-missing td { color: var(--hv-color-status-critical); }
 .edf-document .panel-tabs { align-items: center; padding: 0 var(--hv-space-s); }
 .edf-xml { box-sizing: border-box; width: 100%; flex: 1; padding: var(--hv-space-s); border: 0; resize: none; color: inherit; background: transparent; font-family: Consolas, monospace; font-size: var(--hv-font-size-caption); }
+
+/* Kontrat Raporları: rapor listesi, süzgeçler ve satırlar. */
+.reports { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--hv-space-m); align-items: start; }
+.reports > .reports-list { max-height: 82vh; padding: var(--hv-space-s) 0; overflow-y: auto; }
+.reports-group { margin: var(--hv-space-s) var(--hv-space-m) var(--hv-space-xs); color: var(--hv-color-text-secondary); font-size: var(--hv-font-size-caption); font-weight: var(--hv-font-weight-semibold); }
+.reports-item { display: block; width: 100%; padding: var(--hv-space-s) var(--hv-space-m); font: inherit; color: inherit; text-align: left; background: transparent; border: 0; cursor: pointer; }
+.reports-item:hover { background: var(--hv-color-surface-hover); }
+.reports-item.selected { background: var(--hv-color-surface-selected); }
+.reports-item:focus-visible { outline: 2px solid var(--hv-color-accent-default); outline-offset: -2px; }
+.reports-main { display: flex; flex-direction: column; gap: var(--hv-space-m); min-width: 0; }
+.reports-filters { display: flex; flex-direction: column; gap: var(--hv-space-m); padding: var(--hv-space-m); }
+.reports-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--hv-space-s) var(--hv-space-m); }
+.reports-field { position: relative; display: flex; flex-direction: column; gap: var(--hv-space-xs); min-width: 0; font-size: var(--hv-font-size-caption); }
+.reports-field > :is(input, .reports-pick) { box-sizing: border-box; width: 100%; height: 32px; }
+.reports-pick { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.reports-popup { position: absolute; top: 100%; left: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--hv-space-s); width: 300px; max-width: 80vw; padding: var(--hv-space-s); background: var(--hv-color-surface-card); border: 1px solid var(--hv-color-border-default); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.2); }
+.reports-popup .search { flex: 1; min-width: 0; width: auto; }
+.reports-options { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; }
+.reports-options label { display: flex; align-items: center; gap: var(--hv-space-s); padding: var(--hv-space-xs); cursor: pointer; }
+.reports-options label:hover { background: var(--hv-color-surface-hover); }
+.reports-buttons { display: flex; align-items: center; gap: var(--hv-space-s); }
+.reports-rows { height: 60vh; }
+.reports-rows > .reports-buttons { justify-content: flex-end; padding: var(--hv-space-s) var(--hv-space-m); }
+.reports-total { font-weight: var(--hv-font-weight-semibold); background: var(--hv-color-surface-hover); }
+@media (max-width: 900px) {
+  .reports { grid-template-columns: 1fr; }
+  .reports > .reports-list { max-height: 260px; }
+}

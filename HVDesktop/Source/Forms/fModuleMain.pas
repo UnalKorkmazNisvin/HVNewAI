@@ -142,6 +142,7 @@ uses
   fCocktails,
   fHotelFactsheets,
   fContracts,
+  fContractReportCenter,
   fEdfControl,
   fBookings;
 
@@ -511,6 +512,9 @@ begin
   else if TfrmHotelFactsheets.Supports(LItem.Def.Name) then
     // FactSheet (hotelfactsheets; 10190): otelin belgeleri, olanakları ve belgedeki odalar
     FChild := TfrmHotelFactsheets.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
+  else if TfrmContractReportCenter.Supports(LItem.Def.Name) then
+    // Kontrat Raporları (contractreportcenter; 10248): raporları sunucu tanımlar
+    FChild := TfrmContractReportCenter.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
   else if TfrmEdfControl.Supports(LItem.Def.Name) then
     // EDF & Giata Control (edfcontracts; 10249): EDF otelleri ve kontratların XML'i
     FChild := TfrmEdfControl.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)

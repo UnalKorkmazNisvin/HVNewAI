@@ -87,6 +87,7 @@ BEGIN
                      ('ContractPeriods', 0, 10242),         -- kontratın dönemleri (Sql\096)
                      ('ContractRatePaxes', 0, 10243),       -- kombinasyon fiyatları (Sql\099)
                      ('ContractRates', 0, 10243),           -- oda x dönem fiyatları (Sql\099)
+                     ('ContractReportCenter', 0, 10248),    -- Kontrat Raporları (Sql\147)
                      ('ContractRevisions', 0, 10240),
                      ('ContractRoomPaxes', 0, 10241),       -- kontrat odalarının kombinasyonları
                      ('ContractRooms', 0, 10241),           -- kontratın odaları (Sql\096)

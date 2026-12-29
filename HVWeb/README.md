@@ -160,6 +160,10 @@ available on the web yet" gösterir. Her ekran `src/screens/<ad>/` altında: saf
 - **EDF & Giata Control** (`edfcontracts`; 10249; Sql 146; masaüstü TfrmEdfControl): iki sayfa. EDF Hotels, aktarılan
   kontratı olan otelleri EDF listesiyle karşılaştırır (listede olmayan kırmızı) ve işaretlenenleri ekler. XML Control,
   seçilen kontratın kontrat, minimum konaklama ve kontenjan XML'ini gösterir; belge sunucuda hazırlanır, kaydedilmez.
+- **Kontrat Raporları** (`contractreportcenter`; 10248; Sql 147; masaüstü TfrmContractReportCenter): 16 rapor. Raporları,
+  süzgeçlerini, kolonlarını ve seçim listelerini sunucu verir (`ReportID` 0); ekran rapora özel bir şey bilmez, yeni
+  kolon ya da süzgeç yalnızca Sql 147'de eklenir. Satırlar 500'lük sayfalardır; Excel düğmesi en çok 20.000 satırı
+  CSV olarak indirir (masaüstünde xlsx).
 - **Anlık bildirim** (`src/realtime/`): oturum açılınca `realtime/ticket` ile bilet alınır ve
   `realtime/ws?ticket=` WebSocket'ine bağlanılır (30 sn ping, kopunca 2-5-10-30-60 sn ile yeniden). Bağlantı yoksa
   ekranlar 30-60 sn'de bir kendiliğinden yeniler. Sunucu Origin başlığını `corsOrigins` ile denetler: üretimde web

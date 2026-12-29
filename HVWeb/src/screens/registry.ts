@@ -11,6 +11,7 @@ import { SalesParametersScreen } from './excursion/SalesParametersScreen';
 import { CocktailsScreen } from './excursion/CocktailsScreen';
 import { HotelFactsheetsScreen } from './hotels/HotelFactsheetsScreen';
 import { ContractsScreen } from './contracts/ContractsScreen';
+import { ContractReportCenterScreen } from './contracts/ContractReportCenterScreen';
 import { EdfControlScreen } from './contracts/EdfControlScreen';
 import { PickUpTimesScreen, RegionCombinationsScreen, RouteSettingsScreen, TourDetailsScreen } from './routes/RouteScreens';
 import { GuideHotelsScreen } from './routes/GuideHotelsScreen';
@@ -35,6 +36,7 @@ const C_SCREENS: Record<string, ComponentType<CustomScreenProps>> = {
   hotelfactsheets: HotelFactsheetsScreen,
   contracts: ContractsScreen,
   edfcontracts: EdfControlScreen,
+  contractreportcenter: ContractReportCenterScreen,
 };
 
 export function customScreenOf(AEntity: string): ComponentType<CustomScreenProps> | undefined {

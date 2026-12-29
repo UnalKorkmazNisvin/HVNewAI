@@ -12,8 +12,9 @@ type
   /// "007" değil) sayı olarak yazılır ki Excel'de toplanabilsin.
   TListExport = class
   public
+    /// ANumberColumns: ondalıklı değerleri de sayı olan kolonlar (0'dan); hücreleri "1234.50" biçiminde verilir.
     class procedure ToXlsx(const AFileName: string; const ATitles: TArray<string>;
-      const ARows: TArray<TArray<string>>); static;
+      const ARows: TArray<TArray<string>>; const ANumberColumns: TArray<Integer> = nil); static;
     /// Grid'in görünen (genişliği > 0) sütunlarını ve sabit olmayan satırlarını yazar; TStringGrid kullanan
     /// diğer listeler için.
     class procedure GridToXlsx(const AFileName: string; AGrid: TStringGrid); static;
@@ -40,26 +41,35 @@ const
   C_AUTOFIT_FACTOR = 1.1;
   C_HEADER_ROW     = 1;
 
-// Hücreyi yazar: tam sayıya birebir dönen metin sayı, diğerleri metin olarak; boş hücre yazılmaz.
-procedure WriteCell(AXls: TXlsFile; ARow: Integer; ACol: Integer; const AText: string);
+// Hücreyi yazar: tam sayıya birebir dönen metin ve sayı kolonunun değeri sayı, diğerleri metin olarak; boş
+// hücre yazılmaz.
+procedure WriteCell(AXls: TXlsFile; ARow: Integer; ACol: Integer; const AText: string; AIsNumber: Boolean);
 var
+  LDecimal: Double;
   LNumber: Int64;
 begin
   if TryStrToInt64(AText, LNumber) and (IntToStr(LNumber) = AText) then
     AXls.SetCellValue(ARow, ACol, LNumber)
+  else if AIsNumber and TryStrToFloat(AText, LDecimal, TFormatSettings.Invariant) then
+    AXls.SetCellValue(ARow, ACol, LDecimal)
   else if AText <> '' then
     AXls.SetCellValue(ARow, ACol, AText);
 end;
 
 class procedure TListExport.ToXlsx(const AFileName: string; const ATitles: TArray<string>;
-  const ARows: TArray<TArray<string>>);
+  const ARows: TArray<TArray<string>>; const ANumberColumns: TArray<Integer>);
 var
   LCol: Integer;
   LFormat: TFlxFormat;
   LHeaderXF: Integer;
+  LNumber: Integer;
+  LNumbers: TArray<Boolean>;
   LRow: Integer;
   LXls: TXlsFile;
 begin
+  SetLength(LNumbers, Length(ATitles));
+  for LNumber in ANumberColumns do
+    LNumbers[LNumber] := True;
   LXls := TXlsFile.Create(1, TExcelFileFormat.v2019, True);
   try
     LFormat            := LXls.GetDefaultFormat;
@@ -70,7 +80,7 @@ begin
     for LRow := 0 to High(ARows) do
     begin
       for LCol := 0 to Min(High(ARows[LRow]), High(ATitles)) do
-        WriteCell(LXls, LRow + C_HEADER_ROW + 1, LCol + 1, ARows[LRow][LCol]);
+        WriteCell(LXls, LRow + C_HEADER_ROW + 1, LCol + 1, ARows[LRow][LCol], LNumbers[LCol]);
     end;
     if Length(ATitles) > 0 then
       LXls.AutofitCol(1, Length(ATitles), False, C_AUTOFIT_FACTOR);

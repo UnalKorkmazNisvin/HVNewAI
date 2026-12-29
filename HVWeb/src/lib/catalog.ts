@@ -276,6 +276,7 @@ const C_CUSTOM_SCREEN_ENTITIES = new Set([
   'usersgrants', 'captions', 'channels', 'notifications', 'notificationsettings',
   'mappshotel', 'mappsroom', 'mappsboard', 'routeregions', 'regions', 'excursiondetails',
   'pickuptimes', 'guidehotels', 'stops', 'cocktails', 'hotelfactsheets', 'contracts', 'edfcontracts',
+  'contractreportcenter',
 ]);
 
 export type FormScreen =
