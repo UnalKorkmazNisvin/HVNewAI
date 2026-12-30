@@ -117,6 +117,7 @@ uses
   fContractCopy in 'Source\Forms\Contracts\fContractCopy.pas' {frmContractCopy},
   fContractRevision in 'Source\Forms\Contracts\fContractRevision.pas' {frmContractRevision},
   fDeletedContracts in 'Source\Forms\Contracts\fDeletedContracts.pas' {frmDeletedContracts},
+  uContractSummary in 'Source\Forms\Contracts\uContractSummary.pas',
   uContractTexts in 'Source\Forms\Contracts\uContractTexts.pas',
   uContractMarkets in 'Source\Forms\Contracts\uContractMarkets.pas',
   uContractPrint in 'Source\Forms\Contracts\uContractPrint.pas',

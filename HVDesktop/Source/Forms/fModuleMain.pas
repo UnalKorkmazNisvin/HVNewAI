@@ -14,6 +14,7 @@ uses
   Vcl.ExtCtrls,
   fEntityEdit,
   uEntityDefs,
+  uContractSummary,
   uNavPane,
   uRealtimeClient,
   uSystemCatalog;
@@ -44,7 +45,8 @@ type
   /// TSystemCatalog.CardPlaces'tedir; sayı yalnızca sıfırdan büyükse yazılır (kullanıcı isteği 29.12.2026).
   /// Form bağımsız açılmaz: ana formun içerik alanına gömülür (CreateEmbedded). Arama metni ana formun
   /// üst şeridinden gelir (ApplyFilter); sayfa değiştikçe OnTitleChange ile yol (PagePath) bildirilir.
-  /// Modüle özgü göstergeler ileride Dashboard sayfasına eklenir.
+  /// Kontratlar > Otel modülünde kartların altında kontrat ve aksiyon özeti durur (TContractSummaryView; Sql\149);
+  /// arama sırasında yalnızca kartlar görünür.
   TfrmModuleMain = class(TForm)
     pnlTop: TPanel;
     btnBack: TButton;
@@ -72,9 +74,13 @@ type
     FShows: TArray<TCardShow>;
     /// Anlık bildirim aboneliği (TRealtimeClient): Dashboard açıkken sayılar yeniden okunur.
     FSubscription: Integer;
+    /// Yalnızca kontrat modülünde ve kontratları okuyabilen kullanıcıda; diğerlerinde nil.
+    FSummary: TContractSummaryView;
     FTitle: string;
+    procedure ArrangeDashboard(Sender: TObject);
     procedure BuildCards;
     procedure BuildShell;
+    procedure BuildSummary(AModuleID: Integer);
     procedure CardClick(Sender: TObject; ATag: Integer);
     function IndexOfForm(AFormID: Integer): Integer;
     function ChildBusy: Boolean;
@@ -82,6 +88,7 @@ type
       const AError: string);
     function ItemGlyph(const AItem: TModuleItem): string;
     procedure LoadCounts;
+    procedure LoadSummary;
     procedure RealtimeEvent(const AEvent: TRealtimeEvent);
     procedure SetPagePath(const APath: TArray<string>);
     procedure Setup(AModuleID: Integer; const ATitle: string; const AItems: TArray<TModuleItem>;
@@ -116,6 +123,7 @@ implementation
 
 uses
   System.JSON,
+  System.Math,
   System.Threading,
   uApiClient,
   uAppContext,
@@ -154,6 +162,9 @@ const
   C_ENTITY_NOTIFICATIONS = 'notifications';   // Workspace > Notifications
   C_ENTITY_NOTIFY_SETTINGS = 'notificationsettings';   // Notification Settings
   C_ENTITY_EVENTS   = 'events';     // Workspace ajanda ekranları: takvim (TfrmCalendar; liste görünümü içinde)
+  C_ENTITY_CONTRACTS = 'contracts';
+  C_ENTITY_SUMMARY  = 'contractsummary';   // sunucu: kontrat ve aksiyon özeti (Sql\149)
+  C_MODULE_CONTRACTS = 10135;               // Kontratlar > Otel
   C_ENTITY_COUNTS   = 'entitycounts';   // sunucu: tablonun türlere göre aktif kayıt sayıları
 
   // Dashboard kartının Tag değeri form numarasıdır ([system].[System] SystemID = Def.FormID; yetkiler de bu
@@ -198,6 +209,48 @@ end;
 procedure TfrmModuleMain.ApplyFilter(const AText: string);
 begin
   FCards.Filter := AText;
+  ArrangeDashboard(nil);
+end;
+
+// Kontrat özeti: modülün kontrat formlarından birini açabilen kullanıcıya.
+procedure TfrmModuleMain.BuildSummary(AModuleID: Integer);
+var
+  LItem: TModuleItem;
+  LReadable: Boolean;
+begin
+  LReadable := False;
+  for LItem in FItems do
+    LReadable := LReadable or (SameText(LItem.Def.Name, C_ENTITY_CONTRACTS) and TUserGrants.CanOpen(LItem.Def.FormID));
+  if (AModuleID <> C_MODULE_CONTRACTS) or not LReadable then
+    Exit;
+  FSummary        := TContractSummaryView.Create(Self);
+  FSummary.Parent := pnlDashboard;
+  FCards.Anchors  := [akLeft, akTop];
+  pnlDashboard.OnResize := ArrangeDashboard;
+  ArrangeDashboard(nil);
+end;
+
+// Kartlar ve altındaki özet. Kartlar alanın en çok yarısını alır; arama sırasında özet gizlenir.
+procedure TfrmModuleMain.ArrangeDashboard(Sender: TObject);
+var
+  LHeight: Integer;
+  LMargin: Integer;
+  LTop: Integer;
+begin
+  if FSummary = nil then
+    Exit;
+  LMargin := MulDiv(C_CARDS_MARGIN, CurrentPPI, C_BASE_PPI);
+  LHeight := pnlDashboard.ClientHeight - FCards.Top - LMargin;
+  FCards.Width     := pnlDashboard.ClientWidth - FCards.Left - LMargin;
+  FSummary.Visible := FCards.Filter = '';
+  if not FSummary.Visible then
+  begin
+    FCards.Height := LHeight;
+    Exit;
+  end;
+  FCards.Height := Min(FCards.ContentHeight, LHeight div 2);
+  LTop          := FCards.Top + FCards.Height + LMargin;
+  FSummary.SetBounds(FCards.Left, LTop, FCards.Width, Max(0, pnlDashboard.ClientHeight - LTop - LMargin));
 end;
 
 // Geri: modülün kartlı Dashboard'u. Ekran sunucudan yanıt bekliyorsa ya da kaydedilmemiş değişiklikten
@@ -310,6 +363,7 @@ begin
   lblDashTitle.Caption    := ATitle;
   btnBack.Caption         := C_BACK_ARROW + TLocalizer.Text('Module.Back', 'Back');
   BuildCards;
+  BuildSummary(AModuleID);
   LSelf := Self;
   FSubscription := TRealtimeClient.Subscribe(
     procedure(const AEvent: TRealtimeEvent)
@@ -437,6 +491,7 @@ begin
   pnlDashboard.Visible := True;
   SetPagePath([FTitle]);
   LoadCounts;
+  LoadSummary;
 end;
 
 destructor TfrmModuleMain.Destroy;
@@ -451,7 +506,10 @@ end;
 procedure TfrmModuleMain.RealtimeEvent(const AEvent: TRealtimeEvent);
 begin
   if (AEvent.Kind in [rekNotification, rekConnected]) and pnlDashboard.Visible then
+  begin
     LoadCounts;
+    LoadSummary;
+  end;
 end;
 
 // Alt kırılımın ekranını sayfa alanına gömer; üstünde geri düğmesi görünür.
@@ -603,6 +661,49 @@ begin
           // Form yanıt beklenirken serbest kaldıysa sonuç atılır.
           if TLiveForms.IsLive(LTicket) then
             CountsLoaded(LJson, LEntities, LError);
+        end);
+    end);
+end;
+
+// Özet arka planda okunur; ekranı kilitlemez (Busy). Form bu arada kapanırsa sonuç atılır.
+procedure TfrmModuleMain.LoadSummary;
+var
+  LClient: THVApiClient;
+  LRequest: string;
+  LSelf: TfrmModuleMain;
+  LTicket: Integer;
+begin
+  if FSummary = nil then
+    Exit;
+  LClient  := TAppContext.Client;
+  LRequest := Format('{"Language":"%s"}', [TLocalizer.Language]);
+  LSelf    := Self;
+  LTicket  := TLiveForms.Ticket(Self);
+  FSummary.ShowMessage(TLocalizer.Text('Module.Loading', 'Loading...'));
+  TTask.Run(
+    procedure
+    var
+      LError: string;
+      LResult: string;
+    begin
+      LError  := '';
+      LResult := '';
+      try
+        LResult := LClient.EntityList(C_ENTITY_SUMMARY, LRequest);
+      except
+        on E: Exception do
+          LError := E.Message;
+      end;
+      TThread.Queue(nil,
+        procedure
+        begin
+          if TLiveForms.IsLive(LTicket) then
+          begin
+            if LError = '' then
+              LSelf.FSummary.ShowSummary(TContractSummary.Create(LResult))
+            else
+              LSelf.FSummary.ShowMessage(LError);
+          end;
         end);
     end);
 end;

@@ -46,6 +46,10 @@ const
   C_TOKEN_COLOR_BRAND_HIGHLIGHT_DARK            = TColor($003DC8FF);  // #FFC83D
   C_TOKEN_COLOR_BRAND_SURFACE                   = TColor($00FCF8F5);  // #F5F8FC
   C_TOKEN_COLOR_BRAND_SURFACE_DARK              = TColor($0030221B);  // #1B2230
+  C_TOKEN_COLOR_CHART_SERIES1                   = TColor($00E36816);  // #1668E3
+  C_TOKEN_COLOR_CHART_SERIES1_DARK              = TColor($00E58739);  // #3987E5
+  C_TOKEN_COLOR_CHART_SERIES2                   = TColor($003468EB);  // #EB6834
+  C_TOKEN_COLOR_CHART_SERIES2_DARK              = TColor($002659D9);  // #D95926
   C_TOKEN_COLOR_STATUS_SUCCESS                  = TColor($000F7B0F);  // #0F7B0F
   C_TOKEN_COLOR_STATUS_SUCCESS_DARK             = TColor($005FCB6C);  // #6CCB5F
   C_TOKEN_COLOR_STATUS_SUCCESS_BACKGROUND       = TColor($00DDF6DF);  // #DFF6DD
@@ -94,7 +98,7 @@ type
   end;
 
 const
-  C_TOKEN_TABLE: array[0..75] of TDesignToken = (
+  C_TOKEN_TABLE: array[0..79] of TDesignToken = (
     (Name: 'color.surface.pane.light'; Value: '#F3F3F3'),
     (Name: 'color.surface.pane.dark'; Value: '#202020'),
     (Name: 'color.surface.hover.light'; Value: '#EAEAEA'),
@@ -131,6 +135,10 @@ const
     (Name: 'color.brand.highlight.dark'; Value: '#FFC83D'),
     (Name: 'color.brand.surface.light'; Value: '#F5F8FC'),
     (Name: 'color.brand.surface.dark'; Value: '#1B2230'),
+    (Name: 'color.chart.series1.light'; Value: '#1668E3'),
+    (Name: 'color.chart.series1.dark'; Value: '#3987E5'),
+    (Name: 'color.chart.series2.light'; Value: '#EB6834'),
+    (Name: 'color.chart.series2.dark'; Value: '#D95926'),
     (Name: 'color.status.success.light'; Value: '#0F7B0F'),
     (Name: 'color.status.success.dark'; Value: '#6CCB5F'),
     (Name: 'color.status.successBackground.light'; Value: '#DFF6DD'),

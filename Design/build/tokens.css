@@ -18,6 +18,8 @@
   --hv-color-brand-secondary: #00B4C4;
   --hv-color-brand-highlight: #FFC83D;
   --hv-color-brand-surface: #F5F8FC;
+  --hv-color-chart-series1: #1668E3;
+  --hv-color-chart-series2: #EB6834;
   --hv-color-status-success: #0F7B0F;
   --hv-color-status-success-background: #DFF6DD;
   --hv-color-status-critical: #C42B1C;
@@ -70,6 +72,8 @@
   --hv-color-brand-secondary: #3FD0DC;
   --hv-color-brand-highlight: #FFC83D;
   --hv-color-brand-surface: #1B2230;
+  --hv-color-chart-series1: #3987E5;
+  --hv-color-chart-series2: #D95926;
   --hv-color-status-success: #6CCB5F;
   --hv-color-status-success-background: #393D1B;
   --hv-color-status-critical: #FF99A4;
@@ -101,6 +105,8 @@
     --hv-color-brand-secondary: #3FD0DC;
     --hv-color-brand-highlight: #FFC83D;
     --hv-color-brand-surface: #1B2230;
+    --hv-color-chart-series1: #3987E5;
+    --hv-color-chart-series2: #D95926;
     --hv-color-status-success: #6CCB5F;
     --hv-color-status-success-background: #393D1B;
     --hv-color-status-critical: #FF99A4;

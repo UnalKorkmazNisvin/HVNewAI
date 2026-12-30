@@ -164,6 +164,10 @@ available on the web yet" gösterir. Her ekran `src/screens/<ad>/` altında: saf
   süzgeçlerini, kolonlarını ve seçim listelerini sunucu verir (`ReportID` 0); ekran rapora özel bir şey bilmez, yeni
   kolon ya da süzgeç yalnızca Sql 147'de eklenir. Satırlar 500'lük sayfalardır; Excel düğmesi en çok 20.000 satırı
   CSV olarak indirir (masaüstünde xlsx).
+- **Kontrat özeti** (`contractsummary`; Sql 149; masaüstü TContractSummaryView): Kontratlar > Otel dashboard'unda
+  kartların altında girilen ve değiştirilen kontrat ve aksiyon sayıları (bugün, bu hafta, geçen hafta), günlük (14 gün) /
+  haftalık (12 hafta) sütun grafikleri ve bugün ve sonrasında geçerli olanların durumlara göre dağılımı. Sayıları ve başlıkları sunucu verir. Kontratlar
+  eski sistemde girildiği sürece günlük hareketler her aktarımdan sonra `[contract].[ImportOldActivity]` ile okunur.
 - **Anlık bildirim** (`src/realtime/`): oturum açılınca `realtime/ticket` ile bilet alınır ve
   `realtime/ws?ticket=` WebSocket'ine bağlanılır (30 sn ping, kopunca 2-5-10-30-60 sn ile yeniden). Bağlantı yoksa
   ekranlar 30-60 sn'de bir kendiliğinden yeniler. Sunucu Origin başlığını `corsOrigins` ile denetler: üretimde web

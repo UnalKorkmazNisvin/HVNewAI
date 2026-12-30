@@ -431,6 +431,7 @@
         <DCCReference Include="Source\Forms\Contracts\fDeletedContracts.pas">
             <Form>frmDeletedContracts</Form>
         </DCCReference>
+        <DCCReference Include="Source\Forms\Contracts\uContractSummary.pas"/>
         <DCCReference Include="Source\Forms\Contracts\uContractTexts.pas"/>
         <DCCReference Include="Source\Forms\Contracts\uContractMarkets.pas"/>
         <DCCReference Include="Source\Forms\Contracts\uContractPrint.pas"/>

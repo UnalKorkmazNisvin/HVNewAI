@@ -20,11 +20,14 @@ import {
   type FormScreen,
   type ModuleItem,
 } from '../lib/catalog';
+import { ContractSummary } from '../screens/contracts/ContractSummary';
+import { C_MODULE_CONTRACTS } from '../screens/contracts/summary';
 import { cardCountText, cardGlyphOf, groupCards } from '../lib/formCards';
 import { log } from '../lib/log';
 import type { IconName } from '../lib/icons';
 
 const C_ENTITY_COUNTS = 'entitycounts';
+const C_ENTITY_CONTRACTS = 'contracts';
 
 /**
  * Modülün ana sayfası (masaüstü TfrmModuleMain): Dashboard kartları (/module/<m>/dashboard) ya da seçilen formun
@@ -88,7 +91,7 @@ export function ModulePage({ dashboard = false }: { dashboard?: boolean }) {
             <FormView item={current} listLanguage={catalog.listLanguage} />
           </UnsavedContext.Provider>
         ) : (
-          <Dashboard title={title} items={visible} moduleId={moduleId} search={search.trim()} />
+          <Dashboard title={title} items={visible} moduleId={moduleId} search={search.trim()} listLanguage={catalog.listLanguage} />
         )}
       </section>
     </div>
@@ -151,11 +154,20 @@ function EmptyState({ glyph, text }: { glyph: IconName; text: string }) {
   );
 }
 
+interface DashboardProps {
+  title: string;
+  items: ModuleItem[];
+  moduleId: number;
+  search: string;
+  listLanguage: string;
+}
+
 /**
  * Dashboard: formların kartları (hangileri, simge ve gruplar formCards.ts); genel listesi olan formlarda sıfırdan büyükse aktif
- * kayıt sayısı (entitycounts). Arama kartları süzer, kartı kalmayan grubun başlığı görünmez.
+ * kayıt sayısı (entitycounts). Arama kartları süzer, kartı kalmayan grubun başlığı görünmez. Kontratlar > Otel modülünde
+ * kontratları okuyabilen kullanıcıya kartların altında özet gösterilir (ContractSummary); arama sırasında gizlenir.
  */
-function Dashboard({ title, items, moduleId, search }: { title: string; items: ModuleItem[]; moduleId: number; search: string }) {
+function Dashboard({ title, items, moduleId, search, listLanguage }: DashboardProps) {
   const { authorizedRequest } = useAuth();
   const api = useMemo(() => entitiesApi(authorizedRequest), [authorizedRequest]);
   const [counts, setCounts] = useState<Map<string, string>>(new Map());
@@ -191,6 +203,10 @@ function Dashboard({ title, items, moduleId, search }: { title: string; items: M
     .map((S) => ({ ...S, items: search ? S.items.filter((I) => containsText(I.title, search)) : S.items }))
     .filter((S) => S.items.length > 0);
 
+  const hasSummary =
+    moduleId === C_MODULE_CONTRACTS &&
+    items.some((I) => I.enabled && I.screen.kind === 'custom' && I.screen.page.entity.toLowerCase() === C_ENTITY_CONTRACTS);
+
   function countOf(AItem: ModuleItem): string {
     if (AItem.screen.kind !== 'list') return '';
     return cardCountText(counts.get(`${AItem.screen.def.entity.toLowerCase()}:${AItem.screen.def.typeValue}`));
@@ -211,6 +227,7 @@ function Dashboard({ title, items, moduleId, search }: { title: string; items: M
         </section>
       ))}
       {items.length > 0 && sections.length === 0 && <p className="muted">No matching items</p>}
+      {hasSummary && search === '' && <ContractSummary listLanguage={listLanguage} />}
     </>
   );
 }

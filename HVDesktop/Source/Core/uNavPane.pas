@@ -219,6 +219,8 @@ type
     constructor Create(AOwner: TComponent); override;
     procedure Resize; override;
     procedure SetCards(const ACards: TArray<TNavCard>);
+    /// Görünen kartların hepsine yeten yükseklik (kaydırmadan bağımsız).
+    function ContentHeight: Integer;
     /// Süzgece uyan kartların yerleri (kaydırma düşülmüş), soldan sağa ve yukarıdan aşağıya.
     function Slots: TArray<TNavCardSlot>;
     /// Kartın değerini değiştirir (ör. sayılar sunucudan geldiğinde).
@@ -961,14 +963,19 @@ begin
   end;
 end;
 
-function TNavCardView.MaxScroll: Integer;
+function TNavCardView.ContentHeight: Integer;
 var
   LSlots: TArray<TNavCardSlot>;
 begin
   Result := 0;
   LSlots := Slots;
   if Length(LSlots) > 0 then
-    Result := Max(0, LSlots[High(LSlots)].Bounds.Bottom + FScroll - ClientHeight);
+    Result := LSlots[High(LSlots)].Bounds.Bottom + FScroll;
+end;
+
+function TNavCardView.MaxScroll: Integer;
+begin
+  Result := Max(0, ContentHeight - ClientHeight);
 end;
 
 function TNavCardView.CardAt(AX: Integer; AY: Integer): Integer;

@@ -230,6 +230,51 @@ body {
 .home-section { margin-top: var(--hv-space-xl); }
 .home-section .subtitle { margin-bottom: 0; }
 
+/* Kontrat dashboard'unun özeti (ContractSummary) */
+.summary { display: flex; flex-direction: column; align-items: stretch; gap: var(--hv-space-m); container-type: inline-size; }
+.summary p { margin: 0; }
+.summary .segment { align-self: flex-start; }
+.summary-entered { background: var(--hv-color-chart-series1); }
+.summary-changed { background: var(--hv-color-chart-series2); }
+.summary-panel { margin: 0; padding: var(--hv-space-m) var(--hv-space-l); background: var(--hv-color-surface-card); border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-overlay); }
+.summary-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--hv-space-m); }
+.summary-tile { display: flex; flex-direction: column; gap: var(--hv-space-xs); }
+.summary-tile strong { font-size: 28px; line-height: 1.2; font-weight: var(--hv-font-weight-semibold); }
+.summary-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hv-space-m); }
+.summary-chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--hv-space-s); }
+.summary-legend { display: flex; gap: var(--hv-space-m); }
+.summary-legend > span { display: inline-flex; align-items: center; }
+.summary-key { display: inline-block; width: 10px; height: 10px; margin-right: var(--hv-space-xs); }
+.summary-plot { display: flex; gap: var(--hv-space-s); margin-top: var(--hv-space-l); }
+.summary-axis { display: flex; flex-direction: column; justify-content: space-between; height: 160px; text-align: right; line-height: 0; }
+.summary-slots { position: relative; display: flex; flex: 1; min-width: 0; }
+.summary-slots::before { content: ""; position: absolute; inset: 0 0 auto; height: 161px; background: repeating-linear-gradient(to bottom, var(--hv-color-border-default) 0 1px, transparent 1px 40px); }
+.summary-slot { position: relative; flex: 1; min-width: 0; }
+.summary-slot:hover { background: var(--hv-color-surface-hover); }
+.summary-bars { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 160px; }
+.summary-bars i { width: 35%; max-width: 18px; min-height: 2px; border-radius: 4px 4px 0 0; }
+.summary-date { display: block; margin-top: var(--hv-space-xs); text-align: center; white-space: nowrap; }
+.summary-tip { display: none; position: absolute; top: 0; left: calc(100% + 4px); z-index: 2; width: 170px; padding: var(--hv-space-s); background: var(--hv-color-surface-card); border: 1px solid var(--hv-color-border-default); border-radius: var(--hv-radius-control); pointer-events: none; }
+.summary-slot:hover .summary-tip { display: block; }
+.summary-slot:nth-last-child(-n+6) .summary-tip { left: auto; right: calc(100% + 4px); }
+.summary-tip > span { display: flex; align-items: center; margin-top: var(--hv-space-xs); }
+.summary-tip b { margin-left: auto; font-weight: var(--hv-font-weight-semibold); }
+.summary-shares { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--hv-space-m); }
+.summary-share-column { display: flex; flex-direction: column; gap: var(--hv-space-m); }
+.summary-share-column > :last-child { flex: 1; }
+.summary-share { margin: var(--hv-space-s) 0 0; }
+.summary-share > div { display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: var(--hv-space-s); height: 26px; }
+.summary-share dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-share dd { display: flex; align-items: center; gap: var(--hv-space-s); margin: 0; }
+.summary-share dd > :last-child { min-width: 48px; text-align: right; }
+.summary-track { flex: 1; }
+.summary-track i { display: block; height: 12px; min-width: 2px; border-radius: 0 4px 4px 0; }
+/* Dar sütunda tarihler atlanır; son dönem her zaman yazılır. */
+@container (max-width: 1150px) { .summary-slot:nth-last-child(even) .summary-date { visibility: hidden; } }
+@container (max-width: 800px) {
+  .summary-charts, .summary-shares { grid-template-columns: minmax(0, 1fr); }
+}
+
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: var(--hv-space-m); padding: var(--hv-space-xxl); text-align: center; }
 .empty-glyph .glyph { width: 32px; min-width: 32px; height: 32px; color: var(--hv-color-text-secondary); }
 
