@@ -5,11 +5,19 @@
      sqlcmd -S NISWIN52\MSSQLSERVER01 -d HAPPYCORES -E -b -I -f 65001 -W -s "|" -i K146_compare_old_edf_xml.sql
 
    Ne yapar: yayındaki, aktarılan fiyatlardan rastgele @Count tanesinin üç belgesini iki sistemde hazırlar ve satır
-             satır karşılaştırır. Satırın girintisine ve belgedeki yerine bakılmaz; aynı satırın kaç kez geçtiğine bakılır.
-   Sonuç   : 1) belge başına sayılar   2) farklı satırlar (en çok 200): [Old] ve [New] satırın geçme sayısı
-             [Known] 1: 146'nın başında yazılı fark (kontrat numarasına özel eski satırlar, kışta FileKey).
+             satır karşılaştırır. Satırın girintisine ve belgedeki yerine bakılmaz; kaç kez geçtiğine bakılır.
+   Sonuç   : 1) belge başına sayılar ([Unknown]: açıklaması olmayan fark)
+             2) farklı satırlar (en çok 200): [Old] ve [New] satırın geçme sayısı
+             [Known] 1: 146'nın başında yazılı fark (kontrat numarasına özel eski satırlar, kışta FileKey, min
+             konaklamanın oda kodları ve revizyondaki günleri, ters release aralıkları, fiyatı ortak dönemlerin
+             sonrakinde eskinin atladığı 2. ve 3. çocuk satırları, eskide aynı güne birden çok kontenjan satırı
+             olan günler, eskinin 0,00 fiyatla yazdığı dönemler).
              Beklenen: [Known] 0 olan fark yoktur. İki sistemin verisi son aktarımdan sonra ayrıldıysa fark olağandır.
    ============================================================================ */
+/* Aynı pencerede önceki çalışmadan kalan geçici tablolar */
+DROP TABLE IF EXISTS #Picks, #Old, #New, #Compared, #Repeated;
+GO
+
 SET NOCOUNT ON;
 SET XACT_ABORT OFF;
 
@@ -84,10 +92,13 @@ EXECUTE sys.sp_executesql @Batch, N'@User int', @User = @User;
 
 WITH OldLines AS
 (
-    SELECT O.[RevisionID], O.[OperatorID], O.[Document], LTRIM(RTRIM(O.[Text])) AS [Line], COUNT(*) AS [Count]
+    -- Eskide etiketin içinde fazladan boşluk vardır (" />", " >", iki boşluk); anlamı yoktur, sayılmaz.
+    SELECT O.[RevisionID], O.[OperatorID], O.[Document], X.[Line], COUNT(*) AS [Count]
     FROM   #Old AS O
-    WHERE  LTRIM(RTRIM(O.[Text])) <> N''
-    GROUP BY O.[RevisionID], O.[OperatorID], O.[Document], LTRIM(RTRIM(O.[Text]))
+           CROSS APPLY (SELECT REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(O.[Text])), N'  ', N' '), N' />', N'/>'),
+                                       N'" >', N'">') AS [Line]) AS X
+    WHERE  X.[Line] <> N''
+    GROUP BY O.[RevisionID], O.[OperatorID], O.[Document], X.[Line]
 ),
 NewLines AS
 (
@@ -95,14 +106,14 @@ NewLines AS
     SELECT N.[RevisionID], N.[OperatorID], N.[Document], X.[Line], COUNT(*) AS [Count]
     FROM   #New AS N
            CROSS APPLY STRING_SPLIT(REPLACE(N.[XmlText], NCHAR(13), N''), NCHAR(10)) AS S
-           CROSS APPLY (SELECT LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(REPLACE(S.[value], N'&lt;', N'<'), N'&gt;', N'>'),
-                                                           N'&quot;', N'"'), N'&amp;', N'&'))) AS [Line]) AS X
+           CROSS APPLY (SELECT REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(S.[value])), N'  ', N' '),
+                                       N'&lt;', N'<'), N'&gt;', N'>'), N'&quot;', N'"'), N'&amp;', N'&') AS [Line]) AS X
     WHERE  X.[Line] <> N''
     GROUP BY N.[RevisionID], N.[OperatorID], N.[Document], X.[Line]
 )
 SELECT ISNULL(O.[RevisionID], N.[RevisionID]) AS [RevisionID], ISNULL(O.[OperatorID], N.[OperatorID]) AS [OperatorID],
        ISNULL(O.[Document], N.[Document]) AS [Document], ISNULL(O.[Count], 0) AS [Old], ISNULL(N.[Count], 0) AS [New],
-       ISNULL(O.[Line], N.[Line]) AS [Line]
+       CONVERT(tinyint, 0) AS [Known], ISNULL(O.[Line], N.[Line]) AS [Line]
 INTO   #Compared
 FROM   OldLines AS O
        FULL OUTER JOIN NewLines AS N
@@ -111,21 +122,141 @@ FROM   OldLines AS O
                AND N.[Document] = O.[Document]
                AND N.[Line] = O.[Line];
 
-SELECT P.[ContractID], C.[RevisionID], C.[OperatorID], C.[Document], SUM(C.[Old]) AS [OldLines],
-       SUM(C.[New]) AS [NewLines], SUM(IIF(C.[Old] <> C.[New], 1, 0)) AS [Different]
+/* Eskinin atladığı satırlar: fiyatı ortak dönemlerin sonrakinde 2. ve 3. çocuk. Eskisi satırı aynı fiyat dönemi için
+   yalnızca bir kez yazıyor, tarihe bakmıyordu. */
+UPDATE C
+SET    [Known] = 1
 FROM   #Compared AS C
-       INNER JOIN #Picks AS P
-               ON  P.[RevisionID] = C.[RevisionID]
-               AND P.[OperatorID] = C.[OperatorID]
-GROUP BY P.[ContractID], C.[RevisionID], C.[OperatorID], C.[Document]
-ORDER BY C.[RevisionID], C.[OperatorID], C.[Document];
+WHERE  C.[Document] = 1
+AND    C.[New] > C.[Old]
+AND    C.[Line] LIKE N'<GuestCharge % MaxCount="[23]" % PersonType="C" Start="%'
+AND    EXISTS (SELECT 1
+               FROM   [contract].[ContractPeriods] AS P
+                      INNER JOIN [contract].[ContractPeriods] AS E
+                              ON  E.[RevisionID] = P.[RevisionID]
+                              AND ISNULL(E.[MainPeriodID], E.[PeriodID]) = ISNULL(P.[MainPeriodID], P.[PeriodID])
+                              AND E.[DateFrom] < P.[DateFrom]
+                              AND E.[Active] = 1
+               WHERE  P.[RevisionID] = C.[RevisionID]
+               AND    P.[Active] = 1
+               AND    C.[Line] LIKE CONCAT(N'% Start="', CONVERT(char(10), P.[DateFrom], 23), N'" End="',
+                                           CONVERT(char(10), P.[DateTo], 23), N'"%'));
 
-SELECT TOP (200) P.[ContractID], C.[RevisionID], C.[OperatorID], C.[Document], C.[Old], C.[New],
-       CONVERT(tinyint, IIF((C.[Line] LIKE N'<Guest%'
-                             AND C.[RevisionID] IN (104484, 104525, 104298, 104485, 104486, 104487, 103998, 103087,
-                                                    105612))
-                            OR (C.[Line] LIKE N'<BasicData %' AND S.[CommonCode] LIKE 'W%'), 1, 0)) AS [Known],
-       LEFT(C.[Line], 300) AS [Line]
+/* O satırların kişi sınırı varsa alt satırları da sayılır. */
+UPDATE C
+SET    [Known] = 1
+FROM   #Compared AS C
+       CROSS APPLY (SELECT ISNULL(SUM(X.[New] - X.[Old]), 0) AS [Skipped]
+                    FROM   #Compared AS X
+                    WHERE  X.[RevisionID] = C.[RevisionID]
+                    AND    X.[OperatorID] = C.[OperatorID]
+                    AND    X.[Document] = 1
+                    AND    X.[Known] = 1
+                    AND    X.[Line] LIKE N'<GuestCharge %'
+                    AND    X.[Line] NOT LIKE N'%/>') AS R
+WHERE  C.[Document] = 1
+AND   ((C.[Line] IN (N'<GuestRestrictions>', N'</GuestRestrictions>', N'</GuestCharge>')
+        AND C.[New] - C.[Old] = R.[Skipped] AND R.[Skipped] > 0)
+       OR (C.[Line] LIKE N'<GuestRestriction MinPerson=%' AND C.[New] - C.[Old] BETWEEN 1 AND R.[Skipped]));
+
+/* Eskide aynı oda ve güne birden çok kontenjan satırı olan günler: aktarım en düşüğünü tutar, eski belge rastgele
+   birini yazar. Desenler bu günler çıkarılınca aynıysa fark bilinendir. */
+SELECT DISTINCT P.[RevisionID], P.[OperatorID], X.[Date] AS [StayDate]
+INTO   #Repeated
+FROM   #Picks AS P
+       CROSS APPLY (SELECT R.[RoomID], CONVERT(date, R.[Date]) AS [Date]
+                    FROM   [HAPPYCONTRACTS].[tscontract].[RoomCounts] AS R
+                    WHERE  R.[ContractID] = P.[ContractID]
+                    AND    R.[OperatorID] = P.[OperatorID]
+                    AND    R.[Type] = 103
+                    AND    R.[IsActive] = 1
+                    GROUP BY R.[RoomID], CONVERT(date, R.[Date])
+                    HAVING COUNT(*) > 1) AS X;
+
+WITH Numbers AS
+(
+    SELECT TOP (1000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS [No] FROM sys.all_columns
+),
+Patterns AS
+(
+    SELECT C.[RevisionID], C.[OperatorID], C.[Line], C.[Old], C.[New], M.[Masked]
+    FROM   #Compared AS C
+           CROSS APPLY (SELECT CHARINDEX(N'" PatternLength="', C.[Line]) AS [End],
+                               CHARINDEX(N'" Start="', C.[Line]) AS [Start]) AS A
+           CROSS APPLY (SELECT SUBSTRING(C.[Line], 21, A.[End] - 21) AS [Pattern],
+                               CONVERT(int, SUBSTRING(C.[Line], A.[End] + 17, A.[Start] - A.[End] - 17)) AS [Length],
+                               CONVERT(date, SUBSTRING(C.[Line], A.[Start] + 9, 10)) AS [DateFrom]) AS B
+           CROSS APPLY (SELECT STRING_AGG(D.[Digits], N' ') WITHIN GROUP (ORDER BY D.[No]) AS [Masked]
+                        FROM  (SELECT N.[No], CONVERT(nvarchar(max), IIF(R.[StayDate] IS NULL,
+                                          SUBSTRING(B.[Pattern], N.[No] * B.[Length] + 1, B.[Length]),
+                                          N'*')) AS [Digits]
+                               FROM   Numbers AS N
+                                      LEFT JOIN #Repeated AS R
+                                             ON  R.[RevisionID] = C.[RevisionID]
+                                             AND R.[OperatorID] = C.[OperatorID]
+                                             AND R.[StayDate] = DATEADD(DAY, N.[No], B.[DateFrom])
+                               WHERE  N.[No] * B.[Length] < LEN(B.[Pattern])) AS D) AS M
+    WHERE  C.[Document] = 3
+    AND    C.[Old] <> C.[New]
+    AND    C.[Line] LIKE N'<Allotment Pattern="[0-9]%" PatternLength="[1-9]%" Start="%'
+    AND    EXISTS (SELECT 1 FROM #Repeated AS E
+                   WHERE E.[RevisionID] = C.[RevisionID] AND E.[OperatorID] = C.[OperatorID])
+),
+Sums AS
+(
+    SELECT P.[RevisionID], P.[OperatorID], P.[Line],
+           SUM(P.[Old] - P.[New]) OVER (PARTITION BY P.[RevisionID], P.[OperatorID], P.[Masked]) AS [Left]
+    FROM   Patterns AS P
+)
+UPDATE C
+SET    [Known] = 1
+FROM   #Compared AS C
+       INNER JOIN Sums AS S
+               ON  S.[RevisionID] = C.[RevisionID]
+               AND S.[OperatorID] = C.[OperatorID]
+               AND S.[Line] = C.[Line]
+               AND S.[Left] = 0
+WHERE  C.[Document] = 3;
+
+/* Eskinin 0,00 fiyatla yazdığı dönemler: baz fiyatı 0 olan bölüm, onu saran satırlar ve aynı günlerin 0,00 kişi
+   farkları. Eksik bölüm sayısı 0,00 baz fiyat sayısından farklıysa hiçbiri bilinen sayılmaz. */
+WITH Zeros AS
+(
+    SELECT C.[RevisionID], C.[OperatorID],
+           SUM(IIF(C.[Line] LIKE N'<BaseCharge Amount="0.00" %', C.[Old] - C.[New], 0)) AS [Bases],
+           SUM(IIF(C.[Line] LIKE N'<Section Start=%', C.[Old] - C.[New], 0)) AS [Sections]
+    FROM   #Compared AS C
+    WHERE  C.[Document] = 1
+    GROUP BY C.[RevisionID], C.[OperatorID]
+)
+UPDATE C
+SET    [Known] = 1
+FROM   #Compared AS C
+       INNER JOIN Zeros AS Z
+               ON  Z.[RevisionID] = C.[RevisionID]
+               AND Z.[OperatorID] = C.[OperatorID]
+               AND Z.[Bases] > 0
+               AND Z.[Sections] = Z.[Bases]
+WHERE  C.[Document] = 1
+AND    C.[Old] > C.[New]
+AND   (C.[Line] LIKE N'<BaseCharge Amount="0.00" %'
+       OR C.[Line] LIKE N'<Section Start=%'
+       OR ((C.[Line] IN (N'</Section>', N'</BaseCharges>') OR C.[Line] LIKE N'<BaseCharges %')
+           AND C.[Old] - C.[New] = Z.[Bases])
+       OR (C.[Line] LIKE N'<GuestCharge % Amount="0.00" %'
+           AND EXISTS (SELECT 1
+                       FROM   #Compared AS S
+                       WHERE  S.[RevisionID] = C.[RevisionID]
+                       AND    S.[OperatorID] = C.[OperatorID]
+                       AND    S.[Document] = 1
+                       AND    S.[Old] > S.[New]
+                       AND    S.[Line] LIKE N'<Section Start=%'
+                       AND    C.[Line] LIKE CONCAT(N'% ', SUBSTRING(S.[Line], 10, 35), N'%'))));
+
+/* Diğer bilinen farklar (146'nın başında yazılıdır). Eskinin bitişi başlangıcından önce olan release aralıkları,
+   onları saran satırlarla birlikte sayılır. */
+UPDATE C
+SET    [Known] = 1
 FROM   #Compared AS C
        INNER JOIN #Picks AS P
                ON  P.[RevisionID] = C.[RevisionID]
@@ -134,6 +265,45 @@ FROM   #Compared AS C
                ON K.[ContractID] = P.[ContractID]
        INNER JOIN [system].[Commons] AS S
                ON S.[CommonID] = K.[SeasonID]
+       CROSS APPLY (SELECT IIF(C.[Document] = 1 AND C.[Line] LIKE N'<DateRestriction ApplyTo="Arrival" Start="%'
+                               AND SUBSTRING(C.[Line], CHARINDEX(N' End="', C.[Line]) + 6, 10)
+                                   < SUBSTRING(C.[Line], CHARINDEX(N' Start="', C.[Line]) + 8, 10), 1, 0)
+                               AS [IsReversed]) AS V
+       CROSS APPLY (SELECT ISNULL(SUM(X.[Old] - X.[New]), 0) AS [Reversed]
+                    FROM   #Compared AS X
+                    WHERE  X.[RevisionID] = C.[RevisionID]
+                    AND    X.[OperatorID] = C.[OperatorID]
+                    AND    X.[Document] = C.[Document]
+                    AND    X.[Line] LIKE N'<DateRestriction ApplyTo="Arrival" Start="%'
+                    AND    SUBSTRING(X.[Line], CHARINDEX(N' End="', X.[Line]) + 6, 10)
+                           < SUBSTRING(X.[Line], CHARINDEX(N' Start="', X.[Line]) + 8, 10)) AS R
 WHERE  C.[Old] <> C.[New]
-ORDER BY [Known], C.[RevisionID], C.[OperatorID], C.[Document], C.[Line];
+AND   ((C.[Line] LIKE N'<Guest%'
+        AND C.[RevisionID] IN (104484, 104525, 104298, 104485, 104486, 104487, 103998, 103087, 105612))
+       OR (C.[Line] LIKE N'<BasicData %' AND S.[CommonCode] LIKE 'W%')
+       OR (C.[Document] = 2 AND (P.[ContractID] <> P.[RevisionID] OR C.[Line] LIKE N'<MinStays %'))
+       OR (V.[IsReversed] = 1 AND C.[Old] > C.[New])
+       OR (C.[Document] = 1 AND C.[Line] IN (N'<Restriction>', N'</Restriction>', N'</DateRestrictions>')
+           AND C.[Old] - C.[New] = R.[Reversed])
+       OR (C.[Document] = 1 AND C.[Line] LIKE N'<DateRestrictions ReleaseTime=%'
+           AND C.[Old] - C.[New] BETWEEN 1 AND R.[Reversed]));
+
+SELECT P.[ContractID], C.[RevisionID], C.[OperatorID], C.[Document], SUM(C.[Old]) AS [OldLines],
+       SUM(C.[New]) AS [NewLines], SUM(IIF(C.[Old] <> C.[New], 1, 0)) AS [Different],
+       SUM(IIF(C.[Old] <> C.[New] AND C.[Known] = 0, 1, 0)) AS [Unknown]
+FROM   #Compared AS C
+       INNER JOIN #Picks AS P
+               ON  P.[RevisionID] = C.[RevisionID]
+               AND P.[OperatorID] = C.[OperatorID]
+GROUP BY P.[ContractID], C.[RevisionID], C.[OperatorID], C.[Document]
+ORDER BY C.[RevisionID], C.[OperatorID], C.[Document];
+
+SELECT TOP (200) P.[ContractID], C.[RevisionID], C.[OperatorID], C.[Document], C.[Old], C.[New], C.[Known],
+       LEFT(C.[Line], 300) AS [Line]
+FROM   #Compared AS C
+       INNER JOIN #Picks AS P
+               ON  P.[RevisionID] = C.[RevisionID]
+               AND P.[OperatorID] = C.[OperatorID]
+WHERE  C.[Old] <> C.[New]
+ORDER BY C.[Known], C.[RevisionID], C.[OperatorID], C.[Document], C.[Line];
 GO

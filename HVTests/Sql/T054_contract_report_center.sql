@@ -9,6 +9,10 @@
      - Satırlar  : 10002 her fiyatı bir kez verir; sayfalar üst üste binmez
      - Kişi/ciro : 10011'in genel kişi toplamı aynı koşullarla doğrudan sayılan kişiye eşittir
    ============================================================================ */
+/* Aynı pencerede önceki çalışmadan kalan geçici tablolar */
+DROP TABLE IF EXISTS #Defs, #Contracts, #Periods, #Conflicts, #Actions, #Pax;
+GO
+
 SET NOCOUNT ON;
 SET XACT_ABORT OFF;
 SET LOCK_TIMEOUT 5000;

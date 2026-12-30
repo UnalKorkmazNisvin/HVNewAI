@@ -14,6 +14,12 @@
      - Kontrat numarasına özel satırlar yoktur (eskide 104484 ve sekiz kontrat için ayrı çocuk fiyatı yazılıyordu).
      - Min konaklama revizyonda da kontratın günlerinden okunur; FileKey üç belgede aynıdır (kışta eskisi farklıydı).
      - Aynı operatörün desenlerinde her gün aynı sayıda hanedir.
+     - Min konaklamanın oda kodu da kontrat ve kontenjan belgelerindeki koddur; eskisi kontrattaki eski kodu yazıyordu.
+     - Bitişi başlangıcından önce olan release aralığı yazılmaz.
+     - Fiyatını başka dönemden alan dönemde 2. ve 3. çocuğun satırları da yazılır; eskisi tekrar sanıp atlıyordu.
+     - Eskide aynı oda ve güne birden çok kontenjan satırı varsa aktarım en düşüğünü tutar (108); eski belge bunlardan
+       rastgele birini yazıyordu.
+     - Fiyatı girilmemiş (0) dönem yazılmaz; eskisi 0,00 fiyatla yazıyordu.
      - Dönem kodu [contract].[PeriodCodes] ile hesaplanır; oda kodu oda kartındandır.
    Eskisiyle aynı tutulan: satışı bugün biten aksiyon yazılmaz; aksiyonun tutarı karttakidir (operatöre özel tutar
    değil); pansiyon farkı taslak aksiyondan da okunur.
@@ -329,7 +335,7 @@ BEGIN
     DECLARE @ContractID int, @HotelID int, @FirstRevisionID int, @BoardID int, @IsOwner bit, @HotelTruva int,
             @DateFrom date, @DateTo date, @Pricing nchar(1), @SeasonCode varchar(20), @HotelName nvarchar(400),
             @Giata nvarchar(100), @Commons nvarchar(max), @City nvarchar(400), @Airport nvarchar(20),
-            @Class nvarchar(40), @Currency nvarchar(10), @BoardCode nvarchar(20);
+            @Class nvarchar(40), @Currency nvarchar(10), @BoardCode nvarchar(20), @InfantAge numeric(6, 2);
 
     SELECT @ContractID = C.[ContractID], @HotelID = C.[HotelID], @FirstRevisionID = F.[RevisionID],
            @BoardID = C.[BoardID],
@@ -340,7 +346,9 @@ BEGIN
            @Commons = IIF(ISJSON(H.[Commons]) = 1, H.[Commons], N'{}'), @City = ISNULL(GN.TextEN, N''),
            @Airport = ISNULL(NULLIF(A.[GeographicCode], ''), N'AYT'),
            @Class = REPLACE(ISNULL(K.[CommonCode], ''), '*', ''), @Currency = M.[FinancialCode],
-           @BoardCode = ISNULL(B.[GroupCode], '')
+           @BoardCode = ISNULL(B.[GroupCode], ''),
+           -- Eskide operatörün oda paylaşımındaydı: bu üç operatörde hep 1,99, diğerlerinde kontratın bebek yaşı.
+           @InfantAge = IIF(@OperatorID IN (1125, 1126, 1127), 1.99, C.[InfantAge])
     FROM   [contract].[ContractRevisions] AS R
            INNER JOIN [contract].[Contracts] AS C
                    ON  C.[ContractID] = R.[ContractID]
@@ -428,7 +436,7 @@ BEGIN
            [contract].[XmlText](T.[EN]), [contract].[XmlText](ISNULL(NULLIF(NULLIF(T.[DE], N'-1'), N''), T.[EN])),
            [contract].[XmlText](IIF(T.[FR] = N'-1', N'', ISNULL(NULLIF(T.[FR], N''), T.[EN]))),
            Q.[AdultMin], Q.[AdultMax], Q.[ChildMin], Q.[ChildMax], Q.[InfantMax], Q.[MaxPax], Q.[ExtraInfant],
-           Q.[InfantAge], ISNULL(G.[AgeFrom], 0), ISNULL(G.[AgeTo], 0)
+           @InfantAge, ISNULL(G.[AgeFrom], 0), ISNULL(G.[AgeTo], 0)
     FROM   [contract].[ContractRooms] AS X
            INNER JOIN [common].[Rooms] AS K
                    ON K.[RoomID] = X.[RoomID]

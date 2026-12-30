@@ -8,9 +8,14 @@
      - Yetki     : bilinmeyen kullanıcı 403, olmayan fiyat 404, geçersiz belge 400 alır
      - Yapı      : her belge geçerli XML'dir; içindeki oda sayısı bildirilen oda sayısıdır
      - Fiyatlar  : odanın her döneminin bir baz fiyatı vardır, hiçbir oda atlanmaz
+     - Çocuk yaşı: 1125, 1126 ve 1127'de çocuk 2 yaşından başlar
      - Desenler  : her odanın deseni kontratın gün sayısı x hane sayısı uzunluğundadır
      - EDF listesi: aktarılan otel eklenir, ikinci kez eklenmez
    ============================================================================ */
+/* Aynı pencerede önceki çalışmadan kalan geçici tablolar */
+DROP TABLE IF EXISTS #Picks, #Documents, #Parsed;
+GO
+
 SET NOCOUNT ON;
 SET XACT_ABORT OFF;
 SET LOCK_TIMEOUT 5000;
@@ -145,6 +150,14 @@ BEGIN TRY
                                    AS [Rooms]) AS X
     WHERE  X.[Rooms] <> P.[RoomCount];
     INSERT @Results VALUES (N'Every room is in the document', 0, @Actual, IIF(@Actual = 0, 1, 0));
+
+    /* Bu operatörlerde bebek yaşı 1,99'dur: çocuk 2 yaşından başlar. */
+    SELECT @Actual = COUNT(*)
+    FROM   #Parsed AS P
+           CROSS APPLY P.[Xml].nodes('//*:Children[@MinAge < 2]') AS N ([Item])
+    WHERE  P.[Document] = 1
+    AND    P.[OperatorID] IN (1125, 1126, 1127);
+    INSERT @Results VALUES (N'Children start at the age of 2 (1125, 1126, 1127)', 0, @Actual, IIF(@Actual = 0, 1, 0));
 
     WITH Sections AS
     (
