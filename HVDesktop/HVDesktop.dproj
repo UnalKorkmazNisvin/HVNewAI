@@ -3,7 +3,7 @@
         <ProjectGuid>{2A88201E-EF6A-4009-AB71-181C88D5CBF4}</ProjectGuid>
         <MainSource>HVDesktop.dpr</MainSource>
         <Base>True</Base>
-        <Config Condition="'$(Config)'==''">Debug</Config>
+        <Config Condition="'$(Config)'==''">Release</Config>
         <ProjectName Condition="'$(ProjectName)'==''">HVDesktop</ProjectName>
         <TargetedPlatforms>693379</TargetedPlatforms>
         <AppType>Application</AppType>
@@ -128,12 +128,12 @@
         <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;$(DCC_Namespace)</DCC_Namespace>
         <BT_BuildType>Debug</BT_BuildType>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
-        <VerInfo_Keys>CompanyName=Nisvin Software Technology AŞ;FileDescription=$(MSBuildProjectName);FileVersion=1.0.1.32;InternalName=Happyverse System for DMCs;LegalCopyright=© 2026 Happyverse System for DMCs, Nisvin Software Technology. All rights reserved.;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=Nisvin Software Technology AŞ;FileDescription=$(MSBuildProjectName);FileVersion=1.0.1.34;InternalName=Happyverse System for DMCs;LegalCopyright=© 2026 Happyverse System for DMCs, Nisvin Software Technology. All rights reserved.;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
         <VerInfo_Locale>1033</VerInfo_Locale>
         <Manifest_File>$(BDS)\bin\default_app.manifest</Manifest_File>
         <Icon_MainIcon>Assets\HappyVerse.ico</Icon_MainIcon>
         <VerInfo_Release>1</VerInfo_Release>
-        <VerInfo_Build>32</VerInfo_Build>
+        <VerInfo_Build>34</VerInfo_Build>
         <VerInfo_AutoIncVersion>true</VerInfo_AutoIncVersion>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_1)'!=''">
