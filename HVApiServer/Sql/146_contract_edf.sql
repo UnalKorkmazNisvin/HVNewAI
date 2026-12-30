@@ -17,9 +17,12 @@
      - Min konaklamanın oda kodu da kontrat ve kontenjan belgelerindeki koddur; eskisi kontrattaki eski kodu yazıyordu.
      - Bitişi başlangıcından önce olan release aralığı yazılmaz.
      - Fiyatını başka dönemden alan dönemde 2. ve 3. çocuğun satırları da yazılır; eskisi tekrar sanıp atlıyordu.
+     - En az yetişkinli fiyatı kapalı olan odanın çocuk satırları hep yazılır; eskisi önceki odadan kalan tutarla
+       karşılaştırıp bazılarını atlıyordu.
      - Eskide aynı oda ve güne birden çok kontenjan satırı varsa aktarım en düşüğünü tutar (108); eski belge bunlardan
        rastgele birini yazıyordu.
      - Fiyatı girilmemiş (0) dönem yazılmaz; eskisi 0,00 fiyatla yazıyordu.
+     - Otelin telefonu ve şehri kısaltılmaz; eskisi 30 ve 20 karakterde kesiyordu.
      - Dönem kodu [contract].[PeriodCodes] ile hesaplanır; oda kodu oda kartındandır.
    Eskisiyle aynı tutulan: satışı bugün biten aksiyon yazılmaz; aksiyonun tutarı karttakidir (operatöre özel tutar
    değil); pansiyon farkı taslak aksiyondan da okunur.

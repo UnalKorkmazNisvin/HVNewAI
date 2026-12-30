@@ -11,7 +11,9 @@
              [Known] 1: 146'nın başında yazılı fark (kontrat numarasına özel eski satırlar, kışta FileKey, min
              konaklamanın oda kodları ve revizyondaki günleri, ters release aralıkları, fiyatı ortak dönemlerin
              sonrakinde eskinin atladığı 2. ve 3. çocuk satırları, eskide aynı güne birden çok kontenjan satırı
-             olan günler, eskinin 0,00 fiyatla yazdığı dönemler).
+             olan günler, eskinin 0,00 fiyatla yazdığı dönemler, eskinin başka odadan kalan tutarla
+             karşılaştırıp atladığı çocuk satırları, eskinin kestiği telefon ve şehir, yeni sistemde sonradan
+             değiştirilen otel kartının adres ve iletişim satırları).
              Beklenen: [Known] 0 olan fark yoktur. İki sistemin verisi son aktarımdan sonra ayrıldıysa fark olağandır.
    ============================================================================ */
 /* Aynı pencerede önceki çalışmadan kalan geçici tablolar */
@@ -142,6 +144,59 @@ AND    EXISTS (SELECT 1
                AND    C.[Line] LIKE CONCAT(N'% Start="', CONVERT(char(10), P.[DateFrom], 23), N'" End="',
                                            CONVERT(char(10), P.[DateTo], 23), N'"%'));
 
+/* Eskinin yanlış karşılaştırıp atladığı çocuk satırları: odanın en az yetişkinli fiyatında o çocuk sayısı yoksa eskisi
+   farkı önceki satırdan ya da odadan kalan tutarla karşılaştırıyor, tesadüfen eşitse yazmıyordu. Aynı tutar eski
+   belgede başka bir çocuk satırında geçmiyorsa fark bilinen sayılmaz. */
+UPDATE C
+SET    [Known] = 1
+FROM   #Compared AS C
+       CROSS APPLY (SELECT LEFT(C.[Line], CHARINDEX(N' MaxCount="', C.[Line])) AS [Amount]) AS A
+WHERE  C.[Document] = 1
+AND    C.[New] > C.[Old]
+AND    C.[Line] LIKE N'<GuestCharge % MaxCount="[1-3]" % PersonType="C" Start="%'
+AND    C.[Line] NOT LIKE N'%/>'
+AND    EXISTS (SELECT 1
+               FROM   #Compared AS X
+               WHERE  X.[RevisionID] = C.[RevisionID]
+               AND    X.[OperatorID] = C.[OperatorID]
+               AND    X.[Document] = 1
+               AND    X.[Old] > 0
+               AND    X.[Line] <> C.[Line]
+               AND    X.[Line] LIKE N'<GuestCharge % PersonType="C" Start="%'
+               AND    LEFT(X.[Line], LEN(A.[Amount]) + 1) = A.[Amount])
+AND    EXISTS (SELECT 1
+               FROM   #Picks AS P
+                      INNER JOIN [contract].[ContractRoomShares] AS S
+                              ON  S.[ContractID] = P.[ContractID]
+                              AND S.[OperatorID] = P.[OperatorID]
+                              AND S.[IsOpen] = 1
+                              AND S.[IsExporting] = 1
+                              AND S.[Active] = 1
+                      INNER JOIN [contract].[ContractRooms] AS R
+                              ON  R.[RevisionID] = P.[RevisionID]
+                              AND R.[RoomID] = S.[RoomID]
+                              AND R.[Active] = 1
+                      INNER JOIN [contract].[ContractRoomPaxes] AS K
+                              ON  K.[ContractRoomID] = R.[ContractRoomID]
+                              AND K.[IsOpen] = 1
+                              AND K.[Active] = 1
+                      CROSS APPLY (SELECT IIF(EXISTS (SELECT 1 FROM [contract].[ContractRoomPaxes] AS Y
+                                                      WHERE  Y.[ContractRoomID] = R.[ContractRoomID]
+                                                      AND    Y.[Adult] = 1 AND Y.[Child] = 0
+                                                      AND    Y.[IsOpen] = 1 AND Y.[Active] = 1),
+                                              1, R.[AdultMin]) AS [StdAdult]) AS D
+               WHERE  P.[RevisionID] = C.[RevisionID]
+               AND    P.[OperatorID] = C.[OperatorID]
+               AND    K.[Adult] > D.[StdAdult]
+               AND    C.[Line] LIKE CONCAT(N'% MaxCount="', K.[Child], N'" MinCount=%')
+               AND    NOT EXISTS (SELECT 1
+                                  FROM   [contract].[ContractRoomPaxes] AS Y
+                                  WHERE  Y.[ContractRoomID] = R.[ContractRoomID]
+                                  AND    Y.[Adult] = D.[StdAdult]
+                                  AND    Y.[Child] = K.[Child]
+                                  AND    Y.[IsOpen] = 1
+                                  AND    Y.[Active] = 1));
+
 /* O satırların kişi sınırı varsa alt satırları da sayılır. */
 UPDATE C
 SET    [Known] = 1
@@ -252,6 +307,51 @@ AND   (C.[Line] LIKE N'<BaseCharge Amount="0.00" %'
                        AND    S.[Old] > S.[New]
                        AND    S.[Line] LIKE N'<Section Start=%'
                        AND    C.[Line] LIKE CONCAT(N'% ', SUBSTRING(S.[Line], 10, 35), N'%'))));
+
+/* Otelin adres ve iletişim satırları. Eski satır, kartın yeni sistemdeki bugünkü ya da önceki bir halinin eskinin
+   kestiği uzunluktaki değeriyse ve yeni satır kartın bugünkü değeriyse fark bilinir: kart yeni sistemde sonradan
+   değişmiştir ya da eskisi metni kesmiştir. Eski satır kartın geçmişinde yoksa fark bilinen sayılmaz. */
+WITH Cards AS
+(
+    SELECT DISTINCT P.[RevisionID], P.[OperatorID], F.[Tag], V.[IsCurrent], L.[OldLine], L.[NewLine]
+    FROM   #Picks AS P
+           INNER JOIN [contract].[Contracts] AS K
+                   ON K.[ContractID] = P.[ContractID]
+           INNER JOIN (SELECT H.[HotelID], H.[Commons], IIF(H.[ValidTo] > SYSUTCDATETIME(), 1, 0) AS [IsCurrent]
+                       FROM   [common].[Hotels] FOR SYSTEM_TIME ALL AS H) AS V
+                   ON V.[HotelID] = K.[HotelID]
+           CROSS APPLY (SELECT IIF(ISJSON(V.[Commons]) = 1, V.[Commons], N'{}') AS [Json]) AS J
+           -- Uzunluklar eski yordamın değişkenlerindendir.
+           CROSS APPLY (VALUES (N'Street',  256, JSON_VALUE(J.[Json], '$.commonaddress.address')),
+                               (N'ZipCode', 10,  JSON_VALUE(J.[Json], '$.commonaddress.postcode')),
+                               (N'City',    20,  JSON_VALUE(J.[Json], '$.commonaddress.city')),
+                               (N'Phone',   30,  JSON_VALUE(J.[Json], '$.commonaddress.phone.main')),
+                               (N'Email',   120, JSON_VALUE(J.[Json], '$.commonaddress.email.main')),
+                               (N'Website', 256, JSON_VALUE(J.[Json], '$.commonaddress.www')))
+                       AS F ([Tag], [Length], [Value])
+           CROSS APPLY (SELECT REPLACE(CONCAT(N'<', F.[Tag], N'>', LEFT(F.[Value], F.[Length]), N'</', F.[Tag], N'>'),
+                                       N'  ', N' ') AS [OldLine],
+                               REPLACE(CONCAT(N'<', F.[Tag], N'>', F.[Value], N'</', F.[Tag], N'>'),
+                                       N'  ', N' ') AS [NewLine]) AS L
+)
+UPDATE C
+SET    [Known] = 1
+FROM   #Compared AS C
+       INNER JOIN Cards AS N
+               ON  N.[RevisionID] = C.[RevisionID]
+               AND N.[OperatorID] = C.[OperatorID]
+               AND N.[IsCurrent] = 1
+       INNER JOIN Cards AS O
+               ON  O.[RevisionID] = N.[RevisionID]
+               AND O.[OperatorID] = N.[OperatorID]
+               AND O.[Tag] = N.[Tag]
+       INNER JOIN #Compared AS X
+               ON  X.[RevisionID] = C.[RevisionID]
+               AND X.[OperatorID] = C.[OperatorID]
+               AND X.[Document] = C.[Document]
+WHERE  C.[Old] <> C.[New]
+AND   ((C.[Line] = O.[OldLine] AND C.[Old] > C.[New] AND X.[Line] = N.[NewLine] AND X.[New] > X.[Old])
+       OR (C.[Line] = N.[NewLine] AND C.[New] > C.[Old] AND X.[Line] = O.[OldLine] AND X.[Old] > X.[New]));
 
 /* Diğer bilinen farklar (146'nın başında yazılıdır). Eskinin bitişi başlangıcından önce olan release aralıkları,
    onları saran satırlarla birlikte sayılır. */
