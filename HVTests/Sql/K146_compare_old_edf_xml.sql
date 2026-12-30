@@ -9,10 +9,10 @@
    Sonuç   : 1) belge başına sayılar ([Unknown]: açıklaması olmayan fark)
              2) farklı satırlar (en çok 200): [Old] ve [New] satırın geçme sayısı
              [Known] 1: 146'nın başında yazılı fark (kontrat numarasına özel eski satırlar, kışta FileKey, min
-             konaklamanın oda kodları ve revizyondaki günleri, ters release aralıkları, fiyatı ortak dönemlerin
-             sonrakinde eskinin atladığı 2. ve 3. çocuk satırları, eskide aynı güne birden çok kontenjan satırı
-             olan günler, eskinin 0,00 fiyatla yazdığı dönemler, eskinin başka odadan kalan tutarla ya da ilk odada
-             boş tutarla karşılaştırıp atladığı çocuk satırları, eskinin kestiği telefon ve şehir, yeni sistemde
+             konaklamanın oda kodları ve revizyondaki günleri, ters ya da tarihsiz release aralıkları, fiyatı ortak
+             dönemlerin sonrakinde eskinin atladığı 2. ve 3. çocuk satırları, eskide aynı güne birden çok kontenjan
+             satırı olan günler, eskinin 0,00 fiyatla yazdığı dönemler, eskinin başka odadan kalan tutarla ya da ilk
+             odada boş tutarla karşılaştırıp atladığı çocuk satırları, eskinin kestiği telefon ve şehir, yeni sistemde
              sonradan değiştirilen otel kartının adres ve iletişim satırları).
              Beklenen: [Known] 0 olan fark yoktur. İki sistemin verisi son aktarımdan sonra ayrıldıysa fark olağandır.
    ============================================================================ */
@@ -410,7 +410,8 @@ AND   ((C.[Line] = O.[OldLine] AND C.[Old] > C.[New] AND X.[Line] = N.[NewLine] 
        OR (C.[Line] = N.[NewLine] AND C.[New] > C.[Old] AND X.[Line] = O.[OldLine] AND X.[Old] > X.[New]));
 
 /* Diğer bilinen farklar (146'nın başında yazılıdır). Eskinin bitişi başlangıcından önce olan release aralıkları,
-   onları saran satırlarla birlikte sayılır. */
+   onları saran satırlarla birlikte sayılır. Belgede daha önce değişen gün yoksa eskisi bu aralığın başlangıcını
+   bulamaz: tarih satırı boş (NULL) kalır, saran satırlar yine yazılır. */
 UPDATE C
 SET    [Known] = 1
 FROM   #Compared AS C
@@ -425,7 +426,14 @@ FROM   #Compared AS C
                                AND SUBSTRING(C.[Line], CHARINDEX(N' End="', C.[Line]) + 6, 10)
                                    < SUBSTRING(C.[Line], CHARINDEX(N' Start="', C.[Line]) + 8, 10), 1, 0)
                                AS [IsReversed]) AS V
-       CROSS APPLY (SELECT ISNULL(SUM(X.[Old] - X.[New]), 0) AS [Reversed]
+       CROSS APPLY (SELECT COUNT(*) AS [Empty]
+                    FROM   #Old AS E
+                    WHERE  E.[RevisionID] = C.[RevisionID]
+                    AND    E.[OperatorID] = C.[OperatorID]
+                    AND    E.[Document] = C.[Document]
+                    AND    E.[Order] % 10000 = 1199   -- release satırları
+                    AND    E.[Text] IS NULL) AS E
+       CROSS APPLY (SELECT ISNULL(SUM(X.[Old] - X.[New]), 0) + E.[Empty] AS [Reversed]
                     FROM   #Compared AS X
                     WHERE  X.[RevisionID] = C.[RevisionID]
                     AND    X.[OperatorID] = C.[OperatorID]

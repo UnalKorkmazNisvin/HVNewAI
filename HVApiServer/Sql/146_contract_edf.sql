@@ -15,7 +15,7 @@
      - Min konaklama revizyonda da kontratın günlerinden okunur; FileKey üç belgede aynıdır (kışta eskisi farklıydı).
      - Aynı operatörün desenlerinde her gün aynı sayıda hanedir.
      - Min konaklamanın oda kodu da kontrat ve kontenjan belgelerindeki koddur; eskisi kontrattaki eski kodu yazıyordu.
-     - Bitişi başlangıcından önce olan release aralığı yazılmaz.
+     - Bitişi başlangıcından önce olan ya da tarihi boş release aralığı yazılmaz.
      - Fiyatını başka dönemden alan dönemde 2. ve 3. çocuğun satırları da yazılır; eskisi tekrar sanıp atlıyordu.
      - En az yetişkinli fiyatı kapalı olan odanın çocuk satırları hep yazılır; eskisi önceki odadan kalan tutarla
        karşılaştırıp bazılarını, belgenin ilk odasında ise hepsini atlıyordu.
