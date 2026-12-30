@@ -226,7 +226,9 @@ uses
   fCocktails,
   fHotelFactsheets,
   fBookings,
+  fContractReportCenter,
   fContracts,
+  fEdfControl,
   fUserEdit,
   fEntityFormEdit,
   fScreenDefEdit,
@@ -837,7 +839,8 @@ begin
       TfrmTourDetails.Supports(LPage.Entity) or TfrmPickUpTimes.Supports(LPage.Entity) or
       TfrmGuideHotels.Supports(LPage.Entity) or TfrmSalesParameters.Supports(LPage.Entity) or
       TfrmCocktails.Supports(LPage.Entity) or TfrmHotelFactsheets.Supports(LPage.Entity) or
-      TfrmContracts.Supports(LPage.Entity) or TfrmBookings.Supports(LPage.Entity) then
+      TfrmContracts.Supports(LPage.Entity) or TfrmContractReportCenter.Supports(LPage.Entity) or
+      TfrmEdfControl.Supports(LPage.Entity) or TfrmBookings.Supports(LPage.Entity) then
     begin
       LDef             := Default(TEntityDef);
       LDef.Name        := LPage.Entity;
