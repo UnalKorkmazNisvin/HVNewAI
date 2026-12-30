@@ -11,9 +11,9 @@
              [Known] 1: 146'nın başında yazılı fark (kontrat numarasına özel eski satırlar, kışta FileKey, min
              konaklamanın oda kodları ve revizyondaki günleri, ters release aralıkları, fiyatı ortak dönemlerin
              sonrakinde eskinin atladığı 2. ve 3. çocuk satırları, eskide aynı güne birden çok kontenjan satırı
-             olan günler, eskinin 0,00 fiyatla yazdığı dönemler, eskinin başka odadan kalan tutarla
-             karşılaştırıp atladığı çocuk satırları, eskinin kestiği telefon ve şehir, yeni sistemde sonradan
-             değiştirilen otel kartının adres ve iletişim satırları).
+             olan günler, eskinin 0,00 fiyatla yazdığı dönemler, eskinin başka odadan kalan tutarla ya da ilk odada
+             boş tutarla karşılaştırıp atladığı çocuk satırları, eskinin kestiği telefon ve şehir, yeni sistemde
+             sonradan değiştirilen otel kartının adres ve iletişim satırları).
              Beklenen: [Known] 0 olan fark yoktur. İki sistemin verisi son aktarımdan sonra ayrıldıysa fark olağandır.
    ============================================================================ */
 /* Aynı pencerede önceki çalışmadan kalan geçici tablolar */
@@ -196,6 +196,62 @@ AND    EXISTS (SELECT 1
                                   AND    Y.[Child] = K.[Child]
                                   AND    Y.[IsOpen] = 1
                                   AND    Y.[Active] = 1));
+
+/* Belgenin ilk odasında karşılaştırılacak önceki tutar da yoktur: o odanın en az yetişkinli fiyatında hiç çocuk yoksa
+   eskisi odanın bütün çocuk satırlarını atlıyordu. Fazla satır, odanın o çocuk sayısı ve yaşındaki kombinasyonlarından
+   çoksa fark bilinen sayılmaz. */
+WITH FirstRooms AS
+(
+    SELECT P.[RevisionID], P.[OperatorID], R.[ContractRoomID], R.[AdultMin],
+           ROW_NUMBER() OVER (PARTITION BY P.[RevisionID], P.[OperatorID]
+                              ORDER BY R.[ContractCode], R.[RoomID]) AS [No]
+    FROM   #Picks AS P
+           INNER JOIN [contract].[ContractRoomShares] AS S
+                   ON  S.[ContractID] = P.[ContractID]
+                   AND S.[OperatorID] = P.[OperatorID]
+                   AND S.[IsOpen] = 1
+                   AND S.[IsExporting] = 1
+                   AND S.[Active] = 1
+           INNER JOIN [contract].[ContractRooms] AS R
+                   ON  R.[RevisionID] = P.[RevisionID]
+                   AND R.[RoomID] = S.[RoomID]
+                   AND R.[Active] = 1
+),
+Paxes AS
+(
+    SELECT F.[RevisionID], F.[OperatorID], K.[Adult], K.[Child],
+           MIN(IIF(K.[Adult] = 1 AND K.[Child] = 0, 1, F.[AdultMin])) OVER (PARTITION BY F.[ContractRoomID],
+                                                                            F.[OperatorID]) AS [StdAdult],
+           CONVERT(int, CASE K.[Child] WHEN 1 THEN K.[Child1To] WHEN 2 THEN K.[Child2To] ELSE K.[Child3To] END)
+               AS [MaxAge]
+    FROM   FirstRooms AS F
+           INNER JOIN [contract].[ContractRoomPaxes] AS K
+                   ON  K.[ContractRoomID] = F.[ContractRoomID]
+                   AND K.[IsOpen] = 1
+                   AND K.[Active] = 1
+    WHERE  F.[No] = 1
+)
+UPDATE C
+SET    [Known] = 1
+FROM   #Compared AS C
+WHERE  C.[Document] = 1
+AND    C.[New] > C.[Old]
+AND    C.[Line] LIKE N'<GuestCharge % MaxCount="[1-3]" % PersonType="C" Start="%'
+AND    C.[Line] NOT LIKE N'%/>'
+AND    C.[New] - C.[Old] <= (SELECT COUNT(*)
+                             FROM   Paxes AS K
+                             WHERE  K.[RevisionID] = C.[RevisionID]
+                             AND    K.[OperatorID] = C.[OperatorID]
+                             AND    K.[Adult] > K.[StdAdult]
+                             AND    K.[Child] BETWEEN 1 AND 3
+                             AND    C.[Line] LIKE CONCAT(N'% MaxCount="', K.[Child], N'" MinCount=% MaxAge="',
+                                                         K.[MaxAge], N'" PersonType=%'))
+AND    NOT EXISTS (SELECT 1
+                   FROM   Paxes AS K
+                   WHERE  K.[RevisionID] = C.[RevisionID]
+                   AND    K.[OperatorID] = C.[OperatorID]
+                   AND    K.[Adult] = K.[StdAdult]
+                   AND    K.[Child] BETWEEN 1 AND 3);
 
 /* O satırların kişi sınırı varsa alt satırları da sayılır. */
 UPDATE C
