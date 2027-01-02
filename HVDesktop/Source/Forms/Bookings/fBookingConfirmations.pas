@@ -119,6 +119,7 @@ uses
   uAppTheme,
   uBookingConfirmations,
   uBookingUi,
+  uDateText,
   uJsonHelper,
   uLocalizer,
   uNavPane,
@@ -421,7 +422,8 @@ begin
       FRows[LIndex].Note := TBookingConfirmations.MailText(FRows[LIndex].MailState,
         TJsonHelper.Str(LItem, 'MailError'));
     FRows[LIndex].Title          := Format('%d  %s  %s  %s', [FRows[LIndex].BookingID,
-      TJsonHelper.Str(LItem, 'Voucher'), TJsonHelper.Str(LItem, 'HotelName'), TJsonHelper.Str(LItem, 'ArrivalDate')]);
+      TJsonHelper.Str(LItem, 'Voucher'), TJsonHelper.Str(LItem, 'HotelName'),
+      TDateText.Show(TJsonHelper.Str(LItem, 'ArrivalDate'))]);
     FRows[LIndex].Cells          := [TBookingConfirmations.WorkText(TJsonHelper.Str(LItem, 'WorkType')),
       FRows[LIndex].Note, TBookingConfirmations.RequestText(TJsonHelper.Int(LItem, 'RequestType')),
       TJsonHelper.Str(LItem, 'ArrivalDate'), TJsonHelper.Str(LItem, 'DepartureDate'),

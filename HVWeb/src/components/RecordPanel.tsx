@@ -51,6 +51,7 @@ import { Glyph } from './NavPane';
 import { log } from '../lib/log';
 import { uiText } from '../lib/uiTexts';
 import { fieldOptions, sectionFields, type RecordLayout } from '../lib/recordLayouts';
+import { DateInput, DateTimeInput } from './DateInput';
 
 export type RecordView = 'form' | 'details' | 'contact' | 'history';
 
@@ -600,11 +601,17 @@ function FieldInput({ field, wide = false, options, value, disabled, listLanguag
     case 'textarea':
       LControl = <textarea id={LId} rows={4} value={value} disabled={disabled} onChange={(E) => onChange(E.target.value)} />;
       break;
+    case 'date':
+      LControl = <DateInput id={LId} value={value} disabled={disabled} required={field.required} onChange={onChange} />;
+      break;
+    case 'datetime':
+      LControl = <DateTimeInput id={LId} value={value} disabled={disabled} required={field.required} onChange={onChange} />;
+      break;
     default:
       LControl = (
         <input
           id={LId}
-          type={field.kind === 'date' ? 'date' : field.kind === 'datetime' ? 'datetime-local' : 'text'}
+          type="text"
           inputMode={field.kind === 'int' ? 'numeric' : field.kind === 'decimal' ? 'decimal' : undefined}
           value={value}
           disabled={disabled}

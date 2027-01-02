@@ -24,6 +24,7 @@ import {
   type RequestFilter,
   type RequestView,
 } from './requests';
+import { DateInput } from '../../src/components/DateInput';
 
 const C_VIEWS: RequestView[] = ['waiting', 'answered', 'cancelled'];
 const C_SEARCH_DELAY_MS = 400;
@@ -243,11 +244,11 @@ export function RequestsPage() {
             />
             <label className="inline-field">
               <span>{T.arrivalFrom}</span>
-              <input className="search portal-date" type="date" value={filter.arrivalFrom} onChange={(E) => change({ arrivalFrom: E.target.value })} />
+              <DateInput className="search portal-date" value={filter.arrivalFrom} onChange={(V) => change({ arrivalFrom: V })} />
             </label>
             <label className="inline-field">
               <span>{T.arrivalTo}</span>
-              <input className="search portal-date" type="date" value={filter.arrivalTo} onChange={(E) => change({ arrivalTo: E.target.value })} />
+              <DateInput className="search portal-date" value={filter.arrivalTo} onChange={(V) => change({ arrivalTo: V })} />
             </label>
             {isWaitingView && overdue > 0 && (
               <span className="badge badge-caution">

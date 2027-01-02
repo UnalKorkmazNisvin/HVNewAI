@@ -1,23 +1,35 @@
 import type { EntityRow, ListRequest } from '../../api/entities';
 import { text } from './contracts';
+import { showDate } from '../../lib/dateText';
 
-/** Kontrat Raporları (form 10248; Sql 147; masaüstü TfrmContractReportCenter). Raporları sunucu tanımlar. */
-export const C_ENTITY_REPORT_CENTER = 'contractreportcenter';
+/**
+ * Rapor ekranı (masaüstü TfrmContractReportCenter): Kontrat Raporları (form 10248; Sql 147), Turlar'ın (Sql 156) ve
+ * transfer operasyonunun (Sql 161) kontrol ekranlarıyla raporları. Raporları sunucu tanımlar.
+ */
+const C_ENTITY_CONTRACT_REPORTS = 'contractreportcenter';
 export const C_FORMAT_DATE = 'Date';
+/** Süzgeç metin kutusudur (ör. uçuş kodu). */
+export const C_FORMAT_TEXT = 'Text';
 /** Ekranda bir sayfada gösterilen satır. */
 export const C_REPORT_VIEW_SIZE = 500;
-/** Dosyaya aktarırken sunucunun üst sınırı ve en çok okunan sayfa (masaüstüyle aynı: 20.000 satır). */
-export const C_REPORT_EXPORT_SIZE = 5000;
+/**
+ * Dosyaya en çok 20.000 satır yazılır (masaüstüyle aynı). Her sayfa raporu baştan çalıştırdığı için hepsi tek çağrıda
+ * istenir; üst sınırı daha küçük olan sunucu kendi sınırı kadar gönderir ve sonraki sayfalar okunur.
+ */
+export const C_REPORT_EXPORT_SIZE = 20000;
 export const C_REPORT_EXPORT_PAGES = 4;
 const C_ROW_TOTAL = 1;
+const C_VALUE_PRINT = 'Print';
 
 export interface ReportInfo {
   id: number;
   name: string;
   groupName: string;
+  /** Basılan çıktısı var (reportPrint). */
+  hasPrint: boolean;
 }
 
-/** Raporun süzgeci ya da kolonu. format: süzgeçte seçim listesinin türü ya da Date; kolonda T, D, N, A ya da P. */
+/** Raporun süzgeci ya da kolonu. format: süzgeçte seçim listesinin türü, Date ya da Text; kolonda T, D, G, N, A ya da P. */
 export interface ReportField {
   reportId: number;
   code: string;
@@ -45,13 +57,24 @@ export interface ReportDefinitions {
 export type FilterValue = number[] | string;
 export type FilterValues = Readonly<Record<string, FilterValue>>;
 
+/** Tanım isteği. Turlar ve transferlerde tür, raporların formunu seçer; kontrat raporlarında tür yoktur. */
+export const definitionsRequest = (AEntity: string, AType: number, ALanguage: string): ListRequest =>
+  AEntity.toLowerCase() === C_ENTITY_CONTRACT_REPORTS
+    ? { Language: ALanguage, ReportID: 0 }
+    : { Language: ALanguage, Type: AType, ReportID: 0 };
+
 export function parseDefinitions(AItems: EntityRow[]): ReportDefinitions {
   const LResult = { reports: [] as ReportInfo[], filters: [] as ReportField[], columns: [] as ReportField[] };
   const LChoices = new Map<string, ReportChoice[]>();
   for (const LRow of AItems) {
     const LKind = text(LRow.Kind);
     if (LKind === 'Report') {
-      LResult.reports.push({ id: Number(LRow.ReportID), name: text(LRow.Name), groupName: text(LRow.GroupName) });
+      LResult.reports.push({
+        id: Number(LRow.ReportID),
+        name: text(LRow.Name),
+        groupName: text(LRow.GroupName),
+        hasPrint: text(LRow.Value) === C_VALUE_PRINT,
+      });
     } else if (LKind === 'Filter' || LKind === 'Column') {
       (LKind === 'Filter' ? LResult.filters : LResult.columns).push({
         reportId: Number(LRow.ReportID),
@@ -76,22 +99,28 @@ export const filterKey = (AFilter: ReportField) => `${AFilter.code}|${AFilter.fo
 export function filterValue(AFilter: ReportField, AValues: FilterValues): FilterValue {
   const LValue = AValues[filterKey(AFilter)];
   if (LValue !== undefined) return LValue;
-  if (AFilter.format === C_FORMAT_DATE) return AFilter.value;
+  if (AFilter.format === C_FORMAT_DATE || AFilter.format === C_FORMAT_TEXT) return AFilter.value;
   return AFilter.value === '' ? [] : (JSON.parse(AFilter.value) as number[]);
 }
 
 export const hasRequired = (AFilters: ReportField[], AValues: FilterValues) =>
   AFilters.every((F) => !F.isRequired || filterValue(F, AValues).length > 0);
 
-/** Nesne, yordamın metin parametresidir: JSON metni olarak gider. Boş süzgeç gönderilmez. */
+/**
+ * Nesne, yordamın metin parametresidir: JSON metni olarak gider. Boş süzgeç gönderilmez. AIsPrint: satırlar yerine
+ * basılan çıktının satırları gelir.
+ */
 export function reportRequest(
   ALanguage: string, AReportId: number, AFilters: ReportField[], AValues: FilterValues, APage: number, APageSize: number,
+  AIsPrint = false,
 ): ListRequest {
   const LFilters: Record<string, FilterValue> = {};
   for (const LFilter of AFilters) {
-    const LValue = filterValue(LFilter, AValues);
+    const LRaw = filterValue(LFilter, AValues);
+    const LValue = typeof LRaw === 'string' ? LRaw.trim() : LRaw;
     if (LValue.length > 0) LFilters[LFilter.code] = LValue;
   }
+  if (AIsPrint) LFilters.Print = '1';
   return { Language: ALanguage, ReportID: AReportId, Filters: JSON.stringify(LFilters), Page: APage, PageSize: APageSize };
 }
 
@@ -103,7 +132,7 @@ export const isTotalRow = (ARow: EntityRow) =>
 
 export function cellText(AColumn: ReportField, ARow: EntityRow, ALanguage: string): string {
   const LText = text(ARow[AColumn.code]);
-  if (LText === '' || (AColumn.format !== 'A' && AColumn.format !== 'P')) return LText;
+  if (LText === '' || (AColumn.format !== 'A' && AColumn.format !== 'P')) return showDate(LText);
   const LDigits = AColumn.format === 'A' ? 2 : 1;
   return Number(LText).toLocaleString(ALanguage.toLowerCase(), { minimumFractionDigits: LDigits, maximumFractionDigits: LDigits });
 }

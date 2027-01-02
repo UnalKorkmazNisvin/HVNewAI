@@ -26,6 +26,7 @@ import {
   yieldState,
   type YieldField,
 } from './contracts';
+import { showDate } from '../../lib/dateText';
 
 interface ContractYieldProps {
   contractId: number;
@@ -257,9 +258,9 @@ export function ContractYield({ contractId, dateFrom, dateTo, shares, version, l
                 <tr key={LId} className={`row-link${LId === LActionId ? ' selected' : ''}`} tabIndex={0} aria-selected={LId === LActionId} translate="no"
                   onClick={() => setSelectedId(LId)} onKeyDown={(E) => E.key === 'Enter' && setSelectedId(LId)}>
                   <td title={String(LId)}>{text(R.TypeName)}</td>
-                  <td>{text(R.ActionDate)}</td>
-                  <td>{text(R.DateFrom)}</td>
-                  <td>{text(R.DateTo)}</td>
+                  <td>{showDate(R.ActionDate)}</td>
+                  <td>{showDate(R.DateFrom)}</td>
+                  <td>{showDate(R.DateTo)}</td>
                   <td className="num">{text(R.Quantity)}</td>
                   <td className="num">{text(R.Rooms)}</td>
                   <td className="num">{text(R.Operators)}</td>

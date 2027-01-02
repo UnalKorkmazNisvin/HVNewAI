@@ -526,8 +526,8 @@ begin
     ACell.Title := JoinText(ACell.Title, C_SEPARATOR, JoinText(JoinText(TJsonHelper.Str(LItem, 'Adult'), ' + ',
       NumberText(LItem, 'Child')), C_SEPARATOR, TJsonHelper.Str(LItem, 'ChildText')));
   end;
-  ACell.Title := JoinText(ACell.Title, C_SEPARATOR, TJsonHelper.Str(LItem, 'DateFrom') + ' - ' +
-    TJsonHelper.Str(LItem, 'DateTo'));
+  ACell.Title := JoinText(ACell.Title, C_SEPARATOR, LocalDateText(TJsonHelper.Str(LItem, 'DateFrom')) + ' - ' +
+    LocalDateText(TJsonHelper.Str(LItem, 'DateTo')));
 end;
 
 procedure TContractPrices.SetCanEdit(AValue: Boolean);

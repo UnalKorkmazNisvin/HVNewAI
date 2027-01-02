@@ -69,6 +69,7 @@ implementation
 
 uses
   System.SysUtils,
+  uDateText,
   uJsonHelper,
   uLocalizer;
 
@@ -179,10 +180,10 @@ class function TBookingConfirmations.SentText(ARow: TJSONObject; const AToday: s
 begin
   Result := '';
   if TJsonHelper.Str(ARow, 'SentAt') <> '' then
-    Result := Trim(TJsonHelper.LocalTimeText(TJsonHelper.Str(ARow, 'SentAt')) + '  ' +
+    Result := Trim(TDateText.Show(TJsonHelper.LocalTimeText(TJsonHelper.Str(ARow, 'SentAt'))) + '  ' +
       ChannelText(TJsonHelper.Int(ARow, 'SentChannelID')))
   else if IsLater(ARow, AToday) then
-    Result := Format(TLocalizer.Text('Bookings.SendFrom', 'From %s'), [SendFromDate(ARow)]);
+    Result := Format(TLocalizer.Text('Bookings.SendFrom', 'From %s'), [TDateText.Show(SendFromDate(ARow))]);
 end;
 
 class function TBookingConfirmations.IsCurrent(ARow: TJSONObject): Boolean;

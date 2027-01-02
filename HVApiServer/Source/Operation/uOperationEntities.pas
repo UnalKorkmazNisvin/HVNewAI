@@ -26,7 +26,7 @@ uses
 const
   C_SCHEMA = 'operation';
 
-  C_ENTITIES: array[0..11] of TEntityInfo = (
+  C_ENTITIES: array[0..17] of TEntityInfo = (
     // Operasyon personeli (Sql\019_operation_persons.sql): tur ve otel rehberleri, transfermanlar, sürücüler.
     // Liste hangi ekrandan açıldığını @View ile alır; yetki kaydın türünün (TypeID) formundan istenir.
     (Name: 'persons'; Schema: C_SCHEMA; ListProc: 'GetPersonsList'; ItemProc: 'GetPersonsItem';
@@ -64,7 +64,25 @@ const
      CrudProc: 'CrudRouteHotels'; KeyParam: 'RouteHotelsID'),
     // Operasyon varsayılanları (Sql\058_operation_defaults.sql): tek ekran (12293 Operation Defaults), tür yok.
     (Name: 'defaults'; Schema: C_SCHEMA; ListProc: 'GetDefaultsList'; ItemProc: 'GetDefaultsItem';
-     CrudProc: 'CrudDefaults'; KeyParam: 'DefaultID'));
+     CrudProc: 'CrudDefaults'; KeyParam: 'DefaultID'),
+    // Transfer operasyonunun izleme ekranları (Sql\157): araç görevleri, uçaklar ve yolcular. @Type ekranı verir
+    // (1 - 6), yetki o ekranın formundan istenir. Salt okunur.
+    (Name: 'operationtasks'; Schema: C_SCHEMA; ListProc: 'GetOperationTasksList'; ItemProc: ''; CrudProc: '';
+     KeyParam: 'TransferTaskID'),
+    (Name: 'operationflights'; Schema: C_SCHEMA; ListProc: 'GetOperationFlightsList'; ItemProc: ''; CrudProc: '';
+     KeyParam: 'FlightID'),
+    (Name: 'operationguests'; Schema: C_SCHEMA; ListProc: 'GetOperationGuestsList'; ItemProc: ''; CrudProc: '';
+     KeyParam: 'GuestTransferID'),
+    // Transfer planlama (Sql\159): yolcuların planı ve araç görevleri. Tek kayıt ucu yoktur; anahtar plan günüdür
+    // (yyyymmdd). @Type ekranı (1 - 3), @View listeyi seçer.
+    (Name: 'operationplans'; Schema: C_SCHEMA; ListProc: 'GetOperationPlansList'; ItemProc: '';
+     CrudProc: 'CrudOperationPlans'; KeyParam: 'PlanDay'),
+    (Name: 'operationplantasks'; Schema: C_SCHEMA; ListProc: 'GetOperationPlansList'; ItemProc: '';
+     CrudProc: 'CrudOperationPlanTasks'; KeyParam: 'TransferTaskID'),
+    // Transfer operasyonunun kontrol ekranları, istatistikleri ve raporları (Sql\161). @Type formu (0 - 5) seçer;
+    // @ReportID 0 tanımları, üstü raporun satırlarını verir. Salt okunur.
+    (Name: 'transferreportcenter'; Schema: C_SCHEMA; ListProc: 'GetTransferReportCenterList'; ItemProc: '';
+     CrudProc: ''; KeyParam: 'ReportID'));
 
 class function TOperationEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

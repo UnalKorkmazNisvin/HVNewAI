@@ -83,6 +83,7 @@ uses
   Vcl.Graphics,
   uAppContext,
   uAppTheme,
+  uDateText,
   uJsonHelper,
   uLocalizer,
   uNavPane,
@@ -100,7 +101,6 @@ const
   C_FIELD_FILE_SIZE  = 'FileSize';
   C_FIELD_CREATED_AT = 'CreatedAt';
   C_FIELD_USER       = 'CreatedByName';
-  C_TIME_FORMAT      = 'dd.mm.yyyy hh:nn';
   C_NO_FILE          = -1;
   C_MAX_BYTES        = 30 * 1024 * 1024;   // 30 MB (sunucu da denetler)
   C_MAX_NAME         = 80;                 // [FilePath] varchar(80)
@@ -261,7 +261,7 @@ begin
           FTimes[LCount] := TJsonHelper.Str(LItem, C_FIELD_CREATED_AT);
           // Sunucu tarihi ISO 8601 metni olarak verir; çözülemezse olduğu gibi gösterilir.
           if TryISO8601ToDate(FTimes[LCount], LTime, False) then
-            FTimes[LCount] := FormatDateTime(C_TIME_FORMAT, LTime);
+            FTimes[LCount] := TDateText.DayAndTime(LTime);
           FUsers[LCount] := TJsonHelper.Str(LItem, C_FIELD_USER);
           Inc(LCount);
         end;

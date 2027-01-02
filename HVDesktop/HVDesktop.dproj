@@ -231,8 +231,11 @@
         <DCCReference Include="Source\Core\uViewState.pas"/>
         <DCCReference Include="Source\Core\uRouteTree.pas"/>
         <DCCReference Include="Source\Core\uStatePanel.pas"/>
+        <DCCReference Include="Source\Core\uDateText.pas"/>
+        <DCCReference Include="Source\Core\uDateField.pas"/>
         <DCCReference Include="Source\Core\uFieldPanel.pas"/>
         <DCCReference Include="Source\Core\uLiveForms.pas"/>
+        <DCCReference Include="Source\Core\uFormRequest.pas"/>
         <DCCReference Include="Source\Core\uGridCellEdit.pas"/>
         <DCCReference Include="Source\Core\uRecordGrid.pas"/>
         <DCCReference Include="Source\Forms\fCommandPalette.pas">
@@ -378,6 +381,28 @@
         <DCCReference Include="Source\Forms\Excursion\fGuideHotels.pas">
             <Form>frmGuideHotels</Form>
         </DCCReference>
+        <DCCReference Include="Source\Forms\Excursion\fTourPrices.pas">
+            <Form>frmTourPrices</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Excursion\uTicketChoices.pas"/>
+        <DCCReference Include="Source\Forms\Excursion\fTicketEdit.pas">
+            <Form>frmTicketEdit</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Excursion\fTicketSales.pas">
+            <Form>frmTicketSales</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Excursion\fTicketBooklets.pas">
+            <Form>frmTicketBooklets</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Excursion\fTransferPlans.pas">
+            <Form>frmTransferPlans</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Operation\fTransferMonitor.pas">
+            <Form>frmTransferMonitor</Form>
+        </DCCReference>
+        <DCCReference Include="Source\Forms\Operation\fTransferPlanning.pas">
+            <Form>frmTransferPlanning</Form>
+        </DCCReference>
         <DCCReference Include="Source\Forms\Excursion\fSalesParameters.pas">
             <Form>frmSalesParameters</Form>
         </DCCReference>
@@ -435,6 +460,7 @@
         <DCCReference Include="Source\Forms\Contracts\uContractTexts.pas"/>
         <DCCReference Include="Source\Forms\Contracts\uContractMarkets.pas"/>
         <DCCReference Include="Source\Forms\Contracts\uContractPrint.pas"/>
+        <DCCReference Include="Source\Forms\Contracts\uReportPrint.pas"/>
         <DCCReference Include="Source\Forms\Contracts\fContractPrint.pas">
             <Form>frmContractPrint</Form>
         </DCCReference>

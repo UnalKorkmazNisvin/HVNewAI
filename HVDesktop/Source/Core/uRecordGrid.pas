@@ -28,7 +28,8 @@ type
   /// Salt okunur kayıt tablosu: TDrawGrid'in çizimini ve satır seçimini üstlenir. Genişliği 0 olan kolon kalan yeri
   /// doldurur. Bileşen tablonun formuna aittir; form boyut değiştirince SizeColumns çağrılır. Sabit kolonlu tabloda
   /// (FixedCols > 0; ör. fiyat tablosu) kayıt, sabit kolona tıklanarak da seçilir. Başlık sLineBreak ile birden çok
-  /// satır olabilir; başlık satırının yüksekliği en çok satırlı başlığa göredir.
+  /// satır olabilir; başlık satırının yüksekliği en çok satırlı başlığa göredir. Hücredeki yyyy-mm-dd tarih bilgisayarın
+  /// biçimiyle çizilir (uDateText).
   TRecordGrid = class(TComponent)
   strict private
     FCurrentID: Integer;
@@ -81,6 +82,7 @@ uses
   Winapi.Windows,
   System.Math,
   System.SysUtils,
+  uDateText,
   uNavPane;
 
 const
@@ -331,7 +333,7 @@ begin
       LText := FTitles[ACol];
   end
   else if (LRow <= High(FRows)) and (ACol <= High(FRows[LRow].Cells)) then
-    LText := FRows[LRow].Cells[ACol];
+    LText := TDateText.Show(FRows[LRow].Cells[ACol]);
   if LText = '' then
     Exit;
   LAlign := DT_LEFT;

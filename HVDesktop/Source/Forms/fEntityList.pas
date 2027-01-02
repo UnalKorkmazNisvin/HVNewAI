@@ -234,6 +234,7 @@ uses
   uAppContext,
   uClientLog,
   uAppTheme,
+  uDateText,
   uDesignTokens,
   uNavPane,
   uJsonHelper,
@@ -1427,7 +1428,8 @@ begin
   begin
     LMatch := LFilter = '';
     for LCol := 0 to High(FRows[LRow]) do
-      LMatch := LMatch or FRows[LRow][LCol].ToUpper.Contains(LFilter);
+      LMatch := LMatch or FRows[LRow][LCol].ToUpper.Contains(LFilter) or
+        TDateText.Show(FRows[LRow][LCol]).Contains(LFilter);
     if LMatch then
     begin
       for LCol := 0 to High(FRows[LRow]) do
@@ -1436,7 +1438,7 @@ begin
         if (LCol = FNameCol) or (LCol = FStatusCol) then
           grdList.Cells[LCol, LCount + C_FIXED_ROWS] := ''
         else
-          grdList.Cells[LCol, LCount + C_FIXED_ROWS] := FRows[LRow][LCol];
+          grdList.Cells[LCol, LCount + C_FIXED_ROWS] := TDateText.Show(FRows[LRow][LCol]);
       end;
       FIds[LCount]      := FRowIds[LRow];
       FRowIndex[LCount] := LRow;

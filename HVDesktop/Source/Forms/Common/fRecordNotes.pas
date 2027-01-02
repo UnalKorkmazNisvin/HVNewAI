@@ -80,6 +80,7 @@ uses
   Vcl.Graphics,
   uAppContext,
   uAppTheme,
+  uDateText,
   uJsonHelper,
   uLocalizer,
   uNavPane,
@@ -98,7 +99,6 @@ const
   C_FIELD_NOTES       = 'Notes';
   C_FIELD_USER        = 'CreatedByName';
   C_TYPE_OF_OWNER     = 100;             // NotesType = sahip türü x 100 + 1 (101 otel, 201 operatör)
-  C_TIME_FORMAT       = 'dd.mm.yyyy hh:nn';
   C_NO_NOTE           = -1;
 
   C_MESSAGE_CONFIRM_DELETE = 20882;      // silme onayı (fBaseEdit ile aynı)
@@ -218,7 +218,7 @@ begin
           FTimes[LCount] := TJsonHelper.Str(LItem, C_FIELD_NOTES_TIME);
           // Sunucu tarihi ISO 8601 metni olarak verir; çözülemezse olduğu gibi gösterilir.
           if TryISO8601ToDate(FTimes[LCount], LTime, False) then
-            FTimes[LCount] := FormatDateTime(C_TIME_FORMAT, LTime);
+            FTimes[LCount] := TDateText.DayAndTime(LTime);
           FTexts[LCount] := TJsonHelper.Str(LItem, C_FIELD_NOTES);
           FUsers[LCount] := TJsonHelper.Str(LItem, C_FIELD_USER);
           Inc(LCount);

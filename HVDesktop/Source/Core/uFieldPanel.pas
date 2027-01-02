@@ -39,7 +39,7 @@ type
 
   /// Tanımdan kurulan kayıt alanları: her alan başlığı ve altındaki kutuyla yan yana dizilir, panel daralınca alt
   /// satıra geçer ve yüksekliğini kendisi ayarlar. Boş bırakılabilen sayı, saat ve tarih alanları içindir: boş kutu
-  /// sunucuya null gider. Ondalıklı sayı uNumberText'teki gibi okunur; saat SS:DD, tarih bilgisayarın kısa biçimidir.
+  /// sunucuya null gider. Ondalıklı sayı uNumberText'teki gibi okunur; saat SS:DD, tarih takvimli kutudur (uDateField).
   /// Yüksekliği değişince yanındaki kontrolleri yeniden yerleştirtir.
   ///   FPanel := TFieldPanel.CreateIn(Self, tabItems, alBottom, ItemChanged);
   ///   FPanel.Add('Area', 'Area', fkDecimal, 80);  ...  FPanel.Arrange;
@@ -58,7 +58,6 @@ type
     procedure SelectID(AField: TPanelField; AID: Integer);
     procedure SetEditable(AValue: Boolean);
     function ScalePx(AValue: Integer): Integer;
-    class function ParseDate(const AText: string; out AValue: string): Boolean; static;
     class function ParseDecimal(const AText: string; out AValue: Double): Boolean; static;
     class function ParseInteger(const AText: string; out AValue: Integer): Boolean; static;
     class function ParseTime(const AText: string; out AValue: string): Boolean; static;
@@ -80,7 +79,8 @@ type
     procedure SetChoices(const AName: string; const AChoices: TArray<TFieldChoice>);
     function ChoiceID(const AName: string): Integer;
     procedure SetChoiceID(const AName: string; AID: Integer);
-    /// Kutudaki metin; tarih (yyyy-mm-dd) ve ondalıklı sayı (nokta) sunucu biçimindedir, çözülemezse yazıldığı gibi.
+    /// Kutudaki metin; tarih (yyyy-mm-dd, boşsa '') ve ondalıklı sayı (nokta; çözülemezse yazıldığı gibi) sunucu
+    /// biçimindedir.
     /// Değiştirilmemiş ondalıklı sayı, yüklendiği metinle döner.
     function Value(const AName: string): string;
     /// Tarihi sunucu biçiminden (yyyy-mm-dd) yazar.
@@ -100,6 +100,7 @@ uses
   Winapi.Windows,
   System.SysUtils,
   System.Math,
+  uDateField,
   uJsonHelper,
   uLocalizer,
   uNumberText,
@@ -114,7 +115,6 @@ const
   C_DROP_DOWN      = 24;
   C_NO_ID          = 0;
   C_NO_INDEX       = -1;
-  C_ISO_DATE       = 'yyyy-mm-dd';
   C_TIME_SEPARATOR = ':';
   C_TIME_HINT      = 'HH:MM';
   C_MAX_HOUR       = 23;
@@ -161,6 +161,7 @@ procedure TFieldPanel.Add(const AName: string; const ACaption: string; AKind: TF
   AMaxLength: Integer);
 var
   LCombo: TComboBox;
+  LDate: TDateField;
   LEdit: TEdit;
   LField: TPanelField;
 begin
@@ -185,6 +186,16 @@ begin
     LCombo.OnChange      := ControlChange;
     LField.Control       := LCombo;
   end
+  else if AKind = fkDate then
+  begin
+    LDate := TDateField.Create(Self);
+    LDate.Parent   := Self;
+    LField.Control := LDate;
+    LField.Width   := Max(AWidth, C_DATE_FIELD_WIDTH);
+    // Boşaltmak pencereyi yaratır, o da alanları dizdirir: alanın denetimi o sırada belli olmalıdır.
+    LDate.IsoDate      := '';
+    LDate.OnDateChange := ControlChange;
+  end
   else
   begin
     LEdit := TEdit.Create(Self);
@@ -192,9 +203,7 @@ begin
     LEdit.MaxLength   := AMaxLength;
     LEdit.NumbersOnly := AKind = fkInteger;
     if AKind = fkTime then
-      LEdit.TextHint := C_TIME_HINT
-    else if AKind = fkDate then
-      LEdit.TextHint := FormatSettings.ShortDateFormat;
+      LEdit.TextHint := C_TIME_HINT;
     LEdit.OnChange := ControlChange;
     LField.Control := LEdit;
   end;
@@ -365,18 +374,10 @@ begin
 end;
 
 procedure TFieldPanel.SetDate(const AName: string; const AIsoDate: string);
-var
-  LDate: TDateTime;
-  LText: string;
 begin
-  LText := '';
-  // yyyy-mm-dd
-  if TryEncodeDate(StrToIntDef(Copy(AIsoDate, 1, 4), 0), StrToIntDef(Copy(AIsoDate, 6, 2), 0),
-    StrToIntDef(Copy(AIsoDate, 9, 2), 0), LDate) then
-    LText := FormatDateTime(FormatSettings.ShortDateFormat, LDate);
   FLoading := True;
   try
-    TEdit(FieldOf(AName).Control).Text := LText;
+    TDateField(FieldOf(AName).Control).IsoDate := AIsoDate;
   finally
     FLoading := False;
   end;
@@ -401,21 +402,13 @@ begin
         LField.Loaded              := LText;
         TEdit(LField.Control).Text := TNumberText.EntryText(LText);
       end
-      else if LField.Kind <> fkDate then
+      else if LField.Kind = fkDate then
+        TDateField(LField.Control).IsoDate := LText
+      else
         TEdit(LField.Control).Text := LText;
     end;
   finally
     FLoading := False;
-  end;
-  for LField in FFields do
-  begin
-    if LField.Kind = fkDate then
-    begin
-      LText := '';
-      if ARow <> nil then
-        LText := TJsonHelper.Str(ARow, LField.Name);
-      SetDate(LField.Name, LText);
-    end;
   end;
   FDirty := False;
 end;
@@ -446,16 +439,6 @@ begin
     AValue := Format('%.2d:%.2d', [LHour, LMinute]);
 end;
 
-class function TFieldPanel.ParseDate(const AText: string; out AValue: string): Boolean;
-var
-  LDate: TDateTime;
-begin
-  AValue := '';
-  Result := TryStrToDate(AText, LDate);
-  if Result then
-    AValue := FormatDateTime(C_ISO_DATE, LDate);
-end;
-
 class function TFieldPanel.IsValid(AKind: TFieldKind; const AText: string): Boolean;
 var
   LDecimal: Double;
@@ -466,7 +449,6 @@ begin
     fkInteger: Result := ParseInteger(AText, LInteger);
     fkDecimal: Result := ParseDecimal(AText, LDecimal);
     fkTime:    Result := ParseTime(AText, LText);
-    fkDate:    Result := ParseDate(AText, LText);
   else
     Result := True;
   end;
@@ -476,17 +458,16 @@ function TFieldPanel.Value(const AName: string): string;
 var
   LDecimal: Double;
   LField: TPanelField;
-  LText: string;
 begin
   LField := FieldOf(AName);
   if LField.Kind = fkChoice then
     Result := IntToStr(ChoiceID(AName))
+  else if LField.Kind = fkDate then
+    Result := TDateField(LField.Control).IsoDate
   else
   begin
     Result := Trim(TEdit(LField.Control).Text);
-    if (LField.Kind = fkDate) and ParseDate(Result, LText) then
-      Result := LText
-    else if (LField.Kind = fkDecimal) and (Result = TNumberText.EntryText(LField.Loaded)) then
+    if (LField.Kind = fkDecimal) and (Result = TNumberText.EntryText(LField.Loaded)) then
       Result := LField.Loaded
     else if (LField.Kind = fkDecimal) and ParseDecimal(Result, LDecimal) then
       Result := FloatToStr(LDecimal, TFormatSettings.Invariant);
@@ -501,7 +482,7 @@ begin
   AMessage := '';
   for LField in FFields do
   begin
-    if (AMessage = '') and (LField.Kind <> fkChoice) then
+    if (AMessage = '') and not (LField.Kind in [fkChoice, fkDate]) then
     begin
       LText := Trim(TEdit(LField.Control).Text);
       if (LText <> '') and not IsValid(LField.Kind, LText) then
@@ -529,6 +510,10 @@ begin
   begin
     if LField.Kind = fkChoice then
       ABody.AddPair(LField.Name, TJSONNumber.Create(ChoiceID(LField.Name)))
+    else if (LField.Kind = fkDate) and (Value(LField.Name) <> '') then
+      ABody.AddPair(LField.Name, Value(LField.Name))
+    else if LField.Kind = fkDate then
+      ABody.AddPair(LField.Name, TJSONNull.Create)
     else
     begin
       LText := Trim(TEdit(LField.Control).Text);
@@ -538,8 +523,7 @@ begin
         ABody.AddPair(LField.Name, TJSONNumber.Create(LInteger))
       else if (LField.Kind = fkDecimal) and ParseDecimal(LText, LDecimal) then
         ABody.AddPair(LField.Name, TJSONNumber.Create(LDecimal))
-      else if ((LField.Kind = fkTime) and ParseTime(LText, LValue)) or
-        ((LField.Kind = fkDate) and ParseDate(LText, LValue)) then
+      else if (LField.Kind = fkTime) and ParseTime(LText, LValue) then
         ABody.AddPair(LField.Name, LValue)
       else
         ABody.AddPair(LField.Name, TJSONNull.Create);

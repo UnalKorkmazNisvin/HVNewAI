@@ -3,12 +3,13 @@ import { useAuth } from '../../auth/AuthContext';
 import { ApiError } from '../../api/http';
 import { entitiesApi, type EntityRow, type ListRequest } from '../../api/entities';
 import {
-  C_ENTITY_REPORT_CENTER,
   C_FORMAT_DATE,
+  C_FORMAT_TEXT,
   C_REPORT_EXPORT_PAGES,
   C_REPORT_EXPORT_SIZE,
   C_REPORT_VIEW_SIZE,
   cellText,
+  definitionsRequest,
   filterKey,
   filterValue,
   hasRequired,
@@ -23,7 +24,9 @@ import {
   type ReportDefinitions,
   type ReportField,
 } from './reportCenter';
+import { printReport } from './reportPrint';
 import type { CustomScreenProps } from '../types';
+import { DateInput } from '../../components/DateInput';
 
 const errorText = (E: unknown, AFallback: string) => (E instanceof ApiError ? E.message : AFallback);
 
@@ -35,11 +38,13 @@ interface ShownReport {
 }
 
 /**
- * Kontrat Raporları (masaüstü TfrmContractReportCenter): solda gruplu rapor listesi, sağda seçili raporun süzgeçleri ve
- * satırları. Raporları, süzgeçlerini ve kolonlarını sunucu tanımlar.
+ * Kontrat Raporları, Turlar'ın ve transfer operasyonunun kontrol ekranlarıyla raporları (masaüstü TfrmContractReportCenter): solda gruplu rapor
+ * listesi, sağda seçili raporun süzgeçleri ve satırları. Raporları, süzgeçlerini ve kolonlarını sunucu tanımlar. Formun
+ * tek raporu varsa liste gösterilmez ve rapor kendiliğinden çalışır.
  */
-export function ContractReportCenterScreen({ listLanguage }: CustomScreenProps) {
-  const { authorizedRequest } = useAuth();
+export function ContractReportCenterScreen({ page, listLanguage }: CustomScreenProps) {
+  const { entity, recordType } = page;
+  const { authorizedRequest, user } = useAuth();
   const api = useMemo(() => entitiesApi(authorizedRequest), [authorizedRequest]);
   const [defs, setDefs] = useState<ReportDefinitions | null>(null);
   const [reportId, setReportId] = useState(0);
@@ -54,18 +59,27 @@ export function ContractReportCenterScreen({ listLanguage }: CustomScreenProps) 
   useEffect(() => {
     const LAbort = new AbortController();
     api
-      .list(C_ENTITY_REPORT_CENTER, { Language: listLanguage, ReportID: 0 }, LAbort.signal)
+      .list(entity, definitionsRequest(entity, recordType, listLanguage), LAbort.signal)
       .then((R) => {
         if (LAbort.signal.aborted) return;
         const LDefs = parseDefinitions(R.items);
         setDefs(LDefs);
-        setReportId((I) => I || (LDefs.reports[0]?.id ?? 0));
+        const LFirst = LDefs.reports[0]?.id ?? 0;
+        setReportId((I) => I || LFirst);
+        const LFilters = LDefs.filters.filter((F) => F.reportId === LFirst);
+        if (LDefs.reports.length === 1 && hasRequired(LFilters, {})) {
+          setShown({
+            reportId: LFirst,
+            request: (APage, APageSize) => reportRequest(listLanguage, LFirst, LFilters, {}, APage, APageSize),
+            page: 1,
+          });
+        }
       })
       .catch((E) => {
         if (!LAbort.signal.aborted) setError(errorText(E, 'The reports could not be loaded.'));
       });
     return () => LAbort.abort();
-  }, [api, listLanguage]);
+  }, [api, entity, recordType, listLanguage]);
 
   useEffect(() => {
     if (!shown) return;
@@ -73,7 +87,7 @@ export function ContractReportCenterScreen({ listLanguage }: CustomScreenProps) 
     setLoading(true);
     setError('');
     api
-      .list(C_ENTITY_REPORT_CENTER, shown.request(shown.page, C_REPORT_VIEW_SIZE), LAbort.signal)
+      .list(entity, shown.request(shown.page, C_REPORT_VIEW_SIZE), LAbort.signal)
       .then((R) => {
         if (LAbort.signal.aborted) return;
         setRows(R.items);
@@ -89,11 +103,12 @@ export function ContractReportCenterScreen({ listLanguage }: CustomScreenProps) 
         if (!LAbort.signal.aborted) setLoading(false);
       });
     return () => LAbort.abort();
-  }, [api, shown]);
+  }, [api, entity, shown]);
 
   const report = defs?.reports.find((R) => R.id === reportId);
   const filters = useMemo(() => (defs?.filters ?? []).filter((F) => F.reportId === reportId), [defs, reportId]);
   const columns = useMemo(() => (defs?.columns ?? []).filter((C) => C.reportId === reportId), [defs, reportId]);
+  const single = defs?.reports.length === 1;
   const pages = Math.max(1, Math.ceil(total / C_REPORT_VIEW_SIZE));
 
   function select(AId: number) {
@@ -113,20 +128,26 @@ export function ContractReportCenterScreen({ listLanguage }: CustomScreenProps) 
     });
   }
 
+  /** Satırlar sayfa sayfa okunur; her sayfa raporu baştan çalıştırır. */
+  async function readRows(ARequest: ShownReport['request'], AMaxRows: number) {
+    const LRows: EntityRow[] = [];
+    let LTotal = 0;
+    let LPage = 1;
+    do {
+      const LResult = await api.list(entity, ARequest(LPage, C_REPORT_EXPORT_SIZE));
+      LRows.push(...LResult.items);
+      LTotal = LResult.total;
+      LPage += 1;
+    } while (LRows.length < Math.min(LTotal, AMaxRows) && LPage <= C_REPORT_EXPORT_PAGES);
+    return { rows: LRows, total: LTotal };
+  }
+
   async function exportCsv() {
     if (!shown || !report) return;
     setExporting(true);
     setError('');
     try {
-      const LRows: EntityRow[] = [];
-      let LTotal = 0;
-      let LPage = 1;
-      do {
-        const LResult = await api.list(C_ENTITY_REPORT_CENTER, shown.request(LPage, C_REPORT_EXPORT_SIZE));
-        LRows.push(...LResult.items);
-        LTotal = LResult.total;
-        LPage += 1;
-      } while (LRows.length < LTotal && LPage <= C_REPORT_EXPORT_PAGES);
+      const { rows: LRows, total: LTotal } = await readRows(shown.request, C_REPORT_EXPORT_SIZE);
       const LUrl = URL.createObjectURL(new Blob([reportCsv(columns, LRows, listLanguage)], { type: 'text/csv' }));
       const LLink = document.createElement('a');
       LLink.href = LUrl;
@@ -141,9 +162,28 @@ export function ContractReportCenterScreen({ listLanguage }: CustomScreenProps) 
     }
   }
 
+  /** Çıktı ekrandaki satırlardan değil, süzgeçlerin şimdiki değerleriyle sunucudan gelir. Yarım liste basılmaz. */
+  async function print() {
+    setExporting(true);
+    setError('');
+    try {
+      const LResult = await readRows(
+        (APage, APageSize) => reportRequest(listLanguage, reportId, filters, values, APage, APageSize, true),
+        Number.MAX_SAFE_INTEGER,
+      );
+      if (LResult.rows.length < LResult.total) setError('The printout is too long. Narrow the filters.');
+      else if (LResult.rows.length === 0) setError('No records.');
+      else await printReport(LResult.rows, user?.fullName ?? '');
+    } catch (E) {
+      setError(errorText(E, 'The report could not be printed.'));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
-    <div className="reports">
-      <nav className="card cascade-pane reports-list" aria-label="Reports">
+    <div className={single ? 'reports single' : 'reports'}>
+      {!single && <nav className="card cascade-pane reports-list" aria-label="Reports">
         {!defs && !error && <div className="empty-state muted">Loading…</div>}
         {defs?.reports.map((R, I) => (
           <div key={R.id} translate="no">
@@ -151,7 +191,7 @@ export function ContractReportCenterScreen({ listLanguage }: CustomScreenProps) 
             <button type="button" className={`reports-item${R.id === reportId ? ' selected' : ''}`} aria-current={R.id === reportId || undefined} onClick={() => select(R.id)}>{R.name}</button>
           </div>
         ))}
-      </nav>
+      </nav>}
       <div className="reports-main">
         {error && <div className="alert alert-critical" role="alert">{error}</div>}
         {report && defs && (
@@ -160,10 +200,18 @@ export function ContractReportCenterScreen({ listLanguage }: CustomScreenProps) 
               {filters.map((F) => {
                 const LKey = filterKey(F);
                 const LValue = filterValue(F, values);
+                if (F.format === C_FORMAT_TEXT) {
+                  return (
+                    <label key={LKey} className="reports-field">
+                      <span translate="no">{F.isRequired ? `${F.name} *` : F.name}</span>
+                      <input type="text" maxLength={50} value={LValue as string} onChange={(E) => setValues((V) => ({ ...V, [LKey]: E.target.value }))} />
+                    </label>
+                  );
+                }
                 return F.format === C_FORMAT_DATE ? (
                   <label key={LKey} className="reports-field">
-                    <span translate="no">{F.name}</span>
-                    <input type="date" value={LValue as string} onChange={(E) => setValues((V) => ({ ...V, [LKey]: E.target.value }))} />
+                    <span translate="no">{F.isRequired ? `${F.name} *` : F.name}</span>
+                    <DateInput value={LValue as string} onChange={(A) => setValues((V) => ({ ...V, [LKey]: A }))} />
                   </label>
                 ) : (
                   <ChoiceFilter key={LKey} filter={F} choices={defs.choices.get(F.format) ?? []} selected={LValue as number[]} onChange={(A) => setValues((V) => ({ ...V, [LKey]: A }))} />
@@ -173,6 +221,7 @@ export function ContractReportCenterScreen({ listLanguage }: CustomScreenProps) 
             <div className="reports-buttons">
               <span className="muted small" role="status">{loading ? 'Loading…' : shown && !error ? total : ''}</span>
               <span className="spacer" />
+              {report.hasPrint && <button type="button" className="btn" disabled={loading || exporting || !hasRequired(filters, values)} onClick={() => void print()}>Print</button>}
               <button type="button" className="btn btn-accent" disabled={loading || !hasRequired(filters, values)} onClick={show}>Show</button>
               <button type="button" className="btn" disabled={loading || exporting || rows.length === 0} onClick={() => void exportCsv()}>Excel</button>
             </div>

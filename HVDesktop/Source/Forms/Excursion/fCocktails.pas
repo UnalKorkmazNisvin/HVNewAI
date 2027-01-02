@@ -14,6 +14,7 @@ uses
   Vcl.ExtCtrls,
   Vcl.ComCtrls,
   Vcl.Grids,
+  uDateField,
   uUserGrants;
 
 type
@@ -86,9 +87,17 @@ type
     /// Dil tablosunun okunduğu otel ve kaydı (yoksa 0).
     FLangHotelID: Integer;
     FCocktailsID: Integer;
+    /// Info tarihi hücresinin üstündeki takvimli kutu ve üstünde durduğu satır.
+    FInfoDate: TDateField;
+    FInfoRow: Integer;
     /// Listeler okunurken seçim olayları yeni istek başlatmasın.
     FSelecting: Boolean;
-    procedure ApplyLangEditing(ACol: Integer);
+    procedure ApplyLangEditing(ACol: Integer; ARow: Integer);
+    procedure InfoDateChanged(Sender: TObject);
+    procedure LangsKeyDown(Sender: TObject; var AKey: Word; AShift: TShiftState);
+    procedure LangsMouseUp(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; AX, AY: Integer);
+    procedure LangsScrolled(Sender: TObject);
+    procedure PlaceInfoDate;
     function CanChange(AAction: TGrantAction): Boolean;
     function DateText: string;
     function DetailsJson: string;
@@ -140,6 +149,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDateText,
   uJsonHelper,
   uLocalizer,
   uNavPane,
@@ -179,6 +189,7 @@ const
   C_VIEW_LANGS         = 2;
   C_NO_ID              = 0;
   C_NO_ENTRY           = -1;
+  C_NO_ROW             = -1;
   C_ISO_DATE           = 'yyyy-mm-dd';
   // Dil tablosu: dil (salt okunur), buluşma yeri, info tarihi, zaman (dil kodu FLangCodes'ta).
   C_LANG_COL_NAME      = 0;
@@ -215,7 +226,7 @@ const
   C_TEXT_MARGIN        = 6;
   C_WIDTH_LANG         = 110;
   C_WIDTH_POINT        = 250;
-  C_WIDTH_DATE         = 96;
+  C_WIDTH_DATE         = C_DATE_FIELD_WIDTH;
   C_WIDTH_TIME         = 64;
   C_WIDTH_HOTEL        = 280;
   C_WIDTH_REGION       = 130;
@@ -263,6 +274,9 @@ begin
   begin
     grdLangs.OnSelectCell := nil;
     grdLangs.OnDrawCell   := nil;
+    grdLangs.OnKeyDown    := nil;
+    grdLangs.OnMouseUp    := nil;
+    grdLangs.OnTopLeftChanged := nil;
   end;
   if cmbGuide <> nil then
     cmbGuide.OnChange := nil;
@@ -322,6 +336,14 @@ begin
   lblDays.Caption      := TLocalizer.Caption(C_CAP_DAY, 'Day');
   lblHotels.Caption    := TLocalizer.Caption(C_CAP_GUIDE_HOTELS, 'Guide Hotels');
   udDays.Position      := C_DEFAULT_DAYS;
+  FInfoRow := C_NO_ROW;
+  FInfoDate := TDateField.Create(Self);
+  FInfoDate.Visible      := False;
+  FInfoDate.Parent       := grdLangs;
+  FInfoDate.OnDateChange := InfoDateChanged;
+  grdLangs.OnKeyDown        := LangsKeyDown;
+  grdLangs.OnMouseUp        := LangsMouseUp;
+  grdLangs.OnTopLeftChanged := LangsScrolled;
   grdLangs.ColCount := C_LANG_COLUMNS;
   grdLangs.ColWidths[C_LANG_COL_NAME]  := MulDiv(C_WIDTH_LANG, CurrentPPI, C_BASE_PPI);
   grdLangs.ColWidths[C_LANG_COL_POINT] := MulDiv(C_WIDTH_POINT, CurrentPPI, C_BASE_PPI);
@@ -364,17 +386,64 @@ begin
 end;
 
 // Dil tablosunda yalnızca buluşma yeri, info tarihi ve zaman; otel seçiliyken, yetki varsa ve sunucu beklenmiyorsa.
-procedure TfrmCocktails.ApplyLangEditing(ACol: Integer);
+// Metinler hücreye yazılır, tarih hücrenin üstündeki takvimli kutudan girilir.
+procedure TfrmCocktails.ApplyLangEditing(ACol: Integer; ARow: Integer);
 var
   LEditable: Boolean;
 begin
   LEditable := not Busy and (FLangHotelID <> C_NO_ID) and (Length(FLangCodes) > 0) and
-    ((ACol = C_LANG_COL_POINT) or (ACol = C_LANG_COL_DATE) or (ACol = C_LANG_COL_TIME)) and
     (CanChange(gaCreate) or CanChange(gaUpdate));
-  if LEditable then
+  if LEditable and ((ACol = C_LANG_COL_POINT) or (ACol = C_LANG_COL_TIME)) then
     grdLangs.Options := grdLangs.Options + [goEditing]
   else
     grdLangs.Options := grdLangs.Options - [goEditing];
+  FInfoRow := C_NO_ROW;
+  if LEditable and (ACol = C_LANG_COL_DATE) and (ARow - grdLangs.FixedRows <= High(FLangCodes)) then
+    FInfoRow := ARow;
+  if FInfoRow <> C_NO_ROW then
+    FInfoDate.IsoDate := grdLangs.Cells[C_LANG_COL_DATE, FInfoRow];
+  PlaceInfoDate;
+end;
+
+// Kutu, tarih hücresinin üstünde durur; hücre kaydırılıp görünmez olunca gizlenir.
+procedure TfrmCocktails.PlaceInfoDate;
+var
+  LRect: TRect;
+begin
+  LRect := TRect.Empty;
+  if FInfoRow <> C_NO_ROW then
+    LRect := grdLangs.CellRect(C_LANG_COL_DATE, FInfoRow);
+  if not LRect.IsEmpty then
+    FInfoDate.BoundsRect := LRect;
+  FInfoDate.Visible := not LRect.IsEmpty;
+end;
+
+procedure TfrmCocktails.InfoDateChanged(Sender: TObject);
+begin
+  if FInfoRow <> C_NO_ROW then
+    grdLangs.Cells[C_LANG_COL_DATE, FInfoRow] := FInfoDate.IsoDate;
+end;
+
+// Tarih hücresinde F2, Enter ya da rakam takvimli kutuya geçirir.
+procedure TfrmCocktails.LangsKeyDown(Sender: TObject; var AKey: Word; AShift: TShiftState);
+begin
+  if FInfoDate.Visible and FInfoDate.CanFocus and
+    ((AKey = VK_F2) or (AKey = VK_RETURN) or (AKey in [Ord('0')..Ord('9'), VK_NUMPAD0..VK_NUMPAD9])) then
+  begin
+    AKey := 0;
+    FInfoDate.SetFocus;
+  end;
+end;
+
+// Kolon genişliği fareyle değişmiş olabilir.
+procedure TfrmCocktails.LangsMouseUp(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; AX, AY: Integer);
+begin
+  PlaceInfoDate;
+end;
+
+procedure TfrmCocktails.LangsScrolled(Sender: TObject);
+begin
+  PlaceInfoDate;
 end;
 
 procedure TfrmCocktails.UpdateButtons;
@@ -390,7 +459,7 @@ begin
   btnAdd.Enabled       := LIdle and LHotel and (GuideID <> C_NO_ID) and CanChange(gaCreate);
   btnUpdate.Enabled    := LIdle and LHotel and (FCocktailsID <> C_NO_ID) and CanChange(gaUpdate);
   btnDelete.Enabled    := LIdle and LHotel and (FCocktailsID <> C_NO_ID) and CanChange(gaDelete);
-  ApplyLangEditing(grdLangs.Col);
+  ApplyLangEditing(grdLangs.Col, grdLangs.Row);
 end;
 
 procedure TfrmCocktails.SetPending(ADelta: Integer);
@@ -907,7 +976,7 @@ end;
 // Yalnızca buluşma yeri, info tarihi ve zaman sütunları düzenlenir.
 procedure TfrmCocktails.grdLangsSelectCell(Sender: TObject; ACol, ARow: LongInt; var CanSelect: Boolean);
 begin
-  ApplyLangEditing(ACol);
+  ApplyLangEditing(ACol, ARow);
   grdLangs.Invalidate;
 end;
 
@@ -940,7 +1009,7 @@ begin
     end;
   end
   else
-    LText := grdLangs.Cells[ACol, ARow];
+    LText := TDateText.Show(grdLangs.Cells[ACol, ARow]);
   if LText = '' then
     Exit;
   grdLangs.Canvas.Brush.Style := bsClear;

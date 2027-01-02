@@ -157,6 +157,15 @@ BEGIN
                      ('Notes', 3, 10456),
                      ('NotificationSettings', 0, 10170),
                      ('Notifications', 0, 10211),
+                     ('OperationTasks', 1, 10327),          -- Transfer operasyonu: Operasyon Monitör (Sql\157)
+                     ('OperationTasks', 2, 10328),          -- Transfer operasyonu: Transfer Monitor (Sql\157)
+                     ('OperationTasks', 3, 10329),          -- Transfer operasyonu: Uçak İşlemleri (Sql\157)
+                     ('OperationTasks', 4, 12250),          -- Transfer operasyonu: Uçuşlar (Sql\157)
+                     ('OperationTasks', 5, 12251),          -- Transfer operasyonu: Transfer Detayı (Sql\157)
+                     ('OperationTasks', 6, 10331),          -- Transfer operasyonu: Diğer Transferler (Sql\157)
+                     ('OperationPlans', 1, 12247),          -- Transfer operasyonu: Transfer Planlama (Sql\159)
+                     ('OperationPlans', 2, 12249),          -- Transfer operasyonu: İkili Planlama (Sql\159)
+                     ('OperationPlans', 3, 12252),          -- Transfer operasyonu: Ara Transferler (Sql\159)
                      ('Operations', 1611, 11251),           -- Aircraft Brands (Sql\051; operasyon sözlüğü)
                      ('Operations', 1612, 11252),           -- Aircraft Models
                      ('Operations', 1631, 11244),           -- Vehicle Brands
@@ -199,6 +208,28 @@ BEGIN
                      ('Tasks', 2, 10488),
                      ('Tasks', 3, 10485),
                      ('Tasks', 4, 10486),
+                     ('TicketBooklets', 0, 10320),          -- Bilet koçanları (Sql\152)
+                     ('TicketPlans', 0, 10319),             -- Biletlerin transfer planı (Sql\154)
+                     ('TicketSales', 0, 10318),             -- Tur satışları: Satış (Sql\152)
+                     ('TicketSales', 1, 10317),             -- Tur satışları: Turlar Gezgini (Sql\152)
+                     ('TourContracts', 1, 10254),           -- Tur alış kontratları ve fiyatları (Sql\150)
+                     ('TourContracts', 2, 10257),           -- Tur satış kontratları ve fiyatları (Sql\150)
+                     ('TourDayLocks', 0, 10319),            -- Tur günü kilitleri (Sql\154)
+                     ('TourReportCenter', 0, 10324),        -- Turlar: Raporlar (Sql\156)
+                     ('TourReportCenter', 1, 10321),        -- Turlar: İstatistikler (Sql\156)
+                     ('TourReportCenter', 2, 10322),        -- Turlar: Fiyat Kontrol (Sql\156)
+                     ('TourReportCenter', 3, 12270),        -- Turlar: Maliyet Fiyatları (Sql\156)
+                     ('TourReportCenter', 4, 12271),        -- Turlar: Transfer Fiyatları (Sql\156)
+                     ('TourReportCenter', 5, 12272),        -- Turlar: Maliyet Kontrol (Sql\156)
+                     ('TourReportCenter', 6, 12273),        -- Turlar: Satış Performansları (Sql\156)
+                     ('TourReportCenter', 7, 12275),        -- Turlar: Satış Fiyatları (Sql\156)
+                     ('TransferReportCenter', 0, 10334),    -- Transfer operasyonu: Raporlar (Sql\161)
+                     ('TransferReportCenter', 1, 12265),    -- Transfer operasyonu: Çakışan Uçaklar (Sql\161)
+                     ('TransferReportCenter', 2, 12266),    -- Transfer operasyonu: Çakışan Oteller (Sql\161)
+                     ('TransferReportCenter', 3, 12267),    -- Transfer operasyonu: Görevsizler (Sql\161)
+                     ('TransferReportCenter', 4, 12268),    -- Transfer operasyonu: Özel Misafirler (Sql\161)
+                     ('TransferReportCenter', 5, 10330),    -- Transfer operasyonu: İstatistikler (Sql\161)
+                     ('TransferTasks', 0, 10319),           -- Tur transferlerinin araç görevleri (Sql\154)
                      ('Users', 0, 10475),
                      ('Users', 1031, 10475),
                      ('Users', 1032, 10477),

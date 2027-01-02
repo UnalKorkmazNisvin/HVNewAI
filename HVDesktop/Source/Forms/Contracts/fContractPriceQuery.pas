@@ -122,6 +122,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDateText,
   uJsonHelper,
   uLocalizer,
   uNavPane;
@@ -610,7 +611,7 @@ begin
             Inc(LSellable);
           LNext := '';
           if LOffer.NextContractID <> C_NO_ID then
-            LNext := Format('%d (%s)', [LOffer.NextContractID, TJsonHelper.Str(LRow, 'NextDate')]);
+            LNext := Format('%d (%s)', [LOffer.NextContractID, TDateText.Show(TJsonHelper.Str(LRow, 'NextDate'))]);
           LCells := [StateText(FStates[High(FStates)]), IntToStr(LOffer.ContractID), LNext,
             TJsonHelper.Str(LRow, 'RevisionNo'), TJsonHelper.Str(LRow, 'RoomCode'),
             TJsonHelper.Str(LRow, 'RoomName'), TJsonHelper.Str(LRow, 'BoardCode'),

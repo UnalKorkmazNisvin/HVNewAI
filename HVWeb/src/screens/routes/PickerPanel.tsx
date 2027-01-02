@@ -29,7 +29,7 @@ export function PickerPanel({ spec, listLanguage, existing, onPick, onClose }: P
   const catalog = useCatalog();
   const api = useMemo(() => entitiesApi(authorizedRequest), [authorizedRequest]);
   const def = baseDef(catalog.screens, spec.targetEntity, spec.targetType);
-  const keyField = def?.keyField || C_FALLBACK[spec.targetEntity]?.keyField || 'ID';
+  const keyField = (spec.listBody ? 'ID' : def?.keyField) || C_FALLBACK[spec.targetEntity]?.keyField || 'ID';
   const typeFilter = def?.typeFilter ?? C_FALLBACK[spec.targetEntity]?.typeFilter ?? '';
   const [rows, setRows] = useState<EntityRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,8 +40,8 @@ export function PickerPanel({ spec, listLanguage, existing, onPick, onClose }: P
 
   useEffect(() => {
     const LAbort = new AbortController();
-    const LBody: ListRequest = { Language: listLanguage };
-    if (typeFilter && spec.targetType > 0) LBody[typeFilter] = spec.targetType;
+    const LBody: ListRequest = { Language: listLanguage, ...spec.listBody };
+    if (!spec.listBody && typeFilter && spec.targetType > 0) LBody[typeFilter] = spec.targetType;
     api
       .list(spec.targetEntity, LBody, LAbort.signal)
       .then((R) => setRows(pickerRows(R.items, spec).filter((I) => I.Status === undefined || Number(I.Status) === 1)))

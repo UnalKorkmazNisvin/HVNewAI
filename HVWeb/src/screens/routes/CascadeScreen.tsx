@@ -18,6 +18,8 @@ export interface PaneExtraContext {
   canDelete: boolean;
   /** Tabloyu yeniden okur ve ASelectId kaydını seçer. */
   reload(ASelectId: number): Promise<void>;
+  /** Bütün tabloları yeniden okur; kök tablonun seçimi korunur. */
+  refresh(): void;
   setError(AMessage: string): void;
   setStatus(AMessage: string): void;
 }
@@ -27,6 +29,8 @@ interface CascadeScreenProps {
   formId: number;
   listLanguage: string;
   extras?: Record<number, (AContext: PaneExtraContext) => ReactNode>;
+  /** Kayıtlar bu sistemde girilmiyor: ekleme, değiştirme ve silme kapalıdır. */
+  readOnly?: boolean;
 }
 
 interface EditCell {
@@ -42,7 +46,7 @@ interface EditCell {
  * (PUT), Esc vazgeçer. Ekleme seçim listesinden (POST), silme iki adımlı onayla (DELETE; sunucu bağlı kayıtları da
  * siler). Düğmeler Create / Update / Delete yetkisine bağlıdır; son denetim sunucudadır.
  */
-export function CascadeScreen({ config, formId, listLanguage, extras }: CascadeScreenProps) {
+export function CascadeScreen({ config, formId, listLanguage, extras, readOnly = false }: CascadeScreenProps) {
   const { authorizedRequest } = useAuth();
   const catalog = useCatalog();
   const api = useMemo(() => entitiesApi(authorizedRequest), [authorizedRequest]);
@@ -62,10 +66,13 @@ export function CascadeScreen({ config, formId, listLanguage, extras }: CascadeS
   const gens = useRef<number[]>(config.panes.map(() => 0));
   const editRef = useRef<EditCell | null>(null);
   editRef.current = edit;
+  // reloadAfterSave tablolarında hücreler yazıldıkları sırayla gönderilir; tablo başına bekleyen kayıt sayısı.
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
+  const queued = useRef<Record<number, number>>({});
   const loadPaneRef = useRef<(APane: number, ASelectId: number) => Promise<void>>(async () => {});
-  const canCreate = can(catalog.grants, formId, 'create');
-  const canUpdate = can(catalog.grants, formId, 'update');
-  const canDelete = can(catalog.grants, formId, 'delete');
+  const canCreate = !readOnly && can(catalog.grants, formId, 'create');
+  const canUpdate = !readOnly && can(catalog.grants, formId, 'update');
+  const canDelete = !readOnly && can(catalog.grants, formId, 'delete');
 
   const descendants = useMemo(() => config.panes.map((_, I) => descendantsOf(config, I)), [config]);
 
@@ -135,7 +142,37 @@ export function CascadeScreen({ config, formId, listLanguage, extras }: CascadeS
     for (const R of roots) void loadPane(R, num(selRef.current[R], config.panes[R].idField));
   }
 
-  async function commit(ACell: EditCell) {
+  // Satırlar seçim ve alt tablolar korunarak yenilenir.
+  async function refreshRows(APane: number) {
+    const LBody = config.listBody(APane, selRef.current, listLanguage);
+    if (!LBody) return;
+    const LGen = gens.current[APane];
+    const LResult = await api.list(config.panes[APane].entity, LBody);
+    // Bu arada başka kontrat seçildiyse ya da yeni bir hücre kaydedildiyse yanıt atılır.
+    if (LGen !== gens.current[APane] || (queued.current[APane] ?? 0) > 0) return;
+    const LSelected = num(selRef.current[APane], config.panes[APane].idField);
+    rowsRef.current = rowsRef.current.map((P, I) => (I === APane ? LResult.items : P));
+    setRows(rowsRef.current);
+    const LIndex = pickRow(LResult.items, config.panes[APane].idField, LSelected);
+    selRef.current = config.panes.map((_, I) => (I === APane ? LResult.items[LIndex] : selRef.current[I]));
+    setSelected((S) => S.map((V, I) => (I === APane ? LIndex : V)));
+  }
+
+  function commit(ACell: EditCell): Promise<void> {
+    if (!config.panes[ACell.pane].reloadAfterSave) return saveCell(ACell);
+    queued.current[ACell.pane] = (queued.current[ACell.pane] ?? 0) + 1;
+    const LRun = saveChain.current
+      .then(() => saveCell(ACell))
+      .then(() => {
+        queued.current[ACell.pane]--;
+        return queued.current[ACell.pane] === 0 ? refreshRows(ACell.pane) : undefined;
+      })
+      .catch((E) => setError(E instanceof ApiError ? E.message : 'The list could not be loaded.'));
+    saveChain.current = LRun;
+    return LRun;
+  }
+
+  async function saveCell(ACell: EditCell) {
     const LPane = config.panes[ACell.pane];
     const LColumn = LPane.columns[ACell.col];
     const LRow = rowsRef.current[ACell.pane].find((R) => num(R, LPane.idField) === ACell.id);
@@ -247,8 +284,9 @@ export function CascadeScreen({ config, formId, listLanguage, extras }: CascadeS
     setError('');
     try {
       await api.remove(config.panes[APane].entity, num(LRow, config.panes[APane].idField));
+      if (config.panes[APane].refreshAfterDelete) refresh();
+      else await loadPane(APane, 0);
       setStatus('Removed.');
-      await loadPane(APane, 0);
     } catch (E) {
       setError(E instanceof ApiError ? E.message : 'The record could not be removed.');
     } finally {
@@ -308,6 +346,7 @@ export function CascadeScreen({ config, formId, listLanguage, extras }: CascadeS
           canUpdate,
           canDelete,
           reload: (ASelectId) => loadPane(APane, ASelectId),
+          refresh,
           setError,
           setStatus,
         })}
@@ -374,7 +413,7 @@ export function CascadeScreen({ config, formId, listLanguage, extras }: CascadeS
   return (
     <div className="cascade">
       <div className="cascade-toolbar">
-        {canUpdate && <span className="muted small">Click a number or duration to change it. Enter saves, Esc cancels.</span>}
+        {canUpdate && config.panes.some((P) => P.columns.some((C) => isEditableKind(C.kind))) && <span className="muted small">Click a number or duration to change it. Enter saves, Esc cancels.</span>}
         <span className="spacer" />
         {status && <span className="muted nowrap" role="status">{status}</span>}
         <button type="button" className="btn" onClick={refresh} disabled={busy}>

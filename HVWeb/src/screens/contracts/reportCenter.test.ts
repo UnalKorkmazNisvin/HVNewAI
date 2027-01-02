@@ -17,7 +17,7 @@ const [C_OPERATORS] = C_DEFS.filters;
 
 describe('report center', () => {
   it('splits the definitions of the server', () => {
-    expect(C_DEFS.reports).toEqual([{ id: 10004, name: 'Actions', groupName: 'Actions' }]);
+    expect(C_DEFS.reports).toEqual([{ id: 10004, name: 'Actions', groupName: 'Actions', hasPrint: false }]);
     expect(C_DEFS.filters).toHaveLength(3);
     expect(C_DEFS.columns.map((C) => C.code)).toEqual(['HotelName', 'Amount']);
     expect(C_DEFS.choices.get('Operator')).toEqual([{ id: 1127, code: 'OPB', name: 'Operator B' }]);
@@ -33,6 +33,12 @@ describe('report center', () => {
     expect(reportRequest('TR', 10004, C_DEFS.filters, { [filterKey(C_OPERATORS)]: [1127] }, 2, 500)).toEqual({
       Language: 'TR', ReportID: 10004, Filters: '{"Operators":[1127],"Statuses":[1]}', Page: 2, PageSize: 500,
     });
+  });
+
+  it('knows the reports with a printout and asks for its rows', () => {
+    const LDefs = parseDefinitions([{ Kind: 'Report', ReportID: 30001, Name: 'Tasks', GroupName: '', Value: 'Print' }]);
+    expect(LDefs.reports[0].hasPrint).toBe(true);
+    expect(reportRequest('TR', 30001, [], {}, 1, 500, true).Filters).toBe('{"Print":"1"}');
   });
 
   it('lets a default be cleared', () => {

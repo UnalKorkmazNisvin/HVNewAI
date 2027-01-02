@@ -286,14 +286,14 @@ procedure TContractFileTests.PeriodGap_IsReported;
 begin
   // B dönemi 5 Haziran'da başlarsa 1-4 Haziran dönemsiz kalır.
   Assert.IsTrue(HasIssue(ReadSample(0, C_ROW_DATES, C_COL_PERIOD + 2, EncodeDate(2022, 6, 5)), ikPeriodGap,
-    '2022-06-01 - 2022-06-04'));
+    DateToStr(EncodeDate(2022, 6, 1)) + ' - ' + DateToStr(EncodeDate(2022, 6, 4))));
 end;
 
 procedure TContractFileTests.PeriodOverlap_IsReported;
 begin
   // B dönemi 30 Mayıs'ta başlarsa iki gece A ile çakışır.
   Assert.IsTrue(HasIssue(ReadSample(0, C_ROW_DATES, C_COL_PERIOD + 2, EncodeDate(2022, 5, 30)), ikPeriodOverlap,
-    'A, B: 2022-05-30 - 2022-05-31'));
+    'A, B: ' + DateToStr(EncodeDate(2022, 5, 30)) + ' - ' + DateToStr(EncodeDate(2022, 5, 31))));
 end;
 
 procedure TContractFileTests.BaseRate_OutOfLine_IsReported;

@@ -41,6 +41,7 @@ import { ContractPeriods, ContractRooms } from './ContractRooms';
 import { ContractYield } from './ContractYield';
 import { todayIso } from '../excursion/stops';
 import type { CustomScreenProps } from '../types';
+import { showDate } from '../../lib/dateText';
 
 const C_SEARCH_DELAY_MS = 400;
 const C_STATUS_PUBLISHED = 1;
@@ -221,7 +222,7 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
         <span>Revision</span>
         <select className="factsheets-select" value={revisionId} onChange={(E) => setRevisionId(Number(E.target.value))}>
           {detail.revisions.map((R) => (
-            <option key={Number(R.RevisionID)} value={Number(R.RevisionID)} translate="no">{`${revisionText(R)} | ${text(R.DateFrom)} - ${text(R.DateTo)}`}</option>
+            <option key={Number(R.RevisionID)} value={Number(R.RevisionID)} translate="no">{`${revisionText(R)} | ${showDate(R.DateFrom)} - ${showDate(R.DateTo)}`}</option>
           ))}
         </select>
       </label>
@@ -289,10 +290,10 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
                     <td>{text(R.BoardCode)}</td>
                     <td>{text(R.CurrencyCode)}</td>
                     <td>{choiceName(choices, 'Usage', R.UsageID)}</td>
-                    <td>{text(R.DateFrom)}</td>
-                    <td>{text(R.DateTo)}</td>
-                    <td>{text(R.SalesFrom)}</td>
-                    <td>{text(R.SalesTo)}</td>
+                    <td>{showDate(R.DateFrom)}</td>
+                    <td>{showDate(R.DateTo)}</td>
+                    <td>{showDate(R.SalesFrom)}</td>
+                    <td>{showDate(R.SalesTo)}</td>
                     <td className="num">{numberText(R.RevisionCount)}</td>
                     <td><span className={statusClass(R.Status)}>{choiceName(choices, 'Status', R.Status)}</span></td>
                   </tr>
@@ -351,11 +352,11 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
                         <tr key={LId} className={`row-link${LId === revisionId ? ' selected' : ''}`} tabIndex={0} aria-selected={LId === revisionId} translate="no"
                           onClick={() => setRevisionId(LId)} onKeyDown={(E) => E.key === 'Enter' && setRevisionId(LId)}>
                           <td>{revisionText(R)}</td>
-                          <td>{text(R.DateFrom)}</td>
-                          <td>{text(R.DateTo)}</td>
-                          <td>{text(R.SalesFrom)}</td>
-                          <td>{text(R.SalesTo)}</td>
-                          <td>{text(R.Signed)}</td>
+                          <td>{showDate(R.DateFrom)}</td>
+                          <td>{showDate(R.DateTo)}</td>
+                          <td>{showDate(R.SalesFrom)}</td>
+                          <td>{showDate(R.SalesTo)}</td>
+                          <td>{showDate(R.Signed)}</td>
                           <td><span className={statusClass(R.Status)}>{choiceName(choices, 'Status', R.Status)}</span></td>
                           <td>{choiceName(choices, 'HotelStatus', R.HotelStatus)}</td>
                           <td>{text(R.Notes)}</td>
@@ -420,10 +421,10 @@ export function ContractsScreen({ page: formPage, listLanguage }: CustomScreenPr
                       <td>{text(R.OperatorName)}</td>
                       <td>{choiceName(choices, 'Sharing', R.SharingID)}</td>
                       <td>{uiText(catalog.uiTexts, flagText(R.IsExporting))}</td>
-                      <td>{text(R.DateFrom)}</td>
-                      <td>{text(R.DateTo)}</td>
-                      <td>{text(R.SalesFrom)}</td>
-                      <td>{text(R.SalesTo)}</td>
+                      <td>{showDate(R.DateFrom)}</td>
+                      <td>{showDate(R.DateTo)}</td>
+                      <td>{showDate(R.SalesFrom)}</td>
+                      <td>{showDate(R.SalesTo)}</td>
                       <td>{text(R.Remarks)}</td>
                     </tr>
                   ))}

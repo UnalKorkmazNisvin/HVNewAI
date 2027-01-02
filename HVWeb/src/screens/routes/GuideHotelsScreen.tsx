@@ -16,6 +16,7 @@ import {
   periodError,
   type PeriodInput,
 } from './guideHotels';
+import { DateInput } from '../../components/DateInput';
 
 const C_EMPTY: PeriodInput = { dateFrom: '', dateTo: '', notes: '' };
 
@@ -67,11 +68,11 @@ function PeriodEditor({ ctx }: { ctx: PaneExtraContext }) {
     <div className="period-editor">
       <label className="inline-field">
         <span>Begin</span>
-        <input type="date" value={input.dateFrom} onChange={(E) => setInput({ ...input, dateFrom: E.target.value })} disabled={LGuide === 0} />
+        <DateInput value={input.dateFrom} onChange={(V) => setInput({ ...input, dateFrom: V })} disabled={LGuide === 0} />
       </label>
       <label className="inline-field">
         <span>End</span>
-        <input type="date" value={input.dateTo} onChange={(E) => setInput({ ...input, dateTo: E.target.value })} disabled={LGuide === 0} />
+        <DateInput value={input.dateTo} onChange={(V) => setInput({ ...input, dateTo: V })} disabled={LGuide === 0} />
       </label>
       <label className="inline-field period-notes">
         <span>Notes</span>

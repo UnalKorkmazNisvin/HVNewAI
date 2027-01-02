@@ -39,6 +39,8 @@ import {
   type FormValues,
 } from './factsheets';
 import type { CustomScreenProps } from '../types';
+import { DateInput } from '../../components/DateInput';
+import { showDate } from '../../lib/dateText';
 
 const C_SEARCH_DELAY_MS = 400;
 const C_HOTEL_LOOKUP: ScreenLookup = { entity: C_ENTITY_FACTSHEETS, field: 'HotelID', recordType: 0, targetEntity: 'hotels', targetType: 0, filterField: '', filterValue: 0, labelSets: '' };
@@ -334,7 +336,7 @@ export function HotelFactsheetsScreen({ formId, listLanguage }: CustomScreenProp
           <section className="card factsheets-head" aria-label="Factsheet">
             <div className="factsheets-actions">
               <span className={statusClass(recordStatus)}>{C_STATUS_TEXTS[recordStatus]}</span>
-              {recordStatus === C_STATUS_APPROVED && <span className="muted small" translate="no">{String(record?.ApprovedByName ?? '')} {String(record?.ApprovedAt ?? '').slice(0, 10)}</span>}
+              {recordStatus === C_STATUS_APPROVED && <span className="muted small" translate="no">{String(record?.ApprovedByName ?? '')} {showDate(String(record?.ApprovedAt ?? '').slice(0, 10))}</span>}
               <span className="spacer" />
               {status && <span className="muted nowrap" role="status">{status}</span>}
               {canDelete && !creating && recordStatus !== C_STATUS_APPROVED && (
@@ -371,11 +373,11 @@ export function HotelFactsheetsScreen({ formId, listLanguage }: CustomScreenProp
               {choiceField('BoardID', 'Board', choices.boards, `#${form.BoardID}`)}
               <div className="field">
                 <label htmlFor={inputId('DateFrom')}>Date From</label>
-                <input id={inputId('DateFrom')} type="date" value={form.DateFrom} disabled={!editable || busy} onChange={(E) => change('DateFrom', E.target.value)} />
+                <DateInput id={inputId('DateFrom')} value={form.DateFrom} disabled={!editable || busy} onChange={(V) => change('DateFrom', V)} />
               </div>
               <div className="field">
                 <label htmlFor={inputId('DateTo')}>Date To</label>
-                <input id={inputId('DateTo')} type="date" value={form.DateTo} disabled={!editable || busy} onChange={(E) => change('DateTo', E.target.value)} />
+                <DateInput id={inputId('DateTo')} value={form.DateTo} disabled={!editable || busy} onChange={(V) => change('DateTo', V)} />
               </div>
               <div className="field">
                 <label htmlFor={inputId('Concept')}>Concept</label>

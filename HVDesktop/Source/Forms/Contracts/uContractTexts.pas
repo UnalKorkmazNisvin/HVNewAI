@@ -73,6 +73,7 @@ implementation
 uses
   System.Math,
   System.SysUtils,
+  uDateText,
   uJsonHelper;
 
 const
@@ -83,6 +84,7 @@ const
   C_AMOUNT_PERCENT       = 14041;
   C_RELATION_BETWEEN     = 13982;
   C_NO_ID                = 0;
+  C_DATE_LENGTH          = 10;   // yyyy-mm-dd
   C_FORMAT_PRICE         = '0.00#';
   C_FORMAT_AMOUNT        = '#,##0.00#';
   C_FORMAT_COUNT         = '#,##0.##';
@@ -198,12 +200,12 @@ end;
 
 function LocalDateText(const AIsoDate: string): string;
 var
-  LDate: TDateTime;
+  LDay: string;
 begin
   Result := AIsoDate;
-  if TryEncodeDate(StrToIntDef(Copy(AIsoDate, 1, 4), 0), StrToIntDef(Copy(AIsoDate, 6, 2), 0),
-    StrToIntDef(Copy(AIsoDate, 9, 2), 0), LDate) then
-    Result := FormatDateTime(FormatSettings.ShortDateFormat, LDate);
+  LDay   := Copy(AIsoDate, 1, C_DATE_LENGTH);
+  if TDateText.Show(LDay) <> LDay then
+    Result := TDateText.Show(LDay);
 end;
 
 function NumberText(ARow: TJSONObject; const AField: string): string;

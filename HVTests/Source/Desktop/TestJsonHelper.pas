@@ -15,6 +15,8 @@ type
     [Test]
     procedure MissingOrNull_GivesDefault;
     [Test]
+    procedure NoObject_GivesDefault;
+    [Test]
     procedure Int_InvalidText_GivesDefault;
     [Test]
     procedure Bool_ReadsTrueOnly;
@@ -57,6 +59,14 @@ begin
   finally
     LJson.Free;
   end;
+end;
+
+// Boş listede seçili satır yoktur: Turlar Gezgini'nde sekme değiştirmek bu yüzden hata veriyordu.
+procedure TJsonHelperTests.NoObject_GivesDefault;
+begin
+  Assert.AreEqual<Integer>(0, TJsonHelper.Int(nil, 'TicketSaleID'));
+  Assert.AreEqual<string>('', TJsonHelper.Str(nil, 'Name'));
+  Assert.IsFalse(TJsonHelper.Bool(nil, 'A'));
 end;
 
 procedure TJsonHelperTests.Int_InvalidText_GivesDefault;

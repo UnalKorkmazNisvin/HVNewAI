@@ -270,6 +270,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDateText,
   uDesignTokens,
   uEntityLookups,
   uJsonHelper,
@@ -494,7 +495,8 @@ begin
   Result := '';
   AddPart('x ', TJsonHelper.Str(AItem, 'Quantity'), '');
   AddPart('', RangeText(TJsonHelper.Str(AItem, 'TimeFrom'), TJsonHelper.Str(AItem, 'TimeTo')), '');
-  AddPart('', RangeText(TJsonHelper.Str(AItem, C_FIELD_DATE_FROM), TJsonHelper.Str(AItem, C_FIELD_DATE_TO)), '');
+  AddPart('', RangeText(TDateText.Show(TJsonHelper.Str(AItem, C_FIELD_DATE_FROM)),
+    TDateText.Show(TJsonHelper.Str(AItem, C_FIELD_DATE_TO))), '');
   AddPart('', TJsonHelper.Str(AItem, 'Area'), ' m'#$00B2);
   AddPart('', RangeText(TJsonHelper.Str(AItem, 'DepthFrom'), TJsonHelper.Str(AItem, 'DepthTo')), ' m');
   AddPart('', TJsonHelper.Str(AItem, 'Capacity'), ' pax');
@@ -1331,7 +1333,7 @@ begin
   lblStatus.Caption := StatusText(FStatus);
   if FStatus = C_STATUS_APPROVED then
     lblStatus.Caption := Format('%s (%s, %s)', [StatusText(FStatus), TJsonHelper.Str(ARecord, 'ApprovedByName'),
-      TJsonHelper.LocalTimeText(TJsonHelper.Str(ARecord, 'ApprovedAt'))]);
+      TDateText.Show(TJsonHelper.LocalTimeText(TJsonHelper.Str(ARecord, 'ApprovedAt')))]);
   if not FHeaderPanel.Dirty then
     FHeaderPanel.LoadRow(ARecord);
 

@@ -175,7 +175,6 @@ const
   C_ACTION_STATUS  = 'ActionStatus';
   C_ACTION_CATEGORY = 'ActionCategory';
   C_FORMAT_DAY     = 'dd.mm';
-  C_FORMAT_DATE    = 'dd.mm.yyyy';
 
 function AxisLimit(AMax: Integer): Integer;
 var
@@ -401,7 +400,7 @@ begin
   LBounds := Rect(0, ATop, ClientWidth, ATop + ScalePx(C_HEADING_HEIGHT));
   LNote   := '';
   if FSummary.Imported > 0 then
-    LNote := FSummary.Text(C_KIND_IMPORTED) + ' ' + FormatDateTime(C_FORMAT_DATE, FSummary.Imported);
+    LNote := FSummary.Text(C_KIND_IMPORTED) + ' ' + DateToStr(FSummary.Imported);
   DrawLabel(LNote, LBounds, C_SMALL_SIZE, C_NAV_COLOR_SUBTLE, DT_RIGHT);
   LLine.Y := LBounds.Right - Canvas.TextWidth(LNote) - ScalePx(C_GAP);
   if LNote = '' then
@@ -754,10 +753,10 @@ begin
   if LBox.Right > LPlot.Right then
     LBox.Offset(-LBox.Width - LPlot.Width div Length(Periods) - ScalePx(8), 0);
   DrawPanel(LBox);
-  LTitle := FormatDateTime(C_FORMAT_DATE, LPeriod.DateFrom);
+  LTitle := DateToStr(LPeriod.DateFrom);
   if FWeekly then
     LTitle := FormatDateTime(C_FORMAT_DAY, LPeriod.DateFrom) + ' - ' +
-      FormatDateTime(C_FORMAT_DATE, IncDay(LPeriod.DateFrom, 6));
+      DateToStr(IncDay(LPeriod.DateFrom, 6));
   LRow := Rect(LBox.Left + ScalePx(10), LBox.Top + ScalePx(6), LBox.Right - ScalePx(10), LBox.Top + ScalePx(24));
   DrawLabel(LTitle, LRow, C_SMALL_SIZE, C_NAV_COLOR_TEXT, DT_LEFT, True);
   DrawValue(FSummary.Text('Entered'), C_COLOR_ENTERED, LPeriod.Entered(FHotActions));

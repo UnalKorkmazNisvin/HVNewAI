@@ -20,6 +20,7 @@ import {
   text,
   type ContractChoices,
 } from './contracts';
+import { showDate } from '../../lib/dateText';
 
 interface LoadedActions {
   contractId: number;
@@ -148,10 +149,10 @@ export function ContractActions({ contractId, categoryId, version, choices, list
                   onClick={() => setSelectedId(LId)} onKeyDown={(E) => E.key === 'Enter' && setSelectedId(LId)}>
                   <td>{choiceName(choices, 'ActionCategory', R.CategoryID)}</td>
                   <td><span className={`badge ${Number(R.Status) === 1 ? 'badge-success' : 'badge-neutral'}`}>{choiceName(choices, 'ActionStatus', R.Status)}</span></td>
-                  <td>{text(R.DateFrom)}</td>
-                  <td>{text(R.DateTo)}</td>
-                  <td>{text(R.SalesFrom)}</td>
-                  <td>{text(R.SalesTo)}</td>
+                  <td>{showDate(R.DateFrom)}</td>
+                  <td>{showDate(R.DateTo)}</td>
+                  <td>{showDate(R.SalesFrom)}</td>
+                  <td>{showDate(R.SalesTo)}</td>
                   <td>{choiceName(choices, 'ActionApplication', R.ApplicationID)}</td>
                   <td>{choiceName(choices, 'ActionAffecting', R.AffectingID)}</td>
                   <td className="num">{actionAmountText(R)}</td>
@@ -213,8 +214,8 @@ export function ContractActions({ contractId, categoryId, version, choices, list
                     <tr key={Number(R.OtherActionID)} translate="no">
                       <td>{choiceName(choices, 'ActionCategory', R.CategoryID)}</td>
                       <td className="num">{actionAmountText(R)}</td>
-                      <td>{text(R.DateFrom)}</td>
-                      <td>{text(R.DateTo)}</td>
+                      <td>{showDate(R.DateFrom)}</td>
+                      <td>{showDate(R.DateTo)}</td>
                       <td>{caption(Number(R.ActionComboID) > 0 ? 'Yes' : 'No')}</td>
                       <td>{flag(R.IsConflict)}</td>
                     </tr>
@@ -249,10 +250,10 @@ export function ContractActions({ contractId, categoryId, version, choices, list
                       <td>{flag(R.IsBuying)}</td>
                       <td>{flag(R.IsSelling)}</td>
                       <td className="num">{priceText(R.Amount)}</td>
-                      <td>{text(R.DateFrom)}</td>
-                      <td>{text(R.DateTo)}</td>
-                      <td>{text(R.SalesFrom)}</td>
-                      <td>{text(R.SalesTo)}</td>
+                      <td>{showDate(R.DateFrom)}</td>
+                      <td>{showDate(R.DateTo)}</td>
+                      <td>{showDate(R.SalesFrom)}</td>
+                      <td>{showDate(R.SalesTo)}</td>
                       <td>{paymentText(LDetail.payments, R.OperatorID, 1)}</td>
                       <td>{paymentText(LDetail.payments, R.OperatorID, 0)}</td>
                     </tr>

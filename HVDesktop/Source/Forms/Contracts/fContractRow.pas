@@ -43,6 +43,10 @@ type
     MemoCaption: string;
     /// Alanların değerleri (JSON nesnesi); düzenlemede RowVersion da buradan okunur.
     Values: string;
+    /// Kullanıcıya gösterilmeden kayıtla giden alanlar (JSON nesnesi; ör. bilet iptalinde Status); boş olabilir.
+    Extra: string;
+    /// Boş saat null yerine '' gider: sunucu null'ı "değişmedi", ''ı "saat silindi" sayar (transfer planı).
+    ClearTimes: Boolean;
     /// Kontrat girişi açık mı ('ContractEntryOpen'); değilse pencere açılır, kayıt kapalıdır.
     EntryOpen: Boolean;
   end;
@@ -231,17 +235,25 @@ end;
 
 function TfrmContractRow.DataJson: string;
 var
+  LExtra: TJSONValue;
   LField: TContractRowField;
   LJson: TJSONObject;
+  LPair: TJSONPair;
   LVersion: Int64;
 begin
-  LJson := TJSONObject.Create;
+  LExtra := nil;
+  LJson  := TJSONObject.Create;
   try
     FFields.WriteTo(LJson);
     for LField in FSetup.Fields do
     begin
       if (LField.Kind = fkChoice) and not LField.HasNone and (FFields.ChoiceID(LField.Name) = C_NO_ID) then
+        LJson.RemovePair(LField.Name).Free
+      else if FSetup.ClearTimes and (LField.Kind = fkTime) and (LJson.GetValue(LField.Name) is TJSONNull) then
+      begin
         LJson.RemovePair(LField.Name).Free;
+        LJson.AddPair(LField.Name, '');
+      end;
     end;
     if FSetup.MemoField <> '' then
       LJson.AddPair(FSetup.MemoField, TrimRight(mmoText.Text));
@@ -249,8 +261,16 @@ begin
       LJson.AddPair(FSetup.ParentField, TJSONNumber.Create(FSetup.ParentID));
     if (FSetup.ID <> C_NO_ID) and TryStrToInt64(FRowVersion, LVersion) then
       LJson.AddPair(C_FIELD_ROW_VERSION, TJSONNumber.Create(LVersion));
+    if FSetup.Extra <> '' then
+      LExtra := TJSONObject.ParseJSONValue(FSetup.Extra);
+    if LExtra is TJSONObject then
+    begin
+      for LPair in TJSONObject(LExtra) do
+        LJson.AddPair(TJSONPair(LPair.Clone));
+    end;
     Result := LJson.ToJSON;
   finally
+    LExtra.Free;
     LJson.Free;
   end;
 end;

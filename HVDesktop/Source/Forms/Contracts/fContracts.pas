@@ -343,6 +343,7 @@ uses
   uAppContext,
   uAppTheme,
   uContractPrint,
+  uDateText,
   uJsonHelper,
   uLocalizer,
   uNumberText,
@@ -577,7 +578,7 @@ begin
     Result := TJsonHelper.Str(ARow, AName + 'Min') + ' - ' + Result;
 end;
 
-// Operatörün EB ödemesi: "30 % | 2026-12-31". Yanıtta operatörün alış ve satış satırları ayrıdır.
+// Operatörün EB ödemesi: "30 % | 31.12.2026". Yanıtta operatörün alış ve satış satırları ayrıdır.
 function PaymentText(APayments: TContractItems; AOperatorID: Integer; AIsBuying: Integer): string;
 var
   LItem: TJSONObject;
@@ -587,7 +588,8 @@ begin
   begin
     if (TJsonHelper.Int(LItem, 'OperatorID') = AOperatorID) and
       (TJsonHelper.Int(LItem, C_FIELD_IS_BUYING) = AIsBuying) then
-      Result := JoinText(PriceText(LItem, 'PaymentRate') + ' %', ' | ', TJsonHelper.Str(LItem, 'PaymentDate'));
+      Result := JoinText(PriceText(LItem, 'PaymentRate') + ' %', ' | ',
+        TDateText.Show(TJsonHelper.Str(LItem, 'PaymentDate')));
   end;
 end;
 

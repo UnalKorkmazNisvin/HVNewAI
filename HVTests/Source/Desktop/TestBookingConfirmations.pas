@@ -105,7 +105,8 @@ end;
 
 procedure TBookingConfirmationsTests.SentText_ShowsLaterSendDate;
 begin
-  Assert.Contains(TBookingConfirmations.SentText(TBookingConfirmations.Find(Rows, 11), '2026-01-05'), '2026-01-10');
+  Assert.Contains(TBookingConfirmations.SentText(TBookingConfirmations.Find(Rows, 11), '2026-01-05'),
+    DateToStr(EncodeDate(2026, 1, 10)));
   Assert.AreEqual('', TBookingConfirmations.SentText(TBookingConfirmations.Find(Rows, 11), '2026-01-10'));
   Assert.AreEqual('', TBookingConfirmations.SentText(TBookingConfirmations.Find(Rows, 12), '2026-01-05'));
 end;

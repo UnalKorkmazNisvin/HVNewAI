@@ -106,6 +106,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDateText,
   uFormPages,
   uJsonHelper,
   uLiveForms,
@@ -152,7 +153,6 @@ const
   C_CAP_LOADING     = 23713;
 
   C_FORMAT_TIME      = 'hh:nn';
-  C_FORMAT_DATE_TIME = 'dd.mm.yyyy hh:nn';
 
 function ParseDate(const AText: string): TDateTime;
 begin
@@ -168,7 +168,7 @@ begin
   else if IsSameDay(ADate, Now) then
     Result := FormatDateTime(C_FORMAT_TIME, ADate)
   else
-    Result := FormatDateTime(C_FORMAT_DATE_TIME, ADate);
+    Result := TDateText.DayAndTime(ADate);
 end;
 
 { TfrmNotifications }
@@ -433,7 +433,7 @@ function TfrmNotifications.SubText(const AItem: TNotificationItem): string;
 begin
   if AItem.SourceType = C_SOURCE_EVENTS then
     Result := Format(TLocalizer.Caption(C_CAP_REMINDER, 'Reminder, starts %s'),
-      [FormatDateTime(C_FORMAT_DATE_TIME, AItem.OccursAt)])
+      [TDateText.DayAndTime(AItem.OccursAt)])
   else if AItem.Kind = C_KIND_TASK_ASSIGNED then
     Result := Format(TLocalizer.Caption(C_CAP_ASSIGNED, 'Assigned to you by %s'), [AItem.SenderName])
   else if AItem.Kind = C_KIND_TASK_COMPLETED then

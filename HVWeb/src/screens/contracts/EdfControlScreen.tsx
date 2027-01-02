@@ -21,10 +21,11 @@ import {
   type EdfFilter,
 } from './edf';
 import type { CustomScreenProps } from '../types';
+import { showDate } from '../../lib/dateText';
 
 const C_SEARCH_DELAY_MS = 400;
 const errorText = (E: unknown, AFallback: string) => (E instanceof ApiError ? E.message : AFallback);
-const dateTimeText = (AValue: unknown) => text(AValue).slice(0, 16).replace('T', ' ');
+const dateTimeText = (AValue: unknown) => showDate(text(AValue).slice(0, 16));
 
 /**
  * EDF & Giata Control (masaüstü TfrmEdfControl): iki sayfa. EDF Hotels aktarılan kontratı olan otelleri EDF listesiyle
@@ -360,10 +361,10 @@ function EdfXml({ listLanguage }: CustomScreenProps) {
                       <td>{text(R.OperatorCode)}</td>
                       <td>{text(R.BoardCode)}</td>
                       <td>{text(R.CurrencyCode)}</td>
-                      <td>{text(R.DateFrom)}</td>
-                      <td>{text(R.DateTo)}</td>
-                      <td>{text(R.SalesFrom)}</td>
-                      <td>{text(R.SalesTo)}</td>
+                      <td>{showDate(R.DateFrom)}</td>
+                      <td>{showDate(R.DateTo)}</td>
+                      <td>{showDate(R.SalesFrom)}</td>
+                      <td>{showDate(R.SalesTo)}</td>
                       <td>{choiceName(choices, 'Status', R.Status)}</td>
                     </tr>
                   );

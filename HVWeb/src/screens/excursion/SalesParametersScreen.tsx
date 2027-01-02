@@ -22,6 +22,7 @@ import {
   type StopRow,
 } from './stops';
 import type { CustomScreenProps } from '../types';
+import { DateInput } from '../../components/DateInput';
 
 const C_ENTITY_STOPS = 'stops';
 const C_SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -130,7 +131,7 @@ export function SalesParametersScreen({ formId, listLanguage }: CustomScreenProp
       <aside className="card stops-side">
         <div className="field">
           <label htmlFor="stops-from">Begin Date</label>
-          <input id="stops-from" type="date" value={dateFrom} disabled={busy} onChange={(E) => setDateFrom(E.target.value)} />
+          <DateInput id="stops-from" value={dateFrom} disabled={busy} onChange={setDateFrom} />
         </div>
         <fieldset className="field check-list">
           <legend>Weekdays{selected ? ` – ${selected.name}` : ''}</legend>

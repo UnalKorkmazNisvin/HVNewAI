@@ -11,7 +11,7 @@ import { can, C_GLYPH_ADD, findLookup, type ScreenDef, type ScreenLookup } from 
 import { listFiltersOf } from '../lib/listFilters';
 import { neighborId, recordLayoutOf } from '../lib/recordLayouts';
 import { uiText } from '../lib/uiTexts';
-import { cellText, columnTitle, isStatusField } from '../lib/screenColumns';
+import { cellText, columnTitle, isStatusField, sortText } from '../lib/screenColumns';
 import { C_STATUS_ACTIVE, statusText } from '../lib/operationCodes';
 
 interface ScreenListProps {
@@ -72,7 +72,8 @@ export function ScreenList({ def, formId, title, listLanguage }: ScreenListProps
           key: LField,
           title: columnTitle(C, listLanguage),
           width: C.width > 0 ? `${C.width}px` : undefined,
-          value: (R: EntityRow) => cellText(R, LField),
+          value: (R: EntityRow) => sortText(R, LField),
+          render: (R: EntityRow) => cellText(R, LField),
         };
         if (isStatusField(LField)) {
           LColumn.render = (R: EntityRow) => (

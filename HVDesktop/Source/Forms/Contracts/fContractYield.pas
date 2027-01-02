@@ -181,6 +181,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDateText,
   uDesignTokens,
   uJsonHelper,
   uLocalizer,
@@ -883,7 +884,7 @@ begin
   if LFilterJson = FHistoryJson then
     Exit;
   FHistoryJson         := LFilterJson;
-  lblHistory.Caption   := DateText(FMonth + grdDays.Col - 1) + ' | ' + TJsonHelper.Str(LCell, 'RoomName') + ' | ' +
+  lblHistory.Caption   := DateToStr(FMonth + grdDays.Col - 1) + ' | ' + TJsonHelper.Str(LCell, 'RoomName') + ' | ' +
     cmbOperator.Text;
   pgcBottom.ActivePage := tabHistory;
   FHistoryGrid.SetRows(nil, C_NO_ID);
@@ -1329,12 +1330,13 @@ begin
     begin
       if TJsonHelper.Str(LNote, C_FIELD_NOTES) <> '' then
         mmoNote.Lines.Add(TJsonHelper.Str(LNote, C_FIELD_NOTES) + sLineBreak);
-      AddLine(C_CAP_SOLD_DATE, 'New Sold Date', TJsonHelper.Str(LNote, C_FIELD_SOLD_DATE));
+      AddLine(C_CAP_SOLD_DATE, 'New Sold Date', TDateText.Show(TJsonHelper.Str(LNote, C_FIELD_SOLD_DATE)));
       AddLine(C_CAP_WITH_PRICES, 'Send With Prices', YesNo(TJsonHelper.Int(LNote, 'IsPriced')));
       AddLine(C_CAP_ROOMS, 'Rooms', NoteRooms(LNote));
       AddLine(C_CAP_OPERATORS, 'Operators', TJsonHelper.Str(LNote, 'Operators'));
       AddLine(C_CAP_USER, 'User', TJsonHelper.Str(LNote, 'UpdatedByName'));
-      AddLine(C_CAP_CHANGED_AT, 'Changed at', TimeText(TJsonHelper.Str(LNote, 'UpdatedAt')) + ' (UTC)');
+      AddLine(C_CAP_CHANGED_AT, 'Changed at', TDateText.Show(TimeText(TJsonHelper.Str(LNote, 'UpdatedAt'))) +
+        ' (UTC)');
       // Metnin başı görünür.
       mmoNote.SelStart := 0;
     end;

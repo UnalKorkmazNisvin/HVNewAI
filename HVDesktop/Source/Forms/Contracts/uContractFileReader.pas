@@ -844,12 +844,12 @@ begin
     for LRange in FFile.Periods[LIndex].Ranges do
     begin
       if LRange.DateFrom > LRange.DateTo then
-        AddIssue(ikReversedDates, PeriodText(LIndex) + ': ' + FormatDateTime(C_FORMAT_DATE, LRange.DateFrom) +
-          ' - ' + FormatDateTime(C_FORMAT_DATE, LRange.DateTo))
+        AddIssue(ikReversedDates, PeriodText(LIndex) + ': ' + DateToStr(LRange.DateFrom) +
+          ' - ' + DateToStr(LRange.DateTo))
       else if (FFile.DateFrom > C_NO_VALUE) and (FFile.DateTo > C_NO_VALUE) and
         ((LRange.DateFrom < FFile.DateFrom) or (LRange.DateTo > FFile.DateTo)) then
-        AddIssue(ikPeriodOutside, PeriodText(LIndex) + ': ' + FormatDateTime(C_FORMAT_DATE, LRange.DateFrom) +
-          ' - ' + FormatDateTime(C_FORMAT_DATE, LRange.DateTo));
+        AddIssue(ikPeriodOutside, PeriodText(LIndex) + ': ' + DateToStr(LRange.DateFrom) +
+          ' - ' + DateToStr(LRange.DateTo));
     end;
   end;
   if (FFile.DateFrom = C_NO_VALUE) or (FFile.DateTo < FFile.DateFrom) or (Length(FFile.Periods) = 0) then
@@ -893,7 +893,7 @@ begin
     begin
       if LOpen <> '' then
       begin
-        LNames := FormatDateTime(C_FORMAT_DATE, LOpenFrom) + ' - ' + FormatDateTime(C_FORMAT_DATE, LDay - 1);
+        LNames := DateToStr(LOpenFrom) + ' - ' + DateToStr(LDay - 1);
         if LOpenKind = ikPeriodOverlap then
           LNames := LOpen + ': ' + LNames;
         AddIssue(LOpenKind, LNames);

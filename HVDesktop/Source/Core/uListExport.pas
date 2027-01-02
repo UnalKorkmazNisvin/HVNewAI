@@ -28,6 +28,7 @@ uses
   System.Math,
   System.SysUtils,
   Vcl.Dialogs,
+  uDateText,
   VCL.FlexCel.Core,
   FlexCel.XlsAdapter,
   // AutofitCol metni ölçmek için çizim motoruna ihtiyaç duyar; bu birim motoru başlatır.
@@ -42,7 +43,7 @@ const
   C_HEADER_ROW     = 1;
 
 // Hücreyi yazar: tam sayıya birebir dönen metin ve sayı kolonunun değeri sayı, diğerleri metin olarak; boş
-// hücre yazılmaz.
+// hücre yazılmaz. Tarih ekrandaki gibi bilgisayarın biçimiyle yazılır.
 procedure WriteCell(AXls: TXlsFile; ARow: Integer; ACol: Integer; const AText: string; AIsNumber: Boolean);
 var
   LDecimal: Double;
@@ -53,7 +54,7 @@ begin
   else if AIsNumber and TryStrToFloat(AText, LDecimal, TFormatSettings.Invariant) then
     AXls.SetCellValue(ARow, ACol, LDecimal)
   else if AText <> '' then
-    AXls.SetCellValue(ARow, ACol, AText);
+    AXls.SetCellValue(ARow, ACol, TDateText.Show(AText));
 end;
 
 class procedure TListExport.ToXlsx(const AFileName: string; const ATitles: TArray<string>;

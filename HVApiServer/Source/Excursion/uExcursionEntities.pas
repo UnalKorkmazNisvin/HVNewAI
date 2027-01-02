@@ -26,7 +26,7 @@ uses
 const
   C_SCHEMA = 'excursion';
 
-  C_ENTITIES: array[0..4] of TEntityInfo = (
+  C_ENTITIES: array[0..15] of TEntityInfo = (
     // Tur detayları (Sql\065_excursion_details.sql): tek ekran (10204 Tour Details), tür yok. Liste @View ile
     // turları (1), kategorideki hizmetleri (2) ve kategorileri (3) de verir.
     (Name: 'excursiondetails'; Schema: C_SCHEMA; ListProc: 'GetExcursionDetailsList';
@@ -49,7 +49,41 @@ const
     // aynı ekranı açar; yordamlar ikisinden birindeki yetkiyi kabul eder. Liste @View 0 rehberin otellerini, 1
     // rehberleri, 2 otelin dil satırlarını verir; CREATE otel + gün kaydını ekler ya da günceller.
     (Name: 'cocktails'; Schema: C_SCHEMA; ListProc: 'GetCocktailsList';
-     ItemProc: 'GetCocktailsItem'; CrudProc: 'CrudCocktails'; KeyParam: 'CocktailsID'));
+     ItemProc: 'GetCocktailsItem'; CrudProc: 'CrudCocktails'; KeyParam: 'CocktailsID'),
+    // Tur kontratları (Sql\150_excursion_tour_contracts.sql): Type 1 alış (10254 Costs), 2 satış (10257 Selling Rates).
+    // Liste @View 0 kontratları, 1 @MainID kontratının promosyonlarını, 2 seçim listelerini verir. Fiyat ve paylaşım
+    // listelerinde @View 1 (satışta 2 de) eklenebilecek kayıtlardır.
+    (Name: 'tourcontracts'; Schema: C_SCHEMA; ListProc: 'GetTourContractsList';
+     ItemProc: 'GetTourContractsItem'; CrudProc: 'CrudTourContracts'; KeyParam: 'ContractID'),
+    (Name: 'tourcosts'; Schema: C_SCHEMA; ListProc: 'GetTourCostsList';
+     ItemProc: 'GetTourCostsItem'; CrudProc: 'CrudTourCosts'; KeyParam: 'CostID'),
+    (Name: 'toursales'; Schema: C_SCHEMA; ListProc: 'GetTourSalesList';
+     ItemProc: 'GetTourSalesItem'; CrudProc: 'CrudTourSales'; KeyParam: 'SaleID'),
+    (Name: 'tourshares'; Schema: C_SCHEMA; ListProc: 'GetTourSharesList';
+     ItemProc: 'GetTourSharesItem'; CrudProc: 'CrudTourShares'; KeyParam: 'ShareID'),
+    // Tur satışları (Sql\152_excursion_ticket_sales.sql): 10318 Satış (tür 0) ve 10317 Turlar Gezgini (tür 1) aynı
+    // kayıtları gösterir. Liste @View 0 satışları, 1 seçim listelerini, 2 rehberin otellerini, 3 oteldeki
+    // misafirleri, 4 boş biletleri, 5 fiyatı ve alış saatini, 6 yolcuları, 7 aynı misafirlerin diğer biletlerini
+    // verir. Koçan listesinde @View 1 koçanın biletleri, 2 rehberler ve önerilen numaralardır.
+    (Name: 'ticketsales'; Schema: C_SCHEMA; ListProc: 'GetTicketSalesList';
+     ItemProc: 'GetTicketSalesItem'; CrudProc: 'CrudTicketSales'; KeyParam: 'TicketSaleID'),
+    (Name: 'ticketpaxes'; Schema: C_SCHEMA; ListProc: 'GetTicketPaxesList';
+     ItemProc: 'GetTicketPaxesItem'; CrudProc: 'CrudTicketPaxes'; KeyParam: 'TicketPaxID'),
+    (Name: 'ticketbooklets'; Schema: C_SCHEMA; ListProc: 'GetTicketBookletsList';
+     ItemProc: 'GetTicketBookletsItem'; CrudProc: 'CrudTicketBooklets'; KeyParam: 'BookletID'),
+    // Tur transferleri (Sql\154_excursion_transfer_plans.sql): tek ekran (10319 Transferler), tür yok. Görev listesinde
+    // @View 1 seçim listeleridir. Plan listesi @View 0 biletleri, 1 günün otellerini verir; planın anahtarı satıştır ve
+    // OtherSales'teki satışlara da aynı plan yazılır. Kilit listesi günün turlarıdır.
+    (Name: 'transfertasks'; Schema: C_SCHEMA; ListProc: 'GetTransferTasksList';
+     ItemProc: 'GetTransferTasksItem'; CrudProc: 'CrudTransferTasks'; KeyParam: 'TransferTaskID'),
+    (Name: 'ticketplans'; Schema: C_SCHEMA; ListProc: 'GetTicketPlansList';
+     ItemProc: 'GetTicketPlansItem'; CrudProc: 'CrudTicketPlans'; KeyParam: 'TicketSaleID'),
+    (Name: 'tourdaylocks'; Schema: C_SCHEMA; ListProc: 'GetTourDayLocksList';
+     ItemProc: 'GetTourDayLocksItem'; CrudProc: 'CrudTourDayLocks'; KeyParam: 'TourDayLockID'),
+    // Turların kontrol ekranları ve raporları (Sql\156_excursion_tour_reports.sql): @Type formu seçer. @ReportID 0
+    // formun raporlarını, süzgeçlerini, kolonlarını ve seçim listelerini verir; > 0 raporun satırlarını (@Filters).
+    (Name: 'tourreportcenter'; Schema: C_SCHEMA; ListProc: 'GetTourReportCenterList';
+     ItemProc: ''; CrudProc: ''; KeyParam: 'ReportID'));
 
 class function TExcursionEntities.TryFind(const AName: string; out AInfo: TEntityInfo): Boolean;
 var

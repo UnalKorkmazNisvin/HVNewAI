@@ -37,6 +37,7 @@ uses
   System.SysUtils,
   System.JSON,
   uAppTheme,
+  uDateText,
   uJsonHelper;
 
 const
@@ -153,14 +154,14 @@ begin
           if not (LValue is TJSONObject) then
             Continue;
           LRow  := TJSONObject(LValue);
-          LOld  := TJsonHelper.Str(LRow, C_FIELD_OLD);
-          LNew  := TJsonHelper.Str(LRow, C_FIELD_NEW);
+          LOld  := TDateText.Show(TJsonHelper.Str(LRow, C_FIELD_OLD));
+          LNew  := TDateText.Show(TJsonHelper.Str(LRow, C_FIELD_NEW));
           LUser := TJsonHelper.Str(LRow, C_FIELD_USER);
           if LUser = '' then
             LUser := TJsonHelper.Str(LRow, C_FIELD_USER_ID);
           LListItem := FList.Items.Add;
           LListItem.Caption := TJsonHelper.Str(LRow, C_FIELD_VERSION);
-          LListItem.SubItems.Add(TJsonHelper.LocalTimeText(TJsonHelper.Str(LRow, C_FIELD_CHANGED)));
+          LListItem.SubItems.Add(TDateText.Show(TJsonHelper.LocalTimeText(TJsonHelper.Str(LRow, C_FIELD_CHANGED))));
           LListItem.SubItems.Add(TJsonHelper.Str(LRow, C_FIELD_ACTION));
           LListItem.SubItems.Add(LUser);
           LListItem.SubItems.Add(TJsonHelper.Str(LRow, C_FIELD_TERMINAL));

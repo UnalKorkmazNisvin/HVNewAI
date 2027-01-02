@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { DateInput } from '../../components/DateInput';
 
 interface FormFieldProps {
   label: string;
@@ -24,6 +25,8 @@ export function FormField({ label, value, disabled, onChange, type = 'text', num
         <select id={id} value={value} disabled={disabled} onChange={(E) => onChange(E.target.value)}>
           {children}
         </select>
+      ) : type === 'date' ? (
+        <DateInput id={id} value={value} aria-invalid={invalid} disabled={disabled} onChange={onChange} />
       ) : (
         <input id={id} type={type} inputMode={numeric ? 'decimal' : undefined} value={value} maxLength={maxLength} aria-invalid={invalid} disabled={disabled} onChange={(E) => onChange(E.target.value)} />
       )}

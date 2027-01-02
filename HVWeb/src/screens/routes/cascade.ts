@@ -16,6 +16,8 @@ export interface PaneColumn {
   field: string;
   title: string;
   kind: CellKind;
+  /** Kod taşıyan sütunda değerin gösterilen metni (ör. durum). */
+  texts?: Record<string, string>;
 }
 
 /** Ekleme düğmesinin seçim listesi: hedef tablo + tür, satırda FilterField = FilterValue olanlar. */
@@ -27,6 +29,8 @@ export interface PickerSpec {
   filterValue: number;
   /** Tabloda zaten olan kayıtlar (PaneDef.keyField) listede gösterilmez. */
   excludeExisting?: boolean;
+  /** Seçilebilecek kayıtları tablonun kendi yordamı veriyorsa isteği (satırlar ID, Code, Name); targetEntity okunur. */
+  listBody?: ListRequest;
 }
 
 export interface PaneAdd {
@@ -49,6 +53,10 @@ export interface PaneDef {
   parent?: number;
   /** Sütundaki göreli yüksekliği (varsayılan 1). */
   grow?: number;
+  /** Silme üst tabloların sayılarını da değiştiriyorsa bütün tablolar yeniden okunur. */
+  refreshAfterDelete?: boolean;
+  /** Sunucu kaydedilen hücreden başka değerler de türetiyorsa satırlar kayıttan sonra yeniden okunur. */
+  reloadAfterSave?: boolean;
 }
 
 /** Tablo sırasıyla seçili satırlar (yoksa undefined). */
@@ -99,7 +107,7 @@ export function cellText(R: EntityRow, AField: string): string {
 export function displayText(R: EntityRow, AColumn: PaneColumn): string {
   const LText = cellText(R, AColumn.field);
   const LMatch = AColumn.kind === 'date' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(LText) : null;
-  return LMatch ? `${LMatch[3]}.${LMatch[2]}.${LMatch[1]}` : LText;
+  return LMatch ? `${LMatch[3]}.${LMatch[2]}.${LMatch[1]}` : (AColumn.texts?.[LText] ?? LText);
 }
 
 const C_MAX_HOUR = 23;

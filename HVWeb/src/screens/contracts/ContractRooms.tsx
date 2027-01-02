@@ -15,6 +15,7 @@ import {
   text,
   type ContractChoices,
 } from './contracts';
+import { showDate } from '../../lib/dateText';
 
 const emptyRow = (AColumns: number) => (
   <tr>
@@ -43,8 +44,8 @@ export function ContractPeriods({ rows, choices }: { rows: EntityRow[]; choices:
           {rows.map((R) => (
             <tr key={Number(R.PeriodID)} translate="no">
               <td>{text(R.Code)}</td>
-              <td>{text(R.DateFrom)}</td>
-              <td>{text(R.DateTo)}</td>
+              <td>{showDate(R.DateFrom)}</td>
+              <td>{showDate(R.DateTo)}</td>
               <td className="num">{text(R.Days)}</td>
               <td className="num">{numberText(R.MinStay)}</td>
               <td className="num">{numberText(R.ReleaseDays)}</td>

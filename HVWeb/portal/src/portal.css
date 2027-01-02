@@ -7,7 +7,6 @@
 .portal-content { flex: 1; overflow: auto; padding: var(--hv-space-xl); }
 .portal-alert { margin-bottom: var(--hv-space-m); }
 .portal-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hv-space-s) var(--hv-space-m); }
-.portal-date { width: auto; }
 .portal .inline-field span { white-space: nowrap; }
 .portal-languages { display: flex; }
 .portal-languages .btn { height: var(--hv-density-compact-control-height); padding: 0 var(--hv-space-s); color: var(--hv-color-text-secondary); }
@@ -29,5 +28,5 @@
   .portal-content { padding: var(--hv-space-m); }
   .portal .list-toolbar .search { width: 100%; }
   .portal .list-toolbar .inline-field { flex: 1 1 140px; }
-  .portal .list-toolbar .portal-date { min-width: 0; }
+  .portal .list-toolbar .date-input { flex: 1; }
 }

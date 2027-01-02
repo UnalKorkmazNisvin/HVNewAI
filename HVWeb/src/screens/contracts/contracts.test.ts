@@ -88,7 +88,7 @@ describe('contracts', () => {
 
   it('writes the payment of the operator for its side', () => {
     const LPayments = [{ OperatorID: 5, IsBuying: 1, PaymentRate: 30, PaymentDate: '2026-12-31' }, { OperatorID: 5, IsBuying: 0, PaymentRate: 100, PaymentDate: '' }];
-    expect(paymentText(LPayments, 5, 1)).toBe('30.00 % | 2026-12-31');
+    expect(paymentText(LPayments, 5, 1)).toBe('30.00 % | 31.12.2026');
     expect(paymentText(LPayments, 5, 0)).toBe('100.00 %');
     expect(paymentText(LPayments, 6, 0)).toBe('');
   });

@@ -147,6 +147,7 @@ uses
   uAppTheme,
   uBookingConfirmations,
   uBookingUi,
+  uDateText,
   uJsonHelper,
   uLocalizer,
   uNavPane,
@@ -245,9 +246,9 @@ end;
 // "2026-05-01 - 2026-05-08"; bitişi yoksa yalnızca başlangıç.
 function RangeText(ARow: TJSONObject; const AFrom: string; const ATo: string): string;
 begin
-  Result := TJsonHelper.Str(ARow, AFrom);
+  Result := TDateText.Show(TJsonHelper.Str(ARow, AFrom));
   if TJsonHelper.Str(ARow, ATo) <> '' then
-    Result := Result + ' - ' + TJsonHelper.Str(ARow, ATo);
+    Result := Result + ' - ' + TDateText.Show(TJsonHelper.Str(ARow, ATo));
 end;
 
 // Teyitler kartın kendisi değildir: okunamazlarsa (ör. sunucu daha eski) nedeni sekmede yazar, kart yine açılır.
@@ -600,9 +601,9 @@ begin
   AddPair(TLocalizer.Caption(C_CAP_SERVICE, 'Service Type'), TJsonHelper.Str(FCard, 'serviceName'),
     TLocalizer.Text('Bookings.TotalBuying', 'Total Buying'), TotalText(C_AMOUNT_BUYING));
   AddPair(TLocalizer.Text('Bookings.CreatedBy', 'Created'), Trim(TJsonHelper.Str(FCard, 'createdByName') + '  ' +
-    TJsonHelper.LocalTimeText(TJsonHelper.Str(FCard, 'createdAt'))),
+    TDateText.Show(TJsonHelper.LocalTimeText(TJsonHelper.Str(FCard, 'createdAt')))),
     TLocalizer.Text('Bookings.UpdatedBy', 'Last Change'), Trim(TJsonHelper.Str(FCard, 'updatedByName') + '  ' +
-    TJsonHelper.LocalTimeText(TJsonHelper.Str(FCard, 'updatedAt'))));
+    TDateText.Show(TJsonHelper.LocalTimeText(TJsonHelper.Str(FCard, 'updatedAt')))));
   FGeneralGrid.SetRows(LRows, C_NO_ID);
 end;
 
@@ -708,7 +709,8 @@ begin
     for LItem in TBookingUi.Items(LRoom, C_FIELD_AMOUNTS) do
       AddExtra(LRows, [TBookingTexts.AmountType(TJsonHelper.Int(LItem, C_FIELD_TYPE_ID)),
         TBookingUi.Money(LItem, C_FIELD_AMOUNT, FChoices, C_FIELD_CURRENCY_ID),
-        Trim(TBookingTexts.Amount(LItem, 'amountEUR') + ' EUR  ' + TJsonHelper.Str(LItem, 'rateDate'))]);
+        Trim(TBookingTexts.Amount(LItem, 'amountEUR') + ' EUR  ' +
+          TDateText.Show(TJsonHelper.Str(LItem, 'rateDate')))]);
     AddFlag('isSpecialPrice', TLocalizer.Text('Bookings.ManualPrice', 'Manual Price'));
     AddFlag('isHoneymoon', TLocalizer.Caption(C_CAP_HONEYMOONER, 'Honeymooner'));
     AddFlag('isCompanyCard', TLocalizer.Caption(C_CAP_COMPANY_CARD, 'Company Card'));

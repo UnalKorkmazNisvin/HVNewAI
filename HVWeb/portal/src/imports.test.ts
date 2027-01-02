@@ -10,7 +10,9 @@ const C_SHARED = [
   'src/auth/tokenStore.ts',
   'src/components/AuthLayout.tsx',
   'src/components/Brand.tsx',
+  'src/components/DateInput.tsx',
   'src/components/Glyph.tsx',
+  'src/lib/dateText.ts',
   'src/lib/icons.ts',
   'src/lib/log.ts',
 ];

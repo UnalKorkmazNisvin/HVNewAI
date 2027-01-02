@@ -118,13 +118,25 @@ object frmContractReportCenter: TfrmContractReportCenter
       object lblCount: TLabel
         Left = 350
         Top = 11
-        Width = 352
+        Width = 242
         Height = 17
         Alignment = taRightJustify
         Anchors = [akLeft, akTop, akRight]
         AutoSize = False
         EllipsisPosition = epEndEllipsis
         ShowAccelChar = False
+      end
+      object btnPrint: TButton
+        Tag = 10184
+        Left = 602
+        Top = 7
+        Width = 104
+        Height = 25
+        Anchors = [akTop, akRight]
+        Caption = 'Print'
+        TabOrder = 2
+        Visible = False
+        OnClick = btnPrintClick
       end
       object btnShow: TButton
         Left = 712

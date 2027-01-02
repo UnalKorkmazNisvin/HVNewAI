@@ -89,6 +89,7 @@ uses
   System.SysUtils,
   System.DateUtils,
   System.Generics.Collections,
+  uDateText,
   uJsonHelper,
   uLocalizer;
 
@@ -297,8 +298,9 @@ begin
         begin
           if Result <> '' then
             Result := Result + sLineBreak;
-          Result := Result + Format('%s - %s: %s', [TJsonHelper.Str(TJSONObject(LRoom), 'arrivalDate'),
-            TJsonHelper.Str(TJSONObject(LRoom), 'departureDate'), LLine]);
+          Result := Result + Format('%s - %s: %s', [
+            TDateText.Show(TJsonHelper.Str(TJSONObject(LRoom), 'arrivalDate')),
+            TDateText.Show(TJsonHelper.Str(TJSONObject(LRoom), 'departureDate')), LLine]);
         end;
       end;
     end;

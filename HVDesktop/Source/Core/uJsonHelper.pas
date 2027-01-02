@@ -8,7 +8,7 @@ uses
 
 type
   /// Sunucu yanıtlarını okumak için küçük yardımcılar. Üye adları büyük/küçük harfe bakılmadan aranır;
-  /// üye yoksa ya da null ise varsayılan değer döner.
+  /// üye yoksa ya da null ise, nesnenin kendisi yoksa (nil; ör. boş listede seçili satır) da varsayılan değer döner.
   TJsonHelper = class
   public
     class function Find(AObject: TJSONObject; const AName: string): TJSONValue; static;
@@ -37,6 +37,8 @@ var
   LIndex: Integer;
 begin
   Result := nil;
+  if AObject = nil then
+    Exit;
   for LIndex := 0 to AObject.Count - 1 do
   begin
     if (Result = nil) and SameText(AObject.Pairs[LIndex].JsonString.Value, AName) then

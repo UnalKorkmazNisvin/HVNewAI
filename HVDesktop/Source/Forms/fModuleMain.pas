@@ -144,6 +144,12 @@ uses
   fRouteSettings,
   fRouteTree,
   fTourDetails,
+  fTourPrices,
+  fTicketSales,
+  fTicketBooklets,
+  fTransferMonitor,
+  fTransferPlanning,
+  fTransferPlans,
   fPickUpTimes,
   fGuideHotels,
   fSalesParameters,
@@ -447,6 +453,12 @@ begin
     ((FChild is TfrmRouteTree) and TfrmRouteTree(FChild).Busy) or
     ((FChild is TfrmRegionCombinations) and TfrmRegionCombinations(FChild).Busy) or
     ((FChild is TfrmTourDetails) and TfrmTourDetails(FChild).Busy) or
+    ((FChild is TfrmTourPrices) and TfrmTourPrices(FChild).Busy) or
+    ((FChild is TfrmTicketSales) and TfrmTicketSales(FChild).Busy) or
+    ((FChild is TfrmTicketBooklets) and TfrmTicketBooklets(FChild).Busy) or
+    ((FChild is TfrmTransferPlans) and TfrmTransferPlans(FChild).Busy) or
+    ((FChild is TfrmTransferMonitor) and TfrmTransferMonitor(FChild).Busy) or
+    ((FChild is TfrmTransferPlanning) and TfrmTransferPlanning(FChild).Busy) or
     ((FChild is TfrmPickUpTimes) and TfrmPickUpTimes(FChild).Busy) or
     ((FChild is TfrmGuideHotels) and TfrmGuideHotels(FChild).Busy) or
     ((FChild is TfrmSalesParameters) and TfrmSalesParameters(FChild).Busy) or
@@ -555,6 +567,24 @@ begin
   else if TfrmTourDetails.Supports(LItem.Def.Name) then
     // Tur Detayları (excursiondetails): turlar > hizmetler, kategoriler > hizmet kartları tabloları
     FChild := TfrmTourDetails.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
+  else if TfrmTourPrices.Supports(LItem.Def.Name) then
+    // Tur kontratları (tourcontracts; 10254 Costs, 10257 Selling Rates): kontratlar, promosyonlar ve fiyatları
+    FChild := TfrmTourPrices.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.TypeValue, LItem.Def.Title)
+  else if TfrmTicketSales.Supports(LItem.Def.Name) then
+    // Tur biletleri (ticketsales; 10318 Satış, 10317 Turlar Gezgini): süzgeç, biletler, yolcular
+    FChild := TfrmTicketSales.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.TypeValue, LItem.Def.Title)
+  else if TfrmTicketBooklets.Supports(LItem.Def.Name) then
+    // Bilet Koçanları (ticketbooklets; 10320): rehberler > koçanlar > biletler tabloları
+    FChild := TfrmTicketBooklets.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
+  else if TfrmTransferPlans.Supports(LItem.Def.Name) then
+    // Tur transfer planı (transfertasks; 10319): günün turları > oteller, araç görevleri, plansız biletler
+    FChild := TfrmTransferPlans.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
+  else if TfrmTransferMonitor.Supports(LItem.Def.Name) then
+    // Transfer operasyonunun izleme ekranları (operationtasks; 10327, 10328, 10329, 12250, 12251): tür ekranı seçer
+    FChild := TfrmTransferMonitor.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.TypeValue, LItem.Def.Title)
+  else if TfrmTransferPlanning.Supports(LItem.Def.Name) then
+    // Transfer planlama (operationplans; 12247, 12249, 12252): yolcuların araçlara dağıtılması
+    FChild := TfrmTransferPlanning.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.TypeValue, LItem.Def.Title)
   else if TfrmPickUpTimes.Supports(LItem.Def.Name) then
     // Otel Alış Zamanları (pickuptimes): turlar > alt bölgeler > oteller tabloları
     FChild := TfrmPickUpTimes.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
@@ -571,8 +601,11 @@ begin
     // FactSheet (hotelfactsheets; 10190): otelin belgeleri, olanakları ve belgedeki odalar
     FChild := TfrmHotelFactsheets.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
   else if TfrmContractReportCenter.Supports(LItem.Def.Name) then
-    // Kontrat Raporları (contractreportcenter; 10248): raporları sunucu tanımlar
-    FChild := TfrmContractReportCenter.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)
+    // Kontrat Raporları (contractreportcenter; 10248) ve Turlar'ın istatistik, fiyat, maliyet ve rapor ekranları
+    // (tourreportcenter; 10321, 10322, 10324, 12270-12275), transfer operasyonunun kontrol, istatistik ve raporları
+    // (transferreportcenter; 10330, 10334, 12265-12268): raporları sunucu tanımlar, tür formu seçer
+    FChild := TfrmContractReportCenter.CreateEmbedded(pnlHost, LItem.Def.Name, LItem.Def.FormID,
+      LItem.Def.TypeValue, LItem.Def.Title)
   else if TfrmEdfControl.Supports(LItem.Def.Name) then
     // EDF & Giata Control (edfcontracts; 10249): EDF otelleri ve kontratların XML'i
     FChild := TfrmEdfControl.CreateEmbedded(pnlHost, LItem.Def.FormID, LItem.Def.Title)

@@ -11,18 +11,18 @@ uses
   Vcl.Graphics,
   Vcl.StdCtrls,
   Vcl.ExtCtrls,
-  Vcl.ComCtrls,
   Vcl.Grids,
   uContractTexts,
   uRecordGrid;
 
 type
-  /// Raporun bir süzgeci ya da kolonu (Sql\147 'Filter' ve 'Column' satırları).
+  /// Raporun bir süzgeci ya da kolonu (Sql\147 ve Sql\156 'Filter' ve 'Column' satırları).
   TReportField = record
     ReportID: Integer;
     Code: string;
     Name: string;
-    /// Süzgeçte seçim listesinin türü ya da Date; kolonda T metin, D tarih, N sayı, A tutar, P yüzde.
+    /// Süzgeçte seçim listesinin türü ya da Date; kolonda T metin, D tarih, G metin ya da gün,
+    /// N sayı, A tutar, P yüzde.
     Format: string;
     Width: Integer;
     IsRequired: Boolean;
@@ -36,9 +36,13 @@ type
     ID: Integer;
     Name: string;
     GroupName: string;
+    /// Basılan çıktısı var (uReportPrint).
+    HasPrint: Boolean;
   end;
 
-  /// Kontrat Raporları (10248; Sql\147): solda gruplu rapor listesi, sağda seçili raporun süzgeçleri ve satırları.
+  /// Kontrat Raporları (10248; Sql\147) ve Turlar'ın kontrol ekranlarıyla raporları (Sql\156): solda gruplu rapor
+  /// listesi, sağda seçili raporun süzgeçleri ve satırları. Formun tek raporu varsa liste gizlenir ve rapor
+  /// kendiliğinden çalışır.
   /// Raporları, süzgeçlerini ve kolonlarını sunucu tanımlar; ekran rapora özel bir şey bilmez. Kontratlar ekranından
   /// açılan rapor penceresi (fContractReports, Sql\117) bundan ayrıdır.
   /// Tag = FormID.
@@ -54,15 +58,20 @@ type
     pnlButtons: TPanel;
     lblReport: TLabel;
     lblCount: TLabel;
+    btnPrint: TButton;
     btnShow: TButton;
     btnExcel: TButton;
     grdRows: TDrawGrid;
     procedure btnExcelClick(Sender: TObject);
+    procedure btnPrintClick(Sender: TObject);
     procedure btnRefreshClick(Sender: TObject);
     procedure btnShowClick(Sender: TObject);
     procedure FormResize(Sender: TObject);
     procedure splReportsMoved(Sender: TObject);
   strict private
+    FEntity: string;
+    /// Turlarda raporların formu (Sql\156 @Type); kontratlarda kullanılmaz.
+    FTypeValue: Integer;
     /// Süzgeç kutuları; sırası FFilters ile aynıdır.
     FBoxes: TObjectList<TWinControl>;
     /// Numarası verilen türün seçenekleri (Kind -> liste).
@@ -88,27 +97,32 @@ type
     procedure ArrangeFilters;
     function CellText(const AColumn: TReportField; const AValue: string): string;
     procedure DateChanged(Sender: TObject);
+    procedure TextChanged(Sender: TObject);
     procedure DefinitionsLoaded(const AJson: string; const AError: string);
     function FilterCaption(const AFilter: TReportField): string;
-    function FiltersJson: string;
+    function FiltersJson(AIsPrint: Boolean): string;
     function HasRequired: Boolean;
     procedure ListButtonClick(Sender: TObject);
     procedure LoadDefinitions;
+    procedure PrintDone(const AFileName: string; const AError: string);
+    function ReportRequests(AIsPrint: Boolean): TArray<string>;
     procedure ReportSelected(Sender: TObject);
     procedure RowColor(AID: Integer; ACol: Integer; var ABack: TColor; var AText: TColor);
     procedure RowsLoaded(const APages: TArray<string>; const AError: string);
     procedure SelectReport(AReportID: Integer);
     function SelectedIDs(const AFilter: TReportField): TArray<Integer>;
-    procedure Setup(AFormID: Integer; const ATitle: string);
+    procedure Setup(const AEntity: string; AFormID: Integer; ATypeValue: Integer; const ATitle: string);
+    procedure ShowReportList(AVisible: Boolean);
     procedure StartReport;
     procedure UpdateState;
   public
-    /// Sayfa bu ekranda açılıyor mu: contractreportcenter tablosunun sayfası (10248).
+    /// Sayfa bu ekranda açılıyor mu: contractreportcenter (10248), tourreportcenter ya da transferreportcenter
+    /// tablosunun sayfası.
     class function Supports(const AEntity: string): Boolean; static;
     /// Ekranı AParent içine gömülü açar; dönen formun sahibi AParent'tır. Yalnızca okur: istek beklenirken
     /// kapatılabilir, sonucu atılır.
-    class function CreateEmbedded(AParent: TWinControl; AFormID: Integer;
-      const ATitle: string): TfrmContractReportCenter; static;
+    class function CreateEmbedded(AParent: TWinControl; const AEntity: string; AFormID: Integer;
+      ATypeValue: Integer; const ATitle: string): TfrmContractReportCenter; static;
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
   end;
@@ -118,38 +132,48 @@ implementation
 {$R *.dfm}
 
 uses
-  System.DateUtils,
   System.JSON,
   System.Math,
   System.Threading,
+  Winapi.ShellAPI,
   Winapi.Windows,
   fContractPick,
   uApiClient,
   uAppContext,
   uAppTheme,
   uClientLog,
+  uDateField,
   uJsonHelper,
   uListExport,
   uLiveForms,
   uLocalizer,
-  uNavPane;
+  uNavPane,
+  uReportPrint;
 
 const
-  C_ENTITY          = 'contractreportcenter';
+  C_ENTITY_CONTRACT = 'contractreportcenter';
+  C_ENTITY_TOUR     = 'tourreportcenter';
+  C_ENTITY_TRANSFER = 'transferreportcenter';
   C_KIND_REPORT     = 'Report';
   C_KIND_FILTER     = 'Filter';
   C_KIND_COLUMN     = 'Column';
+  C_VALUE_PRINT     = 'Print';
+  C_FIELD_PRINT     = 'Print';
+  C_PRINT_ON        = '1';
   C_FORMAT_DATE     = 'Date';
+  C_FORMAT_TEXT     = 'Text';
+  C_TEXT_LENGTH     = 50;
   C_CELL_DATE       = 'D';
+  C_CELL_GROUP      = 'G';
   C_CELL_NUMBER     = 'N';
   C_CELL_AMOUNT     = 'A';
   C_CELL_PERCENT    = 'P';
   C_FIELD_ROW_KIND  = 'RowKind';
-  C_ISO_DATE        = 'yyyy-mm-dd';
   C_NO_ID           = 0;
   C_NO_KIND         = -1;
   C_KIND_TOTAL      = 1;       // 0 euro toplamı, 1 toplam
-  C_PAGE_SIZE       = 5000;    // sunucunun üst sınırı
+  C_PAGE_SIZE       = 20000;   // üst sınırı daha küçük olan sunucu kendi sınırı kadar gönderir
+  C_MAX_ROWS        = 20000;
   C_MAX_PAGES       = 4;
   C_BASE_PPI        = 96;
   C_BOX_WIDTH       = 158;
@@ -176,18 +200,19 @@ end;
 
 class function TfrmContractReportCenter.Supports(const AEntity: string): Boolean;
 begin
-  Result := SameText(AEntity, C_ENTITY);
+  Result := SameText(AEntity, C_ENTITY_CONTRACT) or SameText(AEntity, C_ENTITY_TOUR) or
+    SameText(AEntity, C_ENTITY_TRANSFER);
 end;
 
-class function TfrmContractReportCenter.CreateEmbedded(AParent: TWinControl; AFormID: Integer;
-  const ATitle: string): TfrmContractReportCenter;
+class function TfrmContractReportCenter.CreateEmbedded(AParent: TWinControl; const AEntity: string;
+  AFormID: Integer; ATypeValue: Integer; const ATitle: string): TfrmContractReportCenter;
 begin
   Result := TfrmContractReportCenter.Create(AParent);
   try
     Result.BorderStyle := bsNone;
     Result.Parent      := AParent;
     Result.Align       := alClient;
-    Result.Setup(AFormID, ATitle);
+    Result.Setup(AEntity, AFormID, ATypeValue, ATitle);
     Result.Visible := True;
   except
     Result.Free;
@@ -219,8 +244,11 @@ begin
   inherited;
 end;
 
-procedure TfrmContractReportCenter.Setup(AFormID: Integer; const ATitle: string);
+procedure TfrmContractReportCenter.Setup(const AEntity: string; AFormID: Integer; ATypeValue: Integer;
+  const ATitle: string);
 begin
+  FEntity    := AEntity;
+  FTypeValue := ATypeValue;
   // Tag = FormID: başlık ve yetki bu numaradan gelir.
   Tag := AFormID;
   TAppTheme.ApplyTo(Self);
@@ -251,6 +279,15 @@ begin
     FRowGrid.SizeColumns;
 end;
 
+// Gizlenen bölme çubuğu yeniden gösterilince listenin sağında kalsın diye sol kenarı da verilir.
+procedure TfrmContractReportCenter.ShowReportList(AVisible: Boolean);
+begin
+  grdReports.Visible := AVisible;
+  splReports.Visible := AVisible;
+  splReports.Left    := grdReports.Left + grdReports.Width;
+  FormResize(Self);
+end;
+
 procedure TfrmContractReportCenter.splReportsMoved(Sender: TObject);
 begin
   FormResize(Sender);
@@ -261,6 +298,7 @@ begin
   btnRefresh.Enabled := FPending = 0;
   btnShow.Enabled    := (FPending = 0) and (FReportID <> C_NO_ID) and HasRequired;
   btnExcel.Enabled   := Length(FRawRows) > 0;
+  btnPrint.Enabled   := btnShow.Enabled;
 end;
 
 { Tanımlar }
@@ -274,14 +312,19 @@ end;
 procedure TfrmContractReportCenter.LoadDefinitions;
 var
   LClient: THVApiClient;
+  LEntity: string;
   LRequest: string;
   LSelf: TfrmContractReportCenter;
   LTicket: Integer;
 begin
   LClient  := TAppContext.Client;
+  LEntity  := FEntity;
   LSelf    := Self;
   LTicket  := TLiveForms.Ticket(Self);
   LRequest := Format('{"Language":"%s","ReportID":0}', [TLocalizer.Language]);
+  // Turlar ve transfer operasyonunda tür, raporların formunu seçer.
+  if not SameText(FEntity, C_ENTITY_CONTRACT) then
+    LRequest := Format('{"Language":"%s","Type":%d,"ReportID":0}', [TLocalizer.Language, FTypeValue]);
   Inc(FPending);
   lblInfo.Caption := TLocalizer.Caption(C_CAP_LOADING, 'Loading...');
   UpdateState;
@@ -294,7 +337,7 @@ begin
       LError  := '';
       LResult := '';
       try
-        LResult := LClient.EntityList(C_ENTITY, LRequest);
+        LResult := LClient.EntityList(LEntity, LRequest);
       except
         on E: Exception do
           LError := E.Message;
@@ -343,6 +386,7 @@ begin
         LInfo.ID        := TJsonHelper.Int(ARow, 'ReportID');
         LInfo.Name      := TJsonHelper.Str(ARow, 'Name');
         LInfo.GroupName := TJsonHelper.Str(ARow, 'GroupName');
+        LInfo.HasPrint  := TJsonHelper.Str(ARow, 'Value') = C_VALUE_PRINT;
         LReports := LReports + [LInfo];
       end
       else if (LKind = C_KIND_FILTER) or (LKind = C_KIND_COLUMN) then
@@ -387,7 +431,10 @@ begin
   if (FReportID = C_NO_ID) and (Length(FReports) > 0) then
     FReportID := FReports[0].ID;
   FReportGrid.SetRows(LRows, FReportID);
+  ShowReportList(Length(FReports) <> 1);
   SelectReport(FReportID);
+  if (Length(FReports) = 1) and HasRequired then
+    StartReport;
 end;
 
 { Süzgeçler }
@@ -417,10 +464,14 @@ begin
   LRight   := [];
   lblCount.Caption  := '';
   lblReport.Caption := '';
+  btnPrint.Visible  := False;
   for LReport in FReports do
   begin
     if LReport.ID = AReportID then
+    begin
       lblReport.Caption := LReport.Name;
+      btnPrint.Visible  := LReport.HasPrint;
+    end;
   end;
   for LField in FFilterDefs do
   begin
@@ -452,10 +503,10 @@ end;
 procedure TfrmContractReportCenter.AddFilterBox(AIndex: Integer);
 var
   LButton: TButton;
-  LDate: TDateTime;
+  LDate: TDateField;
+  LEdit: TEdit;
   LFilter: TReportField;
   LLabel: TLabel;
-  LPicker: TDateTimePicker;
 begin
   LFilter := FFilters[AIndex];
   if not FValues.ContainsKey(LFilter.Key) then
@@ -471,19 +522,22 @@ begin
     LLabel.Caption := LFilter.Name + ' *';
   if LFilter.Format = C_FORMAT_DATE then
   begin
-    LPicker := TDateTimePicker.Create(nil);
-    FBoxes.Add(LPicker);
-    LPicker.Parent       := pnlFilter;
-    LPicker.ShowCheckbox := True;
-    if TryISO8601ToDate(FValues[LFilter.Key], LDate) then
-      LPicker.Date := LDate
-    else
-    begin
-      LPicker.Date    := Date;
-      LPicker.Checked := False;
-    end;
-    LPicker.Tag      := AIndex;
-    LPicker.OnChange := DateChanged;
+    LDate := TDateField.Create(nil);
+    FBoxes.Add(LDate);
+    LDate.Parent       := pnlFilter;
+    LDate.Tag          := AIndex;
+    LDate.IsoDate      := FValues[LFilter.Key];
+    LDate.OnDateChange := DateChanged;
+  end
+  else if LFilter.Format = C_FORMAT_TEXT then
+  begin
+    LEdit := TEdit.Create(nil);
+    FBoxes.Add(LEdit);
+    LEdit.Parent    := pnlFilter;
+    LEdit.Tag       := AIndex;
+    LEdit.MaxLength := C_TEXT_LENGTH;
+    LEdit.Text      := FValues[LFilter.Key];
+    LEdit.OnChange  := TextChanged;
   end
   else
   begin
@@ -597,13 +651,19 @@ end;
 
 procedure TfrmContractReportCenter.DateChanged(Sender: TObject);
 var
-  LPicker: TDateTimePicker;
+  LDate: TDateField;
 begin
-  LPicker := TDateTimePicker(Sender);
-  if LPicker.Checked then
-    FValues[FFilters[LPicker.Tag].Key] := FormatDateTime(C_ISO_DATE, LPicker.Date)
-  else
-    FValues[FFilters[LPicker.Tag].Key] := '';
+  LDate := TDateField(Sender);
+  FValues[FFilters[LDate.Tag].Key] := LDate.IsoDate;
+  UpdateState;
+end;
+
+procedure TfrmContractReportCenter.TextChanged(Sender: TObject);
+var
+  LEdit: TEdit;
+begin
+  LEdit := TEdit(Sender);
+  FValues[FFilters[LEdit.Tag].Key] := Trim(LEdit.Text);
   UpdateState;
 end;
 
@@ -616,7 +676,7 @@ begin
     Result := Result and (not LFilter.IsRequired or (FValues[LFilter.Key] <> ''));
 end;
 
-function TfrmContractReportCenter.FiltersJson: string;
+function TfrmContractReportCenter.FiltersJson(AIsPrint: Boolean): string;
 var
   LFilter: TReportField;
   LJson: TJSONObject;
@@ -627,11 +687,13 @@ begin
     for LFilter in FFilters do
     begin
       LValue := FValues[LFilter.Key];
-      if (LValue <> '') and (LFilter.Format = C_FORMAT_DATE) then
+      if (LValue <> '') and ((LFilter.Format = C_FORMAT_DATE) or (LFilter.Format = C_FORMAT_TEXT)) then
         LJson.AddPair(LFilter.Code, LValue)
       else if LValue <> '' then
         LJson.AddPair(LFilter.Code, TJSONObject.ParseJSONValue(LValue));
     end;
+    if AIsPrint then
+      LJson.AddPair(C_FIELD_PRINT, C_PRINT_ON);
     Result := LJson.ToJSON;
   finally
     LJson.Free;
@@ -646,21 +708,16 @@ begin
     StartReport;
 end;
 
-// Sayfalar sırayla okunur; dolu olmayan sayfa sonuncusudur.
-procedure TfrmContractReportCenter.StartReport;
+// Raporun sayfalarının istekleri.
+function TfrmContractReportCenter.ReportRequests(AIsPrint: Boolean): TArray<string>;
 var
-  LClient: THVApiClient;
   LFilters: string;
   LJson: TJSONObject;
   LPage: Integer;
-  LRequestNo: Integer;
-  LRequests: TArray<string>;
-  LSelf: TfrmContractReportCenter;
-  LTicket: Integer;
 begin
-  LFilters := FiltersJson;
-  SetLength(LRequests, C_MAX_PAGES);
-  for LPage := 0 to High(LRequests) do
+  LFilters := FiltersJson(AIsPrint);
+  SetLength(Result, C_MAX_PAGES);
+  for LPage := 0 to High(Result) do
   begin
     LJson := TJSONObject.Create;
     try
@@ -670,14 +727,51 @@ begin
       LJson.AddPair('Filters', LFilters);
       LJson.AddPair('Page', TJSONNumber.Create(LPage + 1));
       LJson.AddPair('PageSize', TJSONNumber.Create(C_PAGE_SIZE));
-      LRequests[LPage] := LJson.ToJSON;
+      Result[LPage] := LJson.ToJSON;
     finally
       LJson.Free;
     end;
   end;
+end;
+
+// Her sayfa raporu baştan çalıştırır: yalnızca sunucu satırların (en çok AMaxRows) tamamını göndermediyse sürer.
+// Okunmayan satır kaldıysa AIsCut True olur.
+function ReadPages(AClient: THVApiClient; const AEntity: string; const ARequests: TArray<string>; AMaxRows: Integer;
+  out AIsCut: Boolean): TArray<string>;
+var
+  LCount: Integer;
+  LIndex: Integer;
+  LTotal: Integer;
+begin
+  Result := nil;
+  LIndex := 0;
+  LCount := 0;
+  repeat
+    Result := Result + [AClient.EntityList(AEntity, ARequests[LIndex])];
+    LTotal := ReadItems(Result[LIndex],
+      procedure(ARow: TJSONObject)
+      begin
+        Inc(LCount);
+      end);
+    Inc(LIndex);
+  until (LIndex > High(ARequests)) or (LCount >= Min(LTotal, AMaxRows));
+  AIsCut := LCount < LTotal;
+end;
+
+procedure TfrmContractReportCenter.StartReport;
+var
+  LClient: THVApiClient;
+  LEntity: string;
+  LRequestNo: Integer;
+  LRequests: TArray<string>;
+  LSelf: TfrmContractReportCenter;
+  LTicket: Integer;
+begin
+  LRequests := ReportRequests(False);
   Inc(FRequestNo);
   Inc(FPending);
   LClient    := TAppContext.Client;
+  LEntity    := FEntity;
   LSelf      := Self;
   LTicket    := TLiveForms.Ticket(Self);
   LRequestNo := FRequestNo;
@@ -688,25 +782,14 @@ begin
   TTask.Run(
     procedure
     var
-      LCount: Integer;
       LError: string;
-      LIndex: Integer;
+      LIsCut: Boolean;
       LPages: TArray<string>;
     begin
       LError := '';
       LPages := nil;
-      LIndex := 0;
       try
-        repeat
-          LPages := LPages + [LClient.EntityList(C_ENTITY, LRequests[LIndex])];
-          LCount := 0;
-          ReadItems(LPages[LIndex],
-            procedure(ARow: TJSONObject)
-            begin
-              Inc(LCount);
-            end);
-          Inc(LIndex);
-        until (LIndex > High(LRequests)) or (LCount < C_PAGE_SIZE);
+        LPages := ReadPages(LClient, LEntity, LRequests, C_MAX_ROWS, LIsCut);
       except
         on E: Exception do
           LError := E.Message;
@@ -790,7 +873,7 @@ var
   LNumber: Double;
 begin
   Result := AValue;
-  if AColumn.Format = C_CELL_DATE then
+  if (AColumn.Format = C_CELL_DATE) or (AColumn.Format = C_CELL_GROUP) then
     Result := LocalDateText(AValue)
   else if ((AColumn.Format = C_CELL_AMOUNT) or (AColumn.Format = C_CELL_PERCENT)) and
     TryStrToFloat(AValue, LNumber, TFormatSettings.Invariant) then
@@ -807,6 +890,74 @@ procedure TfrmContractReportCenter.RowColor(AID: Integer; ACol: Integer; var ABa
 begin
   if (AID > C_NO_ID) and (AID <= Length(FRowKinds)) and InRange(FRowKinds[AID - 1], 0, C_KIND_TOTAL) then
     ABack := C_NAV_COLOR_HOT;
+end;
+
+// Çıktı ekrandaki satırlardan değil, süzgeçlerin şimdiki değerleriyle sunucudan gelir. Belge geçici bir PDF'tir:
+// açılan pencere ön izlemedir; yazıcı ve kaydetme oradadır.
+procedure TfrmContractReportCenter.btnPrintClick(Sender: TObject);
+var
+  LClient: THVApiClient;
+  LCutText: string;
+  LEntity: string;
+  LFileName: string;
+  LRequests: TArray<string>;
+  LSelf: TfrmContractReportCenter;
+  LTicket: Integer;
+begin
+  LRequests := ReportRequests(True);
+  LClient   := TAppContext.Client;
+  LCutText  := TLocalizer.Text('Reports.PrintCut', 'The printout is too long. Narrow the filters.');
+  LEntity   := FEntity;
+  LFileName := TReportPrint.TempFileName(lblReport.Caption);
+  LSelf     := Self;
+  LTicket   := TLiveForms.Ticket(Self);
+  Inc(FPending);
+  lblCount.Caption := TLocalizer.Caption(C_CAP_LOADING, 'Loading...');
+  UpdateState;
+  TTask.Run(
+    procedure
+    var
+      LError: string;
+      LIsCut: Boolean;
+      LPages: TArray<string>;
+      LPath: string;
+    begin
+      LError := '';
+      LPath  := '';
+      try
+        // Yarım liste basılmaz.
+        LPages := ReadPages(LClient, LEntity, LRequests, MaxInt, LIsCut);
+        if LIsCut then
+          LError := LCutText
+        else if TReportPrint.SaveToPdf(LPages, LFileName, LClient.Session.FullName) then
+          LPath := LFileName;
+      except
+        on E: Exception do
+          LError := E.Message;
+      end;
+      TThread.Queue(nil,
+        procedure
+        begin
+          if TLiveForms.IsLive(LTicket) then
+          begin
+            Dec(LSelf.FPending);
+            LSelf.PrintDone(LPath, LError);
+            LSelf.UpdateState;
+          end;
+        end);
+    end);
+end;
+
+// Dosya da hata da yoksa basılacak satır yoktur.
+procedure TfrmContractReportCenter.PrintDone(const AFileName: string; const AError: string);
+begin
+  lblCount.Caption := AError;
+  if AError <> '' then
+    TClientLog.Error('Report print failed: ' + AError)
+  else if AFileName = '' then
+    lblCount.Caption := Format(TLocalizer.Text('Contracts.ReportRows', '%d row(s)'), [0])
+  else
+    ShellExecute(Handle, 'open', PChar(AFileName), nil, nil, SW_SHOWNORMAL);
 end;
 
 procedure TfrmContractReportCenter.btnExcelClick(Sender: TObject);
@@ -838,7 +989,7 @@ begin
       LCells[LRow] := Copy(FRawRows[LRow]);
       for LIndex := 0 to High(FColumns) do
       begin
-        if FColumns[LIndex].Format = C_CELL_DATE then
+        if (FColumns[LIndex].Format = C_CELL_DATE) or (FColumns[LIndex].Format = C_CELL_GROUP) then
           LCells[LRow][LIndex] := LocalDateText(LCells[LRow][LIndex]);
       end;
     end;
@@ -848,7 +999,7 @@ begin
     except
       on E: Exception do
       begin
-        TClientLog.Error('Contract report export failed: ' + E.Message);
+        TClientLog.Error('Report export failed: ' + E.Message);
         lblCount.Caption := E.Message;
       end;
     end;

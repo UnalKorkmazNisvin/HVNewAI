@@ -165,7 +165,6 @@ const
   C_COLOR_TODAY_TXT = C_TOKEN_COLOR_TEXT_ON_ACCENT;
 
   C_FORMAT_TIME   = 'hh:nn';
-  C_FORMAT_DATE   = 'dd.mm.yyyy';
   C_FORMAT_JSON   = 'yyyy-mm-dd';
   C_FORMAT_MONTH  = 'mmmm yyyy';
 
@@ -354,7 +353,7 @@ begin
   if FMode = cmMonth then
     lblPeriod.Caption := FormatDateTime(C_FORMAT_MONTH, FAnchor)
   else
-    lblPeriod.Caption := FormatDateTime(C_FORMAT_DATE, LFrom) + ' - ' + FormatDateTime(C_FORMAT_DATE, LTo);
+    lblPeriod.Caption := DateToStr(LFrom) + ' - ' + DateToStr(LTo);
 end;
 
 procedure TfrmCalendar.pnlCalendarResize(Sender: TObject);

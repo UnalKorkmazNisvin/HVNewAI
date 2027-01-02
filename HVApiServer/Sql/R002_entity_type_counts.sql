@@ -43,6 +43,26 @@ BEGIN
         SELECT CAST(0 AS int) AS [Type], COUNT_BIG(*) AS RecordCount
         FROM   [excursion].[Cocktails] AS T
         WHERE  T.[Active] = 1;
+    ELSE IF @Entity = 'TourContracts'
+        -- 1 alış, 2 satış kontratları; promosyonlar sayılmaz (150)
+        SELECT IIF(T.[CategoryID] = 14604, 2, 1) AS [Type], COUNT_BIG(*) AS RecordCount
+        FROM   [excursion].[TourContracts] AS T
+        WHERE  T.[Active] = 1
+        AND    T.[CategoryID] IN (14601, 14604)
+        GROUP BY T.[CategoryID];
+    ELSE IF @Entity = 'TicketSales'
+        -- 0 Satış, 1 Turlar Gezgini: ikisi de geçerli satışların sayısını gösterir (152)
+        SELECT V.[Type], (SELECT COUNT_BIG(*) FROM [excursion].[TicketSales] AS T
+                          WHERE T.[Active] = 1 AND T.[Status] = 1) AS RecordCount
+        FROM  (VALUES (0), (1)) AS V ([Type]);
+    ELSE IF @Entity = 'TicketBooklets'
+        SELECT CAST(0 AS int) AS [Type], COUNT_BIG(*) AS RecordCount
+        FROM   [excursion].[TicketBooklets] AS T
+        WHERE  T.[Active] = 1;
+    ELSE IF @Entity = 'TransferTasks'
+        SELECT CAST(0 AS int) AS [Type], COUNT_BIG(*) AS RecordCount
+        FROM   [excursion].[TransferTasks] AS T
+        WHERE  T.[Active] = 1;
     ELSE
         SELECT CAST(0 AS int) AS [Type], CAST(0 AS bigint) AS RecordCount WHERE 1 = 0;
 END
@@ -116,6 +136,21 @@ BEGIN
         SELECT CAST(0 AS int) AS [Type], COUNT_BIG(*) AS RecordCount
         FROM   [operation].[Defaults] AS T
         WHERE  T.[Active] = 1;
+    ELSE IF @Entity = 'OperationTasks'
+    BEGIN
+        -- Bugünün sayıları (157): 1 bütün görevler, 2 transfer görevleri, 3 ve 4 uçaklar. Transfer Detayı sayı göstermez.
+        DECLARE @Today     date = CONVERT(date, SYSDATETIMEOFFSET() AT TIME ZONE 'Turkey Standard Time');
+        DECLARE @Transfers bigint = (SELECT COUNT_BIG(*) FROM [operation].[TransferTasks] AS T
+                                     WHERE T.[TaskDate] = @Today AND T.[Active] = 1);
+        DECLARE @Tours     bigint = (SELECT COUNT_BIG(*) FROM [excursion].[TransferTasks] AS T
+                                     WHERE T.[TourDate] = @Today AND T.[Active] = 1);
+        DECLARE @Flights   bigint = (SELECT COUNT_BIG(DISTINCT CONCAT(R.[Direction], '|', R.[FlightKey]))
+                                     FROM   [operation].[TransferRows]() AS R
+                                     WHERE  R.[FlightDate] = @Today);
+        SELECT V.[Type], V.[RecordCount]
+        FROM  (VALUES (1, @Transfers + @Tours), (2, @Transfers), (3, @Flights), (4, @Flights))
+                  AS V ([Type], [RecordCount]);
+    END
     ELSE
         SELECT CAST(0 AS int) AS [Type], CAST(0 AS bigint) AS RecordCount WHERE 1 = 0;
 END
@@ -202,7 +237,8 @@ BEGIN
         -- [operation] şeması: sayılar [operation].[GetEntityTypeCounts] içindedir (019, 051 ve sonrası); orada
         -- dalı olmayan tablo boş sonuç döner. Yeni operation tablosu için yalnızca o yordama dal eklenir.
         EXECUTE [operation].[GetEntityTypeCounts] @Entity, @UserId;
-    ELSE IF @Entity IN ('ExcursionDetails', 'PickUpTimes', 'GuideHotels', 'Cocktails', 'Stops')
+    ELSE IF @Entity IN ('ExcursionDetails', 'PickUpTimes', 'GuideHotels', 'Cocktails', 'Stops', 'TourContracts',
+                       'TicketSales', 'TicketBooklets', 'TransferTasks')
         -- [excursion] şeması: sayılar [excursion].[GetEntityTypeCounts] içindedir (065 ve sonrası); orada dalı
         -- olmayan tablo boş sonuç döner. Yeni excursion tablosu için o yordama dal ve bu listeye ad eklenir.
         EXECUTE [excursion].[GetEntityTypeCounts] @Entity, @UserId;

@@ -95,7 +95,7 @@ var
 begin
   LText := TBookingTexts.SaveWarnings('{"rooms":[{"arrivalDate":"2026-05-01","departureDate":"2026-05-08",' +
     '"warnings":["Custom"]},{"arrivalDate":"2026-06-01","departureDate":"2026-06-08","warnings":[]}]}');
-  Assert.AreEqual('2026-05-01 - 2026-05-08: Custom', LText);
+  Assert.AreEqual(DateToStr(EncodeDate(2026, 5, 1)) + ' - ' + DateToStr(EncodeDate(2026, 5, 8)) + ': Custom', LText);
   Assert.AreEqual('', TBookingTexts.SaveWarnings('{"rooms":[]}'));
 end;
 

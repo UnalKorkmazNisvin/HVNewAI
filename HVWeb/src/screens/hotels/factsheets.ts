@@ -1,5 +1,6 @@
 import type { EntityRow, ListRequest } from '../../api/entities';
 import { entryText, isAmbiguousNumber, numberError, parseNumber } from '../../lib/numberText';
+import { showDate } from '../../lib/dateText';
 
 /** Otel FactSheet'leri (form 10190; Sql 091; masaüstü TfrmHotelFactsheets). */
 export const C_ENTITY_FACTSHEETS = 'hotelfactsheets';
@@ -183,7 +184,7 @@ export function itemSummary(ARow: EntityRow): string {
   return [
     V('Quantity') && `× ${V('Quantity')}`,
     range(V('TimeFrom'), V('TimeTo'), '–'),
-    range(V('DateFrom').slice(0, 10), V('DateTo').slice(0, 10), ' – '),
+    range(showDate(V('DateFrom').slice(0, 10)), showDate(V('DateTo').slice(0, 10)), ' – '),
     V('Area') && `${V('Area')} m²`,
     range(V('DepthFrom'), V('DepthTo'), '–') && `↕ ${range(V('DepthFrom'), V('DepthTo'), '–')} m`,
     V('Capacity') && `${V('Capacity')} pax`,

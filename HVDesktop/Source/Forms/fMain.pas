@@ -220,6 +220,12 @@ uses
   fRouteTree,
   fRegionCombinations,
   fTourDetails,
+  fTourPrices,
+  fTicketSales,
+  fTicketBooklets,
+  fTransferMonitor,
+  fTransferPlanning,
+  fTransferPlans,
   fPickUpTimes,
   fGuideHotels,
   fSalesParameters,
@@ -836,7 +842,10 @@ begin
       SameText(LPage.Entity, C_ENTITY_MAPPS_ROOM) or SameText(LPage.Entity, C_ENTITY_MAPPS_BOARD) or
       TfrmRouteSettings.Supports(LPage.Entity, LPage.RecordType) or
       TfrmRouteTree.Supports(LPage.Entity, LPage.RecordType) or TfrmRegionCombinations.Supports(LPage.Entity) or
-      TfrmTourDetails.Supports(LPage.Entity) or TfrmPickUpTimes.Supports(LPage.Entity) or
+      TfrmTourDetails.Supports(LPage.Entity) or TfrmTourPrices.Supports(LPage.Entity) or
+      TfrmTicketSales.Supports(LPage.Entity) or TfrmTicketBooklets.Supports(LPage.Entity) or
+      TfrmTransferPlans.Supports(LPage.Entity) or TfrmTransferMonitor.Supports(LPage.Entity) or
+      TfrmTransferPlanning.Supports(LPage.Entity) or TfrmPickUpTimes.Supports(LPage.Entity) or
       TfrmGuideHotels.Supports(LPage.Entity) or TfrmSalesParameters.Supports(LPage.Entity) or
       TfrmCocktails.Supports(LPage.Entity) or TfrmHotelFactsheets.Supports(LPage.Entity) or
       TfrmContracts.Supports(LPage.Entity) or TfrmContractReportCenter.Supports(LPage.Entity) or

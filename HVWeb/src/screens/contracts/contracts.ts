@@ -1,4 +1,5 @@
 import type { EntityRow, ListRequest } from '../../api/entities';
+import { showDate } from '../../lib/dateText';
 
 /** Otel kontratları (form 10239 - 10245 ve 10247; Sql 093, 096, 099, 102 ve 107; masaüstü TfrmContracts). */
 export const C_ENTITY_CONTRACTS = 'contracts';
@@ -182,10 +183,10 @@ export function actionRuleText(ARow: EntityRow, AChoices: ContractChoices): stri
   );
 }
 
-/** Operatörün EB ödemesi: "30.00 % | 2026-12-31". Yanıtta operatörün alış ve satış satırları ayrıdır. */
+/** Operatörün EB ödemesi: "30.00 % | 31.12.2026". Yanıtta operatörün alış ve satış satırları ayrıdır. */
 export function paymentText(APayments: EntityRow[], AOperatorId: unknown, AIsBuying: number): string {
   const LRow = APayments.find((P) => Number(P.OperatorID) === Number(AOperatorId) && Number(P.IsBuying) === AIsBuying);
-  return LRow ? joined(' | ', `${priceText(LRow.PaymentRate)} %`, text(LRow.PaymentDate)) : '';
+  return LRow ? joined(' | ', `${priceText(LRow.PaymentRate)} %`, showDate(LRow.PaymentDate)) : '';
 }
 
 /** yyyy-mm-dd yılsız: "01.04". */
@@ -290,8 +291,8 @@ export function yieldState(ARow: EntityRow): 'stopped' | 'full' | 'open' {
   return Math.min(Number(ARow.Free ?? 0), Number(ARow.ContractFree ?? ARow.Free ?? 0)) <= 0 ? 'full' : 'open';
 }
 
-/** "2026-12-26 10:59" (UTC); boşsa "". */
-export const timeText = (AValue: unknown) => text(AValue).slice(0, 16).replace('T', ' ');
+/** "26.12.2026 10:59" (UTC); boşsa "". */
+export const timeText = (AValue: unknown) => showDate(text(AValue).slice(0, 16));
 
 /** "101 - 200 / 2764"; kayıt yoksa "0". */
 export function rangeText(APage: number, ARowCount: number, ATotal: number): string {

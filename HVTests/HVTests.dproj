@@ -218,6 +218,8 @@
         <DCCReference Include="..\HVDesktop\Source\Core\uAppContext.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uAppTheme.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uClientSettings.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uDateText.pas"/>
+        <DCCReference Include="..\HVDesktop\Source\Core\uDateField.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uFieldPanel.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uLiveForms.pas"/>
         <DCCReference Include="..\HVDesktop\Source\Core\uIconLibrary.pas"/>

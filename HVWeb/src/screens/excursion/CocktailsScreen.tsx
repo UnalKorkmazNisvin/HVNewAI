@@ -22,6 +22,7 @@ import {
   type CocktailLang,
 } from './cocktails';
 import type { CustomScreenProps } from '../types';
+import { DateInput } from '../../components/DateInput';
 
 const C_ENTITY_COCKTAILS = 'cocktails';
 const C_SEARCH_DELAY_MS = 400;
@@ -188,7 +189,7 @@ export function CocktailsScreen({ formId, listLanguage }: CustomScreenProps) {
         </label>
         <label className="inline-field">
           <span>Arrival Date</span>
-          <input type="date" aria-label="Arrival Date" value={date} onChange={(E) => setDate(E.target.value)} disabled={busy} />
+          <DateInput aria-label="Arrival Date" value={date} onChange={setDate} disabled={busy} />
         </label>
         <label className="inline-field">
           <span>Day</span>
@@ -249,7 +250,7 @@ export function CocktailsScreen({ formId, listLanguage }: CustomScreenProps) {
                   <tr key={L.code}>
                     <td>{L.name || L.code}</td>
                     <td className="cell-input"><input aria-label={`Meeting point, ${L.name}`} value={L.point} disabled={!editable || busy} onChange={(E) => changeLang(I, 'point', E.target.value)} /></td>
-                    <td className="cell-input"><input type="date" aria-label={`Info date, ${L.name}`} value={L.infoDate} disabled={!editable || busy} onChange={(E) => changeLang(I, 'infoDate', E.target.value)} /></td>
+                    <td className="cell-input"><DateInput aria-label={`Info date, ${L.name}`} value={L.infoDate} disabled={!editable || busy} onChange={(V) => changeLang(I, 'infoDate', V)} /></td>
                     <td className="cell-input"><input aria-label={`Time, ${L.name}`} placeholder="HH:MM" value={L.time} disabled={!editable || busy} onChange={(E) => changeLang(I, 'time', E.target.value)} /></td>
                   </tr>
                 ))}

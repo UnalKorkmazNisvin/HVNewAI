@@ -152,6 +152,7 @@ uses
   uApiClient,
   uAppContext,
   uAppTheme,
+  uDateText,
   uDesignTokens,
   uIconLibrary,
   uJsonHelper,
@@ -195,8 +196,6 @@ const
   C_COLOR_BADGE_TEXT  = C_TOKEN_COLOR_TEXT_ON_ACCENT;
 
   C_FORMAT_TIME      = 'hh:nn';
-  C_FORMAT_DATE      = 'dd.mm.yyyy';
-  C_FORMAT_DATE_TIME = 'dd.mm.yyyy hh:nn';
 
 function ParseDate(const AText: string): TDateTime;
 begin
@@ -212,9 +211,9 @@ begin
   else if IsSameDay(ADate, Now) then
     Result := FormatDateTime(C_FORMAT_TIME, ADate)
   else if AWithTime then
-    Result := FormatDateTime(C_FORMAT_DATE_TIME, ADate)
+    Result := TDateText.DayAndTime(ADate)
   else
-    Result := FormatDateTime(C_FORMAT_DATE, ADate);
+    Result := DateToStr(ADate);
 end;
 
 { TfrmChat }
